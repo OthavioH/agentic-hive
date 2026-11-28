@@ -94,13 +94,11 @@ final class ExistingWorktreePreparer extends RunTargetPreparer {
         UnexpectedFailure('Worktree service is not configured.'),
       );
     }
-    final listed = await worktrees.list(workspace);
-    if (listed case FailureResult<List<Worktree>>(:final failure)) {
+    final found = await worktrees.find(workspace, _worktreeId);
+    if (found case FailureResult<Worktree?>(:final failure)) {
       return FailureResult(failure);
     }
-    final existing = listed.valueOrNull!
-        .where((w) => w.id == _worktreeId)
-        .firstOrNull;
+    final existing = found.valueOrNull;
     if (existing == null) {
       return FailureResult(
         NotFoundFailure('Worktree "$_worktreeId" was not found.'),

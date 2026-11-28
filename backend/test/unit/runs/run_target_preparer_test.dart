@@ -229,6 +229,61 @@ void main() {
         expect(prepared.worktreeBranch, 'feat/wt-1');
       },
     );
+
+    test(
+      'returns ConflictFailure for broken worktree without calling claim',
+      () async {
+        final created = (await worktrees.create(
+          workspace(),
+          const CreateWorktreeRequest(name: 'wt-1'),
+        )).valueOrNull!;
+        final dotGit = File(p.join(created.path, '.git'));
+        if (dotGit.existsSync()) dotGit.deleteSync();
+        dotGit.writeAsStringSync('gitdir: ${p.join(root.path, 'nowhere')}\n');
+        var claimCalled = false;
+
+        final result =
+            await ExistingWorktreePreparer(
+              worktreeId: 'wt-1',
+              worktrees: worktrees,
+            ).prepare(
+              workspace: workspace(),
+              runId: 'run-1',
+              claim: (_) async {
+                claimCalled = true;
+                return null;
+              },
+            );
+
+        expect(claimCalled, isFalse);
+        expect(result.failureOrNull, isA<ConflictFailure>());
+        expect(
+          result.failureOrNull!.message,
+          'Worktree "wt-1" is broken: git cannot read it. '
+          'Remove it and create a new one.',
+        );
+      },
+    );
+
+    test('passes through claim conflict on an existing worktree', () async {
+      final created = (await worktrees.create(
+        workspace(),
+        const CreateWorktreeRequest(name: 'wt-1'),
+      )).valueOrNull!;
+      const conflict = ConflictFailure('busy');
+
+      final result =
+          await ExistingWorktreePreparer(
+            worktreeId: created.id,
+            worktrees: worktrees,
+          ).prepare(
+            workspace: workspace(),
+            runId: 'run-1',
+            claim: (_) async => conflict,
+          );
+
+      expect(result.failureOrNull, same(conflict));
+    });
   });
 
   group('NewWorktreePreparer', () {

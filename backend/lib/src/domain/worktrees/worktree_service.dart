@@ -62,25 +62,65 @@ final class WorktreeService {
       final isPrimary = items.isEmpty;
       if (!isPrimary && !_isManaged(entry.path)) continue;
       if (!Directory(entry.path).existsSync()) continue;
-      final dirty = await _hasUncommittedChanges(entry.path);
-      final isBroken = !isPrimary && dirty is FailureResult<bool>;
-      if (dirty case FailureResult<bool>(:final failure) when !isBroken) {
+      final described = await _describe(workspace, entry, isPrimary: isPrimary);
+      if (described case FailureResult<Worktree>(:final failure)) {
         return FailureResult(failure);
       }
-      final name = _path.basename(entry.path);
-      items.add(
-        Worktree(
-          id: isPrimary ? primaryWorktreeId : name,
-          name: isPrimary ? _path.basename(workspace.rootPath) : name,
-          path: entry.path,
-          isPrimary: isPrimary,
-          hasUncommittedChanges: isBroken || dirty.valueOrNull!,
-          isBroken: isBroken,
-          branch: entry.branch,
-        ),
-      );
+      items.add(described.valueOrNull!);
     }
     return Success(items);
+  }
+
+  /// Looks up worktree [id] of [workspace] with one `git worktree list` and
+  /// at most one `git status`; other worktrees are not inspected.
+  ///
+  /// Succeeds with `null` when it does not exist (or the workspace is not git).
+  Future<Result<Worktree?>> find(Workspace workspace, String id) async {
+    if (!workspace.isGit) return const Success(null);
+    final entries = await _gitEntries(workspace);
+    if (entries case FailureResult<List<_Entry>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final list = entries.valueOrNull!;
+    final isPrimary = id == primaryWorktreeId;
+    final entry = isPrimary
+        ? list.firstOrNull
+        : list
+              .skip(1)
+              .where((e) => _isManaged(e.path) && _path.basename(e.path) == id)
+              .firstOrNull;
+    if (entry == null || !Directory(entry.path).existsSync()) {
+      return const Success(null);
+    }
+    return (await _describe(
+      workspace,
+      entry,
+      isPrimary: isPrimary,
+    )).map<Worktree?>((w) => w);
+  }
+
+  Future<Result<Worktree>> _describe(
+    Workspace workspace,
+    _Entry entry, {
+    required bool isPrimary,
+  }) async {
+    final dirty = await _hasUncommittedChanges(entry.path);
+    final isBroken = !isPrimary && dirty is FailureResult<bool>;
+    if (dirty case FailureResult<bool>(:final failure) when !isBroken) {
+      return FailureResult(failure);
+    }
+    final name = _path.basename(entry.path);
+    return Success(
+      Worktree(
+        id: isPrimary ? primaryWorktreeId : name,
+        name: isPrimary ? _path.basename(workspace.rootPath) : name,
+        path: entry.path,
+        isPrimary: isPrimary,
+        hasUncommittedChanges: isBroken || dirty.valueOrNull!,
+        isBroken: isBroken,
+        branch: entry.branch,
+      ),
+    );
   }
 
   /// Creates a worktree in [workspace] on a new branch.

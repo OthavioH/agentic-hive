@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
 import 'package:agentic_hive_backend/src/http/request_context.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -157,8 +161,16 @@ void main() {
   });
 
   group('failureResponse', () {
+    late LogCapture logs;
+
+    setUp(() {
+      logs = LogCapture()..attach();
+    });
+
+    tearDown(() => logs.detach());
+
     test('writes status code, ApiError JSON body, and requestId from '
-        'context', () async {
+        'context without logging SEVERE for 404', () async {
       final request = buildRequest('/api/v1/workflows/missing')
           .change(context: {requestIdContextKey: 'req-ctx-1'});
 
@@ -177,6 +189,71 @@ void main() {
           requestId: 'req-ctx-1',
         ),
       );
+      expect(logs.records.where((r) => r.level == Level.SEVERE), isEmpty);
+    });
+
+    test('logs SEVERE with message, cause, stackTrace and requestId on 500 '
+        'without leaking internal detail', () async {
+      final someTrace = StackTrace.fromString('#0 foo (package:a/b.dart:1:1)');
+      final request = buildRequest(
+        '/api/v1/runs?x=1',
+        method: 'POST',
+      ).change(context: {requestIdContextKey: 'req-9'});
+
+      final response = failureResponse(
+        request,
+        UnexpectedFailure(
+          'git worktree add timed out',
+          cause: StateError('boom'),
+          stackTrace: someTrace,
+        ),
+      );
+
+      expect(response.statusCode, 500);
+      final rawBody = await response.readAsString();
+      expect(rawBody, isNot(contains('timed out')));
+      expect(rawBody, isNot(contains('boom')));
+      expect(rawBody, isNot(contains('.dart')));
+      expect(jsonDecode(rawBody), {
+        'error': {
+          'code': 'internal_error',
+          'message': 'Internal server error.',
+          'requestId': 'req-9',
+        },
+      });
+
+      final severe = logs.records
+          .where((r) => r.level == Level.SEVERE)
+          .toList();
+      expect(severe, hasLength(1));
+      final record = severe.single;
+      expect(record.loggerName, 'http.failure');
+      final event = record.object! as LogEvent;
+      expect(event.name, 'http.failure_response');
+      expect(event.fields, {
+        'method': 'POST',
+        'path': '/api/v1/runs',
+        'requestId': 'req-9',
+        'failure': 'UnexpectedFailure',
+      });
+      expect(record.error.toString(), contains('git worktree add timed out'));
+      expect(record.error.toString(), contains('boom'));
+      expect(record.stackTrace, same(someTrace));
+    });
+
+    test('falls back to current stackTrace when 500 failure has none', () {
+      final request = buildRequest(
+        '/api/v1/runs',
+        method: 'POST',
+      ).change(context: {requestIdContextKey: 'req-10'});
+
+      failureResponse(request, const UnexpectedFailure('no trace'));
+
+      final severe = logs.records
+          .where((r) => r.level == Level.SEVERE)
+          .toList();
+      expect(severe, hasLength(1));
+      expect(severe.single.stackTrace, isNotNull);
     });
   });
 }
