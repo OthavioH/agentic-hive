@@ -1,3 +1,7 @@
+// Uses textContrastGuideline, which breaks if another bundled test loads fonts.
+@Tags(['skip_very_good_optimization'])
+library;
+
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
