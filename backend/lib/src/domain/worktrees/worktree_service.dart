@@ -891,8 +891,30 @@ final class WorktreeService {
   }
 
   bool _isManaged(String folder) {
-    final base = canonicalFolder(_worktreesDir, _path);
-    return _path.isWithin(base, canonicalFolder(folder, _path));
+    final base = _canonicalWithAncestor(_worktreesDir);
+    return _path.isWithin(base, _canonicalWithAncestor(folder));
+  }
+
+  /// Canonicalizes [folder] by resolving symlinks/junctions on its nearest
+  /// existing ancestor and re-appending any non-existing trailing segments.
+  String _canonicalWithAncestor(String folder) {
+    final normalized = _path.normalize(_path.absolute(folder));
+    var current = normalized;
+    final tail = <String>[];
+    while (true) {
+      if (Directory(current).existsSync()) {
+        final resolved = canonicalFolder(current, _path);
+        return tail.isEmpty
+            ? resolved
+            : _path.canonicalize(_path.joinAll([resolved, ...tail.reversed]));
+      }
+      final parent = _path.dirname(current);
+      if (parent == current) {
+        return _path.canonicalize(normalized);
+      }
+      tail.add(_path.basename(current));
+      current = parent;
+    }
   }
 }
 

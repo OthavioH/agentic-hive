@@ -355,6 +355,143 @@ void main() {
       expect(harness.runs.runs, isEmpty);
       expect(await branchExists('exc-br'), isFalse);
     });
+
+    Future<void> pollUntil(Future<bool> Function() condition) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      while (DateTime.now().isBefore(deadline)) {
+        if (await condition()) return;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      fail('Timed out waiting for condition.');
+    }
+
+    test('failed updateStatus(running) after worktree add fails the run and '
+        'cleans up worktree and branch', () async {
+      final harness = EngineHarness();
+      harness.runs.failingStatuses.add(RunStatus.running);
+      const gitClient = GitClient(IoProcessRunner());
+      final svc = RunService(
+        runs: harness.runs,
+        checkpoints: harness.checkpoints,
+        events: harness.events,
+        workspaces: WorkspaceService(
+          workspaces: _GitWorkspaceRepository(repoDir.path),
+          capabilities: const WorkspaceCapabilitiesService(gitClient),
+        ),
+        workflows: _SingleWorkflowRepository(sampleWorkflow(), onGet: () {}),
+        worktrees: WorktreeService(
+          git: gitClient,
+          activeRuns: _EmptyActiveRunLookup(),
+          worktreesDir: worktreesDir.path,
+        ),
+        engine: harness.engine,
+        deletions: registry,
+      );
+
+      final res = await svc.startRun(
+        const StartRunRequest(
+          workflowId: 'wf-1',
+          workspaceId: 'ws-1',
+          target: RunTarget.newWorktree(name: 'upd-wt', branch: 'upd-br'),
+        ),
+      );
+
+      expect(res.isSuccess, isTrue);
+      final run = res.valueOrNull!;
+      expect(run.status, RunStatus.preparing);
+      final worktreePath = run.worktreePath!;
+
+      await pollUntil(
+        () async => harness.runs.runs[run.id]?.status == RunStatus.failed,
+      );
+      await pollUntil(
+        () async =>
+            !Directory(worktreePath).existsSync() &&
+            !(await branchExists('upd-br')),
+      );
+
+      final finalRun = harness.runs.runs[run.id]!;
+      expect(finalRun.status, RunStatus.failed);
+      expect(finalRun.errorMessage, 'disk full');
+
+      final events = harness.events.events
+          .where((e) => e.runId == run.id)
+          .toList();
+      final types = events.map((e) => e.type).toList();
+      expect(types, contains(RunEventType.runPreparing));
+      expect(types, contains(RunEventType.runFailed));
+      expect(types, isNot(contains(RunEventType.runStarted)));
+      final failedEvent = events.firstWhere(
+        (e) => e.type == RunEventType.runFailed,
+      );
+      expect(failedEvent.payload['reason'], 'disk full');
+      expect(Directory(worktreePath).existsSync(), isFalse);
+      expect(await branchExists('upd-br'), isFalse);
+    });
+
+    test('exception during preparation completion fails the run and cleans up '
+        'worktree and branch', () async {
+      final harness = EngineHarness();
+      final throwingRuns = _ThrowingOnRunningRunRepository(harness.runs);
+      const gitClient = GitClient(IoProcessRunner());
+      final svc = RunService(
+        runs: throwingRuns,
+        checkpoints: harness.checkpoints,
+        events: harness.events,
+        workspaces: WorkspaceService(
+          workspaces: _GitWorkspaceRepository(repoDir.path),
+          capabilities: const WorkspaceCapabilitiesService(gitClient),
+        ),
+        workflows: _SingleWorkflowRepository(sampleWorkflow(), onGet: () {}),
+        worktrees: WorktreeService(
+          git: gitClient,
+          activeRuns: _EmptyActiveRunLookup(),
+          worktreesDir: worktreesDir.path,
+        ),
+        engine: harness.engine,
+        deletions: registry,
+      );
+
+      final res = await svc.startRun(
+        const StartRunRequest(
+          workflowId: 'wf-1',
+          workspaceId: 'ws-1',
+          target: RunTarget.newWorktree(name: 'crash-wt', branch: 'crash-br'),
+        ),
+      );
+
+      expect(res.isSuccess, isTrue);
+      final run = res.valueOrNull!;
+      expect(run.status, RunStatus.preparing);
+      final worktreePath = run.worktreePath!;
+
+      await pollUntil(
+        () async => harness.runs.runs[run.id]?.status == RunStatus.failed,
+      );
+      await pollUntil(
+        () async =>
+            !Directory(worktreePath).existsSync() &&
+            !(await branchExists('crash-br')),
+      );
+
+      final finalRun = harness.runs.runs[run.id]!;
+      expect(finalRun.status, RunStatus.failed);
+      expect(finalRun.errorMessage, contains('db connection lost'));
+
+      final events = harness.events.events
+          .where((e) => e.runId == run.id)
+          .toList();
+      final types = events.map((e) => e.type).toList();
+      expect(types, contains(RunEventType.runPreparing));
+      expect(types, contains(RunEventType.runFailed));
+      expect(types, isNot(contains(RunEventType.runStarted)));
+      final failedEvent = events.firstWhere(
+        (e) => e.type == RunEventType.runFailed,
+      );
+      expect(failedEvent.payload['reason'], contains('db connection lost'));
+      expect(Directory(worktreePath).existsSync(), isFalse);
+      expect(await branchExists('crash-br'), isFalse);
+    });
   });
 }
 
@@ -463,6 +600,51 @@ final class _ThrowingEventRepository implements RunEventRepository {
     String? edgeId,
     JsonMap payload = const {},
   }) async => throw StateError('event store crashed');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _ThrowingOnRunningRunRepository implements RunRepository {
+  new(this._inner);
+
+  final InMemoryRunRepository _inner;
+
+  @override
+  Future<Result<Run>> create(Run run, {WorktreeReservation? reservation}) =>
+      _inner.create(run, reservation: reservation);
+
+  @override
+  Future<Result<Run>> getById(String id) => _inner.getById(id);
+
+  @override
+  Future<Result<Run>> updateStatus(
+    String id, {
+    required RunStatus status,
+    DateTime? finishedAt,
+    String? errorMessage,
+    bool clearFinishedAt = false,
+    bool clearErrorMessage = false,
+  }) {
+    if (status == RunStatus.running) {
+      throw StateError('db connection lost');
+    }
+    return _inner.updateStatus(
+      id,
+      status: status,
+      finishedAt: finishedAt,
+      errorMessage: errorMessage,
+      clearFinishedAt: clearFinishedAt,
+      clearErrorMessage: clearErrorMessage,
+    );
+  }
+
+  @override
+  Future<Result<List<String>>> delete(String id) => _inner.delete(id);
+
+  @override
+  Future<Result<List<Run>>> listByStatus(RunStatus status) =>
+      _inner.listByStatus(status);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

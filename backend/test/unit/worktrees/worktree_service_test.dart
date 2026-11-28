@@ -977,5 +977,46 @@ void main() {
       expect(Directory(halfPath).existsSync(), isFalse);
       expect(await branchExists('uf/half'), isFalse);
     });
+
+    test(
+      'deletes reserved branch when worktreesDir goes through a link and the '
+      'target folder does not exist yet',
+      () async {
+        final realData = Directory(p.join(root.path, 'real-data'))
+          ..createSync();
+        final linkData = Link(p.join(root.path, 'link-data'));
+        try {
+          linkData.createSync(realData.path);
+        } on FileSystemException {
+          markTestSkipped('Links are not available on this machine.');
+          return;
+        }
+        final linkedWorktreesDir = p.join(linkData.path, 'worktrees');
+        Directory(p.join(linkedWorktreesDir, 'ws-1', 'existing-wt'))
+            .createSync(recursive: true);
+
+        final linkedService = WorktreeService(
+          git: const GitClient(IoProcessRunner()),
+          activeRuns: lookup,
+          worktreesDir: linkedWorktreesDir,
+        );
+        final base = await headSha();
+        await _git(repo.path, ['branch', 'uf/linked', base]);
+        final missingTarget = p.join(linkedWorktreesDir, 'ws-1', 'uf-linked');
+        expect(Directory(missingTarget).existsSync(), isFalse);
+
+        await linkedService.removeUnfinished(
+          workspaceRoot: repo.path,
+          path: missingTarget,
+          branch: 'uf/linked',
+          reservation: WorktreeReservation(
+            createdBranch: true,
+            baseCommit: base,
+          ),
+        );
+
+        expect(await branchExists('uf/linked'), isFalse);
+      },
+    );
   });
 }
