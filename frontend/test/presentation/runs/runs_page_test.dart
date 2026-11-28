@@ -108,7 +108,9 @@ final class _FakeRunRepository implements RunRepository {
 
   @override
   Future<Result<Run>> startRun(StartRunRequest request) async =>
-      const FailureResult(NotFoundFailure('unused'));
+      startOverride ?? const FailureResult(NotFoundFailure('unused'));
+
+  Result<Run>? startOverride;
 
   @override
   Future<Result<Run>> cancelRun(String id) async =>
@@ -540,6 +542,59 @@ void main() {
 
       final dots = tester.widgetList<HiveStatusDot>(find.byType(HiveStatusDot));
       expect(dots.any((dot) => dot.status == HiveNodeStatus.idle), isTrue);
+    },
+  );
+
+  testWidgets(
+    'starting a preparing run from RunsPage navigates to /runs/<id>',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final now = DateTime.utc(2026, 11, 21, 4, 30);
+      final repo = _FakeRunRepository()
+        ..startOverride = Success(
+          Run(
+            id: 'run-prep-nav',
+            workflowId: 'wf-1',
+            workflowName: 'Active Pipeline',
+            workflowDefinition: Workflow(
+              id: 'wf-1',
+              name: 'Active Pipeline',
+              nodes: const <WorkflowNode>[],
+              edges: const <WorkflowEdge>[],
+              createdAt: now,
+              updatedAt: now,
+            ),
+            workspaceRoot: '/projects/hive',
+            workspaceId: 'ws-1',
+            isolationMode: WorkspaceIsolationMode.worktree,
+            status: RunStatus.preparing,
+            startedAt: now,
+          ),
+        );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(repo),
+            workflowRepositoryProvider.overrideWithValue(
+              _FakeWorkflowRepository(),
+            ),
+            ..._workspaceOverrides(),
+          ],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('runs_new_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('start_run_confirm_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('detail:run-prep-nav'), findsOneWidget);
     },
   );
 }

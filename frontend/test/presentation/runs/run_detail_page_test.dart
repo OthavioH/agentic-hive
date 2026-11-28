@@ -7,6 +7,8 @@ import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_repository.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/runs/pages/run_detail_page.dart';
+import 'package:agentic_hive_frontend/presentation/runs/widgets/run_graph_view.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -588,6 +590,386 @@ void main() {
       },
     );
   }
+
+  group('RunDetailPage preparing state', () {
+    Future<void> pumpPreparingPage(
+      WidgetTester tester, {
+      required RunRepository repo,
+      required DateTime Function() clock,
+      BackendWebSocketSession? session,
+    }) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(repo),
+            sideRailTreeClockProvider.overrideWithValue(clock),
+            if (session != null) ...[
+              backendWebSocketSessionProvider.overrideWithValue(session),
+              backendWsMessagesProvider.overrideWith((_) => session.messages),
+            ],
+          ],
+          child: MaterialApp(
+            theme: HiveTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: RunDetailPage(runId: 'run-prep')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets(
+      'shows preparing title, ticking elapsed clock, Creating path with '
+      'tooltip, Cancel enabled, and hides graph/inspector',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        var clockNow = DateTime.utc(2026, 11, 21, 4, 31, 5);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(
+            status: RunStatus.preparing,
+            startedAt: startedAt,
+            worktreePath: '/projects/hive/.worktrees/wt-1',
+          ),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(tester, repo: repo, clock: () => clockNow);
+
+        expect(
+          find.byKey(const Key('run_detail_preparing_body')),
+          findsOneWidget,
+        );
+        expect(find.text('Preparing worktree…'), findsOneWidget);
+        expect(find.text('Elapsed: 1:05'), findsOneWidget);
+        expect(
+          find.text('Creating /projects/hive/.worktrees/wt-1'),
+          findsOneWidget,
+        );
+        expect(find.text('Preparing'), findsOneWidget);
+        expect(find.byType(RunGraphView), findsNothing);
+
+        final cancelBtn = tester.widget<HiveButton>(
+          find.byKey(const Key('run_detail_cancel_button')),
+        );
+        expect(cancelBtn.onPressed, isNotNull);
+
+        final tooltip = tester.widget<Tooltip>(
+          find.ancestor(
+            of: find.text('Creating /projects/hive/.worktrees/wt-1'),
+            matching: find.byType(Tooltip),
+          ),
+        );
+        expect(tooltip.message, '/projects/hive/.worktrees/wt-1');
+
+        const oneSecond = 1;
+        clockNow = DateTime.utc(2026, 11, 21, 4, 31, 6);
+        await tester.pump(const Duration(seconds: oneSecond));
+        expect(find.text('Elapsed: 1:06'), findsOneWidget);
+      },
+    );
+
+    testWidgets('omits Creating line when worktreePath is null', (
+      tester,
+    ) async {
+      final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+      final repo = _PreparingRunRepository(
+        run: _makePrepRun(status: RunStatus.preparing, startedAt: startedAt),
+        events: <RunEvent>[
+          _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+        ],
+      );
+
+      await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+      expect(
+        find.byKey(const Key('run_detail_preparing_body')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Creating '), findsNothing);
+    });
+
+    testWidgets(
+      'transitions from preparing to running on run.started WS event',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        final session = _FakeWsSession();
+        addTearDown(session.close);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(status: RunStatus.preparing, startedAt: startedAt),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(
+          tester,
+          repo: repo,
+          clock: () => startedAt,
+          session: session,
+        );
+        expect(
+          find.byKey(const Key('run_detail_preparing_body')),
+          findsOneWidget,
+        );
+
+        session.emit(
+          WsEnvelope(
+            id: 'ws-1',
+            type: WsMessageType.runEvent,
+            payload: RunEventPayload(
+              event: _makePrepEvent(
+                'e2',
+                2,
+                RunEventType.runStarted,
+                DateTime.utc(2026, 11, 21, 4, 30, 2),
+              ),
+            ).toJson(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('run_detail_preparing_body')),
+          findsNothing,
+        );
+        expect(find.byType(RunGraphView), findsOneWidget);
+        expect(find.text('Running'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'cancelling during preparation keeps preparing body and disables Cancel',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(
+            status: RunStatus.cancelling,
+            startedAt: startedAt,
+            worktreePath: '/projects/hive/.worktrees/wt-1',
+          ),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+        expect(
+          find.byKey(const Key('run_detail_preparing_body')),
+          findsOneWidget,
+        );
+        expect(find.byType(RunGraphView), findsNothing);
+        expect(find.text('Cancelling'), findsAtLeastNWidgets(1));
+
+        final cancelBtn = tester.widget<HiveButton>(
+          find.byKey(const Key('run_detail_cancel_button')),
+        );
+        expect(cancelBtn.onPressed, isNull);
+        expect(cancelBtn.loading, isTrue);
+      },
+    );
+
+    testWidgets(
+      'preparation failure shows danger liveRegion HiveBanner and skips '
+      'run_detail_error_card',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(
+            status: RunStatus.failed,
+            startedAt: startedAt,
+            errorMessage: 'fatal: could not create worktree',
+          ),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+        final bannerFinder = find.byKey(
+          const Key('run_detail_preparation_failed_banner'),
+        );
+        expect(bannerFinder, findsOneWidget);
+        final banner = tester.widget<HiveBanner>(bannerFinder);
+        expect(banner.tone, HiveFeedbackTone.danger);
+        expect(banner.liveRegion, isTrue);
+        expect(banner.title, 'Could not create the worktree');
+
+        final codeBlock = tester.widget<HiveCodeBlock>(
+          find.descendant(
+            of: bannerFinder,
+            matching: find.byType(HiveCodeBlock),
+          ),
+        );
+        expect(codeBlock.code, 'fatal: could not create worktree');
+        expect(find.byKey(const Key('run_detail_error_card')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'live run.failed during preparation shows payload.reason in banner',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        final session = _FakeWsSession();
+        addTearDown(session.close);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(status: RunStatus.preparing, startedAt: startedAt),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(
+          tester,
+          repo: repo,
+          clock: () => startedAt,
+          session: session,
+        );
+
+        session.emit(
+          WsEnvelope(
+            id: 'ws-2',
+            type: WsMessageType.runEvent,
+            payload: RunEventPayload(
+              event: _makePrepEvent(
+                'e2',
+                2,
+                RunEventType.runFailed,
+                DateTime.utc(2026, 11, 21, 4, 30, 3),
+                payload: const <String, Object?>{
+                  'reason':
+                      'Worktree preparation interrupted by a backend restart',
+                },
+              ),
+            ).toJson(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final bannerFinder = find.byKey(
+          const Key('run_detail_preparation_failed_banner'),
+        );
+        expect(bannerFinder, findsOneWidget);
+        final codeBlock = tester.widget<HiveCodeBlock>(
+          find.descendant(
+            of: bannerFinder,
+            matching: find.byType(HiveCodeBlock),
+          ),
+        );
+        expect(
+          codeBlock.code,
+          'Worktree preparation interrupted by a backend restart',
+        );
+        expect(find.byKey(const Key('run_detail_error_card')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'normal failed run with run.started keeps run_detail_error_card',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+        final repo = _PreparingRunRepository(
+          run: _makePrepRun(
+            status: RunStatus.failed,
+            startedAt: startedAt,
+            errorMessage: 'Build script exited with 1',
+          ),
+          events: <RunEvent>[
+            _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+            _makePrepEvent('e2', 2, RunEventType.runStarted, startedAt),
+          ],
+        );
+
+        await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+        expect(find.byKey(const Key('run_detail_error_card')), findsOneWidget);
+        expect(
+          find.byKey(const Key('run_detail_preparation_failed_banner')),
+          findsNothing,
+        );
+      },
+    );
+  });
+}
+
+Run _makePrepRun({
+  required RunStatus status,
+  required DateTime startedAt,
+  String? worktreePath,
+  String? errorMessage,
+}) => Run(
+  id: 'run-prep',
+  workflowId: 'wf-1',
+  workflowName: 'Release Build',
+  workflowDefinition: Workflow(
+    id: 'wf-1',
+    name: 'Release Build',
+    nodes: const <WorkflowNode>[
+      WorkflowNode(
+        id: 'node-1',
+        type: NodeTypeId.claudeCode,
+        label: 'Build',
+        position: WorkflowPosition(x: 0, y: 0),
+      ),
+    ],
+    edges: const <WorkflowEdge>[],
+    createdAt: startedAt,
+    updatedAt: startedAt,
+  ),
+  workspaceRoot: '/projects/hive',
+  isolationMode: WorkspaceIsolationMode.worktree,
+  worktreePath: worktreePath,
+  status: status,
+  errorMessage: errorMessage,
+  startedAt: startedAt,
+);
+
+RunEvent _makePrepEvent(
+  String id,
+  int sequence,
+  RunEventType type,
+  DateTime createdAt, {
+  JsonMap payload = const <String, Object?>{},
+}) => RunEvent(
+  id: id,
+  runId: 'run-prep',
+  sequence: sequence,
+  type: type,
+  payload: payload,
+  createdAt: createdAt,
+);
+
+final class _PreparingRunRepository extends _FakeRunRepository {
+  new({required this.run, required this.events});
+
+  final Run run;
+  final List<RunEvent> events;
+
+  @override
+  Future<Result<Run>> getRun(String id) async => Success(run);
+
+  @override
+  Future<Result<RunEventsResponse>> getRunEvents(
+    String id, {
+    int? afterSequence,
+    int? limit,
+  }) async => Success(
+    RunEventsResponse(
+      items: events,
+      lastSequence: events.isEmpty ? 0 : events.last.sequence,
+    ),
+  );
 }
 
 final class _InputRunRepository extends _FakeRunRepository {
