@@ -94,12 +94,14 @@ final class _FakeActiveRunLookup implements ActiveRunLookup {
   ) async => const Success(<({String path, String? branch})>[]);
 }
 
-final class _HoldRunningUpdateRunRepository implements RunRepository {
-  new(this.inner);
+final class _HookedRunRepository implements RunRepository {
+  new(this.inner, {required this.holdStatus, this.failStatusWith});
 
   final InMemoryRunRepository inner;
-  final runningEntered = Completer<void>();
-  final releaseRunning = Completer<void>();
+  final RunStatus holdStatus;
+  final Failure? failStatusWith;
+  final statusEntered = Completer<void>();
+  final releaseStatus = Completer<void>();
 
   @override
   Future<Result<Run>> create(Run run, {WorktreeReservation? reservation}) =>
@@ -135,11 +137,14 @@ final class _HoldRunningUpdateRunRepository implements RunRepository {
     bool clearFinishedAt = false,
     bool clearErrorMessage = false,
   }) async {
-    if (status == RunStatus.running) {
-      if (!runningEntered.isCompleted) {
-        runningEntered.complete();
+    if (status == holdStatus) {
+      if (!statusEntered.isCompleted) {
+        statusEntered.complete();
       }
-      await releaseRunning.future;
+      await releaseStatus.future;
+      if (failStatusWith case final failure?) {
+        return FailureResult(failure);
+      }
     }
     return await inner.updateStatus(
       id,
@@ -221,6 +226,7 @@ void main() {
   }) {
     final preparations = RunPreparationRegistry();
     final harness = EngineHarness(
+      runsOverride: overrideRuns,
       cancelGracePeriod: cancelGracePeriod,
       preparations: preparations,
     );
@@ -358,47 +364,128 @@ void main() {
   test('race: cancel during pending updateStatus(running) hands off to engine '
       'with no ConflictFailure and no node execution', () async {
     final innerRuns = InMemoryRunRepository();
-    final hookedRuns = _HoldRunningUpdateRunRepository(innerRuns);
-    final preparations = RunPreparationRegistry();
-    final harness = EngineHarness(
-      runsOverride: hookedRuns,
-      preparations: preparations,
+    final hookedRuns = _HookedRunRepository(
+      innerRuns,
+      holdStatus: RunStatus.running,
     );
-    final runner = _BlockingNodeProcessRunner();
-    final git = GitClient(const IoProcessRunner(), tracked: runner);
-    final service = RunService(
-      runs: hookedRuns,
-      checkpoints: harness.checkpoints,
-      events: harness.events,
-      workflows: _SingleWorkflowRepository(workflow),
-      workspaces: WorkspaceService(
-        workspaces: _FakeWorkspaceRepository(workspace),
-        capabilities: WorkspaceCapabilitiesService(git),
-      ),
-      worktrees: WorktreeService(
-        git: git,
-        activeRuns: _FakeActiveRunLookup(),
-        worktreesDir: worktreesDir.path,
-      ),
-      engine: harness.engine,
-      attachments: harness.attachments,
-      processTreeKiller: harness.killer,
-      preparations: preparations,
-    );
+    final f = buildFixture(overrideRuns: hookedRuns);
 
-    final started = (await service.startRun(startReq())).valueOrNull!;
-    await runner.entered.future;
-    runner.complete(const ProcessExecutionResult(exitCode: 0));
-    await hookedRuns.runningEntered.future;
+    final started = (await f.service.startRun(startReq())).valueOrNull!;
+    await f.runner.entered.future;
+    f.runner.complete(const ProcessExecutionResult(exitCode: 0));
+    await hookedRuns.statusEntered.future;
 
-    final cancelFuture = service.cancelRun(started.id);
-    hookedRuns.releaseRunning.complete();
+    final cancelFuture = f.service.cancelRun(started.id);
+    hookedRuns.releaseStatus.complete();
     final cancelResult = await cancelFuture;
-    await service.waitForActiveExecutions();
+    await f.service.waitForActiveExecutions();
 
     expect(cancelResult, isA<Success<Run>>());
     expect(cancelResult.valueOrNull!.status, RunStatus.cancelled);
-    expect(harness.script.runsOf('n1'), 0);
+    expect(f.harness.script.runsOf('n1'), 0);
+  });
+
+  test(
+    'cancel repeats killTree when git is tracked only after the first kill',
+    () async {
+      final f = buildFixture(
+        cancelGracePeriod: const Duration(milliseconds: 500),
+      );
+      addTearDown(f.runner.complete);
+      var killCount = 0;
+      f.harness.killer.onKill = (_, _) {
+        killCount++;
+        if (killCount >= 2) {
+          f.runner.complete();
+        }
+      };
+
+      final started = (await f.service.startRun(startReq())).valueOrNull!;
+      await f.runner.entered.future;
+
+      final cancelled = await f.service.cancelRun(started.id);
+      expect(killCount, greaterThanOrEqualTo(2));
+      expect(cancelled, isA<Success<Run>>());
+      expect(cancelled.valueOrNull!.status, RunStatus.cancelled);
+
+      await f.service.waitForActiveExecutions();
+      expect(
+        await _branchExists(repoDir.path, started.worktreeBranch!),
+        isFalse,
+      );
+      expect(Directory(started.worktreePath!).existsSync(), isFalse);
+    },
+  );
+
+  test(
+    'race: cancel during failed-preparation cleanup returns ConflictFailure',
+    () async {
+      final innerRuns = InMemoryRunRepository();
+      final hookedRuns = _HookedRunRepository(
+        innerRuns,
+        holdStatus: RunStatus.failed,
+      );
+      final f = buildFixture(overrideRuns: hookedRuns);
+
+      final started = (await f.service.startRun(startReq())).valueOrNull!;
+      await f.runner.entered.future;
+      f.runner.complete(
+        const ProcessExecutionResult(exitCode: 128, stderr: 'fatal: hook'),
+      );
+      await hookedRuns.statusEntered.future;
+
+      final cancelFuture = f.service.cancelRun(started.id);
+      hookedRuns.releaseStatus.complete();
+      final cancelResult = await cancelFuture;
+      await f.service.waitForActiveExecutions();
+
+      expect(cancelResult, isA<FailureResult<Run>>());
+      final failure = (cancelResult as FailureResult<Run>).failure;
+      expect(failure, isA<ConflictFailure>());
+      expect(failure.message, contains('finished as failed'));
+
+      final stored = (await innerRuns.getById(started.id)).valueOrNull!;
+      expect(stored.status, RunStatus.failed);
+      expect(
+        await _branchExists(repoDir.path, started.worktreeBranch!),
+        isFalse,
+      );
+      expect(Directory(started.worktreePath!).existsSync(), isFalse);
+    },
+  );
+
+  test('updateStatus(running) failure during hand-off fails run, discards '
+      'worktree and unblocks waiting cancel', () async {
+    final innerRuns = InMemoryRunRepository();
+    final hookedRuns = _HookedRunRepository(
+      innerRuns,
+      holdStatus: RunStatus.running,
+      failStatusWith: const PersistenceFailure('db down'),
+    );
+    final f = buildFixture(overrideRuns: hookedRuns);
+
+    final started = (await f.service.startRun(startReq())).valueOrNull!;
+    await f.runner.entered.future;
+    f.runner.complete(const ProcessExecutionResult(exitCode: 0));
+    await hookedRuns.statusEntered.future;
+
+    final cancelFuture = f.service.cancelRun(started.id);
+    hookedRuns.releaseStatus.complete();
+    final cancelResult = await cancelFuture;
+    await f.service.waitForActiveExecutions();
+
+    expect(cancelResult, isA<FailureResult<Run>>());
+    expect(
+      (cancelResult as FailureResult<Run>).failure,
+      isA<ConflictFailure>(),
+    );
+
+    final stored = (await innerRuns.getById(started.id)).valueOrNull!;
+    expect(stored.status, RunStatus.failed);
+    expect(stored.errorMessage, contains('db down'));
+    expect(f.harness.script.runsOf('n1'), 0);
+    expect(await _branchExists(repoDir.path, started.worktreeBranch!), isFalse);
+    expect(Directory(started.worktreePath!).existsSync(), isFalse);
   });
 
   test('concurrent duplicate cancels return the same cancelled run', () async {

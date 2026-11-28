@@ -937,24 +937,37 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       payload: <String, Object?>{'from': from, if (retry) 'retry': true},
     );
 
-    final killer = _processTreeKiller;
-    final killResult = killer == null
-        ? const FailureResult<void>(
-            UnexpectedFailure('Process tree killer is not configured.'),
-          )
-        : await killer.killTree(runId: id);
-
-    String? unconfirmedMessage;
-    if (killResult case FailureResult<void>(:final failure)) {
-      unconfirmedMessage = failure.message;
-    }
-
     final grace = _engine?.cancelGracePeriod ?? const Duration(seconds: 10);
-    try {
-      await p.gitDone.future.timeout(grace);
-    } on TimeoutException {
-      unconfirmedMessage ??=
-          'Timed out waiting for preparation process to exit.';
+    const pollInterval = Duration(milliseconds: 25);
+    String? unconfirmedMessage;
+    final killer = _processTreeKiller;
+    if (killer == null) {
+      unconfirmedMessage = 'Process tree killer is not configured.';
+    } else {
+      final elapsed = Stopwatch()..start();
+      while (true) {
+        final killResult = await killer.killTree(runId: id);
+        if (killResult case FailureResult<void>(:final failure)) {
+          unconfirmedMessage = failure.message;
+          break;
+        }
+        if (p.gitDone.isCompleted) {
+          break;
+        }
+        final remaining = grace - elapsed.elapsed;
+        if (remaining <= Duration.zero) {
+          unconfirmedMessage =
+              'Timed out waiting for preparation process to exit.';
+          break;
+        }
+        final step = remaining < pollInterval ? remaining : pollInterval;
+        try {
+          await p.gitDone.future.timeout(step);
+          break;
+        } on TimeoutException {
+          // Git may be tracked only after the previous killTree; retry.
+        }
+      }
     }
 
     final now = _now().toUtc();
