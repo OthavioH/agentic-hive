@@ -50,6 +50,14 @@ final class InMemoryRunRepository implements RunRepository {
   }
 
   @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async {
+    if (!runs.containsKey(runId)) {
+      return FailureResult(NotFoundFailure('Run "$runId" not found.'));
+    }
+    return Success(reservations[runId]);
+  }
+
+  @override
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids) async =>
       Success({for (final id in ids) id: ?runs[id]});
 

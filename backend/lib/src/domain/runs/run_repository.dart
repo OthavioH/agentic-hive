@@ -11,6 +11,10 @@ abstract interface class RunRepository {
   /// Loads a run by [id], or returns `NotFoundFailure`.
   Future<Result<Run>> getById(String id);
 
+  /// Loads the persisted [WorktreeReservation] for [runId], or `null` when
+  /// none was recorded. Returns `NotFoundFailure` when [runId] does not exist.
+  Future<Result<WorktreeReservation?>> getReservation(String runId);
+
   /// Loads every existing run whose id is in [ids], keyed by id.
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids);
 

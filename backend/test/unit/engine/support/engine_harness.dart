@@ -9,7 +9,9 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/human_pause_gateway.dart';
 import 'package:agentic_hive_backend/src/domain/runs/pausing_human_approval_port.dart';
+import 'package:agentic_hive_backend/src/domain/runs/run_preparation_registry.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
+import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 import 'fake_ports.dart';
@@ -96,7 +98,9 @@ final class EngineHarness {
     ChildRunPort Function()? childRuns,
     void Function(NodeRegistry registry)? registerNodes,
     bool registerFakeCommand = true,
-  }) {
+    RunRepository? runsOverride,
+    RunPreparationRegistry? preparations,
+  }) : _runs = runsOverride {
     snapshots.clock = tick;
     final registry = NodeRegistry()
       ..register(
@@ -117,7 +121,7 @@ final class EngineHarness {
     }
     registerNodes?.call(registry);
     recovery = RunRecoveryService(
-      runs: runs,
+      runs: _runs ?? runs,
       checkpoints: checkpoints,
       attachments: attachments,
       generateId: nextId,
@@ -125,7 +129,7 @@ final class EngineHarness {
     );
     engine = GraphEngine(
       registry: registry,
-      runs: runs,
+      runs: _runs ?? runs,
       checkpoints: checkpoints,
       events: events,
       recovery: recovery,
@@ -134,6 +138,7 @@ final class EngineHarness {
       processTreeKiller: killer,
       pauses: pauses,
       attachments: attachments,
+      preparations: preparations,
       maxConcurrency: maxConcurrency,
       circuitBreakerThreshold: circuitBreakerThreshold,
       cancelGracePeriod: cancelGracePeriod,
@@ -141,6 +146,8 @@ final class EngineHarness {
       now: tick,
     );
   }
+
+  final RunRepository? _runs;
 
   /// Script for the fake nodes.
   final NodeScript script = NodeScript();

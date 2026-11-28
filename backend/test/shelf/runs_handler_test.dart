@@ -43,6 +43,10 @@ final class _FakeRunRepository implements RunRepository {
       Success({for (final id in ids) id: ?store[id]});
 
   @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async =>
+      const Success(null);
+
+  @override
   Future<Result<List<String>>> delete(String id) async {
     final existing = store[id];
     if (existing == null) {
