@@ -1384,6 +1384,11 @@ void main() {
           );
           await tester.pumpAndSettle();
 
+          expect(
+            find.byKey(const Key('tree_worktree_preparing_ws-1_wt-prep')),
+            findsOneWidget,
+          );
+
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(tester, meetsGuideline(textContrastGuideline));
 

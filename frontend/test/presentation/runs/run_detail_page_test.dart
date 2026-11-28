@@ -979,6 +979,11 @@ void main() {
 
           await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
 
+          expect(
+            find.byKey(const Key('run_detail_preparation_failed_banner')),
+            findsOneWidget,
+          );
+
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(tester, meetsGuideline(textContrastGuideline));
 
