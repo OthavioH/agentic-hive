@@ -17,6 +17,7 @@ import 'package:agentic_hive_backend/src/domain/runs/run_attachment_store.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_canceller.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_log_store.dart';
+import 'package:agentic_hive_backend/src/domain/runs/run_preparation_registry.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/snapshot_service.dart';
@@ -226,6 +227,7 @@ final class GraphEngine implements RunCanceller {
     this._pauses,
     this._logStore,
     this._attachments,
+    this._preparations,
     this.maxConcurrency = defaultMaxConcurrency,
     this.circuitBreakerThreshold = defaultCircuitBreakerThreshold,
     this.cancelGracePeriod = const Duration(seconds: 10),
@@ -261,6 +263,7 @@ final class GraphEngine implements RunCanceller {
   final PauseRepository? _pauses;
   final RunLogStore? _logStore;
   final RunAttachmentStore? _attachments;
+  final RunPreparationRegistry? _preparations;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -585,6 +588,7 @@ final class GraphEngine implements RunCanceller {
   /// of a misleading success.
   @override
   Future<Result<Run>> cancel(String runId) async {
+    if (_preparations?.cancel(runId) case final pending?) return await pending;
     final executing = _active[runId];
     if (executing != null) {
       executing.cancelRequested = true;
@@ -605,8 +609,8 @@ final class GraphEngine implements RunCanceller {
         case RunStatus.preparing:
           return FailureResult(
             ConflictFailure(
-              'Run "$runId" is preparing; cancelling a preparation is not '
-              'supported yet.',
+              'Run "$runId" is preparing but this backend does not own its '
+              'preparation.',
             ),
           );
         case RunStatus.paused || RunStatus.interrupted:

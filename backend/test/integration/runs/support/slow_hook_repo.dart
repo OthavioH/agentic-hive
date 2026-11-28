@@ -12,6 +12,7 @@ final class SlowHookRepo {
     required this.dir,
     required this._enteredFile,
     required this._releaseFile,
+    required this._survivedFile,
   });
 
   /// The root directory of the temporary git repository.
@@ -19,6 +20,7 @@ final class SlowHookRepo {
 
   final File _enteredFile;
   final File _releaseFile;
+  final File _survivedFile;
 
   /// Creates a temp git repo (`init -b main`, user config, one commit of
   /// `a.txt`) whose `post-checkout` hook blocks until [release] is called or
@@ -33,6 +35,7 @@ final class SlowHookRepo {
     final controlDir = await createTempDir();
     final enteredFile = File(p.join(controlDir.path, 'entered'));
     final releaseFile = File(p.join(controlDir.path, 'release'));
+    final survivedFile = File(p.join(controlDir.path, 'survived'));
 
     await _git(dir.path, ['init', '-b', 'main']);
     await _git(dir.path, ['config', 'user.email', 't@example.com']);
@@ -44,6 +47,7 @@ final class SlowHookRepo {
     // sh needs POSIX separators on Windows (Git for Windows bundled sh).
     final enteredPosix = enteredFile.path.replaceAll(r'\', '/');
     final releasePosix = releaseFile.path.replaceAll(r'\', '/');
+    final survivedPosix = survivedFile.path.replaceAll(r'\', '/');
     final ticks = maxBlock.inMilliseconds ~/ 100;
 
     final hookPath = p.join(dir.path, '.git', 'hooks', 'post-checkout');
@@ -55,6 +59,7 @@ final class SlowHookRepo {
       ": > '$enteredPosix'",
       'i=0',
       whileLine,
+      ": > '$survivedPosix'",
       ...beforeExit,
       'exit $hookExitCode',
       '',
@@ -73,6 +78,7 @@ final class SlowHookRepo {
       dir: dir,
       enteredFile: enteredFile,
       releaseFile: releaseFile,
+      survivedFile: survivedFile,
     );
     // Registered after createTempDir so LIFO teardown releases the hook first.
     addTearDown(repo.release);
@@ -81,6 +87,9 @@ final class SlowHookRepo {
 
   /// Whether the `post-checkout` hook has started executing.
   bool get hookEntered => _enteredFile.existsSync();
+
+  /// Whether the `post-checkout` hook ran past its wait loop and reached exit.
+  bool get hookSurvived => _survivedFile.existsSync();
 
   /// Completes once the hook has started; throws [TimeoutException] on
   /// [timeout].

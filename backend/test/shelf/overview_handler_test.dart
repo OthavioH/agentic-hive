@@ -41,6 +41,10 @@ final class _FakeRunRepository implements RunRepository {
       FailureResult(NotFoundFailure('Run "$id" not found.'));
 
   @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async =>
+      const Success(null);
+
+  @override
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids) async =>
       const Success(<String, Run>{});
 

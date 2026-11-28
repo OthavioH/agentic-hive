@@ -103,6 +103,7 @@ import 'package:agentic_hive_backend/src/domain/runs/process_tree_killer.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_attachment_store.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_log_store.dart';
+import 'package:agentic_hive_backend/src/domain/runs/run_preparation_registry.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
@@ -532,10 +533,18 @@ Future<void> registerDependencies(
       () => RunRecoveryService(
         runs: di<RunRepository>(),
         checkpoints: di<CheckpointRepository>(),
+        events: di<RunEventRepository>(),
+        worktrees: di<WorktreeService>(),
         attachments: di<RunAttachmentStore>(),
       ),
-      dependsOn: [RunRepository, CheckpointRepository],
+      dependsOn: [
+        RunRepository,
+        CheckpointRepository,
+        RunEventRepository,
+        WorktreeService,
+      ],
     )
+    ..registerSingleton<RunPreparationRegistry>(RunPreparationRegistry())
     ..registerSingletonWithDependencies<GraphEngine>(
       () => GraphEngine(
         registry: di<NodeRegistry>(),
@@ -549,6 +558,7 @@ Future<void> registerDependencies(
         pauses: di<PauseRepository>(),
         logStore: di<RunLogStore>(),
         attachments: di<RunAttachmentStore>(),
+        preparations: di<RunPreparationRegistry>(),
       ),
       dependsOn: [
         RunRepository,
@@ -577,6 +587,8 @@ Future<void> registerDependencies(
         transcripts: di<RunTranscriptService>(),
         attachments: di<RunAttachmentStore>(),
         deletions: di<WorkflowDeletionRegistry>(),
+        processTreeKiller: di<ProcessTreeKiller>(),
+        preparations: di<RunPreparationRegistry>(),
         pathContext: platformPaths.context,
       ),
       dependsOn: [

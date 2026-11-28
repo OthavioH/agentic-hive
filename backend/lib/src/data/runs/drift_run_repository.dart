@@ -81,6 +81,40 @@ final class DriftRunRepository implements RunRepository {
   }
 
   @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async {
+    try {
+      final query = _db.selectOnly(_db.runs)
+        ..addColumns([
+          _db.runs.worktreeBranchCreated,
+          _db.runs.worktreeBaseCommit,
+        ])
+        ..where(_db.runs.id.equals(runId));
+      final row = await query.getSingleOrNull();
+      if (row == null) {
+        return FailureResult(NotFoundFailure('Run "$runId" not found.'));
+      }
+      final baseCommit = row.read(_db.runs.worktreeBaseCommit);
+      if (baseCommit == null) {
+        return const Success(null);
+      }
+      final createdBranch = row.read(_db.runs.worktreeBranchCreated) ?? false;
+      return Success(
+        WorktreeReservation(
+          createdBranch: createdBranch,
+          baseCommit: baseCommit,
+        ),
+      );
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to load worktree reservation for run "$runId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids) async {
     final uniqueIds = ids.toSet().toList(growable: false);
     if (uniqueIds.isEmpty) {

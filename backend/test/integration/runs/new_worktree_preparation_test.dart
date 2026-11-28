@@ -399,9 +399,6 @@ void main() {
         409,
       );
 
-      // Cancel while preparing -> 409 (interim behaviour until #290).
-      expect((await http.post('/api/v1/runs/$runId/cancel')).statusCode, 409);
-
       // Release hook and verify normal completion.
       repo.release();
       await waitUntilRunStatus(http, runId, const {'succeeded'});
