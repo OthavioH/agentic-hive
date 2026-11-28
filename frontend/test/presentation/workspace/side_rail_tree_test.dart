@@ -1353,5 +1353,51 @@ void main() {
         expect(find.text('Worktree is preparing.'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'preparing worktree row passes accessibility guidelines and target sizes',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          workspaceRepo
+            ..workspaces = <Workspace>[makeWorkspace()]
+            ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+              makeWorktree(),
+              makeWorktree(
+                id: 'wt-prep',
+                name: 'wt-prep',
+                path: '/data/worktrees/ws-1/wt-prep',
+                isPrimary: false,
+                branch: 'feature/prep',
+              ).copyWith(isPreparing: true),
+            ];
+
+          await tester.pumpWidget(
+            _buildRouterApp(
+              workspaceRepo: workspaceRepo,
+              selectionStore: selectionStore,
+              runsRepo: runsRepo,
+              pauseRepo: pauseRepo,
+              fixedNow: fixedNow,
+              changes: changes,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+          final rowFinder = find.byKey(const Key('tree_worktree_ws-1_wt-prep'));
+          final removeFinder = find.byKey(
+            const Key('tree_remove_worktree_ws-1_wt-prep'),
+          );
+          expect(tester.getSize(rowFinder).height, greaterThanOrEqualTo(28));
+          expect(tester.getSize(removeFinder).width, greaterThanOrEqualTo(28));
+          expect(tester.getSize(removeFinder).height, greaterThanOrEqualTo(28));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }

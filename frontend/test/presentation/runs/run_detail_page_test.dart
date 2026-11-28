@@ -900,6 +900,96 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'preparing state passes accessibility guidelines, target sizes, and '
+      'Back -> Cancel focus order',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+          final repo = _PreparingRunRepository(
+            run: _makePrepRun(
+              status: RunStatus.preparing,
+              startedAt: startedAt,
+              worktreePath: '/projects/hive/.worktrees/wt-1',
+            ),
+            events: <RunEvent>[
+              _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+            ],
+          );
+
+          await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+          final backFinder = find.byKey(const Key('run_detail_back_button'));
+          final cancelFinder = find.byKey(
+            const Key('run_detail_cancel_button'),
+          );
+          expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
+          expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
+          expect(tester.getSize(cancelFinder).width, greaterThanOrEqualTo(28));
+          expect(tester.getSize(cancelFinder).height, greaterThanOrEqualTo(28));
+
+          bool hasFocusInside(Key key) {
+            final ctx = FocusManager.instance.primaryFocus?.context;
+            if (ctx == null) return false;
+            var matched = false;
+            ctx.visitAncestorElements((element) {
+              if (element.widget.key == key) {
+                matched = true;
+                return false;
+              }
+              return true;
+            });
+            return matched;
+          }
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(hasFocusInside(const Key('run_detail_back_button')), isTrue);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(hasFocusInside(const Key('run_detail_cancel_button')), isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'preparation failure passes accessibility guidelines and target sizes',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+          final repo = _PreparingRunRepository(
+            run: _makePrepRun(
+              status: RunStatus.failed,
+              startedAt: startedAt,
+              errorMessage: 'fatal: could not create worktree',
+            ),
+            events: <RunEvent>[
+              _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+            ],
+          );
+
+          await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+          final backFinder = find.byKey(const Key('run_detail_back_button'));
+          expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
+          expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }
 

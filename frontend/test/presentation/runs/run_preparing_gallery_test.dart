@@ -21,6 +21,7 @@ import 'package:agentic_hive_frontend/domain/workspace/workspace_tree_changes_so
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/runs/pages/run_detail_page.dart';
 import 'package:agentic_hive_frontend/presentation/runs/pages/runs_page.dart';
+import 'package:agentic_hive_frontend/presentation/runs/widgets/start_run_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_tree.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -722,7 +723,7 @@ void main() {
               FakeWorkspaceSettingsRepository(),
             ),
             sideRailTreeClockProvider.overrideWithValue(
-              () => DateTime.utc(2026, 11, 21, 10, 1, 5),
+              () => DateTime.utc(2026, 11, 21, 10, 0, 1),
             ),
             backendWebSocketSessionProvider.overrideWithValue(ws),
             backendWsMessagesProvider.overrideWith((_) => ws.messages),
@@ -745,9 +746,13 @@ void main() {
       await tester.tap(find.byKey(const Key('runs_new_button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('start_run_confirm_button')));
-      await tester.pump();
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(StartRunDialog), findsNothing);
+      expect(
+        find.byKey(const Key('run_detail_preparing_body')),
+        findsOneWidget,
+      );
 
       await _saveCapture(
         tester,
