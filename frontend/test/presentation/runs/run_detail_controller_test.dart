@@ -1205,6 +1205,167 @@ void main() {
       expect(state.ranOnByNodeId, isEmpty);
     });
   });
+
+  group('RunDetailState preparation getters', () {
+    final now = DateTime.utc(2026, 11, 21, 4, 30);
+
+    Run makeRun({required RunStatus status, String? errorMessage}) => Run(
+      id: 'run-prep',
+      workflowId: 'wf-1',
+      workflowName: 'PR Review',
+      workflowDefinition: Workflow(
+        id: 'wf-1',
+        name: 'PR Review',
+        nodes: const <WorkflowNode>[],
+        edges: const <WorkflowEdge>[],
+        createdAt: now,
+        updatedAt: now,
+      ),
+      workspaceId: 'ws-1',
+      workspaceRoot: '/repo',
+      status: status,
+      errorMessage: errorMessage,
+      startedAt: now,
+    );
+
+    RunEvent makeEvent(
+      String id,
+      int seq,
+      RunEventType type, {
+      JsonMap payload = const <String, Object?>{},
+    }) => RunEvent(
+      id: id,
+      runId: 'run-prep',
+      sequence: seq,
+      type: type,
+      payload: payload,
+      createdAt: now,
+    );
+
+    test('isPreparationUnfinished is true for preparing status or '
+        'run.preparing without run.started', () {
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.preparing),
+          events: const <RunEvent>[],
+          checkpoints: const <Checkpoint>[],
+        ).isPreparationUnfinished,
+        isTrue,
+      );
+
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.cancelling),
+          events: <RunEvent>[makeEvent('e1', 1, RunEventType.runPreparing)],
+          checkpoints: const <Checkpoint>[],
+        ).isPreparationUnfinished,
+        isTrue,
+      );
+
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.cancelling),
+          events: <RunEvent>[
+            makeEvent('e1', 1, RunEventType.runPreparing),
+            makeEvent('e2', 2, RunEventType.runStarted),
+          ],
+          checkpoints: const <Checkpoint>[],
+        ).isPreparationUnfinished,
+        isFalse,
+      );
+
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.failed, errorMessage: 'boom'),
+          events: const <RunEvent>[],
+          checkpoints: const <Checkpoint>[],
+        ).isPreparationUnfinished,
+        isFalse,
+      );
+    });
+
+    test('preparationFailureMessage prefers non-empty errorMessage, '
+        'falls back to last run.failed reason, else null', () {
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.failed, errorMessage: 'fatal: git'),
+          events: <RunEvent>[
+            makeEvent('e1', 1, RunEventType.runPreparing),
+            makeEvent(
+              'e2',
+              2,
+              RunEventType.runFailed,
+              payload: const <String, Object?>{'reason': 'ignored'},
+            ),
+          ],
+          checkpoints: const <Checkpoint>[],
+        ).preparationFailureMessage,
+        'fatal: git',
+      );
+
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.failed, errorMessage: ''),
+          events: <RunEvent>[
+            makeEvent('e1', 1, RunEventType.runPreparing),
+            makeEvent(
+              'e2',
+              2,
+              RunEventType.runFailed,
+              payload: const <String, Object?>{'reason': 'first'},
+            ),
+            makeEvent(
+              'e3',
+              3,
+              RunEventType.runFailed,
+              payload: const <String, Object?>{'reason': 'last reason'},
+            ),
+          ],
+          checkpoints: const <Checkpoint>[],
+        ).preparationFailureMessage,
+        'last reason',
+      );
+
+      // Normal failure (after run.started) returns null.
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.failed, errorMessage: 'node failed'),
+          events: <RunEvent>[
+            makeEvent('e1', 1, RunEventType.runPreparing),
+            makeEvent('e2', 2, RunEventType.runStarted),
+          ],
+          checkpoints: const <Checkpoint>[],
+        ).preparationFailureMessage,
+        isNull,
+      );
+
+      // Non-failed status or empty reason returns null.
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.preparing),
+          events: <RunEvent>[makeEvent('e1', 1, RunEventType.runPreparing)],
+          checkpoints: const <Checkpoint>[],
+        ).preparationFailureMessage,
+        isNull,
+      );
+      expect(
+        RunDetailState(
+          run: makeRun(status: RunStatus.failed),
+          events: <RunEvent>[
+            makeEvent('e1', 1, RunEventType.runPreparing),
+            makeEvent(
+              'e2',
+              2,
+              RunEventType.runFailed,
+              payload: const <String, Object?>{'reason': ''},
+            ),
+          ],
+          checkpoints: const <Checkpoint>[],
+        ).preparationFailureMessage,
+        isNull,
+      );
+    });
+  });
 }
 
 final class _LiveFakeRunRepository extends _FakeRunRepository {

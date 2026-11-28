@@ -158,6 +158,22 @@ abstract final class RunL10n {
     return '${duration.inMilliseconds}ms';
   }
 
+  /// Formats [elapsed] as `m:ss` under one hour or `h:mm:ss` from one hour up.
+  ///
+  /// Negative durations are clamped to `0:00`.
+  static String formatElapsedClock(Duration elapsed) {
+    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      final mm = minutes.toString().padLeft(2, '0');
+      return '$hours:$mm:$ss';
+    }
+    return '$minutes:$ss';
+  }
+
   /// Formats an attachment byte count in KB or MB.
   static String formatAttachmentSize(AppLocalizations l10n, int bytes) {
     // shortcut: toStringAsFixed is not locale-aware; use NumberFormat when a

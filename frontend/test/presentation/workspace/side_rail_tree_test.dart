@@ -1,3 +1,7 @@
+// Uses textContrastGuideline, which breaks if another bundled test loads fonts.
+@Tags(['skip_very_good_optimization'])
+library;
+
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
@@ -1239,6 +1243,169 @@ void main() {
           ),
           findsNothing,
         );
+      },
+    );
+  });
+
+  group('preparing worktree', () {
+    testWidgets(
+      'shows Preparing badge and semantic label while hiding broken, dirty, '
+      'and Start Run',
+      (tester) async {
+        workspaceRepo
+          ..workspaces = <Workspace>[makeWorkspace()]
+          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+            makeWorktree(),
+            makeWorktree(
+              id: 'wt-prep',
+              name: 'wt-prep',
+              path: '/data/worktrees/ws-1/wt-prep',
+              isPrimary: false,
+              branch: 'feature/prep',
+            ).copyWith(
+              isPreparing: true,
+              isBroken: true,
+              hasUncommittedChanges: true,
+            ),
+          ];
+
+        await tester.pumpWidget(
+          _buildRouterApp(
+            workspaceRepo: workspaceRepo,
+            selectionStore: selectionStore,
+            runsRepo: runsRepo,
+            pauseRepo: pauseRepo,
+            fixedNow: fixedNow,
+            changes: changes,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final badgeFinder = find.byKey(
+          const Key('tree_worktree_preparing_ws-1_wt-prep'),
+        );
+        expect(badgeFinder, findsOneWidget);
+        final badge = tester.widget<HiveBadge>(badgeFinder);
+        expect(badge.label, 'Preparing');
+        expect(badge.tone, HiveBadgeTone.info);
+        expect(badge.semanticLabel, 'Worktree is being created');
+
+        final item = tester.widget<HiveTreeItem>(
+          find.byKey(const Key('tree_worktree_ws-1_wt-prep')),
+        );
+        expect(item.semanticLabel, contains('Worktree is being created'));
+
+        expect(
+          find.byKey(const Key('tree_worktree_broken_ws-1_wt-prep')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('tree_worktree_dirty_ws-1_wt-prep')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('tree_start_run_ws-1_wt-prep')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('tree_remove_worktree_ws-1_wt-prep')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      '409 on preparing worktree remove shows conflict toast and never offers '
+      'force remove',
+      (tester) async {
+        workspaceRepo
+          ..workspaces = <Workspace>[makeWorkspace()]
+          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+            makeWorktree(),
+            makeWorktree(
+              id: 'wt-prep',
+              name: 'wt-prep',
+              path: '/data/worktrees/ws-1/wt-prep',
+              isPrimary: false,
+              branch: 'feature/prep',
+            ).copyWith(isPreparing: true, hasUncommittedChanges: true),
+          ]
+          ..removeWorktreeResult = const FailureResult<RemoveWorktreeResponse>(
+            BackendFailure('Worktree is preparing.', statusCode: 409),
+          );
+
+        await tester.pumpWidget(
+          _buildRouterApp(
+            workspaceRepo: workspaceRepo,
+            selectionStore: selectionStore,
+            runsRepo: runsRepo,
+            pauseRepo: pauseRepo,
+            fixedNow: fixedNow,
+            changes: changes,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('tree_remove_worktree_ws-1_wt-prep')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Worktree has uncommitted changes'), findsNothing);
+        expect(find.text('Worktree is preparing.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'preparing worktree row passes accessibility guidelines and target sizes',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          workspaceRepo
+            ..workspaces = <Workspace>[makeWorkspace()]
+            ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+              makeWorktree(),
+              makeWorktree(
+                id: 'wt-prep',
+                name: 'wt-prep',
+                path: '/data/worktrees/ws-1/wt-prep',
+                isPrimary: false,
+                branch: 'feature/prep',
+              ).copyWith(isPreparing: true),
+            ];
+
+          await tester.pumpWidget(
+            _buildRouterApp(
+              workspaceRepo: workspaceRepo,
+              selectionStore: selectionStore,
+              runsRepo: runsRepo,
+              pauseRepo: pauseRepo,
+              fixedNow: fixedNow,
+              changes: changes,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('tree_worktree_preparing_ws-1_wt-prep')),
+            findsOneWidget,
+          );
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+          final rowFinder = find.byKey(const Key('tree_worktree_ws-1_wt-prep'));
+          final removeFinder = find.byKey(
+            const Key('tree_remove_worktree_ws-1_wt-prep'),
+          );
+          expect(tester.getSize(rowFinder).height, greaterThanOrEqualTo(28));
+          expect(tester.getSize(removeFinder).width, greaterThanOrEqualTo(28));
+          expect(tester.getSize(removeFinder).height, greaterThanOrEqualTo(28));
+        } finally {
+          handle.dispose();
+        }
       },
     );
   });
