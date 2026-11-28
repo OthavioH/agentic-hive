@@ -23,6 +23,24 @@ final class _FakeLookup implements ActiveRunLookup {
       Success(folders);
 }
 
+final class _RecordingRunner implements ProcessRunner {
+  final calls = <List<String>>[];
+
+  @override
+  Future<ProcessRunResult> run(
+    String executable,
+    List<String> arguments, {
+    required Duration timeout,
+  }) async {
+    calls.add(arguments);
+    return await const IoProcessRunner().run(
+      executable,
+      arguments,
+      timeout: timeout,
+    );
+  }
+}
+
 final class _FailingRemoveRunner implements ProcessRunner {
   new({required this.deleteFolder, this.unregisterRepo});
 
@@ -514,5 +532,150 @@ void main() {
       },
       testOn: 'posix',
     );
+  });
+
+  group('find', () {
+    test('returns a created worktree by id', () async {
+      final created = (await service.create(
+        target(),
+        const CreateWorktreeRequest(name: 'wt-1', branch: 'feat/wt-1'),
+      )).valueOrNull!;
+
+      final result = await service.find(target(), 'wt-1');
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.id, 'wt-1');
+      expect(found.path, created.path);
+      expect(found.branch, 'feat/wt-1');
+      expect(found.isBroken, isFalse);
+      expect(found.isPrimary, isFalse);
+    });
+
+    test('returns the primary checkout for primaryWorktreeId', () async {
+      final result = await service.find(target(), primaryWorktreeId);
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.id, primaryWorktreeId);
+      expect(found.isPrimary, isTrue);
+      expect(p.equals(found.path, repo.path), isTrue);
+    });
+
+    test(
+      'returns null for unknown id, non-git workspace, or deleted folder',
+      () async {
+        final unknown = await service.find(target(), 'does-not-exist');
+        expect(unknown.isSuccess, isTrue);
+        expect(unknown.valueOrNull, isNull);
+
+        final nonGit = await service.find(
+          target().copyWith(isGit: false),
+          'wt-1',
+        );
+        expect(nonGit.isSuccess, isTrue);
+        expect(nonGit.valueOrNull, isNull);
+
+        final created = (await service.create(
+          target(),
+          const CreateWorktreeRequest(name: 'deleted-wt'),
+        )).valueOrNull!;
+        Directory(created.path).deleteSync(recursive: true);
+
+        final deleted = await service.find(target(), 'deleted-wt');
+        expect(deleted.isSuccess, isTrue);
+        expect(deleted.valueOrNull, isNull);
+      },
+    );
+
+    test('reports a broken worktree as broken and dirty', () async {
+      final created = (await service.create(
+        target(),
+        const CreateWorktreeRequest(name: 'wt-1'),
+      )).valueOrNull!;
+      breakWorktree(created.path);
+
+      final result = await service.find(target(), 'wt-1');
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.isBroken, isTrue);
+      expect(found.hasUncommittedChanges, isTrue);
+    });
+
+    test('does not inspect other worktrees', () async {
+      final runner = _RecordingRunner();
+      final recordedService = WorktreeService(
+        git: GitClient(runner),
+        activeRuns: lookup,
+        worktreesDir: p.join(root.path, 'worktrees'),
+      );
+      await recordedService.create(
+        target(),
+        const CreateWorktreeRequest(name: 'wt-1'),
+      );
+      final wt2 = (await recordedService.create(
+        target(),
+        const CreateWorktreeRequest(name: 'wt-2'),
+      )).valueOrNull!;
+      breakWorktree(wt2.path);
+      runner.calls.clear();
+
+      final result = await recordedService.find(target(), 'wt-1');
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.isBroken, isFalse);
+      final listCalls = runner.calls.where(
+        (c) => c.contains('worktree') && c.contains('list'),
+      );
+      final statusCalls = runner.calls.where((c) => c.contains('status'));
+      expect(listCalls, hasLength(1));
+      expect(statusCalls.length, lessThanOrEqualTo(1));
+      expect(
+        runner.calls.any((c) => c.any((arg) => arg.contains(wt2.path))),
+        isFalse,
+      );
+    });
+
+    test('skips a stale entry whose folder was deleted and returns the live '
+        'worktree with the same id', () async {
+      await service.create(
+        target().copyWith(id: 'ws-old'),
+        const CreateWorktreeRequest(name: 'wt-1', branch: 'old-branch'),
+      );
+      await service.create(
+        target().copyWith(id: 'ws-new'),
+        const CreateWorktreeRequest(name: 'wt-1', branch: 'new-branch'),
+      );
+      final matching = (await service.list(target())).valueOrNull!
+          .where((w) => w.id == 'wt-1')
+          .toList();
+      expect(matching, hasLength(2));
+      final stale = matching.first;
+      final live = matching.last;
+      Directory(stale.path).deleteSync(recursive: true);
+
+      final result = await service.find(target(), 'wt-1');
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.id, 'wt-1');
+      expect(p.equals(found.path, live.path), isTrue);
+      expect(found.branch, live.branch);
+      expect(found.isBroken, isFalse);
+    });
+
+    test('passes through a git worktree list failure', () async {
+      final notARepo = Directory(p.join(root.path, 'not-a-repo'))..createSync();
+
+      final result = await service.find(
+        target().copyWith(rootPath: notARepo.path),
+        'wt-1',
+      );
+
+      expect(result, isA<FailureResult<Worktree?>>());
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+    });
   });
 }

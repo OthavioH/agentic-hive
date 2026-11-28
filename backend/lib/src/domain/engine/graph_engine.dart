@@ -990,7 +990,13 @@ final class GraphEngine implements RunCanceller {
       final failed = await _finishFailed(x);
       outcome = failed.isFailure
           ? failed
-          : FailureResult(UnexpectedFailure(x.failReason!, cause: error));
+          : FailureResult(
+              UnexpectedFailure(
+                x.failReason!,
+                cause: error,
+                stackTrace: stackTrace,
+              ),
+            );
     } finally {
       for (final subscription in subscriptions) {
         await subscription.cancel();
