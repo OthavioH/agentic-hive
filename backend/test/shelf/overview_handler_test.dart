@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/domain/overview/overview_service.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/status_handler.dart';
@@ -21,7 +22,10 @@ final class _FakeRunRepository implements RunRepository {
   Failure? failOnListByStatus;
 
   @override
-  Future<Result<Run>> create(Run run) async {
+  Future<Result<Run>> create(
+    Run run, {
+    WorktreeReservation? reservation,
+  }) async {
     runs.add(run);
     return Success(run);
   }

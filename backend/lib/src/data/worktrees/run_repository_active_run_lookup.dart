@@ -33,4 +33,18 @@ final class RunRepositoryActiveRunLookup implements ActiveRunLookup {
     }
     return Success(folders);
   }
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async {
+    final result = await _runs.listByStatus(RunStatus.preparing);
+    return result.map(
+      (runs) => [
+        for (final run in runs)
+          if (run.workspaceId == workspaceId && run.worktreePath != null)
+            (path: run.worktreePath!, branch: run.worktreeBranch),
+      ],
+    );
+  }
 }

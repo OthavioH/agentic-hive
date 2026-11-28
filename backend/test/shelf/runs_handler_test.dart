@@ -9,6 +9,7 @@ import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_operation.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/status_handler.dart';
@@ -23,7 +24,10 @@ final class _FakeRunRepository implements RunRepository {
   final Map<String, int> checkpointCounts = {};
 
   @override
-  Future<Result<Run>> create(Run run) async {
+  Future<Result<Run>> create(
+    Run run, {
+    WorktreeReservation? reservation,
+  }) async {
     store[run.id] = run;
     return Success(run);
   }

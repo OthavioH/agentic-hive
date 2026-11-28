@@ -162,8 +162,5 @@ void main() {
       );
       expect(Directory(worktreePath!).existsSync(), isTrue);
     },
-    skip:
-        'Red until #289 (backend: prepare new worktrees asynchronously) lands; '
-        '#289 removes this skip.',
   );
 }

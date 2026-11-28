@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -8,44 +9,49 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 typedef FolderClaim = Future<ConflictFailure?> Function(String folder);
 
 /// Resolves, claims and prepares the target folder of a starting run
-/// (ADR 0025).
+/// (ADR 0025, ADR 0031).
 abstract base class RunTargetPreparer {
   /// Creates a run target preparer.
   const new();
 
   /// Maps [target] to the [RunTargetPreparer] that handles it.
-  factory forTarget(
-    RunTarget target, {
-    required WorktreeService? worktrees,
-    required WorkspacePreparationService workspacePreparation,
-  }) => switch (target) {
-    RunTargetPrimary() => const PrimaryCheckoutPreparer(),
-    RunTargetWorktree(:final worktreeId) => ExistingWorktreePreparer(
-      worktreeId: worktreeId,
-      worktrees: worktrees,
-    ),
-    RunTargetNewWorktree(:final name, :final branch, :final baseBranch) =>
-      NewWorktreePreparer(
-        name: name,
-        branch: branch,
-        baseBranch: baseBranch,
-        worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
-      ),
-  };
+  factory forTarget(RunTarget target, {required WorktreeService? worktrees}) =>
+      switch (target) {
+        RunTargetPrimary() => const PrimaryCheckoutPreparer(),
+        RunTargetWorktree(:final worktreeId) => ExistingWorktreePreparer(
+          worktreeId: worktreeId,
+          worktrees: worktrees,
+        ),
+        RunTargetNewWorktree(:final name, :final branch, :final baseBranch) =>
+          NewWorktreePreparer(
+            name: name,
+            branch: branch,
+            baseBranch: baseBranch,
+            worktrees: worktrees,
+          ),
+      };
 
-  /// Resolves the target folder for [runId] in [workspace] and claims it
-  /// through [claim].
+  /// Synchronous validate-and-reserve step for [runId] in [workspace].
   ///
-  /// Cleans up anything it created when it fails.
+  /// Resolves the target folder, claims it through [claim], and reserves any
+  /// synchronous git state (such as a new branch). Cleans up anything it
+  /// created when it fails.
   Future<Result<PreparedWorkspace>> prepare({
     required Workspace workspace,
     required String runId,
     required FolderClaim claim,
   });
 
-  /// Undoes what a successful [prepare] created when starting the run fails
-  /// later.
+  /// Asynchronous completion step that creates any deferred target folder
+  /// after the run row is persisted as `preparing` (ADR 0031).
+  Future<Result<void>> complete(
+    Workspace workspace,
+    PreparedWorkspace prepared, {
+    required String runId,
+  }) async => const Success(null);
+
+  /// Undoes what [prepare] or [complete] created when starting or preparing
+  /// the run fails.
   Future<void> discard(Workspace workspace, PreparedWorkspace prepared) async {}
 }
 
@@ -132,12 +138,12 @@ final class ExistingWorktreePreparer extends RunTargetPreparer {
   }
 }
 
-/// Creates and prepares a new worktree in the [Workspace] for a starting run.
+/// Reserves a new branch synchronously and checks out the new worktree in
+/// [complete] (ADR 0031, ADR 0032).
 final class NewWorktreePreparer extends RunTargetPreparer {
   /// Creates a new-worktree preparer.
   const new({
     required this._worktrees,
-    required this._workspacePreparation,
     this._name,
     this._branch,
     this._baseBranch,
@@ -147,7 +153,6 @@ final class NewWorktreePreparer extends RunTargetPreparer {
   final String? _branch;
   final String? _baseBranch;
   final WorktreeService? _worktrees;
-  final WorkspacePreparationService _workspacePreparation;
 
   @override
   Future<Result<PreparedWorkspace>> prepare({
@@ -161,7 +166,7 @@ final class NewWorktreePreparer extends RunTargetPreparer {
         UnexpectedFailure('Worktree service is not configured.'),
       );
     }
-    final created = await worktrees.create(
+    final planned = await worktrees.planNew(
       workspace,
       CreateWorktreeRequest(
         name: _nonBlank(_name) ?? runId,
@@ -169,37 +174,67 @@ final class NewWorktreePreparer extends RunTargetPreparer {
         baseBranch: _baseBranch,
       ),
     );
-    if (created case FailureResult<Worktree>(:final failure)) {
+    if (planned case FailureResult<NewWorktreePlan>(:final failure)) {
       return FailureResult(failure);
     }
-    final worktree = created.valueOrNull!;
-    final conflict = await claim(worktree.path);
+    final plan = planned.valueOrNull!;
+    final conflict = await claim(plan.path);
     if (conflict != null) {
-      await _workspacePreparation.cleanupWorktree(
-        workspaceRoot: workspace.rootPath,
-        worktreePath: worktree.path,
-        branchName: worktree.branch,
-      );
       return FailureResult(conflict);
+    }
+    final reserved = await worktrees.reserveBranch(workspace, plan);
+    if (reserved case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
     }
     return Success(
       PreparedWorkspace(
-        targetFolder: worktree.path,
+        targetFolder: plan.path,
         isolationMode: WorkspaceIsolationMode.worktree,
-        worktreePath: worktree.path,
-        worktreeBranch: worktree.branch,
+        worktreePath: plan.path,
+        worktreeBranch: plan.branch,
+        reservation: WorktreeReservation(
+          createdBranch: true,
+          baseCommit: plan.baseCommit,
+        ),
       ),
     );
   }
 
   @override
-  Future<void> discard(Workspace workspace, PreparedWorkspace prepared) async {
+  Future<Result<void>> complete(
+    Workspace workspace,
+    PreparedWorkspace prepared, {
+    required String runId,
+  }) async {
+    final worktrees = _worktrees;
     final worktreePath = prepared.worktreePath;
-    if (worktreePath == null) return;
-    await _workspacePreparation.cleanupWorktree(
+    final branch = prepared.worktreeBranch;
+    if (worktrees == null || worktreePath == null || branch == null) {
+      return const FailureResult(
+        UnexpectedFailure('Worktree preparation state is incomplete.'),
+      );
+    }
+    return await worktrees.addReserved(
+      workspace,
+      path: worktreePath,
+      branch: branch,
+      runId: runId,
+    );
+  }
+
+  @override
+  Future<void> discard(Workspace workspace, PreparedWorkspace prepared) async {
+    final worktrees = _worktrees;
+    final worktreePath = prepared.worktreePath;
+    final reservation = prepared.reservation;
+    if (worktrees == null || worktreePath == null || reservation == null) {
+      return;
+    }
+    await worktrees.removeUnfinished(
       workspaceRoot: workspace.rootPath,
-      worktreePath: worktreePath,
-      branchName: prepared.worktreeBranch,
+      path: worktreePath,
+      branch: prepared.worktreeBranch,
+      reservation: reservation,
     );
   }
 

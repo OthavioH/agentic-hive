@@ -13,7 +13,6 @@ import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -28,6 +27,11 @@ final class _FakeActiveRunLookup implements ActiveRunLookup {
   @override
   Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
       const Success({});
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async => const Success([]);
 }
 
 final class _FakeWorkspaceRepository implements WorkspaceRepository {
@@ -106,7 +110,6 @@ void main() {
         runs: runsRepo,
         checkpoints: harness.checkpoints,
         events: harness.events,
-        workspacePreparation: const WorkspacePreparationService(git: git),
         workflows: _SingleWorkflowRepository(workflow),
         workspaces: WorkspaceService(
           workspaces: _FakeWorkspaceRepository(
@@ -167,6 +170,14 @@ void main() {
       if (wsWorktrees.existsSync()) {
         expect(wsWorktrees.listSync(), isEmpty);
       }
+      final branches = await Process.run('git', [
+        '-C',
+        repoDir.path,
+        'for-each-ref',
+        '--format=%(refname:short)',
+        'refs/heads/hive/',
+      ]);
+      expect((branches.stdout as String).trim(), isEmpty);
     } finally {
       if (tempDir.existsSync()) {
         await tempDir.delete(recursive: true);

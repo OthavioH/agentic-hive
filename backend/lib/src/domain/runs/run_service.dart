@@ -42,7 +42,6 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     required this._checkpoints,
     required this._events,
     this._snapshots,
-    this._workspacePreparation,
     this._workflows,
     this._workspaceWorkflows,
     this._workflowValidator,
@@ -79,7 +78,6 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
   final CheckpointRepository _checkpoints;
   final RunEventRepository _events;
   final ShadowSnapshotService? _snapshots;
-  final WorkspacePreparationService? _workspacePreparation;
   final WorkflowRepository? _workflows;
   final WorkspaceWorkflowRepository? _workspaceWorkflows;
   final WorkflowValidator? _workflowValidator;
@@ -104,8 +102,14 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
 
   /// Synchronously reserved canonical target folders (the primary checkout or
   /// a worktree) for in-flight run starts/resumes before the database status
-  /// is persisted. At most one run is active per folder (ADR 0025).
+  /// is persisted, and for preparing runs until preparation transitions to
+  /// `running` or cleanup finishes (ADR 0025, ADR 0031).
   final Set<String> _reservedFolders = <String>{};
+
+  /// Run IDs currently executing asynchronous worktree preparation. Checked by
+  /// [cancelRun] so a cancel racing the end of preparation cannot claim the
+  /// engine lock before `engine.start` runs (#290 replaces this).
+  final Set<String> _preparingRunIds = <String>{};
 
   /// Synchronously claimed run IDs currently entering [resumeRun] so concurrent
   /// duplicate resume requests receive `409 Conflict`.
@@ -178,8 +182,9 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
   /// Validates [request] (including any per-run node overrides, which are
   /// applied to the run's frozen definition), resolves where the run executes
   /// (the primary checkout, an existing worktree or a new worktree), enforces
-  /// the one-active-run-per-folder guard, creates the [Run], and starts
-  /// `GraphEngine` execution asynchronously.
+  /// the one-active-run-per-folder guard, creates the [Run] (as `preparing`
+  /// for a new worktree, `running` otherwise), and starts preparation and/or
+  /// `GraphEngine` execution asynchronously (ADR 0031).
   Future<Result<Run>> startRun(StartRunRequest request) => _startRun(request);
 
   Future<Result<Run>> _startRun(
@@ -238,8 +243,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
 
     final workflows = _workflows;
     final engine = _engine;
-    final workspacePreparation = _workspacePreparation;
-    if (workflows == null || engine == null || workspacePreparation == null) {
+    if (workflows == null || engine == null) {
       return const FailureResult(
         UnexpectedFailure('Run execution dependencies are not configured.'),
       );
@@ -269,6 +273,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     RunTargetPreparer? preparer;
     void Function()? releaseLend;
     var launched = false;
+    var launchedPreparing = false;
 
     // Claims [folder] for this run, or reports the conflicting active run.
     Future<ConflictFailure?> claim(String folder) async {
@@ -338,7 +343,6 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         final targetPreparer = preparer = RunTargetPreparer.forTarget(
           target,
           worktrees: _worktrees,
-          workspacePreparation: workspacePreparation,
         );
         final preparedResult = await targetPreparer.prepare(
           workspace: workspace,
@@ -353,87 +357,150 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         prepared = preparedResult.valueOrNull!;
       }
 
-      if (ignorePatterns != null && ignorePatterns.isNotEmpty) {
-        _snapshots?.configureRunExclusions(runId, ignorePatterns);
-      }
-
-      final run = Run(
-        id: runId,
-        workflowId: workflow.id,
-        workflowName: workflow.name,
-        workflowDefinition: effectiveWorkflow,
-        workspaceRoot: workspaceRoot,
-        workspaceId: workspace.id,
-        status: RunStatus.running,
-        startedAt: _now().toUtc(),
-        isolationMode: prepared.isolationMode,
-        worktreePath: prepared.worktreePath,
-        worktreeBranch: prepared.worktreeBranch,
-        input: runInput,
-        attachments: attachmentFiles.isEmpty
-            ? null
-            : [for (final f in attachmentFiles) f.toMetadata()],
-        parentRunId: child?.parentRunId,
-        parentNodeId: child?.parentNodeId,
-        childIndex: child?.index,
-        childName: child?.name,
-      );
-
+      final preparing = prepared.reservation != null;
       var attachmentsWritten = false;
+      var rowCreated = false;
+      var undone = false;
       Future<void> undo() async {
+        if (undone) return;
+        undone = true;
         _snapshots?.configureRunExclusions(runId, const []);
-        await preparer?.discard(workspace, prepared);
+        if (rowCreated) {
+          await _runs.updateStatus(
+            runId,
+            status: RunStatus.failed,
+            finishedAt: _now().toUtc(),
+            errorMessage: 'Run preparation aborted before start.',
+          );
+          await _runs.delete(runId);
+        }
         if (attachmentsWritten) {
           await _attachments?.deleteRun(runId);
         }
+        await preparer?.discard(workspace, prepared);
       }
 
-      if (_deletingFailureFor(workflowId, workspace.id)
-          case final deletingFailure?) {
-        await undo();
-        return FailureResult(deletingFailure);
-      }
+      try {
+        if (ignorePatterns != null && ignorePatterns.isNotEmpty) {
+          _snapshots?.configureRunExclusions(runId, ignorePatterns);
+        }
 
-      if (attachmentFiles.isNotEmpty) {
-        final written = await _attachments!.write(runId, attachmentFiles);
-        if (written case FailureResult(:final failure)) {
+        final run = Run(
+          id: runId,
+          workflowId: workflow.id,
+          workflowName: workflow.name,
+          workflowDefinition: effectiveWorkflow,
+          workspaceRoot: workspaceRoot,
+          workspaceId: workspace.id,
+          status: preparing ? RunStatus.preparing : RunStatus.running,
+          startedAt: _now().toUtc(),
+          isolationMode: prepared.isolationMode,
+          worktreePath: prepared.worktreePath,
+          worktreeBranch: prepared.worktreeBranch,
+          input: runInput,
+          attachments: attachmentFiles.isEmpty
+              ? null
+              : [for (final f in attachmentFiles) f.toMetadata()],
+          parentRunId: child?.parentRunId,
+          parentNodeId: child?.parentNodeId,
+          childIndex: child?.index,
+          childName: child?.name,
+        );
+
+        if (_deletingFailureFor(workflowId, workspace.id)
+            case final deletingFailure?) {
+          await undo();
+          return FailureResult(deletingFailure);
+        }
+
+        if (attachmentFiles.isNotEmpty) {
+          final written = await _attachments!.write(runId, attachmentFiles);
+          if (written case FailureResult(:final failure)) {
+            await undo();
+            return FailureResult(failure);
+          }
+          attachmentsWritten = true;
+        }
+
+        final createResult = await _runs.create(
+          run,
+          reservation: prepared.reservation,
+        );
+        if (createResult case FailureResult<Run>(:final failure)) {
           await undo();
           return FailureResult(failure);
         }
-        attachmentsWritten = true;
-      }
+        rowCreated = true;
 
-      final createResult = await _runs.create(run);
-      if (createResult case FailureResult<Run>(:final failure)) {
-        await undo();
-        return FailureResult(failure);
-      }
+        if (preparing) {
+          if (_deletingFailureFor(workflowId, workspace.id)
+              case final deletingFailure?) {
+            await undo();
+            return FailureResult(deletingFailure);
+          }
+          final appended = await _events.append(
+            id: _generateId(),
+            runId: runId,
+            type: RunEventType.runPreparing,
+            createdAt: run.startedAt,
+            payload: <String, Object?>{
+              'worktreePath': run.worktreePath,
+              'worktreeBranch': run.worktreeBranch,
+            },
+          );
+          if (appended case FailureResult<RunEvent>(:final failure)) {
+            await undo();
+            return FailureResult(failure);
+          }
+          final folderToRelease = reservedFolder;
+          var folderReleased = false;
+          void releaseFolder() {
+            if (folderReleased) return;
+            folderReleased = true;
+            if (folderToRelease != null) {
+              _reservedFolders.remove(folderToRelease);
+            }
+          }
 
-      if (prepared.warningMessage != null) {
-        await _events.append(
-          id: _generateId(),
-          runId: runId,
-          type: RunEventType.snapshotWarning,
-          payload: <String, Object?>{'message': prepared.warningMessage},
-          createdAt: _now().toUtc(),
+          _preparingRunIds.add(runId);
+          launched = true;
+          launchedPreparing = true;
+          _launchBackground(
+            runId,
+            () => _prepareThenStart(
+              run,
+              workspace,
+              preparer!,
+              prepared,
+              engine,
+              releaseFolder,
+            ),
+          );
+          return Success(run);
+        }
+
+        launched = true;
+        _launchBackground(
+          runId,
+          () => engine.start(runId),
+          onSettled: releaseLend,
         );
+        return Success(run);
+      } on Object {
+        if (!launched) {
+          await undo();
+        }
+        rethrow;
       }
-
-      launched = true;
-      _launchBackground(
-        runId,
-        () => engine.start(runId),
-        onSettled: releaseLend,
-      );
-      return Success(run);
     } finally {
       if (!launched) {
         releaseLend?.call();
       }
       final reserved = reservedFolder;
-      if (reserved != null) {
-        // Once the run row is persisted as `running` (or if setup failed),
-        // the DB status check owns the guard after this point.
+      if (reserved != null && !launchedPreparing) {
+        // Once a synchronous run row is persisted as `running` (or if setup
+        // failed), the DB status check owns the guard. Preparing runs hold the
+        // reservation until preparation completes or cleanup finishes.
         _reservedFolders.remove(reserved);
       }
     }
@@ -442,6 +509,14 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
   /// Initiates cancellation for an active run or retries cancellation for a
   /// `cancellationUncertain` run.
   Future<Result<Run>> cancelRun(String id) async {
+    if (_preparingRunIds.contains(id)) {
+      return FailureResult(
+        ConflictFailure(
+          'Run "$id" is preparing; cancelling a preparation is not '
+          'supported yet.',
+        ),
+      );
+    }
     final canceller = _effectiveCanceller;
     if (canceller == null) {
       return const FailureResult(
@@ -731,6 +806,70 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     );
   }
 
+  Future<Result<Run>> _prepareThenStart(
+    Run run,
+    Workspace workspace,
+    RunTargetPreparer preparer,
+    PreparedWorkspace prepared,
+    GraphEngine engine,
+    void Function() releaseFolder,
+  ) async {
+    try {
+      final message = await _completePreparation(
+        run,
+        workspace,
+        preparer,
+        prepared,
+      );
+      if (message != null) {
+        await _handleBackgroundFailure(run.id, message);
+        _snapshots?.configureRunExclusions(run.id, const []);
+        await preparer.discard(workspace, prepared);
+        return Success(run);
+      }
+    } finally {
+      _preparingRunIds.remove(run.id);
+      releaseFolder();
+    }
+    return await engine.start(run.id);
+  }
+
+  Future<String?> _completePreparation(
+    Run run,
+    Workspace workspace,
+    RunTargetPreparer preparer,
+    PreparedWorkspace prepared,
+  ) async {
+    try {
+      final completed = await preparer.complete(
+        workspace,
+        prepared,
+        runId: run.id,
+      );
+      if (completed case FailureResult<void>(:final failure)) {
+        return failure.message;
+      }
+      final updated = await _runs.updateStatus(
+        run.id,
+        status: RunStatus.running,
+      );
+      if (updated case FailureResult<Run>(:final failure)) {
+        return failure.message;
+      }
+      return null;
+    } on Object catch (error, stackTrace) {
+      _log.severe(
+        LogEvent(
+          'runs.preparation_crashed',
+          fields: {'runId': run.id, 'error': '$error'},
+        ),
+        error,
+        stackTrace,
+      );
+      return '$error';
+    }
+  }
+
   Future<void> _handleBackgroundFailure(String runId, String message) async {
     _log.warning(
       LogEvent(
@@ -740,7 +879,8 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     );
     final currentResult = await _runs.getById(runId);
     if (currentResult case Success<Run>(:final value)
-        when value.status == RunStatus.running ||
+        when value.status == RunStatus.preparing ||
+            value.status == RunStatus.running ||
             value.status == RunStatus.paused ||
             value.status == RunStatus.interrupted) {
       final now = _now().toUtc();

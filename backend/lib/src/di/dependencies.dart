@@ -126,7 +126,6 @@ import 'package:agentic_hive_backend/src/domain/workspace/shadow_snapshot_servic
 import 'package:agentic_hive_backend/src/domain/workspace/snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_events.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -433,7 +432,9 @@ Future<void> registerDependencies(
         pathContext: platformPaths.context,
       ),
     )
-    ..registerSingleton<GitClient>(GitClient(di<ProcessRunner>()))
+    ..registerSingleton<GitClient>(
+      GitClient(di<ProcessRunner>(), tracked: di<NodeProcessRunner>()),
+    )
     ..registerSingleton<WorkspaceCapabilitiesService>(
       WorkspaceCapabilitiesService(di<GitClient>()),
     )
@@ -509,10 +510,6 @@ Future<void> registerDependencies(
       () => DriftSnapshotRepository(di<AppDatabase>()),
       dependsOn: [AppDatabase],
     )
-    ..registerSingletonWithDependencies<WorkspacePreparationService>(
-      () => WorkspacePreparationService(git: di<GitClient>()),
-      dependsOn: [SnapshotRepository],
-    )
     ..registerSingletonWithDependencies<ShadowSnapshotService>(
       () => ShadowSnapshotService(
         git: di<GitClient>(),
@@ -569,7 +566,6 @@ Future<void> registerDependencies(
         checkpoints: di<CheckpointRepository>(),
         events: di<RunEventRepository>(),
         snapshots: di<ShadowSnapshotService>(),
-        workspacePreparation: di<WorkspacePreparationService>(),
         workflows: di<WorkflowRepository>(),
         workspaceWorkflows: di<WorkspaceWorkflowRepository>(),
         workflowValidator: di<WorkflowValidator>(),
@@ -588,7 +584,6 @@ Future<void> registerDependencies(
         CheckpointRepository,
         RunEventRepository,
         ShadowSnapshotService,
-        WorkspacePreparationService,
         WorkflowRepository,
         WorkspaceService,
         WorktreeService,

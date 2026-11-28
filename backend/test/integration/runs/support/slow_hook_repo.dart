@@ -22,10 +22,12 @@ final class SlowHookRepo {
 
   /// Creates a temp git repo (`init -b main`, user config, one commit of
   /// `a.txt`) whose `post-checkout` hook blocks until [release] is called or
-  /// [maxBlock] passes, then exits with [hookExitCode].
+  /// [maxBlock] passes, runs any [beforeExit] shell lines, then exits with
+  /// [hookExitCode].
   static Future<SlowHookRepo> create({
     Duration maxBlock = const Duration(seconds: 20),
     int hookExitCode = 0,
+    List<String> beforeExit = const [],
   }) async {
     final dir = await createTempDir();
     final controlDir = await createTempDir();
@@ -53,6 +55,7 @@ final class SlowHookRepo {
       ": > '$enteredPosix'",
       'i=0',
       whileLine,
+      ...beforeExit,
       'exit $hookExitCode',
       '',
     ].join('\n');
