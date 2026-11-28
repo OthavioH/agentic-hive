@@ -43,7 +43,7 @@
         "y": 0.0
       },
       "config": {
-        "additionalInstructions": "Write the spec from data.analysis (node analyze) and data.decisions (node grill), following ~/.agents/skills/to-spec/SKILL.md (its template; skip its 'check with the user' step, the grill already did it). If the request changes a user interface, also follow ~/.agents/skills/ui-spec/SKILL.md. Use GLOSSARY.md terms and link the ADRs the grill wrote. Publish it as a GitHub issue titled 'Spec: <summary>' with gh issue create (see docs/agents/issue-tracker.md). Report data.spec (issue number) and data.url.",
+        "additionalInstructions": "Write the spec from data.analysis (node analyze) and data.decisions (node grill), following ~/.agents/skills/to-spec/SKILL.md (its template; skip its 'check with the user' step, the grill already did it). If the request changes a user interface, also follow ~/.agents/skills/ui-spec/SKILL.md. Use GLOSSARY.md terms and link the ADRs the grill wrote. Publish it as a GitHub issue titled 'Spec: <summary>' with gh issue create (see docs/agents/issue-tracker.md). Report data.spec (issue number) and data.url. When following ui-spec, scale its UI acceptance: ask for a capture gallery only when the change adds a screen or a state, or changes how something looks (components, tokens, colors, typography, spacing as a visual decision). For a layout or behavior fix on an existing, already styled screen, state that widget tests checking the rendered geometry or behavior are the acceptance and that no capture gallery is needed.",
         "extraArgs": [],
         "model": "claude-opus-5-5",
         "effort": "medium",
@@ -59,7 +59,7 @@
         "y": 0.0
       },
       "config": {
-        "additionalInstructions": "Break the spec (data.spec of node write_spec; read it with gh issue view) into tickets following steps 1-3 of ~/.agents/skills/to-tickets/SKILL.md: tracer-bullet vertical slices, prefactoring first, expand-contract for wide refactors, and real blocking edges only (tickets with no edge between them run in parallel, so they must not touch the same files). Do NOT publish anything. If node approve_split rejected an earlier proposal, apply its feedback. Report data.tickets: an array of {key (short id like t1), title, body (What to build, acceptance criteria as a checklist, tests to write), blockedBy (array of keys), labels (array; add hive:heavy for a ticket with a very wide blast radius)}.",
+        "additionalInstructions": "Break the spec (data.spec of node write_spec; read it with gh issue view) into tickets following steps 1-3 of ~/.agents/skills/to-tickets/SKILL.md: tracer-bullet vertical slices, prefactoring first, expand-contract for wide refactors, and real blocking edges only (tickets with no edge between them run in parallel, so they must not touch the same files). Do NOT publish anything. If node approve_split rejected an earlier proposal, apply its feedback. Report data.tickets: an array of {key (short id like t1), title, body (What to build, acceptance criteria as a checklist, tests to write), blockedBy (array of keys), labels (array; add hive:heavy for a ticket with a very wide blast radius)}. Ask for captures in a ticket only when the spec requires them.",
         "extraArgs": [],
         "model": "claude-sonnet-5-5",
         "effort": "medium",

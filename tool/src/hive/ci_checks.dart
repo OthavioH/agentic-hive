@@ -58,3 +58,7 @@ List<String> failingRunIds(List<CiCheck> checks) {
   }
   return ids.toList();
 }
+
+/// Whether the spec PR's own CI wait is redundant: a spec with exactly one
+/// ticket holds only that ticket's change, already CI-tested on its PR.
+bool skipsSpecCiWait(int ticketCount) => ticketCount == 1;
