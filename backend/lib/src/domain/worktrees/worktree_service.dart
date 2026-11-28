@@ -83,15 +83,15 @@ final class WorktreeService {
     }
     final list = entries.valueOrNull!;
     final isPrimary = id == primaryWorktreeId;
-    final entry = isPrimary
-        ? list.firstOrNull
+    final candidates = isPrimary
+        ? list.take(1)
         : list
               .skip(1)
-              .where((e) => _isManaged(e.path) && _path.basename(e.path) == id)
-              .firstOrNull;
-    if (entry == null || !Directory(entry.path).existsSync()) {
-      return const Success(null);
-    }
+              .where((e) => _isManaged(e.path) && _path.basename(e.path) == id);
+    final entry = candidates
+        .where((e) => Directory(e.path).existsSync())
+        .firstOrNull;
+    if (entry == null) return const Success(null);
     return (await _describe(
       workspace,
       entry,

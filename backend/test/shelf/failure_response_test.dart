@@ -255,5 +255,21 @@ void main() {
       expect(severe, hasLength(1));
       expect(severe.single.stackTrace, isNotNull);
     });
+
+    test('logs the full requested path under a mounted router', () {
+      final request = buildRequest('/api/v1/runs?x=1', method: 'POST').change(
+        path: 'api/v1/runs',
+        context: {requestIdContextKey: 'req-mounted'},
+      );
+
+      failureResponse(request, const UnexpectedFailure('boom'));
+
+      final severe = logs.records
+          .where((r) => r.level == Level.SEVERE)
+          .toList();
+      expect(severe, hasLength(1));
+      final event = severe.single.object! as LogEvent;
+      expect(event.fields['path'], '/api/v1/runs');
+    });
   });
 }

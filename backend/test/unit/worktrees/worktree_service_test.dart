@@ -637,5 +637,45 @@ void main() {
         isFalse,
       );
     });
+
+    test('skips a stale entry whose folder was deleted and returns the live '
+        'worktree with the same id', () async {
+      await service.create(
+        target().copyWith(id: 'ws-old'),
+        const CreateWorktreeRequest(name: 'wt-1', branch: 'old-branch'),
+      );
+      await service.create(
+        target().copyWith(id: 'ws-new'),
+        const CreateWorktreeRequest(name: 'wt-1', branch: 'new-branch'),
+      );
+      final matching = (await service.list(target())).valueOrNull!
+          .where((w) => w.id == 'wt-1')
+          .toList();
+      expect(matching, hasLength(2));
+      final stale = matching.first;
+      final live = matching.last;
+      Directory(stale.path).deleteSync(recursive: true);
+
+      final result = await service.find(target(), 'wt-1');
+
+      expect(result.isSuccess, isTrue);
+      final found = result.valueOrNull!;
+      expect(found.id, 'wt-1');
+      expect(p.equals(found.path, live.path), isTrue);
+      expect(found.branch, live.branch);
+      expect(found.isBroken, isFalse);
+    });
+
+    test('passes through a git worktree list failure', () async {
+      final notARepo = Directory(p.join(root.path, 'not-a-repo'))..createSync();
+
+      final result = await service.find(
+        target().copyWith(rootPath: notARepo.path),
+        'wt-1',
+      );
+
+      expect(result, isA<FailureResult<Worktree?>>());
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+    });
   });
 }

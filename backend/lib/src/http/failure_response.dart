@@ -105,7 +105,7 @@ Response failureResponse(Request request, Failure failure) {
         'http.failure_response',
         fields: {
           'method': request.method,
-          'path': '/${request.url.path}',
+          'path': request.requestedUri.path,
           'requestId': requestId,
           'failure': failure.runtimeType.toString(),
         },
