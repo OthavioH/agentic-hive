@@ -8,7 +8,6 @@ import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workspace_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -104,9 +103,6 @@ void main() {
       ),
       workflows: _SingleWorkflowRepository(savedWorkflow),
       engine: harness.engine,
-      workspacePreparation: const WorkspacePreparationService(
-        git: GitClient(_FakeProcessRunner()),
-      ),
     );
   });
 
@@ -332,9 +328,6 @@ void main() {
         workflows: _SingleWorkflowRepository(savedWorkflow),
         workspaceWorkflows: _FakeWorkspaceWorkflowRepository(wsWorkflow),
         engine: harness.engine,
-        workspacePreparation: const WorkspacePreparationService(
-          git: GitClient(_FakeProcessRunner()),
-        ),
       );
 
       final res = await scopedService.pinWorkflow(
@@ -422,9 +415,6 @@ void main() {
       workflows: _SingleWorkflowRepository(savedWorkflow),
       engine: harness.engine,
       canceller: _RecordingCanceller(cancelled),
-      workspacePreparation: const WorkspacePreparationService(
-        git: GitClient(_FakeProcessRunner()),
-      ),
     );
 
     final res = await customService.cancelChildRun('c-1');

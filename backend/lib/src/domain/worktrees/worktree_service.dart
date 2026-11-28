@@ -5,11 +5,35 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
+
+/// Validated parameters for asynchronously creating a new worktree (ADR 0031).
+final class NewWorktreePlan {
+  /// Creates a [NewWorktreePlan].
+  const new({
+    required this.path,
+    required this.branch,
+    required this.base,
+    required this.baseCommit,
+  });
+
+  /// Normalized absolute path where the worktree folder will be created.
+  final String path;
+
+  /// Name of the new branch to create.
+  final String branch;
+
+  /// Resolved base branch or ref name passed to `git branch`.
+  final String base;
+
+  /// Full commit hash of [base] resolved before creating [branch].
+  final String baseCommit;
+}
 
 /// The HEAD commit and cleanliness of a git folder.
 final class FolderHead {
@@ -53,14 +77,28 @@ final class WorktreeService {
   /// A non-git workspace has no worktrees.
   Future<Result<List<Worktree>>> list(Workspace workspace) async {
     if (!workspace.isGit) return const Success([]);
-    final entries = await _gitEntries(workspace);
+    final entries = await _gitEntries(workspace.rootPath);
     if (entries case FailureResult<List<_Entry>>(:final failure)) {
       return FailureResult(failure);
     }
+    final preparingResult = await _preparing(workspace);
+    if (preparingResult case FailureResult<List<Worktree>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final preparing = preparingResult.valueOrNull!;
+    final preparingKeys = {
+      for (final item in preparing) canonicalFolder(item.path, _path),
+    };
     final items = <Worktree>[];
-    for (final entry in entries.valueOrNull!) {
-      final isPrimary = items.isEmpty;
+    final gitList = entries.valueOrNull!;
+    for (var i = 0; i < gitList.length; i++) {
+      final entry = gitList[i];
+      final isPrimary = i == 0;
       if (!isPrimary && !_isManaged(entry.path)) continue;
+      if (!isPrimary &&
+          preparingKeys.contains(canonicalFolder(entry.path, _path))) {
+        continue;
+      }
       if (!Directory(entry.path).existsSync()) continue;
       final described = await _describe(workspace, entry, isPrimary: isPrimary);
       if (described case FailureResult<Worktree>(:final failure)) {
@@ -68,6 +106,7 @@ final class WorktreeService {
       }
       items.add(described.valueOrNull!);
     }
+    items.addAll(preparing);
     return Success(items);
   }
 
@@ -77,12 +116,22 @@ final class WorktreeService {
   /// Succeeds with `null` when it does not exist (or the workspace is not git).
   Future<Result<Worktree?>> find(Workspace workspace, String id) async {
     if (!workspace.isGit) return const Success(null);
-    final entries = await _gitEntries(workspace);
+    final isPrimary = id == primaryWorktreeId;
+    if (!isPrimary) {
+      final preparingResult = await _preparing(workspace);
+      if (preparingResult case FailureResult<List<Worktree>>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final preparingMatch = preparingResult.valueOrNull!
+          .where((w) => w.id == id)
+          .firstOrNull;
+      if (preparingMatch != null) return Success(preparingMatch);
+    }
+    final entries = await _gitEntries(workspace.rootPath);
     if (entries case FailureResult<List<_Entry>>(:final failure)) {
       return FailureResult(failure);
     }
     final list = entries.valueOrNull!;
-    final isPrimary = id == primaryWorktreeId;
     final candidates = isPrimary
         ? list.take(1)
         : list
@@ -97,6 +146,34 @@ final class WorktreeService {
       entry,
       isPrimary: isPrimary,
     )).map<Worktree?>((w) => w);
+  }
+
+  Future<Result<List<Worktree>>> _preparing(Workspace workspace) async {
+    final result = await _activeRuns.preparingWorktrees(workspace.id);
+    if (result case FailureResult<List<({String path, String? branch})>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final seen = <String>{};
+    final items = <Worktree>[];
+    for (final row in result.valueOrNull!) {
+      final normalized = _path.normalize(row.path);
+      if (!seen.add(canonicalFolder(normalized, _path))) continue;
+      final name = _path.basename(normalized);
+      items.add(
+        Worktree(
+          id: name,
+          name: name,
+          path: normalized,
+          isPrimary: false,
+          hasUncommittedChanges: false,
+          isPreparing: true,
+          branch: row.branch,
+        ),
+      );
+    }
+    return Success(items);
   }
 
   Future<Result<Worktree>> _describe(
@@ -128,6 +205,286 @@ final class WorktreeService {
     Workspace workspace,
     CreateWorktreeRequest request,
   ) async {
+    final validated = await _validateNew(workspace, request);
+    if (validated case FailureResult<
+      ({String name, String branch, String base, String path})
+    >(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final (:name, :branch, :base, :path) = validated.valueOrNull!;
+    await Directory(_path.dirname(path)).create(recursive: true);
+
+    final added = await _git.runChecked([
+      '-C',
+      workspace.rootPath,
+      'worktree',
+      'add',
+      '-b',
+      branch,
+      path,
+      base,
+    ], failureContext: 'Creating worktree "$name"');
+    if (added case FailureResult<String>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return Success(
+      Worktree(
+        id: name,
+        name: name,
+        path: _path.normalize(path),
+        isPrimary: false,
+        hasUncommittedChanges: false,
+        branch: branch,
+      ),
+    );
+  }
+
+  /// Validates [request] for a new worktree and resolves the base commit SHA
+  /// before any git state is modified (ADR 0031).
+  Future<Result<NewWorktreePlan>> planNew(
+    Workspace workspace,
+    CreateWorktreeRequest request,
+  ) async {
+    final validated = await _validateNew(workspace, request);
+    if (validated case FailureResult<
+      ({String name, String branch, String base, String path})
+    >(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final (:name, :branch, :base, :path) = validated.valueOrNull!;
+    final commit = await _git.runAllowingExitCodes(
+      [
+        '-C',
+        workspace.rootPath,
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        '$base^{commit}',
+      ],
+      allowedExitCodes: const {0, 1, 128},
+    );
+    if (commit case FailureResult<ProcessRunResult>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final run = commit.valueOrNull!;
+    if (run.exitCode != 0 || run.stdout.trim().isEmpty) {
+      return FailureResult(
+        ValidationFailure('Base branch "$base" does not exist.'),
+      );
+    }
+    return Success(
+      NewWorktreePlan(
+        path: _path.normalize(path),
+        branch: branch,
+        base: base,
+        baseCommit: run.stdout.trim(),
+      ),
+    );
+  }
+
+  /// Synchronously creates the planned branch at `plan.base` so this run owns
+  /// the branch before persisting `preparing` (ADR 0031, ADR 0032).
+  Future<Result<void>> reserveBranch(
+    Workspace workspace,
+    NewWorktreePlan plan,
+  ) async {
+    final result = await _git.run([
+      '-C',
+      workspace.rootPath,
+      'branch',
+      plan.branch,
+      plan.base,
+    ]);
+    if (result.launchError != null) {
+      return FailureResult(
+        ValidationFailure(
+          'Git is not available: ${result.launchError}. '
+          'Install git and ensure it is on PATH.',
+        ),
+      );
+    }
+    if (result.timedOut) {
+      return FailureResult(
+        UnexpectedFailure(
+          'Creating branch "${plan.branch}" timed out after '
+          '${GitClient.defaultTimeout.inSeconds}s.',
+        ),
+      );
+    }
+    if (result.exitCode != 0) {
+      final detail = result.stderr.trim().isNotEmpty
+          ? result.stderr.trim()
+          : result.stdout.trim();
+      return FailureResult(
+        ConflictFailure(
+          'Branch "${plan.branch}" could not be created: $detail',
+        ),
+      );
+    }
+    return const Success(null);
+  }
+
+  /// Checks out the already-reserved [branch] into [path] with no timeout
+  /// through the tracked process runner (ADR 0031).
+  Future<Result<void>> addReserved(
+    Workspace workspace, {
+    required String path,
+    required String branch,
+    required String runId,
+  }) async {
+    await Directory(_path.dirname(path)).create(recursive: true);
+    return await _git.runTrackedWithoutTimeout(
+      ['-C', workspace.rootPath, 'worktree', 'add', path, branch],
+      workingDirectory: workspace.rootPath,
+      runId: runId,
+    );
+  }
+
+  /// Best-effort cleanup of an unfinished worktree preparation (ADR 0032).
+  ///
+  /// Never deletes anything outside the managed worktrees folder, never
+  /// removes a worktree registered on another branch, and deletes [branch]
+  /// only when `reservation.createdBranch` is true and it has no commits
+  /// beyond `reservation.baseCommit`.
+  Future<void> removeUnfinished({
+    required String workspaceRoot,
+    required String path,
+    required String? branch,
+    required WorktreeReservation reservation,
+  }) async {
+    if (!_isManaged(path)) {
+      _log.warning(
+        const LogEvent(
+          'worktrees.unfinished_cleanup_failed',
+          fields: {'step': 'outside_managed_dir'},
+        ),
+        'Refusing to clean up path outside managed worktrees folder: $path',
+      );
+      return;
+    }
+
+    Future<void> deleteManagedFolder() async {
+      final dir = Directory(path);
+      if (!dir.existsSync()) return;
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException catch (e) {
+        _log.warning(
+          const LogEvent(
+            'worktrees.unfinished_cleanup_failed',
+            fields: {'step': 'delete_folder'},
+          ),
+          e.toString(),
+        );
+      }
+    }
+
+    if (!Directory(workspaceRoot).existsSync()) {
+      await deleteManagedFolder();
+      return;
+    }
+
+    var skipWorktreeRemoval = false;
+    final entries = await _gitEntries(workspaceRoot);
+    switch (entries) {
+      case FailureResult<List<_Entry>>(:final failure):
+        _log.warning(
+          const LogEvent(
+            'worktrees.unfinished_cleanup_failed',
+            fields: {'step': 'worktree_list'},
+          ),
+          failure.message,
+        );
+      case Success<List<_Entry>>(:final value):
+        final targetKey = canonicalFolder(path, _path);
+        final match = value
+            .where((e) => canonicalFolder(e.path, _path) == targetKey)
+            .firstOrNull;
+        if (match != null && match.branch != null && match.branch != branch) {
+          skipWorktreeRemoval = true;
+        }
+    }
+
+    if (!skipWorktreeRemoval) {
+      // Unlock first: an interrupted `worktree add` leaves an "initializing"
+      // lock that blocks remove, prune and branch -D. Normally not locked.
+      await _git.run(['-C', workspaceRoot, 'worktree', 'unlock', path]);
+
+      final removed = await _git.run([
+        '-C',
+        workspaceRoot,
+        'worktree',
+        'remove',
+        '--force',
+        path,
+      ]);
+      if (removed.launchError != null ||
+          removed.timedOut ||
+          removed.exitCode != 0) {
+        _logUnfinishedFailure('worktree_remove', removed);
+      }
+
+      await deleteManagedFolder();
+
+      final pruned = await _git.run(['-C', workspaceRoot, 'worktree', 'prune']);
+      if (pruned.launchError != null ||
+          pruned.timedOut ||
+          pruned.exitCode != 0) {
+        _logUnfinishedFailure('worktree_prune', pruned);
+      }
+    }
+
+    if (!reservation.createdBranch || branch == null) return;
+
+    final revList = await _git.run([
+      '-C',
+      workspaceRoot,
+      'rev-list',
+      '--count',
+      '${reservation.baseCommit}..refs/heads/$branch',
+    ]);
+    if (revList.launchError != null ||
+        revList.timedOut ||
+        revList.exitCode != 0) {
+      _logUnfinishedFailure('rev_list', revList);
+      return;
+    }
+    if (revList.stdout.trim() != '0') return;
+
+    final deleted = await _git.run([
+      '-C',
+      workspaceRoot,
+      'branch',
+      '-D',
+      branch,
+    ]);
+    if (deleted.launchError != null ||
+        deleted.timedOut ||
+        deleted.exitCode != 0) {
+      _logUnfinishedFailure('branch_delete', deleted);
+    }
+  }
+
+  void _logUnfinishedFailure(String step, ProcessRunResult result) {
+    _log.warning(
+      LogEvent(
+        'worktrees.unfinished_cleanup_failed',
+        fields: {
+          'step': step,
+          'exitCode': result.exitCode,
+          'timedOut': result.timedOut,
+        },
+      ),
+      result.launchError?.toString() ?? result.stderr.trim(),
+    );
+  }
+
+  Future<Result<({String name, String branch, String base, String path})>>
+  _validateNew(Workspace workspace, CreateWorktreeRequest request) async {
     if (!workspace.isGit) {
       return const FailureResult(
         ValidationFailure('Worktrees need a git workspace.'),
@@ -178,31 +535,25 @@ final class WorktreeService {
         ConflictFailure('A worktree named "$name" already exists.'),
       );
     }
-    await Directory(_path.dirname(target)).create(recursive: true);
-
-    final added = await _git.runChecked([
-      '-C',
-      workspace.rootPath,
-      'worktree',
-      'add',
-      '-b',
-      branch,
-      target,
-      base.valueOrNull!,
-    ], failureContext: 'Creating worktree "$name"');
-    if (added case FailureResult<String>(:final failure)) {
+    final active = await _activeRuns.activeTargetFolders(workspace.id);
+    if (active case FailureResult<Set<String>>(:final failure)) {
       return FailureResult(failure);
     }
-    return Success(
-      Worktree(
-        id: name,
-        name: name,
-        path: _path.normalize(target),
-        isPrimary: false,
-        hasUncommittedChanges: false,
-        branch: branch,
-      ),
-    );
+    final targetKey = canonicalFolder(target, _path);
+    if (active.valueOrNull!.any(
+      (folder) => canonicalFolder(folder, _path) == targetKey,
+    )) {
+      return FailureResult(
+        ConflictFailure('A worktree named "$name" already exists.'),
+      );
+    }
+
+    return Success((
+      name: name,
+      branch: branch,
+      base: base.valueOrNull!,
+      path: target,
+    ));
   }
 
   /// Removes worktree [id] of [workspace].
@@ -229,7 +580,16 @@ final class WorktreeService {
     if (!workspace.isGit) {
       return FailureResult(NotFoundFailure('Worktree "$id" was not found.'));
     }
-    final entries = await _gitEntries(workspace);
+    final preparingResult = await _preparing(workspace);
+    if (preparingResult case FailureResult<List<Worktree>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (preparingResult.valueOrNull!.any((w) => w.id == id)) {
+      return FailureResult(
+        ConflictFailure('A run is active in worktree "$id".'),
+      );
+    }
+    final entries = await _gitEntries(workspace.rootPath);
     if (entries case FailureResult<List<_Entry>>(:final failure)) {
       return FailureResult(failure);
     }
@@ -495,10 +855,10 @@ final class WorktreeService {
     );
   }
 
-  Future<Result<List<_Entry>>> _gitEntries(Workspace workspace) async {
+  Future<Result<List<_Entry>>> _gitEntries(String workspaceRoot) async {
     final output = await _git.runChecked([
       '-C',
-      workspace.rootPath,
+      workspaceRoot,
       'worktree',
       'list',
       '--porcelain',

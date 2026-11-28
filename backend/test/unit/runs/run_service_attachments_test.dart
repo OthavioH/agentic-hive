@@ -11,7 +11,6 @@ import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -116,7 +115,6 @@ void main() {
       runs: runsRepo,
       checkpoints: harness.checkpoints,
       events: eventsRepo,
-      workspacePreparation: const WorkspacePreparationService(git: git),
       workflows: _SingleWorkflowRepository(workflow),
       workspaces: WorkspaceService(
         workspaces: _FakeWorkspaceRepository(workspaceDir.path),
@@ -342,7 +340,6 @@ void main() {
       runs: runsRepo,
       checkpoints: harness.checkpoints,
       events: eventsRepo,
-      workspacePreparation: const WorkspacePreparationService(git: git),
       workflows: _SingleWorkflowRepository(workflow),
       workspaces: WorkspaceService(
         workspaces: _FakeWorkspaceRepository(workspaceDir.path),

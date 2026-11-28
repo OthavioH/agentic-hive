@@ -65,7 +65,6 @@ void main() {
   late DriftSnapshotRepository snapshots;
   late GitClient git;
   late WorkspaceCapabilitiesService capabilitiesService;
-  late WorkspacePreparationService preparationService;
   late ShadowSnapshotService snapshotService;
   late RunService runService;
 
@@ -100,7 +99,6 @@ void main() {
     git = const GitClient(IoProcessRunner());
 
     capabilitiesService = WorkspaceCapabilitiesService(git);
-    preparationService = WorkspacePreparationService(git: git);
     snapshotService = ShadowSnapshotService(
       git: git,
       runs: runs,
@@ -114,7 +112,6 @@ void main() {
       checkpoints: checkpoints,
       events: events,
       snapshots: snapshotService,
-      workspacePreparation: preparationService,
     );
   });
 
@@ -606,7 +603,7 @@ void main() {
     });
   });
 
-  group('WorkspacePreparationService & RunService.deleteRun cleanup', () {
+  group('RunService.deleteRun worktree cleanup', () {
     test(
       'keeps a run worktree and its branch on deleteRun, leaving uncommitted '
       'work untouched',

@@ -1042,4 +1042,30 @@ void main() {
     final res = await node.execute(_context());
     expect(res.isFailure, isTrue);
   });
+
+  test(
+    'child starting in preparing then failing reports failed entry with error '
+    'and onFailure outcome',
+    () async {
+      port.getRunScripts['child-1'] = [
+        Success(_run('child-1', status: RunStatus.preparing)),
+        Success(
+          _run(
+            'child-1',
+            status: RunStatus.failed,
+            errorMessage: 'hook failed',
+          ),
+        ),
+      ];
+
+      final res = await node.execute(_context());
+      final outcome = res.valueOrNull!;
+      expect(outcome.outputLabel, NodeOutput.onFailure);
+      expect(outcome.data['failed'], 1);
+      final children = (outcome.data['children']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(children[0]['status'], 'failed');
+      expect(children[0]['error'], 'hook failed');
+    },
+  );
 }

@@ -8,7 +8,6 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -113,9 +112,6 @@ void main() {
       ),
       workflows: _SingleWorkflowRepository(childWorkflow),
       engine: h.engine,
-      workspacePreparation: const WorkspacePreparationService(
-        git: GitClient(_FakeProcessRunner()),
-      ),
     );
     service = svc;
   });

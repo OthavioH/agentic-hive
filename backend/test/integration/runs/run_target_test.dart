@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../http/support/harness.dart';
+import 'support/run_polling.dart';
 
 Future<void> _git(String dir, List<String> args) async {
   final result = await Process.run('git', ['-C', dir, ...args]);
@@ -108,6 +109,11 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
     // Registered after the backend's own teardown, so it runs before it.
     addTearDown(() async {
       for (final id in started) {
+        try {
+          await waitUntilNotPreparing(http, id);
+        } on Object {
+          // Run may already have been deleted by the test.
+        }
         await http.post('/api/v1/runs/$id/cancel');
       }
       http.close();
@@ -130,12 +136,14 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
     final res = await startRun(workspaceId, const RunTarget.newWorktree());
     expect(res.statusCode, 201);
     final run = Run.fromJson(res.json);
+    expect(run.status, RunStatus.preparing);
     expect(run.isolationMode, WorkspaceIsolationMode.worktree);
     expect(run.worktreeBranch, 'hive/${run.id}');
     expect(
       p.normalize(run.worktreePath!),
       p.normalize(p.join(dataDir, 'worktrees', workspaceId, run.id)),
     );
+    await waitUntilNotPreparing(http, run.id);
     expect(Directory(run.worktreePath!).existsSync(), isTrue);
 
     await http.post('/api/v1/runs/${run.id}/cancel');
@@ -162,8 +170,11 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
     );
     expect(res.statusCode, 201);
     final run = Run.fromJson(res.json);
+    expect(run.status, RunStatus.preparing);
     expect(run.worktreeBranch, 'feature/spike');
     expect(p.basename(run.worktreePath!), 'spike');
+    await waitUntilNotPreparing(http, run.id);
+    expect(Directory(run.worktreePath!).existsSync(), isTrue);
   });
 
   test('worktree target runs in an existing worktree', () async {

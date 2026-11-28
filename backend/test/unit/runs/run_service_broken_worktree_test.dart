@@ -7,7 +7,6 @@ import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -84,6 +83,11 @@ final class _FakeActiveRunLookup implements ActiveRunLookup {
   @override
   Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
       const Success({});
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async => const Success([]);
 }
 
 final class _FakeWorkspaceRepository implements WorkspaceRepository {
@@ -161,7 +165,6 @@ void main() {
       ),
       workflows: _SingleWorkflowRepository(workflow),
       engine: harness.engine,
-      workspacePreparation: WorkspacePreparationService(git: git),
       worktrees: WorktreeService(
         git: git,
         activeRuns: _FakeActiveRunLookup(),
@@ -257,7 +260,6 @@ void main() {
       ),
       workflows: _SingleWorkflowRepository(workflow),
       engine: harness.engine,
-      workspacePreparation: WorkspacePreparationService(git: git),
       worktrees: WorktreeService(
         git: git,
         activeRuns: _FakeActiveRunLookup(),
