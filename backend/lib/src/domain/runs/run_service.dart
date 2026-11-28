@@ -836,13 +836,29 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     }
 
     final handOff = p.handOff = Completer<void>();
-    final updated = await _runs.updateStatus(
-      p.run.id,
-      status: RunStatus.running,
-    );
-    if (updated case FailureResult<Run>(:final failure)) {
+    String? handOffFailure;
+    try {
+      final updated = await _runs.updateStatus(
+        p.run.id,
+        status: RunStatus.running,
+      );
+      if (updated case FailureResult<Run>(:final failure)) {
+        handOffFailure = failure.message;
+      }
+    } on Object catch (error, stackTrace) {
+      _log.severe(
+        LogEvent(
+          'runs.preparation_crashed',
+          fields: {'runId': p.run.id, 'error': '$error'},
+        ),
+        error,
+        stackTrace,
+      );
+      handOffFailure = '$error';
+    }
+    if (handOffFailure != null) {
       try {
-        return await failPreparation(failure.message);
+        return await failPreparation(handOffFailure);
       } finally {
         handOff.complete();
       }
