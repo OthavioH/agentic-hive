@@ -11,6 +11,10 @@ import '../src/hive/hive_io.dart';
 // the current branch. `--ready` first takes it out of draft. Exits 0 when
 // every check passed, 1 when one failed (the failing checks are printed for
 // the next node) or when no check starts within 10 minutes.
+//
+// With `--ready` on a spec with exactly one ticket, the PR is still taken out
+// of draft but not waited on: the spec branch holds only that ticket's change,
+// already CI-tested on its ticket PR, and the spec PR's checks stay visible.
 
 const _poll = Duration(seconds: 30);
 const _noChecksLimit = Duration(minutes: 10);
@@ -21,6 +25,15 @@ Future<void> main(List<String> args) async {
     final pr = await fetchCurrentPr();
     if (args.contains('--ready')) {
       await run('gh', ['pr', 'ready', '$pr'], allowFailure: true);
+      final state = await SpecState.read();
+      if (state != null &&
+          skipsSpecCiWait((await fetchTickets(state.spec)).length)) {
+        stdout.writeln(
+          'Single-ticket spec: its ticket PR already passed CI; not waiting '
+          'for CI on spec PR #$pr (its checks stay on the PR for review).',
+        );
+        return;
+      }
     }
     exitCode = await _wait(pr);
   } on CommandFailed catch (e) {
