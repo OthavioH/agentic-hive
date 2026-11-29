@@ -250,6 +250,7 @@ Widget _buildRouterApp({
   DateTime Function()? clock,
   void Function(String path)? onRoute,
   double textScale = 1.0,
+  ThemeData? theme,
 }) {
   final container = ProviderContainer.test(
     overrides: [
@@ -298,7 +299,7 @@ Widget _buildRouterApp({
     child: MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
       child: MaterialApp.router(
-        theme: HiveTheme.dark(),
+        theme: theme ?? HiveTheme.dark(),
         routerConfig: router,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -1361,50 +1362,64 @@ void main() {
     testWidgets(
       'preparing worktree row passes accessibility guidelines and target sizes',
       (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          workspaceRepo
-            ..workspaces = <Workspace>[makeWorkspace()]
-            ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
-              makeWorktree(),
-              makeWorktree(
-                id: 'wt-prep',
-                name: 'wt-prep',
-                path: '/data/worktrees/ws-1/wt-prep',
-                isPrimary: false,
-                branch: 'feature/prep',
-              ).copyWith(isPreparing: true),
-            ];
+        for (final theme in <ThemeData>[HiveTheme.light(), HiveTheme.dark()]) {
+          final handle = tester.ensureSemantics();
+          try {
+            workspaceRepo
+              ..workspaces = <Workspace>[makeWorkspace()]
+              ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+                makeWorktree(),
+                makeWorktree(
+                  id: 'wt-prep',
+                  name: 'wt-prep',
+                  path: '/data/worktrees/ws-1/wt-prep',
+                  isPrimary: false,
+                  branch: 'feature/prep',
+                ).copyWith(isPreparing: true),
+              ];
 
-          await tester.pumpWidget(
-            _buildRouterApp(
-              workspaceRepo: workspaceRepo,
-              selectionStore: selectionStore,
-              runsRepo: runsRepo,
-              pauseRepo: pauseRepo,
-              fixedNow: fixedNow,
-              changes: changes,
-            ),
-          );
-          await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              _buildRouterApp(
+                workspaceRepo: workspaceRepo,
+                selectionStore: selectionStore,
+                runsRepo: runsRepo,
+                pauseRepo: pauseRepo,
+                fixedNow: fixedNow,
+                changes: changes,
+                theme: theme,
+              ),
+            );
+            await tester.pumpAndSettle();
 
-          expect(
-            find.byKey(const Key('tree_worktree_preparing_ws-1_wt-prep')),
-            findsOneWidget,
-          );
+            expect(
+              find.byKey(const Key('tree_worktree_preparing_ws-1_wt-prep')),
+              findsOneWidget,
+            );
 
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
 
-          final rowFinder = find.byKey(const Key('tree_worktree_ws-1_wt-prep'));
-          final removeFinder = find.byKey(
-            const Key('tree_remove_worktree_ws-1_wt-prep'),
-          );
-          expect(tester.getSize(rowFinder).height, greaterThanOrEqualTo(28));
-          expect(tester.getSize(removeFinder).width, greaterThanOrEqualTo(28));
-          expect(tester.getSize(removeFinder).height, greaterThanOrEqualTo(28));
-        } finally {
-          handle.dispose();
+            final rowFinder = find.byKey(
+              const Key('tree_worktree_ws-1_wt-prep'),
+            );
+            final removeFinder = find.byKey(
+              const Key('tree_remove_worktree_ws-1_wt-prep'),
+            );
+            expect(tester.getSize(rowFinder).height, greaterThanOrEqualTo(28));
+            expect(
+              tester.getSize(removeFinder).width,
+              greaterThanOrEqualTo(28),
+            );
+            expect(
+              tester.getSize(removeFinder).height,
+              greaterThanOrEqualTo(28),
+            );
+          } finally {
+            handle.dispose();
+          }
         }
       },
     );

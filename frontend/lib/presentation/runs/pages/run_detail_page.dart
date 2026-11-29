@@ -553,6 +553,7 @@ class _PreparingBody extends ConsumerWidget {
     final spacing = context.hiveSpacing;
     final colors = context.hiveColors;
     final typography = context.hiveTypography;
+    final motion = context.hiveMotion;
     final now =
         ref.watch(sideRailTreeNowProvider).value ??
         ref.read(sideRailTreeClockProvider)();
@@ -571,11 +572,30 @@ class _PreparingBody extends ConsumerWidget {
           action: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              HiveSpinner(size: spacing.space4, color: colors.accent),
+              HiveSpinner(size: spacing.space4, color: colors.info),
               if (worktreePath != null) ...<Widget>[
                 SizedBox(height: spacing.space2),
                 Tooltip(
                   message: worktreePath,
+                  excludeFromSemantics: true,
+                  waitDuration: motion.resolve(context, motion.long),
+                  exitDuration: motion.resolve(context, motion.short),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.space1,
+                    vertical: spacing.spaceHalf,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: colors.surface3,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: colors.borderSubtle,
+                        width: context.hiveElevation.hairline,
+                      ),
+                    ),
+                  ),
+                  textStyle: typography.bodySmall.copyWith(
+                    color: colors.onSurface,
+                  ),
                   child: Text(
                     l10n.runDetailPreparingCreating(worktreePath),
                     maxLines: 1,
