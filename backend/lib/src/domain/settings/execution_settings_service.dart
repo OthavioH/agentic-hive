@@ -9,11 +9,11 @@ import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.d
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Resolves the execution settings (default isolation mode, snapshot
-/// `ignorePatterns`, default shell) of a workspace: its own override wins,
-/// an absent key falls back to the global value, and an absent global value
-/// falls back to the built-in default (ADR 0025).
+/// `ignorePatterns`, default shell, full permissions) of a workspace: its own
+/// override wins, an absent key falls back to the global value, and an absent
+/// global value falls back to the built-in default (ADR 0025).
 ///
-/// Only these three settings can be overridden per workspace; machine-specific
+/// Only these settings can be overridden per workspace; machine-specific
 /// settings (CLI paths, theme) stay global.
 abstract interface class ExecutionSettingsService {
   /// The global execution settings as stored (unset fields are `null`).
@@ -56,6 +56,9 @@ final class DefaultExecutionSettingsService
   /// SQLite key for the global default shell.
   static const defaultShellKey = 'execution.default_shell';
 
+  /// SQLite key for the global full permissions setting (ADR 0034).
+  static const fullPermissionsKey = 'execution.full_permissions';
+
   /// Isolation mode used when neither the workspace nor the global settings
   /// set one.
   static const WorkspaceIsolationMode builtInIsolationMode =
@@ -85,6 +88,7 @@ final class DefaultExecutionSettingsService
           ? null
           : jsonEncode(normalized.ignorePatterns),
       defaultShellKey: normalized.defaultShell,
+      fullPermissionsKey: normalized.fullPermissions?.toString(),
     });
     if (persisted case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
@@ -160,12 +164,15 @@ final class DefaultExecutionSettingsService
         overrides.defaultShell ??
         global.defaultShell ??
         _shellProvider.defaultShell,
+    fullPermissions:
+        overrides.fullPermissions ?? global.fullPermissions ?? false,
   );
 
   ExecutionSettings _decodeGlobal(Map<String, String> stored) {
     final mode = stored[isolationModeKey];
     final patterns = stored[ignorePatternsKey];
     final shell = stored[defaultShellKey]?.trim();
+    final full = stored[fullPermissionsKey];
     return ExecutionSettings(
       defaultIsolationMode: mode == null
           ? null
@@ -174,6 +181,7 @@ final class DefaultExecutionSettingsService
           ? null
           : (jsonDecode(patterns) as List<Object?>).cast<String>(),
       defaultShell: (shell == null || shell.isEmpty) ? null : shell,
+      fullPermissions: full == null ? null : full == 'true',
     );
   }
 
@@ -183,6 +191,7 @@ final class DefaultExecutionSettingsService
         ?.map((pattern) => pattern.trim())
         .toList(),
     defaultShell: settings.defaultShell?.trim(),
+    fullPermissions: settings.fullPermissions,
   );
 
   Failure? _validate(ExecutionSettings settings) {

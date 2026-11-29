@@ -43,14 +43,14 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
 
   @override
   List<String> buildPermissionArgs({
-    required WorkspaceIsolationMode isolationMode,
+    required bool fullPermissions,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
     String? runId,
   }) {
-    final resolved = HeadlessHarnessNode.resolveToolLists(
+    final resolved = HarnessNode.resolveToolLists(
       allowedTools: allowedTools,
       deniedTools: deniedTools,
     );
@@ -61,7 +61,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     ];
 
     return <String>[
-      if (isolationMode == WorkspaceIsolationMode.worktree)
+      if (fullPermissions)
         '--dangerously-skip-permissions'
       else ...<String>['--permission-mode', 'acceptEdits'],
       if (resultsDir != null && resultsDir.isNotEmpty) ...<String>[
@@ -97,7 +97,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     required String prompt,
     String? mcpConfigPath,
     Map<String, String> environment = const <String, String>{},
-    WorkspaceIsolationMode isolationMode = WorkspaceIsolationMode.direct,
+    bool fullPermissions = false,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
@@ -112,7 +112,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
       if (!config.extraArgs.contains('--verbose')) '--verbose',
       if (mcpConfigPath != null) ...<String>['--mcp-config', mcpConfigPath],
       ...buildPermissionArgs(
-        isolationMode: isolationMode,
+        fullPermissions: fullPermissions,
         resultsDir: resultsDir,
         attachmentsDir: attachmentsDir,
         allowedTools: allowedTools,

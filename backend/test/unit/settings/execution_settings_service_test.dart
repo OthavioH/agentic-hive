@@ -148,6 +148,56 @@ void main() {
     });
   });
 
+  group('full permissions', () {
+    test('is off when nothing is set', () async {
+      expect((await effective()).fullPermissions, isFalse);
+    });
+
+    test('the global value persists and can be cleared', () async {
+      final saved = await service.updateGlobal(
+        const ExecutionSettings(fullPermissions: true),
+      );
+      expect(saved.valueOrNull!.fullPermissions, isTrue);
+      expect((await effective()).fullPermissions, isTrue);
+
+      await service.updateGlobal(const ExecutionSettings());
+
+      expect((await service.getGlobal()).valueOrNull!.fullPermissions, isNull);
+      expect((await effective()).fullPermissions, isFalse);
+    });
+
+    test('a workspace override of off beats global on', () async {
+      await service.updateGlobal(
+        const ExecutionSettings(fullPermissions: true),
+      );
+
+      final response = (await service.updateForWorkspace(
+        'ws-1',
+        const ExecutionSettings(fullPermissions: false),
+      )).valueOrNull!;
+
+      expect(response.overrides.fullPermissions, isFalse);
+      expect(response.global.fullPermissions, isTrue);
+      expect(response.effective.fullPermissions, isFalse);
+      expect(jsonDecode(overridesFile.readAsStringSync()), {
+        'fullPermissions': false,
+      });
+    });
+
+    test('a workspace override of on beats the default, and inherit falls '
+        'back', () async {
+      await service.updateForWorkspace(
+        'ws-1',
+        const ExecutionSettings(fullPermissions: true),
+      );
+      expect((await effective()).fullPermissions, isTrue);
+
+      await service.updateForWorkspace('ws-1', const ExecutionSettings());
+
+      expect((await effective()).fullPermissions, isFalse);
+    });
+  });
+
   group('response', () {
     test('reports overrides, inherited global and effective values', () async {
       await service.updateGlobal(

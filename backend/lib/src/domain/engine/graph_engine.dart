@@ -1327,7 +1327,7 @@ final class GraphEngine implements RunCanceller {
           availableOutputs: node.availableOutputs,
           config: config,
           inputs: _inputsFor(x, id),
-          isolationMode: x.run.isolationMode,
+          fullPermissions: x.run.fullPermissions,
           humanAnswer: x.humanAnswers.remove(id),
           runInput: id == x.run.workflowDefinition.entryNodeId
               ? x.run.input

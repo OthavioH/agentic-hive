@@ -264,6 +264,7 @@ void main() {
         workflow: workflow,
         workspaceId: 'ws-1',
         placement: ChildRunPlacement.values.last,
+        fullPermissions: false,
       ),
     );
 
