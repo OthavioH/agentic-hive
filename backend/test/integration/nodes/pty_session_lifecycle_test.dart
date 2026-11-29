@@ -188,16 +188,26 @@ PtySessionRunner _buildRunner({
   );
 }
 
-// Concurrent fd churn in the same VM can close an entry between readdir and
-// stat (EBADF), so retry the listing.
+// Listing /dev/fd stats each entry, which fails with EBADF on macOS for
+// VM-internal descriptors; lsof only enumerates them.
 int _openFdCount() {
-  for (var attempt = 1; ; attempt++) {
-    try {
-      return Directory('/dev/fd').listSync(followLinks: false).length;
-    } on FileSystemException {
-      if (attempt >= 5) rethrow;
-    }
+  final result = Process.runSync('lsof', [
+    '-nP',
+    '-a',
+    '-p',
+    '$pid',
+    '-d',
+    '0-65535',
+    '-F',
+    'f',
+  ]);
+  if (result.exitCode != 0) {
+    throw StateError('lsof failed: ${result.stderr}');
   }
+  return (result.stdout as String)
+      .split('\n')
+      .where((line) => line.startsWith('f'))
+      .length;
 }
 
 bool _isChildGone(int pid) {
