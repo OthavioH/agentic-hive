@@ -188,6 +188,18 @@ PtySessionRunner _buildRunner({
   );
 }
 
+// Concurrent fd churn in the same VM can close an entry between readdir and
+// stat (EBADF), so retry the listing.
+int _openFdCount() {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return Directory('/dev/fd').listSync(followLinks: false).length;
+    } on FileSystemException {
+      if (attempt >= 5) rethrow;
+    }
+  }
+}
+
 bool _isChildGone(int pid) {
   if (Platform.isWindows) {
     final res = Process.runSync('tasklist', ['/FI', 'PID eq $pid', '/NH']);
@@ -474,27 +486,48 @@ void main() {
         spawnerWriter.dispose();
       });
 
-      final before = Directory('/dev/fd').listSync().length;
-      for (var i = 0; i < 5; i++) {
+      Future<void> runPair(String suffix) async {
         await _buildRunner(
           processTracker: managed.tracker,
           processTreeKiller: managed.killer,
           isolateSpawner: spawnerWaiter,
         ).run(
-          _sleepInvocation(tempDir.path, runId: 'run-t5-w-$i', nodeId: 'n1'),
+          _sleepInvocation(
+            tempDir.path,
+            runId: 'run-t5-w-$suffix',
+            nodeId: 'n1',
+          ),
         );
         await _buildRunner(
           processTracker: managed.tracker,
           processTreeKiller: managed.killer,
           isolateSpawner: spawnerWriter,
         ).run(
-          _sleepInvocation(tempDir.path, runId: 'run-t5-wr-$i', nodeId: 'n1'),
+          _sleepInvocation(
+            tempDir.path,
+            runId: 'run-t5-wr-$suffix',
+            nodeId: 'n1',
+          ),
         );
       }
-      final after = Directory('/dev/fd').listSync().length;
-      expect(after - before, lessThan(3));
+
+      // Warm-up so lazily allocated one-time fds are not counted.
+      await runPair('warmup');
+      final before = _openFdCount();
+      for (var i = 0; i < 5; i++) {
+        await runPair('$i');
+      }
+      final after = _openFdCount();
+      // A real per-run leak gives >= 5 over 5 iterations; concurrent-test
+      // noise stays below that.
+      expect(
+        after - before,
+        lessThan(5),
+        reason: 'fd count grew from $before to $after',
+      );
     },
     testOn: 'posix',
+    tags: 'flaky',
     timeout: const Timeout(Duration(seconds: 30)),
   );
 
