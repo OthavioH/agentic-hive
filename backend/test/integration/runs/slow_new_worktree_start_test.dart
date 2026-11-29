@@ -10,6 +10,7 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
 
 import '../http/support/harness.dart';
+import 'support/run_polling.dart';
 import 'support/slow_hook_repo.dart';
 
 void main() {
@@ -147,11 +148,7 @@ void main() {
             'Run did not reach succeeded within $ioTimeout (last: $lastStatus)',
       );
 
-      final eventsRes = await http.get('/api/v1/runs/$runId/events');
-      expect(eventsRes.statusCode, 200);
-      final types = (eventsRes.json['items']! as List<Object?>)
-          .map((e) => (e! as Map<String, Object?>)['type'])
-          .toList();
+      final types = await waitUntilRunEvent(http, runId, 'run.succeeded');
       expect(
         types,
         containsAllInOrder(<String>[

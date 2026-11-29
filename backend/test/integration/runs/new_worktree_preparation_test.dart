@@ -288,11 +288,7 @@ void main() {
     expect(err, isNot(contains('failed (exit')));
     expect(err, err.trim());
 
-    final eventsRes = await http.get('/api/v1/runs/$runId/events');
-    expect(eventsRes.statusCode, 200);
-    final types = (eventsRes.json['items']! as List<Object?>)
-        .map((e) => (e! as Map<String, Object?>)['type'])
-        .toList();
+    final types = await waitUntilRunEvent(http, runId, 'run.failed');
     expect(types, containsAllInOrder(<String>['run.preparing', 'run.failed']));
     expect(types, isNot(contains('run.started')));
 
@@ -411,10 +407,7 @@ void main() {
       expect(afterItems.single.isPreparing, isFalse);
       expect(afterItems.single.isBroken, isFalse);
 
-      final eventsRes = await http.get('/api/v1/runs/$runId/events');
-      final types = (eventsRes.json['items']! as List<Object?>)
-          .map((e) => (e! as Map<String, Object?>)['type'])
-          .toList();
+      final types = await waitUntilRunEvent(http, runId, 'run.succeeded');
       expect(
         types,
         containsAllInOrder(<String>[

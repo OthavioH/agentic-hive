@@ -66,3 +66,24 @@ Future<Map<String, Object?>> waitUntilRunStatus(
     '(last status: $lastStatus).',
   );
 }
+
+/// Polls `GET /api/v1/runs/$runId/events` until an event of [type] is stored,
+/// returning all event types. The run status is written before its event, so
+/// reaching a status does not mean the event is readable yet.
+Future<List<Object?>> waitUntilRunEvent(
+  SocketHttpClient http,
+  String runId,
+  String type,
+) async {
+  var types = <Object?>[];
+  await pollUntil(() async {
+    final res = await http.get('/api/v1/runs/$runId/events');
+    expect(res.statusCode, 200);
+    types = [
+      for (final e in res.json['items']! as List<Object?>)
+        (e! as Map<String, Object?>)['type'],
+    ];
+    return types.contains(type);
+  }, reason: 'Run "$runId" never recorded a $type event.');
+  return types;
+}
