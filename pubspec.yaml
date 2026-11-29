@@ -11,6 +11,7 @@ workspace:
   - design_system
   - widgetbook
   - tools/hive_lints
+  - packages/acp_client
 
 dependencies:
   path: ^1.9.1
