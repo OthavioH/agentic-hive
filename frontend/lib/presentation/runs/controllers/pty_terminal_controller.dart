@@ -45,6 +45,15 @@ final class PtyTerminalState {
   }
 }
 
+/// Allocates a unique request-id prefix per [PtyTerminalController] build for
+/// the lifetime of the Riverpod container, even when the auto-dispose PTY
+/// repository is recreated and restarts its sequence counter.
+@Riverpod(keepAlive: true)
+String Function() ptyRequestToken(Ref ref) {
+  var next = 0;
+  return () => 'pty${++next}';
+}
+
 /// Manages WebSocket subscription, output decoding, input gating, debounced
 /// resize, and reconnect scrollback replay for a single `(runId, nodeId,
 /// attempt)` PTY session.
@@ -58,6 +67,9 @@ class PtyTerminalController extends _$PtyTerminalController {
     milliseconds: _resizeDebounceMs,
   );
 
+  // Unique for the container's lifetime because the auto-dispose repository
+  // restarts its counter.
+  late String _requestIdPrefix;
   late bool _windowsPty;
   late HiveTerminalController _terminalController;
   BackendWebSocketSession? _subscribedSession;
@@ -69,6 +81,7 @@ class PtyTerminalController extends _$PtyTerminalController {
 
   @override
   PtyTerminalState build(String runId, String nodeId, int attempt) {
+    _requestIdPrefix = ref.read(ptyRequestTokenProvider)();
     _windowsPty = ref.read(ptyPlatformProvider).usesConPty;
     _terminalController = HiveTerminalController(windowsPty: _windowsPty);
     _subscribedSession = null;
@@ -79,6 +92,7 @@ class PtyTerminalController extends _$PtyTerminalController {
     _lastSentResize = null;
 
     final unsubscribe = ref.read(unsubscribePtyProvider);
+    final prefix = _requestIdPrefix;
 
     ref.onDispose(() {
       _resizeTimer?.cancel();
@@ -86,7 +100,14 @@ class PtyTerminalController extends _$PtyTerminalController {
       final session = _subscribedSession;
       _subscribedSession = null;
       if (session != null && !session.isClosed) {
-        unawaited(unsubscribe(runId: runId, nodeId: nodeId, attempt: attempt));
+        unawaited(
+          unsubscribe(
+            runId: runId,
+            nodeId: nodeId,
+            attempt: attempt,
+            requestIdPrefix: prefix,
+          ),
+        );
       }
       _terminalController.dispose();
     });
@@ -166,7 +187,13 @@ class PtyTerminalController extends _$PtyTerminalController {
     unawaited(
       ref
           .read(sendPtyInputProvider)
-          .call(runId: runId, nodeId: nodeId, attempt: attempt, bytes: bytes),
+          .call(
+            runId: runId,
+            nodeId: nodeId,
+            attempt: attempt,
+            bytes: bytes,
+            requestIdPrefix: _requestIdPrefix,
+          ),
     );
   }
 
@@ -196,6 +223,7 @@ class PtyTerminalController extends _$PtyTerminalController {
               attempt: attempt,
               cols: size.$1,
               rows: size.$2,
+              requestIdPrefix: _requestIdPrefix,
             ),
       );
     });
@@ -208,7 +236,12 @@ class PtyTerminalController extends _$PtyTerminalController {
     unawaited(
       ref
           .read(subscribePtyProvider)
-          .call(runId: runId, nodeId: nodeId, attempt: attempt),
+          .call(
+            runId: runId,
+            nodeId: nodeId,
+            attempt: attempt,
+            requestIdPrefix: _requestIdPrefix,
+          ),
     );
   }
 
@@ -232,7 +265,10 @@ class PtyTerminalController extends _$PtyTerminalController {
       } on FormatException {
         return;
       }
-      if (errorPayload.code == WsErrorCode.ptySessionNotActive) {
+      final replyTo = errorPayload.replyTo;
+      if (errorPayload.code == WsErrorCode.ptySessionNotActive &&
+          replyTo != null &&
+          replyTo.startsWith('$_requestIdPrefix-')) {
         markEnded();
       }
       return;

@@ -8,10 +8,17 @@ final class UnsubscribePty {
 
   final PtyRepository _repository;
 
-  /// Executes the unsubscription for `(runId, nodeId, attempt)`.
+  /// Executes the unsubscription for `(runId, nodeId, attempt)` using
+  /// [requestIdPrefix] as the caller's request id token.
   Future<Result<void>> call({
     required String runId,
     required String nodeId,
     required int attempt,
-  }) => _repository.unsubscribe(runId: runId, nodeId: nodeId, attempt: attempt);
+    required String requestIdPrefix,
+  }) => _repository.unsubscribe(
+    runId: runId,
+    nodeId: nodeId,
+    attempt: attempt,
+    requestIdPrefix: requestIdPrefix,
+  );
 }

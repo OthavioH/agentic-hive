@@ -8,16 +8,19 @@ final class SendPtyInput {
 
   final PtyRepository _repository;
 
-  /// Sends [bytes] to `(runId, nodeId, attempt)`.
+  /// Sends [bytes] to `(runId, nodeId, attempt)` using [requestIdPrefix] as
+  /// the caller's request id token.
   Future<Result<void>> call({
     required String runId,
     required String nodeId,
     required int attempt,
     required List<int> bytes,
+    required String requestIdPrefix,
   }) => _repository.sendInput(
     runId: runId,
     nodeId: nodeId,
     attempt: attempt,
     bytes: bytes,
+    requestIdPrefix: requestIdPrefix,
   );
 }
