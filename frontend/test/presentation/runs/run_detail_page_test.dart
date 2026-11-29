@@ -601,6 +601,7 @@ void main() {
       required RunRepository repo,
       required DateTime Function() clock,
       BackendWebSocketSession? session,
+      ThemeData? theme,
     }) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -617,7 +618,7 @@ void main() {
             ],
           ],
           child: MaterialApp(
-            theme: HiveTheme.light(),
+            theme: theme ?? HiveTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: const Scaffold(body: RunDetailPage(runId: 'run-prep')),
@@ -665,6 +666,18 @@ void main() {
         );
         expect(cancelBtn.onPressed, isNotNull);
 
+        final bodyContext = tester.element(
+          find.byKey(const Key('run_detail_preparing_body')),
+        );
+        final colors = bodyContext.hiveColors;
+        final spinner = tester.widget<HiveSpinner>(
+          find.descendant(
+            of: find.byKey(const Key('run_detail_preparing_body')),
+            matching: find.byType(HiveSpinner),
+          ),
+        );
+        expect(spinner.color, colors.info);
+
         final tooltip = tester.widget<Tooltip>(
           find.ancestor(
             of: find.text('Creating /projects/hive/.worktrees/wt-1'),
@@ -672,6 +685,12 @@ void main() {
           ),
         );
         expect(tooltip.message, '/projects/hive/.worktrees/wt-1');
+        expect(tooltip.excludeFromSemantics, isTrue);
+        expect(tooltip.waitDuration, isNotNull);
+        expect(tooltip.textStyle?.color, colors.onSurface);
+        final decoration = tooltip.decoration! as ShapeDecoration;
+        expect(decoration.color, colors.surface3);
+        expect(find.bySemanticsLabel(RegExp('Creating')), findsOneWidget);
 
         const oneSecond = 1;
         clockNow = DateTime.utc(2026, 11, 21, 4, 31, 6);
@@ -779,6 +798,21 @@ void main() {
         );
         expect(cancelBtn.onPressed, isNull);
         expect(cancelBtn.loading, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final focusCtx = FocusManager.instance.primaryFocus?.context;
+        var cancelHasFocus = false;
+        focusCtx?.visitAncestorElements((element) {
+          if (element.widget.key == const Key('run_detail_cancel_button')) {
+            cancelHasFocus = true;
+            return false;
+          }
+          return true;
+        });
+        expect(cancelHasFocus, isFalse);
       },
     );
 
@@ -909,57 +943,77 @@ void main() {
       'preparing state passes accessibility guidelines, target sizes, and '
       'Back -> Cancel focus order',
       (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
-          final repo = _PreparingRunRepository(
-            run: _makePrepRun(
-              status: RunStatus.preparing,
-              startedAt: startedAt,
-              worktreePath: '/projects/hive/.worktrees/wt-1',
-            ),
-            events: <RunEvent>[
-              _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
-            ],
-          );
+        for (final theme in <ThemeData>[HiveTheme.light(), HiveTheme.dark()]) {
+          final handle = tester.ensureSemantics();
+          try {
+            final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+            final repo = _PreparingRunRepository(
+              run: _makePrepRun(
+                status: RunStatus.preparing,
+                startedAt: startedAt,
+                worktreePath: '/projects/hive/.worktrees/wt-1',
+              ),
+              events: <RunEvent>[
+                _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+              ],
+            );
 
-          await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+            await pumpPreparingPage(
+              tester,
+              repo: repo,
+              clock: () => startedAt,
+              theme: theme,
+            );
 
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
 
-          final backFinder = find.byKey(const Key('run_detail_back_button'));
-          final cancelFinder = find.byKey(
-            const Key('run_detail_cancel_button'),
-          );
-          expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
-          expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
-          expect(tester.getSize(cancelFinder).width, greaterThanOrEqualTo(28));
-          expect(tester.getSize(cancelFinder).height, greaterThanOrEqualTo(28));
+            final backFinder = find.byKey(const Key('run_detail_back_button'));
+            final cancelFinder = find.byKey(
+              const Key('run_detail_cancel_button'),
+            );
+            expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
+            expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
+            expect(
+              tester.getSize(cancelFinder).width,
+              greaterThanOrEqualTo(28),
+            );
+            expect(
+              tester.getSize(cancelFinder).height,
+              greaterThanOrEqualTo(28),
+            );
 
-          bool hasFocusInside(Key key) {
-            final ctx = FocusManager.instance.primaryFocus?.context;
-            if (ctx == null) return false;
-            var matched = false;
-            ctx.visitAncestorElements((element) {
-              if (element.widget.key == key) {
-                matched = true;
-                return false;
-              }
-              return true;
-            });
-            return matched;
+            bool hasFocusInside(Key key) {
+              final ctx = FocusManager.instance.primaryFocus?.context;
+              if (ctx == null) return false;
+              var matched = false;
+              ctx.visitAncestorElements((element) {
+                if (element.widget.key == key) {
+                  matched = true;
+                  return false;
+                }
+                return true;
+              });
+              return matched;
+            }
+
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            expect(hasFocusInside(const Key('run_detail_back_button')), isTrue);
+
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            expect(
+              hasFocusInside(const Key('run_detail_cancel_button')),
+              isTrue,
+            );
+            await tester.pumpWidget(const SizedBox.shrink());
+          } finally {
+            handle.dispose();
           }
-
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          expect(hasFocusInside(const Key('run_detail_back_button')), isTrue);
-
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          expect(hasFocusInside(const Key('run_detail_cancel_button')), isTrue);
-        } finally {
-          handle.dispose();
         }
       },
     );
@@ -967,35 +1021,45 @@ void main() {
     testWidgets(
       'preparation failure passes accessibility guidelines and target sizes',
       (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
-          final repo = _PreparingRunRepository(
-            run: _makePrepRun(
-              status: RunStatus.failed,
-              startedAt: startedAt,
-              errorMessage: 'fatal: could not create worktree',
-            ),
-            events: <RunEvent>[
-              _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
-            ],
-          );
+        for (final theme in <ThemeData>[HiveTheme.light(), HiveTheme.dark()]) {
+          final handle = tester.ensureSemantics();
+          try {
+            final startedAt = DateTime.utc(2026, 11, 21, 4, 30);
+            final repo = _PreparingRunRepository(
+              run: _makePrepRun(
+                status: RunStatus.failed,
+                startedAt: startedAt,
+                errorMessage: 'fatal: could not create worktree',
+              ),
+              events: <RunEvent>[
+                _makePrepEvent('e1', 1, RunEventType.runPreparing, startedAt),
+              ],
+            );
 
-          await pumpPreparingPage(tester, repo: repo, clock: () => startedAt);
+            await pumpPreparingPage(
+              tester,
+              repo: repo,
+              clock: () => startedAt,
+              theme: theme,
+            );
 
-          expect(
-            find.byKey(const Key('run_detail_preparation_failed_banner')),
-            findsOneWidget,
-          );
+            expect(
+              find.byKey(const Key('run_detail_preparation_failed_banner')),
+              findsOneWidget,
+            );
 
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
 
-          final backFinder = find.byKey(const Key('run_detail_back_button'));
-          expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
-          expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
-        } finally {
-          handle.dispose();
+            final backFinder = find.byKey(const Key('run_detail_back_button'));
+            expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
+            expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
+          } finally {
+            handle.dispose();
+          }
         }
       },
     );
