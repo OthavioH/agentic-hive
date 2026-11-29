@@ -343,6 +343,7 @@ void _pipeReaderIsolate(({int handle, SendPort port}) args) {
   const bufSize = 4096;
   final buffer = calloc<Uint8>(bufSize);
   final bytesRead = calloc<Uint32>();
+  args.port.send(true);
   try {
     while (true) {
       final ok = k32.readFile(args.handle, buffer, bufSize, bytesRead, nullptr);
@@ -454,6 +455,28 @@ final class _WindowsPtyChild extends PtyChildSession {
   }
 
   @override
+  Future<int?> reapWithoutWaiter(Duration timeout) async {
+    if (_hProcess == 0 || _hProcess == _invalidHandleValue) return null;
+    final k32 = _Kernel32.instance;
+    final codePtr = calloc<Uint32>();
+    final deadline = DateTime.now().add(timeout);
+    try {
+      while (true) {
+        if (k32.waitForSingleObject(_hProcess, 0) == 0) {
+          if (k32.getExitCodeProcess(_hProcess, codePtr) != 0) {
+            return codePtr.value;
+          }
+          return -1;
+        }
+        if (DateTime.now().isAfter(deadline)) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    } finally {
+      calloc.free(codePtr);
+    }
+  }
+
+  @override
   Future<Isolate> spawnReader(
     PtyIsolateSpawner spawner,
     SendPort dataPort, {
@@ -529,7 +552,7 @@ final class _WindowsPtyChild extends PtyChildSession {
   }
 
   @override
-  void closeHandles({Future<int>? pendingWaiter}) {
+  void closeHandles({Future<Object?>? pendingWaiter}) {
     final k32 = _Kernel32.instance;
     if (!_resumed && _hThread != 0 && _hThread != _invalidHandleValue) {
       k32.closeHandle(_hThread);

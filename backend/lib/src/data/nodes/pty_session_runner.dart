@@ -115,7 +115,12 @@ abstract base class PtyChildSession implements PtySessionHandle {
   /// Starts the OS exit waiter isolate and returns the child's exit code.
   Future<int> runExitWaiter(PtyIsolateSpawner spawner);
 
-  /// Spawns the OS output reader isolate sending chunks to [dataPort].
+  /// Polls for child exit without a waiter isolate when the waiter failed to
+  /// spawn, returning the exit code or `null` if [timeout] expires.
+  Future<int?> reapWithoutWaiter(Duration timeout);
+
+  /// Spawns the OS output reader isolate sending `true`, chunks, and `null` to
+  /// [dataPort].
   Future<Isolate> spawnReader(
     PtyIsolateSpawner spawner,
     SendPort dataPort, {
@@ -147,7 +152,26 @@ abstract base class PtyChildSession implements PtySessionHandle {
 
   /// Releases remaining OS handles/file descriptors, deferring process-handle
   /// closure until [pendingWaiter] completes when provided.
-  void closeHandles({Future<int>? pendingWaiter});
+  void closeHandles({Future<Object?>? pendingWaiter});
+}
+
+sealed class _WaiterOutcome {
+  const new();
+}
+
+final class _WaiterExited extends _WaiterOutcome {
+  const new(this.code);
+  final int code;
+}
+
+final class _WaiterSpawnFailed extends _WaiterOutcome {
+  const new(this.error);
+  final Object error;
+}
+
+final class _WaiterFailed extends _WaiterOutcome {
+  const new(this.error);
+  final Object error;
 }
 
 /// Shared template base for OS-specific [PtyRunner] implementations.
@@ -241,32 +265,52 @@ abstract base class PtySessionRunner implements PtyRunner {
         child = value;
     }
 
-    final exitCompleter = Completer<int>();
+    final exitSignal = Completer<int>();
     final pid = child.pid;
 
-    Future<void> terminateProcessTree() async {
+    Future<Result<void>> terminateTree() {
       if (processTreeKiller != null && trackedRunId != null) {
-        await processTreeKiller!.killTree(
+        return processTreeKiller!.killTree(
           runId: trackedRunId,
           nodeId: invocation.nodeId,
         );
-      } else {
-        child.forceKill();
       }
+      child.forceKill();
+      return Future<Result<void>>.value(const Success(null));
     }
 
-    child.onTerminate = terminateProcessTree;
+    child.onTerminate = terminateTree;
 
     if (tracker != null && trackedRunId != null) {
       tracker.trackPid(
         runId: trackedRunId,
         nodeId: invocation.nodeId ?? '',
         pid: pid,
-        exitCode: exitCompleter.future,
+        exitCode: exitSignal.future,
       );
-      if (tracker.isRunCancelling(trackedRunId)) {
-        await terminateProcessTree();
-      }
+    }
+
+    final waiterFuture =
+        Future<int>.sync(() => child.runExitWaiter(isolateSpawner))
+            .then<_WaiterOutcome>(
+              _WaiterExited.new,
+              onError: (Object error) => error is IsolateSpawnException
+                  ? _WaiterSpawnFailed(error)
+                  : _WaiterFailed(error),
+            );
+    unawaited(
+      waiterFuture.then((outcome) {
+        if (outcome is _WaiterExited && !exitSignal.isCompleted) {
+          exitSignal.complete(outcome.code);
+        }
+      }),
+    );
+
+    Failure? killFailure;
+    if (tracker != null &&
+        trackedRunId != null &&
+        tracker.isRunCancelling(trackedRunId)) {
+      killFailure ??= (await terminateTree()).failureOrNull;
     }
 
     if (invocation.runId != null) {
@@ -275,7 +319,7 @@ abstract base class PtySessionRunner implements PtyRunner {
 
     final receivePort = ReceivePort();
     final writerPort = ReceivePort();
-    final controlPort = ReceivePort();
+    final readerReady = Completer<void>();
     final readerDone = Completer<void>();
     final writerReady = Completer<SendPort>();
     final writerDone = Completer<void>();
@@ -301,6 +345,10 @@ abstract base class PtySessionRunner implements PtyRunner {
         );
 
     receivePort.listen((message) {
+      if (message == true) {
+        if (!readerReady.isCompleted) readerReady.complete();
+        return;
+      }
       if (message == null) {
         if (!readerDone.isCompleted) readerDone.complete();
         return;
@@ -321,74 +369,115 @@ abstract base class PtySessionRunner implements PtyRunner {
     });
 
     var readerSpawned = false;
-    var writerAttached = false;
     var timedOut = false;
     var waitTimedOutAfterKill = false;
-    Future<int>? waitFuture;
     var exitCode = -1;
+    var exitConfirmed = false;
+    Failure? startupFailure;
+    _WaiterOutcome? waiterOutcome;
 
     try {
-      await child.spawnReader(
-        isolateSpawner,
-        receivePort.sendPort,
-        onError: controlPort.sendPort,
-        onExit: controlPort.sendPort,
+      final readerStart = await _startIsolate(
+        role: PtyIsolateSpawner.reader,
+        spawnFn: (controlPort) => child.spawnReader(
+          isolateSpawner,
+          receivePort.sendPort,
+          onError: controlPort,
+          onExit: controlPort,
+        ),
+        readyFuture: readerReady.future,
       );
-      readerSpawned = true;
-
-      await child.spawnWriter(
-        isolateSpawner,
-        writerPort.sendPort,
-        onError: controlPort.sendPort,
-        onExit: controlPort.sendPort,
-      );
-      final writerSendPort = await writerReady.future;
-      child.attachWriter(writerSendPort, writerDone);
-      writerAttached = true;
-
-      child.resumeChild();
-
-      if (invocation.initialInput case final input? when input.isNotEmpty) {
-        if (initialInputDelay > Duration.zero) {
-          await Future<void>.delayed(initialInputDelay);
-        }
-        if (child.isActive) {
-          await child.writeInput(utf8.encode(input));
-        }
-      }
-
-      final activeWait = child.runExitWaiter(isolateSpawner);
-      waitFuture = activeWait;
-      final timeout = invocation.timeout;
-      if (timeout != null) {
-        exitCode = await activeWait.timeout(
-          timeout,
-          onTimeout: () async {
-            timedOut = true;
-            await terminateProcessTree();
-            final drained = await activeWait
-                .then<int?>((code) => code)
-                .timeout(drainTimeout, onTimeout: () => null);
-            if (drained == null) {
-              waitTimedOutAfterKill = true;
-              return -1;
-            }
-            return drained;
-          },
-        );
+      if (readerStart case FailureResult(:final failure)) {
+        startupFailure = failure;
       } else {
-        exitCode = await activeWait;
+        readerSpawned = true;
+        final writerStart = await _startIsolate(
+          role: PtyIsolateSpawner.writer,
+          spawnFn: (controlPort) => child.spawnWriter(
+            isolateSpawner,
+            writerPort.sendPort,
+            onError: controlPort,
+            onExit: controlPort,
+          ),
+          readyFuture: writerReady.future,
+        );
+        if (writerStart case FailureResult(:final failure)) {
+          startupFailure = failure;
+        } else {
+          final writerSendPort = await writerReady.future;
+          child
+            ..attachWriter(writerSendPort, writerDone)
+            ..resumeChild();
+
+          if (invocation.initialInput case final input? when input.isNotEmpty) {
+            if (initialInputDelay > Duration.zero) {
+              await Future<void>.delayed(initialInputDelay);
+            }
+            if (child.isActive) {
+              await child.writeInput(utf8.encode(input));
+            }
+          }
+
+          final timeout = invocation.timeout;
+          if (timeout != null) {
+            waiterOutcome = await waiterFuture.timeout(
+              timeout,
+              onTimeout: () async {
+                timedOut = true;
+                killFailure ??= (await terminateTree()).failureOrNull;
+                return await waiterFuture.timeout(
+                  drainTimeout,
+                  onTimeout: () {
+                    waitTimedOutAfterKill = true;
+                    return const _WaiterFailed('drain timeout');
+                  },
+                );
+              },
+            );
+          } else {
+            waiterOutcome = await waiterFuture;
+          }
+
+          if (waiterOutcome case _WaiterExited(:final code)) {
+            exitCode = code;
+          }
+        }
       }
     } finally {
-      if (!writerAttached) {
-        await terminateProcessTree();
+      if (waiterOutcome == null && !exitSignal.isCompleted) {
+        waiterOutcome = await waiterFuture
+            .then<_WaiterOutcome?>((o) => o)
+            .timeout(Duration.zero, onTimeout: () => null);
       }
-      if (!exitCompleter.isCompleted) {
-        exitCompleter.complete(exitCode);
+
+      if (waiterOutcome is _WaiterSpawnFailed) {
+        child.forceKill();
+        final reapedCode = await child.reapWithoutWaiter(drainTimeout);
+        if (reapedCode != null && !exitSignal.isCompleted) {
+          exitSignal.complete(reapedCode);
+          exitCode = reapedCode;
+        }
+        if (processTreeKiller != null && trackedRunId != null) {
+          killFailure ??= (await terminateTree()).failureOrNull;
+        }
+      } else if (waiterOutcome is! _WaiterFailed && !exitSignal.isCompleted) {
+        killFailure ??= (await terminateTree()).failureOrNull;
+        final drained = await waiterFuture
+            .then<_WaiterOutcome?>((o) => o)
+            .timeout(drainTimeout, onTimeout: () => null);
+        if (drained is _WaiterExited) {
+          if (!exitSignal.isCompleted) {
+            exitSignal.complete(drained.code);
+          }
+          exitCode = drained.code;
+        }
       }
+
+      exitConfirmed = exitSignal.isCompleted && killFailure == null;
+
       child.markClosed();
       await child.closeInput();
-      if (tracker != null && trackedRunId != null) {
+      if (exitConfirmed && tracker != null && trackedRunId != null) {
         tracker.untrackPid(pid);
       }
       if (readerSpawned) {
@@ -401,10 +490,7 @@ abstract base class PtySessionRunner implements PtyRunner {
           );
         }
       }
-      child.closeHandles(
-        pendingWaiter: waitTimedOutAfterKill ? waitFuture : null,
-      );
-      controlPort.close();
+      child.closeHandles(pendingWaiter: exitConfirmed ? null : waiterFuture);
       receivePort.close();
       writerPort.close();
       utf8InputSink.close();
@@ -417,12 +503,42 @@ abstract base class PtySessionRunner implements PtyRunner {
       onOutput?.call('stdout', lineBuffer.toString());
     }
 
+    final unconfirmedSuffix = exitConfirmed ? '' : ' Process exit unconfirmed.';
+
+    if (startupFailure != null) {
+      return FailureResult(
+        NodeExecutionFailure('${startupFailure.message}$unconfirmedSuffix'),
+      );
+    }
+
     if (waitTimedOutAfterKill) {
       return FailureResult(
         NodeExecutionFailure(
           'Process "${invocation.executable}" did not exit within '
-          '$drainTimeout after timeout and termination.',
+          '$drainTimeout after timeout and termination.$unconfirmedSuffix',
         ),
+      );
+    }
+
+    if (waiterOutcome case _WaiterSpawnFailed(:final error)) {
+      return FailureResult(
+        NodeExecutionFailure(
+          'PTY waiter isolate failed to spawn: $error$unconfirmedSuffix',
+        ),
+      );
+    }
+
+    if (waiterOutcome case _WaiterFailed(:final error)) {
+      return FailureResult(
+        NodeExecutionFailure(
+          'PTY waiter isolate failed: $error$unconfirmedSuffix',
+        ),
+      );
+    }
+
+    if (killFailure != null) {
+      return FailureResult(
+        NodeExecutionFailure('${killFailure!.message}$unconfirmedSuffix'),
       );
     }
 
@@ -433,6 +549,74 @@ abstract base class PtySessionRunner implements PtyRunner {
         timedOut: timedOut,
       ),
     );
+  }
+
+  Future<Result<void>> _startIsolate({
+    required String role,
+    required Future<Isolate> Function(SendPort controlPort) spawnFn,
+    required Future<void> readyFuture,
+  }) async {
+    final control = ReceivePort();
+    final completer = Completer<Result<void>>();
+    Isolate? isolate;
+    Timer? timer;
+    StreamSubscription<dynamic>? sub;
+
+    void finish(Result<void> result) {
+      if (completer.isCompleted) return;
+      timer?.cancel();
+      unawaited(sub?.cancel());
+      control.close();
+      if (result.isFailure) {
+        isolate?.kill(priority: Isolate.immediate);
+      }
+      completer.complete(result);
+    }
+
+    sub = control.listen((message) {
+      if (message is List && message.isNotEmpty) {
+        finish(
+          FailureResult(
+            NodeExecutionFailure(
+              'PTY $role isolate reported an error before it was ready: '
+              '${message.first}',
+            ),
+          ),
+        );
+      } else if (message == null) {
+        finish(
+          FailureResult(
+            NodeExecutionFailure(
+              'PTY $role isolate exited before it was ready.',
+            ),
+          ),
+        );
+      }
+    });
+
+    try {
+      isolate = await spawnFn(control.sendPort);
+    } on Object catch (error) {
+      finish(
+        FailureResult(
+          NodeExecutionFailure('PTY $role isolate failed to spawn: $error'),
+        ),
+      );
+      return await completer.future;
+    }
+
+    timer = Timer(isolateStartupTimeout, () {
+      finish(
+        FailureResult(
+          NodeExecutionFailure(
+            'PTY $role isolate was not ready within $isolateStartupTimeout.',
+          ),
+        ),
+      );
+    });
+
+    unawaited(readyFuture.then((_) => finish(const Success(null))));
+    return await completer.future;
   }
 }
 

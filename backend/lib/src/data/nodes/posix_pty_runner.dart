@@ -382,6 +382,7 @@ void _posixReaderIsolate(
   const bufSize = 4096;
   final buf = calloc<Uint8>(bufSize);
   final fds = calloc<_PollFd>(2);
+  args.port.send(true);
   try {
     while (true) {
       fds[0]
@@ -542,14 +543,12 @@ final class _PosixPtyChild extends PtyChildSession {
   int _stopReadFd;
   int _stopWriteFd;
   int _exitReadFd;
-  bool _exitReadFdOwnedByWaiter = false;
 
   @override
   bool get canWriteInput => _masterFd >= 0;
 
   @override
   Future<int> runExitWaiter(PtyIsolateSpawner spawner) {
-    _exitReadFdOwnedByWaiter = true;
     final childPid = pid;
     final readFd = _exitReadFd;
     final symbol = errnoSymbol;
@@ -561,6 +560,36 @@ final class _PosixPtyChild extends PtyChildSession {
       )),
       role: PtyIsolateSpawner.waiter,
     );
+  }
+
+  @override
+  Future<int?> reapWithoutWaiter(Duration timeout) async {
+    final statusPtr = calloc<Int32>();
+    final deadline = DateTime.now().add(timeout);
+    try {
+      while (true) {
+        final waited = libc.waitpid(pid, statusPtr, 1 /* WNOHANG */);
+        if (waited > 0) {
+          final status = statusPtr.value;
+          final termSig = status & 0x7F;
+          return termSig == 0 ? (status >> 8) & 0xFF : 128 + termSig;
+        }
+        if (waited == -1) {
+          final err = libc.errno;
+          if (err == _eintr) continue;
+          if (err == _echild) return -1;
+          return null;
+        }
+        if (DateTime.now().isAfter(deadline)) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    } finally {
+      calloc.free(statusPtr);
+      if (_exitReadFd >= 0) {
+        libc.close(_exitReadFd);
+        _exitReadFd = -1;
+      }
+    }
   }
 
   @override
@@ -616,11 +645,7 @@ final class _PosixPtyChild extends PtyChildSession {
   }
 
   @override
-  void closeHandles({Future<int>? pendingWaiter}) {
-    if (!_exitReadFdOwnedByWaiter && _exitReadFd >= 0) {
-      libc.close(_exitReadFd);
-      _exitReadFd = -1;
-    }
+  void closeHandles({Future<Object?>? pendingWaiter}) {
     if (_stopWriteFd >= 0) {
       libc.close(_stopWriteFd);
       _stopWriteFd = -1;
