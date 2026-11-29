@@ -200,6 +200,7 @@ PtyInvocation _sleepInvocation(
   String workingDirectory, {
   required String runId,
   required String nodeId,
+  Duration? timeout,
 }) {
   final args = Platform.isWindows
       ? <String>['-NoProfile', '-Command', 'Start-Sleep -Seconds 30']
@@ -209,6 +210,7 @@ PtyInvocation _sleepInvocation(
     executable: exe,
     arguments: args,
     workingDirectory: workingDirectory,
+    timeout: timeout,
     runId: runId,
     nodeId: nodeId,
   );
@@ -636,4 +638,106 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 30)),
   );
+
+  // T10a: node timeout kills child and returns Success with timedOut=true.
+  test(
+    'T10a: node timeout kills child, confirms exit, and returns timedOut true',
+    () async {
+      final managed = currentProcessTreeKiller();
+      final tracker = _RecordingTracker(managed.tracker);
+      const runId = 'run-t10a';
+      addTearDown(() => managed.killer.killTree(runId: runId));
+
+      final runner = _buildRunner(
+        processTracker: tracker,
+        processTreeKiller: managed.killer,
+      );
+
+      final result = await runner.run(
+        _sleepInvocation(
+          tempDir.path,
+          runId: runId,
+          nodeId: 'n1',
+          timeout: const Duration(seconds: 1),
+        ),
+      );
+
+      expect(result.isSuccess, isTrue);
+      expect(result.valueOrNull!.timedOut, isTrue);
+      expect(tracker.trackedPid, isNotNull);
+      expect(_isChildGone(tracker.trackedPid!), isTrue);
+
+      var exitCompleted = false;
+      await tracker.trackedExitCode!
+          .timeout(const Duration(seconds: 2))
+          .then((_) => exitCompleted = true);
+      expect(exitCompleted, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
+  // T10b: node timeout with unconfirmed exit returns failure and keeps exit
+  // pending.
+  test('T10b: node timeout with unconfirmed exit returns did not exit and exit '
+      'unconfirmed failure', () async {
+    late final ProcessTreeKiller killer;
+    late final ProcessTreeTracker baseTracker;
+    late final void Function(bool) setSkipTerminate;
+    if (Platform.isWindows) {
+      final impl = WindowsProcessTreeKiller(
+        confirmationTimeout: const Duration(milliseconds: 300),
+        skipTerminateForTesting: true,
+      );
+      killer = impl;
+      baseTracker = impl;
+      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+    } else {
+      final impl = PosixProcessTreeKiller(
+        gracePeriod: const Duration(milliseconds: 100),
+        confirmationTimeout: const Duration(milliseconds: 300),
+        skipTerminateForTesting: true,
+      );
+      killer = impl;
+      baseTracker = impl;
+      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+    }
+    final tracker = _RecordingTracker(baseTracker);
+    final waiterGate = Completer<void>();
+    final spawner = _FaultySpawner(waiterGate: waiterGate);
+    addTearDown(spawner.dispose);
+    const runId = 'run-t10b';
+    addTearDown(() async {
+      setSkipTerminate(false);
+      if (!waiterGate.isCompleted) waiterGate.complete();
+      final cleanup = await killer.killTree(runId: runId);
+      expect(cleanup.isSuccess, isTrue);
+    });
+
+    final runner = _buildRunner(
+      processTracker: tracker,
+      processTreeKiller: killer,
+      drainTimeout: const Duration(milliseconds: 200),
+      isolateSpawner: spawner,
+    );
+
+    final result = await runner.run(
+      _sleepInvocation(
+        tempDir.path,
+        runId: runId,
+        nodeId: 'n1',
+        timeout: const Duration(milliseconds: 300),
+      ),
+    );
+
+    expect(result.isFailure, isTrue);
+    expect(result.failureOrNull, isA<NodeExecutionFailure>());
+    final msg = result.failureOrNull!.message;
+    expect(msg, contains('did not exit within'));
+    expect(msg, contains('exit unconfirmed'));
+
+    var exitCompleted = false;
+    unawaited(tracker.trackedExitCode!.then((_) => exitCompleted = true));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(exitCompleted, isFalse);
+  }, timeout: const Timeout(Duration(seconds: 30)));
 }
