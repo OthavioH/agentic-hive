@@ -19,6 +19,8 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../engine/support/engine_harness.dart';
+
 final class _FakeProcessRunner implements NodeProcessRunner {
   new(this.result);
 
@@ -983,13 +985,65 @@ void main() {
           ),
         };
 
-    for (final MapEntry(key: name, value: expected) in cases.entries) {
-      test('$name uses the bypass flag only when on', () async {
-        final node = expected.build();
-        for (final full in <bool>[true, false]) {
-          await node.execute(_context(fullPermissions: full));
+    /// Runs [node] through the engine, the only place that knows the run's
+    /// isolation mode.
+    Future<List<String>> argsThroughEngine(
+      HeadlessHarnessNode node, {
+      required WorkspaceIsolationMode mode,
+      required bool full,
+    }) async {
+      final engine = EngineHarness(
+        registerNodes: (registry) =>
+            registry.register(node.descriptor, () => node),
+      );
+      final workflow = Workflow(
+        id: 'wf-1',
+        name: 'Flow',
+        entryNodeId: 'h',
+        edges: const [],
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+        nodes: [
+          WorkflowNode(
+            id: 'h',
+            type: node.typeId,
+            label: 'Harness',
+            position: const WorkflowPosition(x: 0, y: 0),
+            config: const {'additionalInstructions': 'Work'},
+          ),
+        ],
+      );
+      await engine.runs.create(
+        Run(
+          id: runId,
+          workflowName: workflow.name,
+          workflowDefinition: workflow,
+          workspaceRoot: '/workspace',
+          status: RunStatus.running,
+          startedAt: DateTime.utc(2026),
+          isolationMode: mode,
+          worktreePath: mode == WorkspaceIsolationMode.worktree
+              ? '/worktree'
+              : null,
+          fullPermissions: full,
+        ),
+      );
+      processRunner.lastInvocation = null;
+      await engine.engine.start(runId);
+      await engine.settle();
+      return processRunner.lastInvocation!.arguments;
+    }
 
-          final args = processRunner.lastInvocation!.arguments;
+    for (final MapEntry(key: name, value: expected) in cases.entries) {
+      test('$name uses the bypass flag only when on, in both isolation '
+          'modes', () async {
+        final node = expected.build();
+        for (final (mode, full) in [
+          for (final mode in WorkspaceIsolationMode.values)
+            for (final full in <bool>[true, false]) (mode, full),
+        ]) {
+          final args = await argsThroughEngine(node, mode: mode, full: full);
+
           expect(args, containsAllInOrder(full ? expected.on : expected.off));
           for (final flag in full ? expected.off : expected.on) {
             // `--approval-mode` is shared by both states.
