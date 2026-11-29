@@ -62,6 +62,10 @@ jobs:
         working-directory: shared
         run: dart test
 
+      - name: Test acp_client
+        working-directory: packages/acp_client
+        run: dart test
+
       - name: Test backend
         working-directory: backend
         run: dart test
