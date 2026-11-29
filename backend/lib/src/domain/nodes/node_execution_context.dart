@@ -44,7 +44,7 @@ final class NodeExecutionContext {
     ],
     this.config = const <String, Object?>{},
     this.inputs = const <String, Object?>{},
-    this.isolationMode = WorkspaceIsolationMode.direct,
+    this.fullPermissions = false,
     this.resultJsonPath,
     this.humanAnswer,
     this.runInput,
@@ -87,8 +87,8 @@ final class NodeExecutionContext {
   /// Structured outputs passed from upstream nodes.
   final Map<String, Object?> inputs;
 
-  /// Workspace isolation mode for the active run (`worktree` or `direct`).
-  final WorkspaceIsolationMode isolationMode;
+  /// Full permissions copied by the run at start (ADR 0034).
+  final bool fullPermissions;
 
   /// Optional path to `result.json` for harnesses without MCP.
   final String? resultJsonPath;

@@ -39,6 +39,9 @@ sealed class Run with _$Run {
     String? childName,
     Map<String, NodeOverride>? nodeOverrides,
     List<RunAttachment>? attachments,
+
+    /// Full permissions copied from the settings at start (ADR 0034).
+    @Default(false) bool fullPermissions,
   }) = _Run;
 
   /// Decodes a run; throws a [FormatException] on a bad shape.

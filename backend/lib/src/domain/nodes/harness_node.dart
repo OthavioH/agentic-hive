@@ -38,11 +38,60 @@ abstract base class HarnessNode extends Node {
   /// Creates a harness node.
   const new({required this.resultContract, required this.agentPromptResolver});
 
+  static final Logger _log = Logger('harness_node');
+  static final Set<String> _loggedPolicyGaps = <String>{};
+
   /// Port used to instruct and read the ADR 0003 result contract.
   final ResultContract resultContract;
 
   /// Port used to resolve an `agentId` into prompt text.
   final AgentPromptResolver agentPromptResolver;
+
+  /// Normalizes and filters [allowedTools] against [deniedTools] so denied
+  /// tools always take precedence, returning deduplicated lists in order.
+  static ({List<String> allowed, List<String> denied}) resolveToolLists({
+    List<String> allowedTools = const <String>[],
+    List<String> deniedTools = const <String>[],
+  }) {
+    final denied = <String>[];
+    final deniedSeen = <String>{};
+    for (final raw in deniedTools) {
+      final tool = raw.trim();
+      if (tool.isNotEmpty && deniedSeen.add(tool)) {
+        denied.add(tool);
+      }
+    }
+
+    final allowed = <String>[];
+    final allowedSeen = <String>{};
+    for (final raw in allowedTools) {
+      final tool = raw.trim();
+      if (tool.isNotEmpty &&
+          !deniedSeen.contains(tool) &&
+          allowedSeen.add(tool)) {
+        allowed.add(tool);
+      }
+    }
+
+    return (allowed: allowed, denied: denied);
+  }
+
+  /// Logs a permission-policy CLI gap at most once per `(runId, typeId,
+  /// gapKey)` so unsupported flags are never silently ignored or spammed.
+  void logPolicyGapOnce({
+    required String? runId,
+    required String gapKey,
+    required String message,
+  }) {
+    final effectiveRunId = runId ?? '<no-run>';
+    final key = '$effectiveRunId|$typeId|$gapKey';
+    if (_loggedPolicyGaps.length > 1000) {
+      _loggedPolicyGaps.clear();
+    }
+    if (_loggedPolicyGaps.add(key)) {
+      _log.warning(message);
+    }
+  }
 
   /// Builds the full prompt from an optional `agentId` (or pre-resolved
   /// [agentPrompt]), `additionalInstructions`, execution context, and result
@@ -363,61 +412,12 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     required super.agentPromptResolver,
   });
 
-  static final Logger _log = Logger('headless_harness_node');
-  static final Set<String> _loggedPolicyGaps = <String>{};
-
   /// Process runner used to invoke the harness CLI.
   final NodeProcessRunner processRunner;
 
-  /// Normalizes and filters [allowedTools] against [deniedTools] so denied
-  /// tools always take precedence, returning deduplicated lists in order.
-  static ({List<String> allowed, List<String> denied}) resolveToolLists({
-    List<String> allowedTools = const <String>[],
-    List<String> deniedTools = const <String>[],
-  }) {
-    final denied = <String>[];
-    final deniedSeen = <String>{};
-    for (final raw in deniedTools) {
-      final tool = raw.trim();
-      if (tool.isNotEmpty && deniedSeen.add(tool)) {
-        denied.add(tool);
-      }
-    }
-
-    final allowed = <String>[];
-    final allowedSeen = <String>{};
-    for (final raw in allowedTools) {
-      final tool = raw.trim();
-      if (tool.isNotEmpty &&
-          !deniedSeen.contains(tool) &&
-          allowedSeen.add(tool)) {
-        allowed.add(tool);
-      }
-    }
-
-    return (allowed: allowed, denied: denied);
-  }
-
-  /// Logs a permission-policy CLI gap at most once per `(runId, typeId,
-  /// gapKey)` so unsupported flags are never silently ignored or spammed.
-  void logPolicyGapOnce({
-    required String? runId,
-    required String gapKey,
-    required String message,
-  }) {
-    final effectiveRunId = runId ?? '<no-run>';
-    final key = '$effectiveRunId|$typeId|$gapKey';
-    if (_loggedPolicyGaps.length > 1000) {
-      _loggedPolicyGaps.clear();
-    }
-    if (_loggedPolicyGaps.add(key)) {
-      _log.warning(message);
-    }
-  }
-
-  /// Builds the CLI permission-policy arguments for this harness (ADR 0021).
+  /// Builds the CLI permission-policy arguments for this harness (ADR 0034).
   List<String> buildPermissionArgs({
-    required WorkspaceIsolationMode isolationMode,
+    required bool fullPermissions,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
@@ -452,7 +452,7 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     required String prompt,
     String? mcpConfigPath,
     Map<String, String> environment = const <String, String>{},
-    WorkspaceIsolationMode isolationMode = WorkspaceIsolationMode.direct,
+    bool fullPermissions = false,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
@@ -487,7 +487,7 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
       prompt: prompt,
       mcpConfigPath: mcpConfigPath,
       environment: environment,
-      isolationMode: context.isolationMode,
+      fullPermissions: context.fullPermissions,
       resultsDir: resultsDir,
       attachmentsDir: attachmentsDir,
       allowedTools: allowedTools,

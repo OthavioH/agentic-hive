@@ -19,6 +19,7 @@ sealed class ExecutionSettings with _$ExecutionSettings {
     WorkspaceIsolationMode? defaultIsolationMode,
     List<String>? ignorePatterns,
     String? defaultShell,
+    bool? fullPermissions,
   }) = _ExecutionSettings;
 
   const new _();
@@ -32,13 +33,15 @@ sealed class ExecutionSettings with _$ExecutionSettings {
     'defaultIsolationMode',
     'ignorePatterns',
     'defaultShell',
+    'fullPermissions',
   };
 
   /// Whether no field is set.
   bool get isEmpty =>
       defaultIsolationMode == null &&
       ignorePatterns == null &&
-      defaultShell == null;
+      defaultShell == null &&
+      fullPermissions == null;
 }
 
 /// Execution settings after fallback resolution: every field has a value.
@@ -49,6 +52,9 @@ sealed class EffectiveExecutionSettings with _$EffectiveExecutionSettings {
     required WorkspaceIsolationMode defaultIsolationMode,
     required List<String> ignorePatterns,
     required String defaultShell,
+
+    /// Whether harnesses run without permission checks (ADR 0034).
+    @Default(false) bool fullPermissions,
   }) = _EffectiveExecutionSettings;
 
   /// Decodes resolved settings; throws a [FormatException] on a bad shape.

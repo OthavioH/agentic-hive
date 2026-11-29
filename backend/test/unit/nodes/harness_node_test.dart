@@ -5,10 +5,12 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
 import 'package:agentic_hive_backend/src/data/result_contract/hive_result_contract.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/terminal_harness_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/validator_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/human_pause_gateway.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/result_contract_coordinator.dart';
 import 'package:agentic_hive_backend/src/mcp/hive_mcp_locator.dart';
@@ -16,6 +18,8 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../engine/support/engine_harness.dart';
 
 final class _FakeProcessRunner implements NodeProcessRunner {
   new(this.result);
@@ -200,7 +204,7 @@ NodeExecutionContext _context({
   String? runInput,
   StoppedAttempt? stoppedAttempt,
   List<RunAttachmentFile> runAttachments = const <RunAttachmentFile>[],
-  WorkspaceIsolationMode isolationMode = WorkspaceIsolationMode.direct,
+  bool fullPermissions = false,
   String? resultJsonPath,
 }) => NodeExecutionContext(
   runId: runId,
@@ -211,7 +215,7 @@ NodeExecutionContext _context({
   runInput: runInput,
   stoppedAttempt: stoppedAttempt,
   runAttachments: runAttachments,
-  isolationMode: isolationMode,
+  fullPermissions: fullPermissions,
   resultJsonPath: resultJsonPath,
 );
 
@@ -686,7 +690,8 @@ void main() {
     });
 
     test(
-      'ClaudeCodeNode applies worktree bypass, Hive MCP tools, results dir, '
+      'ClaudeCodeNode applies full permissions bypass, Hive MCP tools, '
+      'results dir, '
       'allowed/denied tools (denied wins), and keeps extraArgs last',
       () async {
         final node = ClaudeCodeNode(
@@ -697,7 +702,7 @@ void main() {
 
         final result = await node.execute(
           _context(
-            isolationMode: WorkspaceIsolationMode.worktree,
+            fullPermissions: true,
             resultJsonPath: resultJsonPath,
             config: const {
               'agentId': 'sweeper',
@@ -729,46 +734,41 @@ void main() {
       },
     );
 
-    test(
-      'ClaudeCodeNode applies direct mode acceptEdits and Hive MCP tools',
-      () async {
-        final node = ClaudeCodeNode(
-          processRunner: processRunner,
-          resultContract: resultContract,
-          agentPromptResolver: policyAgentResolver,
-        );
+    test('ClaudeCodeNode without full permissions applies acceptEdits and Hive '
+        'MCP tools', () async {
+      final node = ClaudeCodeNode(
+        processRunner: processRunner,
+        resultContract: resultContract,
+        agentPromptResolver: policyAgentResolver,
+      );
 
-        final result = await node.execute(
-          _context(
-            resultJsonPath: resultJsonPath,
-            config: const {'agentId': 'sweeper'},
-          ),
-        );
+      final result = await node.execute(
+        _context(
+          resultJsonPath: resultJsonPath,
+          config: const {'agentId': 'sweeper'},
+        ),
+      );
 
-        expect(result.isSuccess, isTrue);
-        final args = processRunner.lastInvocation!.arguments;
-        expect(args, isNot(contains('--dangerously-skip-permissions')));
-        expect(args, containsAllInOrder(['--permission-mode', 'acceptEdits']));
-        expect(args, containsAllInOrder(['--add-dir', resultsDir]));
-        expect(
-          args,
-          containsAllInOrder([
-            '--allowedTools',
-            'mcp__hive__report_result,mcp__hive__ask_human,Read,Edit',
-          ]),
-        );
-        expect(
-          args,
-          containsAllInOrder([
-            '--disallowedTools',
-            'Bash(git status),WebFetch',
-          ]),
-        );
-      },
-    );
+      expect(result.isSuccess, isTrue);
+      final args = processRunner.lastInvocation!.arguments;
+      expect(args, isNot(contains('--dangerously-skip-permissions')));
+      expect(args, containsAllInOrder(['--permission-mode', 'acceptEdits']));
+      expect(args, containsAllInOrder(['--add-dir', resultsDir]));
+      expect(
+        args,
+        containsAllInOrder([
+          '--allowedTools',
+          'mcp__hive__report_result,mcp__hive__ask_human,Read,Edit',
+        ]),
+      );
+      expect(
+        args,
+        containsAllInOrder(['--disallowedTools', 'Bash(git status),WebFetch']),
+      );
+    });
 
     test(
-      'CodexNode applies worktree bypass, direct sandbox, results dir, '
+      'CodexNode applies full permissions bypass, off sandbox, results dir, '
       'extraArgs last, and logs unsupported tool lists once per run',
       () async {
         final warnings = <String>[];
@@ -788,7 +788,7 @@ void main() {
         await node.execute(
           _context(
             runId: 'codex-policy-run-1',
-            isolationMode: WorkspaceIsolationMode.worktree,
+            fullPermissions: true,
             resultJsonPath: resultJsonPath,
             config: const {
               'agentId': 'sweeper',
@@ -797,16 +797,10 @@ void main() {
           ),
         );
 
-        final worktreeArgs = processRunner.lastInvocation!.arguments;
-        expect(
-          worktreeArgs,
-          contains('--dangerously-bypass-approvals-and-sandbox'),
-        );
-        expect(worktreeArgs, containsAllInOrder(['--add-dir', resultsDir]));
-        expect(worktreeArgs.sublist(worktreeArgs.length - 2), [
-          '--model',
-          'o3',
-        ]);
+        final onArgs = processRunner.lastInvocation!.arguments;
+        expect(onArgs, contains('--dangerously-bypass-approvals-and-sandbox'));
+        expect(onArgs, containsAllInOrder(['--add-dir', resultsDir]));
+        expect(onArgs.sublist(onArgs.length - 2), ['--model', 'o3']);
 
         // Second call in same run must not duplicate the same gap warning.
         await node.execute(
@@ -817,16 +811,13 @@ void main() {
           ),
         );
 
-        final directArgs = processRunner.lastInvocation!.arguments;
+        final offArgs = processRunner.lastInvocation!.arguments;
         expect(
-          directArgs,
+          offArgs,
           isNot(contains('--dangerously-bypass-approvals-and-sandbox')),
         );
-        expect(
-          directArgs,
-          containsAllInOrder(['--sandbox', 'workspace-write']),
-        );
-        expect(directArgs, containsAllInOrder(['--add-dir', resultsDir]));
+        expect(offArgs, containsAllInOrder(['--sandbox', 'workspace-write']));
+        expect(offArgs, containsAllInOrder(['--add-dir', resultsDir]));
         expect(
           warnings.where((w) => w.contains('allowed_tools')),
           hasLength(1),
@@ -855,7 +846,7 @@ void main() {
       await node.execute(
         _context(
           runId: 'gemini-policy-run-1',
-          isolationMode: WorkspaceIsolationMode.worktree,
+          fullPermissions: true,
           resultJsonPath: resultJsonPath,
           config: const {
             'agentId': 'sweeper',
@@ -864,25 +855,16 @@ void main() {
         ),
       );
 
-      final worktreeArgs = processRunner.lastInvocation!.arguments;
-      expect(worktreeArgs, containsAllInOrder(['--approval-mode', 'yolo']));
+      final onArgs = processRunner.lastInvocation!.arguments;
+      expect(onArgs, containsAllInOrder(['--approval-mode', 'yolo']));
       expect(
-        worktreeArgs,
+        onArgs,
         containsAllInOrder(['--allowed-mcp-server-names', 'hive']),
       );
-      expect(
-        worktreeArgs,
-        containsAllInOrder(['--include-directories', resultsDir]),
-      );
-      expect(
-        worktreeArgs,
-        containsAllInOrder(['--allowed-tools', 'Read', 'Edit']),
-      );
-      expect(worktreeArgs, isNot(contains('Bash(git status)')));
-      expect(worktreeArgs.sublist(worktreeArgs.length - 2), [
-        '--model',
-        'gemini-2.5-pro',
-      ]);
+      expect(onArgs, containsAllInOrder(['--include-directories', resultsDir]));
+      expect(onArgs, containsAllInOrder(['--allowed-tools', 'Read', 'Edit']));
+      expect(onArgs, isNot(contains('Bash(git status)')));
+      expect(onArgs.sublist(onArgs.length - 2), ['--model', 'gemini-2.5-pro']);
 
       await node.execute(
         _context(
@@ -892,62 +874,204 @@ void main() {
         ),
       );
 
-      final directArgs = processRunner.lastInvocation!.arguments;
-      expect(directArgs, containsAllInOrder(['--approval-mode', 'auto_edit']));
+      final offArgs = processRunner.lastInvocation!.arguments;
+      expect(offArgs, containsAllInOrder(['--approval-mode', 'auto_edit']));
       expect(warnings.where((w) => w.contains('denied_tools')), hasLength(1));
     });
 
-    test('AntigravityNode applies worktree bypass, direct accept-edits mode, '
-        'results dir, extraArgs last, and logs unsupported tool lists once '
-        'per run', () async {
-      final warnings = <String>[];
-      final sub = Logger.root.onRecord.listen((record) {
-        if (record.level >= Level.WARNING) {
-          warnings.add(record.message);
+    test(
+      'AntigravityNode applies full permissions bypass, off accept-edits mode, '
+      'results dir, extraArgs last, and logs unsupported tool lists once '
+      'per run',
+      () async {
+        final warnings = <String>[];
+        final sub = Logger.root.onRecord.listen((record) {
+          if (record.level >= Level.WARNING) {
+            warnings.add(record.message);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        final node = AntigravityNode(
+          processRunner: processRunner,
+          resultContract: resultContract,
+          agentPromptResolver: policyAgentResolver,
+        );
+
+        await node.execute(
+          _context(
+            runId: 'agy-policy-run-1',
+            fullPermissions: true,
+            resultJsonPath: resultJsonPath,
+            config: const {
+              'agentId': 'sweeper',
+              'extraArgs': ['--model', 'gemini-3-pro'],
+            },
+          ),
+        );
+
+        final onArgs = processRunner.lastInvocation!.arguments;
+        expect(onArgs, contains('--dangerously-skip-permissions'));
+        expect(onArgs, containsAllInOrder(['--add-dir', resultsDir]));
+        expect(onArgs.sublist(onArgs.length - 2), ['--model', 'gemini-3-pro']);
+
+        await node.execute(
+          _context(
+            runId: 'agy-policy-run-1',
+            resultJsonPath: resultJsonPath,
+            config: const {'agentId': 'sweeper'},
+          ),
+        );
+
+        final offArgs = processRunner.lastInvocation!.arguments;
+        expect(offArgs, isNot(contains('--dangerously-skip-permissions')));
+        expect(offArgs, containsAllInOrder(['--mode', 'accept-edits']));
+        expect(offArgs, containsAllInOrder(['--add-dir', resultsDir]));
+        expect(
+          warnings.where((w) => w.contains('allowed_tools')),
+          hasLength(1),
+        );
+        expect(warnings.where((w) => w.contains('denied_tools')), hasLength(1));
+      },
+    );
+  });
+
+  group('Headless harness flags follow fullPermissions only', () {
+    HeadlessHarnessNode claude() => ClaudeCodeNode(
+      processRunner: processRunner,
+      resultContract: resultContract,
+      agentPromptResolver: agentResolver,
+    );
+    final cases =
+        <
+          String,
+          ({
+            HeadlessHarnessNode Function() build,
+            List<String> on,
+            List<String> off,
+          })
+        >{
+          'ClaudeCodeNode': (
+            build: claude,
+            on: ['--dangerously-skip-permissions'],
+            off: ['--permission-mode', 'acceptEdits'],
+          ),
+          'CodexNode': (
+            build: () => CodexNode(
+              processRunner: processRunner,
+              resultContract: resultContract,
+              agentPromptResolver: agentResolver,
+            ),
+            on: ['--dangerously-bypass-approvals-and-sandbox'],
+            off: ['--sandbox', 'workspace-write'],
+          ),
+          'GeminiCliNode': (
+            build: () => GeminiCliNode(
+              processRunner: processRunner,
+              resultContract: resultContract,
+              agentPromptResolver: agentResolver,
+            ),
+            on: ['--approval-mode', 'yolo'],
+            off: ['--approval-mode', 'auto_edit'],
+          ),
+          'AntigravityNode': (
+            build: () => AntigravityNode(
+              processRunner: processRunner,
+              resultContract: resultContract,
+              agentPromptResolver: agentResolver,
+            ),
+            on: ['--dangerously-skip-permissions'],
+            off: ['--mode', 'accept-edits'],
+          ),
+        };
+
+    /// Runs [node] through the engine, the only place that knows the run's
+    /// isolation mode.
+    Future<List<String>> argsThroughEngine(
+      HeadlessHarnessNode node, {
+      required WorkspaceIsolationMode mode,
+      required bool full,
+    }) async {
+      final engine = EngineHarness(
+        registerNodes: (registry) =>
+            registry.register(node.descriptor, () => node),
+      );
+      final workflow = Workflow(
+        id: 'wf-1',
+        name: 'Flow',
+        entryNodeId: 'h',
+        edges: const [],
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+        nodes: [
+          WorkflowNode(
+            id: 'h',
+            type: node.typeId,
+            label: 'Harness',
+            position: const WorkflowPosition(x: 0, y: 0),
+            config: const {'additionalInstructions': 'Work'},
+          ),
+        ],
+      );
+      await engine.runs.create(
+        Run(
+          id: runId,
+          workflowName: workflow.name,
+          workflowDefinition: workflow,
+          workspaceRoot: '/workspace',
+          status: RunStatus.running,
+          startedAt: DateTime.utc(2026),
+          isolationMode: mode,
+          worktreePath: mode == WorkspaceIsolationMode.worktree
+              ? '/worktree'
+              : null,
+          fullPermissions: full,
+        ),
+      );
+      processRunner.lastInvocation = null;
+      await engine.engine.start(runId);
+      await engine.settle();
+      return processRunner.lastInvocation!.arguments;
+    }
+
+    for (final MapEntry(key: name, value: expected) in cases.entries) {
+      test('$name uses the bypass flag only when on, in both isolation '
+          'modes', () async {
+        final node = expected.build();
+        for (final (mode, full) in [
+          for (final mode in WorkspaceIsolationMode.values)
+            for (final full in <bool>[true, false]) (mode, full),
+        ]) {
+          final args = await argsThroughEngine(node, mode: mode, full: full);
+
+          expect(args, containsAllInOrder(full ? expected.on : expected.off));
+          for (final flag in full ? expected.off : expected.on) {
+            // `--approval-mode` is shared by both states.
+            if (flag != '--approval-mode') {
+              expect(args, isNot(contains(flag)));
+            }
+          }
         }
       });
-      addTearDown(sub.cancel);
+    }
 
-      final node = AntigravityNode(
-        processRunner: processRunner,
-        resultContract: resultContract,
-        agentPromptResolver: policyAgentResolver,
-      );
+    test('a review validator passes fullPermissions to its harness', () async {
+      final node = ReviewValidatorNode(resolveNode: (_) => Success(claude()));
 
       await node.execute(
         _context(
-          runId: 'agy-policy-run-1',
-          isolationMode: WorkspaceIsolationMode.worktree,
-          resultJsonPath: resultJsonPath,
+          fullPermissions: true,
           config: const {
-            'agentId': 'sweeper',
-            'extraArgs': ['--model', 'gemini-3-pro'],
+            'harnessType': NodeTypeId.claudeCode,
+            'reviewCriteria': 'Check tests.',
           },
         ),
       );
 
-      final worktreeArgs = processRunner.lastInvocation!.arguments;
-      expect(worktreeArgs, contains('--dangerously-skip-permissions'));
-      expect(worktreeArgs, containsAllInOrder(['--add-dir', resultsDir]));
-      expect(worktreeArgs.sublist(worktreeArgs.length - 2), [
-        '--model',
-        'gemini-3-pro',
-      ]);
-
-      await node.execute(
-        _context(
-          runId: 'agy-policy-run-1',
-          resultJsonPath: resultJsonPath,
-          config: const {'agentId': 'sweeper'},
-        ),
+      expect(
+        processRunner.lastInvocation!.arguments,
+        contains('--dangerously-skip-permissions'),
       );
-
-      final directArgs = processRunner.lastInvocation!.arguments;
-      expect(directArgs, isNot(contains('--dangerously-skip-permissions')));
-      expect(directArgs, containsAllInOrder(['--mode', 'accept-edits']));
-      expect(directArgs, containsAllInOrder(['--add-dir', resultsDir]));
-      expect(warnings.where((w) => w.contains('allowed_tools')), hasLength(1));
-      expect(warnings.where((w) => w.contains('denied_tools')), hasLength(1));
     });
   });
 
@@ -1239,17 +1363,17 @@ void main() {
     ];
     const attachmentsDir = '/runs/r1/attachments';
 
-    test('ClaudeCodeNode adds --add-dir for attachmentsDir in direct and '
-        'worktree modes', () async {
+    test('ClaudeCodeNode adds --add-dir for attachmentsDir with full '
+        'permissions on and off', () async {
       final node = ClaudeCodeNode(
         processRunner: processRunner,
         resultContract: resultContract,
         agentPromptResolver: agentResolver,
       );
 
-      for (final mode in WorkspaceIsolationMode.values) {
+      for (final full in <bool>[true, false]) {
         await node.execute(
-          _context(isolationMode: mode, runAttachments: attachments),
+          _context(fullPermissions: full, runAttachments: attachments),
         );
         final args = processRunner.lastInvocation!.arguments;
         expect(args, containsAllInOrder(['--add-dir', attachmentsDir]));

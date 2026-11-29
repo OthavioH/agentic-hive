@@ -152,6 +152,10 @@ class Runs extends Table {
   /// Base commit SHA resolved before creating the worktree branch (ADR 0032).
   TextColumn get worktreeBaseCommit => text().nullable()();
 
+  /// Full permissions copied from the settings at start (ADR 0034).
+  BoolColumn get fullPermissions =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -401,7 +405,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -492,6 +496,11 @@ class AppDatabase extends _$AppDatabase {
         if (from >= 3) {
           await m.addColumn(runs, runs.worktreeBranchCreated);
           await m.addColumn(runs, runs.worktreeBaseCommit);
+        }
+      }
+      if (from < 15) {
+        if (from >= 3) {
+          await m.addColumn(runs, runs.fullPermissions);
         }
       }
     },

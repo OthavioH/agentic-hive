@@ -275,7 +275,7 @@ final class ReviewValidatorNode extends ValidatorNode {
         availableOutputs: availableOutputs,
         config: delegatedConfig,
         inputs: context.inputs,
-        isolationMode: context.isolationMode,
+        fullPermissions: context.fullPermissions,
         resultJsonPath: context.resultJsonPath,
         runInput: context.runInput,
         onOutput: context.onOutput,
