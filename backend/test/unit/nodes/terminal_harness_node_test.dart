@@ -828,5 +828,39 @@ void main() {
         isNot(contains('/runs/r1/attachments')),
       );
     });
+
+    test(
+      'T9: returns ptyRunner failure unchanged when isolate startup fails',
+      () async {
+        const expectedMessage = 'PTY writer isolate failed to spawn: injected';
+        final ptyRunner = _FakePtyRunner(
+          onRun: (_, _) async =>
+              const FailureResult(NodeExecutionFailure(expectedMessage)),
+        );
+        final node = TerminalHarnessNode(
+          ptyRunner: ptyRunner,
+          resultContract: _FakeResultContract(),
+          agentPromptResolver: _FakeAgentPromptResolver(),
+          executionSettings: _FakeExecutionSettings('bash'),
+          defaultShellProvider: const _FakeShellProvider('bash'),
+        );
+
+        final tempDir = await Directory.systemTemp.createTemp('term_fail_');
+        addTearDown(() => tempDir.delete(recursive: true));
+
+        final result = await node.execute(
+          NodeExecutionContext(
+            runId: 'run-1',
+            nodeId: 'term-1',
+            targetFolder: tempDir.path,
+            config: const {'command': 'echo ok'},
+          ),
+        );
+
+        expect(result.isFailure, isTrue);
+        expect(result.failureOrNull, isA<NodeExecutionFailure>());
+        expect(result.failureOrNull!.message, expectedMessage);
+      },
+    );
   });
 }
