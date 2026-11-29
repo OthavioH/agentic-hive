@@ -257,13 +257,13 @@ abstract base class PtySessionRunner implements PtyRunner {
     );
 
     final spawnResult = await spawnChild(invocation, sessionKey);
-    final PtyChildSession child;
-    switch (spawnResult) {
-      case FailureResult(:final failure):
-        return FailureResult(failure);
-      case Success(:final value):
-        child = value;
+    // Not a `final child; switch ...` assignment: the AOT compiler keeps an
+    // unassigned path for it, which crashed Dart 3.14's register allocator
+    // (linearscan.cc unreachable) in `dart build cli`.
+    if (spawnResult case FailureResult(:final failure)) {
+      return FailureResult(failure);
     }
+    final child = spawnResult.valueOrNull!;
 
     final exitSignal = Completer<int>();
     final pid = child.pid;
