@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -8,10 +7,9 @@ import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
+import 'package:agentic_hive_backend/src/data/nodes/pty_session_runner.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
-import 'package:agentic_hive_backend/src/domain/runs/process_tree_killer.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
@@ -345,6 +343,7 @@ void _pipeReaderIsolate(({int handle, SendPort port}) args) {
   const bufSize = 4096;
   final buffer = calloc<Uint8>(bufSize);
   final bytesRead = calloc<Uint32>();
+  args.port.send(true);
   try {
     while (true) {
       final ok = k32.readFile(args.handle, buffer, bufSize, bytesRead, nullptr);
@@ -422,69 +421,130 @@ int _waitForProcessExitIsolate(int processHandle) {
   }
 }
 
-Future<int> _waitForProcessExitAsync(int processHandle) =>
-    Isolate.run(() => _waitForProcessExitIsolate(processHandle));
-
-final class _WindowsPtySessionHandle implements PtySessionHandle {
+final class _WindowsPtyChild extends PtyChildSession {
   new({
-    required this.key,
+    required super.key,
+    required this.pid,
     required this._hPC,
     required this._hInputWrite,
+    required this._hOutputRead,
     required this._hProcess,
-    required this._onTerminate,
+    required this._hThread,
   });
 
   @override
-  final PtySessionKey key;
-
+  final int pid;
   int _hPC;
   int _hInputWrite;
+  int _hOutputRead;
   int _hProcess;
-  final Future<void> Function() _onTerminate;
-  bool _active = true;
-  SendPort? _writerSendPort;
-  Completer<void>? _writerDone;
+  int _hThread;
+  bool _resumed = false;
 
   @override
-  bool get isActive => _active;
+  bool get canWriteInput =>
+      _hInputWrite != 0 && _hInputWrite != _invalidHandleValue;
 
-  void attachWriter(SendPort sendPort, Completer<void> done) {
-    _writerSendPort = sendPort;
-    _writerDone = done;
+  @override
+  Future<int> runExitWaiter(PtyIsolateSpawner spawner) {
+    final processHandle = _hProcess;
+    return spawner.run(
+      () => _waitForProcessExitIsolate(processHandle),
+      role: PtyIsolateSpawner.waiter,
+    );
   }
 
-  void markClosed() {
-    _active = false;
+  @override
+  Future<int?> reapWithoutWaiter(Duration timeout) async {
+    if (_hProcess == 0 || _hProcess == _invalidHandleValue) return null;
+    final k32 = _Kernel32.instance;
+    final codePtr = calloc<Uint32>();
+    final deadline = DateTime.now().add(timeout);
+    try {
+      while (true) {
+        if (k32.waitForSingleObject(_hProcess, 0) == 0) {
+          if (k32.getExitCodeProcess(_hProcess, codePtr) != 0) {
+            return codePtr.value;
+          }
+          return -1;
+        }
+        if (DateTime.now().isAfter(deadline)) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    } finally {
+      calloc.free(codePtr);
+    }
   }
 
-  Future<void> closeConPtyAndInput() async {
+  @override
+  Future<Isolate> spawnReader(
+    PtyIsolateSpawner spawner,
+    SendPort dataPort, {
+    required SendPort onError,
+    required SendPort onExit,
+  }) => spawner.spawn(
+    _pipeReaderIsolate,
+    (handle: _hOutputRead, port: dataPort),
+    role: PtyIsolateSpawner.reader,
+    onError: onError,
+    onExit: onExit,
+  );
+
+  @override
+  Future<Isolate> spawnWriter(
+    PtyIsolateSpawner spawner,
+    SendPort dataPort, {
+    required SendPort onError,
+    required SendPort onExit,
+  }) => spawner.spawn(
+    _pipeWriterIsolate,
+    (handle: _hInputWrite, port: dataPort),
+    role: PtyIsolateSpawner.writer,
+    onError: onError,
+    onExit: onExit,
+  );
+
+  @override
+  void forceKill() {
+    if (_hProcess != 0 && _hProcess != _invalidHandleValue) {
+      _Kernel32.instance.terminateProcess(_hProcess, 1);
+    }
+  }
+
+  @override
+  void resumeChild() {
+    if (_resumed) return;
+    _resumed = true;
+    if (_hThread != 0 && _hThread != _invalidHandleValue) {
+      _Kernel32.instance
+        ..resumeThread(_hThread)
+        ..closeHandle(_hThread);
+      _hThread = 0;
+    }
+  }
+
+  @override
+  Future<void> closeInput() async {
     final k32 = _Kernel32.instance;
     if (_hPC != 0) {
       k32.closePseudoConsole(_hPC);
       _hPC = 0;
     }
-    final writerPort = _writerSendPort;
-    if (writerPort != null) {
-      _writerSendPort = null;
-      writerPort.send(null);
-      await _writerDone?.future.timeout(
-        const Duration(milliseconds: 500),
-        onTimeout: () {},
-      );
-    }
+    await closeWriter();
     if (_hInputWrite != 0 && _hInputWrite != _invalidHandleValue) {
       k32.closeHandle(_hInputWrite);
       _hInputWrite = 0;
     }
   }
 
-  void closeOutputPipe(int hOutputRead) {
-    if (hOutputRead != 0 && hOutputRead != _invalidHandleValue) {
-      _Kernel32.instance.closeHandle(hOutputRead);
+  @override
+  void interruptReader() {
+    if (_hOutputRead != 0 && _hOutputRead != _invalidHandleValue) {
+      _Kernel32.instance.cancelIoEx(_hOutputRead, nullptr);
     }
   }
 
-  void closeProcessHandle() {
+  void _closeProcessHandle() {
     if (_hProcess != 0 && _hProcess != _invalidHandleValue) {
       _Kernel32.instance.closeHandle(_hProcess);
       _hProcess = 0;
@@ -492,86 +552,67 @@ final class _WindowsPtySessionHandle implements PtySessionHandle {
   }
 
   @override
-  Future<void> writeInput(List<int> bytes) async {
-    if (!_active || bytes.isEmpty || _hInputWrite == 0) return;
-    final writerPort = _writerSendPort;
-    if (writerPort != null) {
-      writerPort.send(Uint8List.fromList(bytes));
+  void closeHandles({Future<Object?>? pendingWaiter}) {
+    final k32 = _Kernel32.instance;
+    if (!_resumed && _hThread != 0 && _hThread != _invalidHandleValue) {
+      k32.closeHandle(_hThread);
+      _hThread = 0;
+    }
+    if (_hOutputRead != 0 && _hOutputRead != _invalidHandleValue) {
+      k32.closeHandle(_hOutputRead);
+      _hOutputRead = 0;
+    }
+    if (pendingWaiter != null) {
+      unawaited(pendingWaiter.whenComplete(_closeProcessHandle));
+    } else {
+      _closeProcessHandle();
     }
   }
 
   @override
   Future<void> resize(int cols, int rows) async {
-    if (!_active || _hPC == 0 || cols <= 0 || rows <= 0) return;
+    if (!isActive || _hPC == 0 || cols <= 0 || rows <= 0) return;
     _Kernel32.instance.resizePseudoConsole(_hPC, _packCoord(cols, rows));
-  }
-
-  @override
-  Future<void> terminate() async {
-    if (!_active) return;
-    await _onTerminate();
   }
 }
 
 /// Windows ConPTY implementation of [PtyRunner] using `dart:ffi`
 /// (`CreatePseudoConsole` + `STARTUPINFOEXW` + `ProcessTreeTracker`).
-final class WindowsPtyRunner implements PtyRunner {
+final class WindowsPtyRunner extends PtySessionRunner {
   /// Creates a Windows ConPTY runner.
   const new({
-    this.processTracker,
-    this.processTreeKiller,
-    this.sessionRegistry,
-    this.maxOutputLength = defaultMaxOutputLength,
-    this.drainTimeout = defaultDrainTimeout,
-    this.initialInputDelay = defaultInitialInputDelay,
+    super.processTracker,
+    super.processTreeKiller,
+    super.sessionRegistry,
+    super.maxOutputLength,
+    super.drainTimeout,
+    super.initialInputDelay,
+    super.isolateStartupTimeout,
+    super.isolateSpawner,
   });
 
   /// Default retained stdout cap (1 MiB of characters).
-  static const int defaultMaxOutputLength = 1024 * 1024;
+  static const int defaultMaxOutputLength =
+      PtySessionRunner.defaultMaxOutputLength;
 
   /// Default maximum time to wait for PTY output drain after exit.
-  static const Duration defaultDrainTimeout = Duration(seconds: 2);
+  static const Duration defaultDrainTimeout =
+      PtySessionRunner.defaultDrainTimeout;
 
   /// Default brief startup delay before writing [PtyInvocation.initialInput]
   /// so the child console/TUI has initialized its input mode.
-  static const Duration defaultInitialInputDelay = Duration(milliseconds: 150);
+  static const Duration defaultInitialInputDelay =
+      PtySessionRunner.defaultInitialInputDelay;
 
-  /// Optional tracker registering spawned processes for cancellation.
-  final ProcessTreeTracker? processTracker;
-
-  /// Optional process-tree killer used on timeout or explicit termination.
-  final ProcessTreeKiller? processTreeKiller;
-
-  /// Optional session registry for WebSocket streaming and scrollback.
-  final PtySessionRegistry? sessionRegistry;
-
-  /// Maximum number of characters retained in [ProcessExecutionResult.stdout].
-  final int maxOutputLength;
-
-  /// Maximum time to wait for reader drain after process exit.
-  final Duration drainTimeout;
-
-  /// Delay before sending [PtyInvocation.initialInput] after process resume.
-  final Duration initialInputDelay;
+  /// Default maximum time to wait for reader/writer isolate startup readiness.
+  static const Duration defaultIsolateStartupTimeout =
+      PtySessionRunner.defaultIsolateStartupTimeout;
 
   @override
-  Future<Result<ProcessExecutionResult>> run(
-    PtyInvocation invocation, {
-    NodeOutputCallback? onOutput,
-  }) async {
-    final tracker = processTracker;
-    final trackedRunId = invocation.runId;
-    if (tracker != null &&
-        trackedRunId != null &&
-        tracker.isRunCancelling(trackedRunId)) {
-      return FailureResult(
-        NodeExecutionFailure(
-          'Refusing to start "${invocation.executable}": run "$trackedRunId" '
-          'is cancelling.',
-        ),
-      );
-    }
-
+  Future<Result<PtyChildSession>> spawnChild(
+    PtyInvocation invocation,
+    PtySessionKey key,
+  ) async {
     final k32 = _Kernel32.instance;
     final hInputReadPtr = calloc<IntPtr>();
     final hInputWritePtr = calloc<IntPtr>();
@@ -741,231 +782,17 @@ final class WindowsPtyRunner implements PtyRunner {
       }
     }
 
-    final exitCompleter = Completer<int>();
-    final sessionKey = (
-      runId: invocation.runId ?? '',
-      nodeId: invocation.nodeId ?? '',
-      attempt: invocation.attempt,
-    );
-
-    Future<void> terminateProcessTree() async {
-      if (processTreeKiller != null && trackedRunId != null) {
-        await processTreeKiller!.killTree(
-          runId: trackedRunId,
-          nodeId: invocation.nodeId,
-        );
-      } else {
-        k32.terminateProcess(hProcess, 1);
-      }
-    }
-
-    final handle = _WindowsPtySessionHandle(
-      key: sessionKey,
-      hPC: hPC,
-      hInputWrite: hInputWrite,
-      hProcess: hProcess,
-      onTerminate: terminateProcessTree,
-    );
-
-    if (tracker != null && trackedRunId != null) {
-      tracker.trackPid(
-        runId: trackedRunId,
-        nodeId: invocation.nodeId ?? '',
-        pid: pid,
-        exitCode: exitCompleter.future,
-      );
-      if (tracker.isRunCancelling(trackedRunId)) {
-        await terminateProcessTree();
-      }
-    }
-
-    if (invocation.runId != null) {
-      sessionRegistry?.registerSession(handle);
-    }
-
-    final receivePort = ReceivePort();
-    final writerPort = ReceivePort();
-    final readerDone = Completer<void>();
-    final writerReady = Completer<SendPort>();
-    final writerDone = Completer<void>();
-    final stdoutBuffer = StringBuffer();
-    final lineBuffer = StringBuffer();
-    var truncated = false;
-    final utf8InputSink = const Utf8Decoder(allowMalformed: true)
-        .startChunkedConversion(
-          _CallbackStringSink((text) {
-            _emitLines(text, lineBuffer, onOutput);
-            if (!truncated && text.isNotEmpty) {
-              final remaining = maxOutputLength - stdoutBuffer.length;
-              if (remaining <= 0) {
-                truncated = true;
-              } else if (text.length <= remaining) {
-                stdoutBuffer.write(text);
-              } else {
-                stdoutBuffer.write(text.substring(0, remaining));
-                truncated = true;
-              }
-            }
-          }),
-        );
-
-    receivePort.listen((message) {
-      if (message == null) {
-        if (!readerDone.isCompleted) readerDone.complete();
-        return;
-      }
-      final bytes = message as Uint8List;
-      if (invocation.runId != null) {
-        sessionRegistry?.appendOutput(sessionKey, bytes);
-      }
-      utf8InputSink.add(bytes);
-    });
-
-    writerPort.listen((message) {
-      if (message is SendPort && !writerReady.isCompleted) {
-        writerReady.complete(message);
-      } else if (message == null && !writerDone.isCompleted) {
-        writerDone.complete();
-      }
-    });
-
-    var readerSpawned = false;
-    var resumed = false;
-    var timedOut = false;
-    var waitTimedOutAfterKill = false;
-    Future<int>? waitFuture;
-    var exitCode = -1;
-
-    try {
-      await Isolate.spawn(_pipeReaderIsolate, (
-        handle: hOutputRead,
-        port: receivePort.sendPort,
-      ), errorsAreFatal: false);
-      readerSpawned = true;
-
-      await Isolate.spawn(_pipeWriterIsolate, (
-        handle: hInputWrite,
-        port: writerPort.sendPort,
-      ), errorsAreFatal: false);
-      final writerSendPort = await writerReady.future;
-      handle.attachWriter(writerSendPort, writerDone);
-
-      k32
-        ..resumeThread(hThread)
-        ..closeHandle(hThread);
-      resumed = true;
-
-      if (invocation.initialInput case final input? when input.isNotEmpty) {
-        if (initialInputDelay > Duration.zero) {
-          await Future<void>.delayed(initialInputDelay);
-        }
-        if (handle.isActive) {
-          await handle.writeInput(utf8.encode(input));
-        }
-      }
-
-      final activeWait = _waitForProcessExitAsync(hProcess);
-      waitFuture = activeWait;
-      final timeout = invocation.timeout;
-      if (timeout != null) {
-        exitCode = await activeWait.timeout(
-          timeout,
-          onTimeout: () async {
-            timedOut = true;
-            await terminateProcessTree();
-            final drained = await activeWait
-                .then<int?>((code) => code)
-                .timeout(drainTimeout, onTimeout: () => null);
-            if (drained == null) {
-              waitTimedOutAfterKill = true;
-              return -1;
-            }
-            return drained;
-          },
-        );
-      } else {
-        exitCode = await activeWait;
-      }
-    } finally {
-      if (!resumed) {
-        await terminateProcessTree();
-        if (hThread != 0 && hThread != _invalidHandleValue) {
-          k32.closeHandle(hThread);
-        }
-      }
-      if (!exitCompleter.isCompleted) {
-        exitCompleter.complete(exitCode);
-      }
-      handle.markClosed();
-      await handle.closeConPtyAndInput();
-      if (tracker != null && trackedRunId != null) {
-        tracker.untrackPid(pid);
-      }
-      if (readerSpawned) {
-        await readerDone.future.timeout(drainTimeout, onTimeout: () {});
-        if (!readerDone.isCompleted) {
-          k32.cancelIoEx(hOutputRead, nullptr);
-          await readerDone.future.timeout(
-            const Duration(milliseconds: 200),
-            onTimeout: () {},
-          );
-        }
-      }
-      handle.closeOutputPipe(hOutputRead);
-      receivePort.close();
-      writerPort.close();
-      utf8InputSink.close();
-      if (invocation.runId != null) {
-        await sessionRegistry?.unregisterSession(sessionKey);
-      }
-      if (waitTimedOutAfterKill && waitFuture != null) {
-        unawaited(waitFuture.whenComplete(handle.closeProcessHandle));
-      } else {
-        handle.closeProcessHandle();
-      }
-    }
-
-    if (lineBuffer.isNotEmpty) {
-      onOutput?.call('stdout', lineBuffer.toString());
-    }
-
-    if (waitTimedOutAfterKill) {
-      return FailureResult(
-        NodeExecutionFailure(
-          'Process "${invocation.executable}" did not exit within '
-          '$drainTimeout after timeout and termination.',
-        ),
-      );
-    }
-
     return Success(
-      ProcessExecutionResult(
-        exitCode: exitCode,
-        stdout: stdoutBuffer.toString(),
-        timedOut: timedOut,
+      _WindowsPtyChild(
+        key: key,
+        pid: pid,
+        hPC: hPC,
+        hInputWrite: hInputWrite,
+        hOutputRead: hOutputRead,
+        hProcess: hProcess,
+        hThread: hThread,
       ),
     );
-  }
-}
-
-void _emitLines(
-  String text,
-  StringBuffer lineBuffer,
-  NodeOutputCallback? onOutput,
-) {
-  if (onOutput == null || text.isEmpty) return;
-  for (var i = 0; i < text.length; i++) {
-    final ch = text[i];
-    if (ch == '\n') {
-      var line = lineBuffer.toString();
-      if (line.endsWith('\r')) {
-        line = line.substring(0, line.length - 1);
-      }
-      onOutput('stdout', line);
-      lineBuffer.clear();
-    } else {
-      lineBuffer.write(ch);
-    }
   }
 }
 
@@ -1008,18 +835,6 @@ String _quoteWinArg(String arg) {
   }
   buffer.write('"');
   return buffer.toString();
-}
-
-final class _CallbackStringSink implements Sink<String> {
-  const new(this._onData);
-
-  final void Function(String) _onData;
-
-  @override
-  void add(String data) => _onData(data);
-
-  @override
-  void close() {}
 }
 
 Map<String, String> _mergeWindowsEnvironment(Map<String, String> overrides) {
