@@ -9,6 +9,7 @@ import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
+import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -553,7 +554,10 @@ void main() {
       expect(result.isSuccess, isTrue);
       final found = result.valueOrNull!;
       expect(found.id, 'wt-1');
-      expect(found.path, created.path);
+      expect(
+        canonicalFolder(found.path, p.context),
+        canonicalFolder(created.path, p.context),
+      );
       expect(found.branch, 'feat/wt-1');
       expect(found.isBroken, isFalse);
       expect(found.isPrimary, isFalse);
@@ -566,7 +570,10 @@ void main() {
       final found = result.valueOrNull!;
       expect(found.id, primaryWorktreeId);
       expect(found.isPrimary, isTrue);
-      expect(p.equals(found.path, repo.path), isTrue);
+      expect(
+        canonicalFolder(found.path, p.context),
+        canonicalFolder(repo.path, p.context),
+      );
     });
 
     test(
