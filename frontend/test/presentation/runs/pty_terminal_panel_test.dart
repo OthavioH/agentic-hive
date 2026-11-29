@@ -53,6 +53,7 @@ final class _FakeWsSession implements BackendWebSocketSession {
 final class _RecordingPtyRepository implements PtyRepository {
   final List<({String runId, String nodeId, int attempt})> subscriptions =
       <({String runId, String nodeId, int attempt})>[];
+  final List<String> subscriptionPrefixes = <String>[];
   final List<({String runId, String nodeId, int attempt})> unsubscriptions =
       <({String runId, String nodeId, int attempt})>[];
   final List<List<int>> inputs = <List<int>>[];
@@ -63,8 +64,10 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async {
     subscriptions.add((runId: runId, nodeId: nodeId, attempt: attempt));
+    subscriptionPrefixes.add(requestIdPrefix);
     return const Success(null);
   }
 
@@ -73,6 +76,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async {
     unsubscriptions.add((runId: runId, nodeId: nodeId, attempt: attempt));
     return const Success(null);
@@ -84,6 +88,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String nodeId,
     required int attempt,
     required List<int> bytes,
+    required String requestIdPrefix,
   }) async {
     inputs.add(bytes);
     return const Success(null);
@@ -96,6 +101,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required int attempt,
     required int cols,
     required int rows,
+    required String requestIdPrefix,
   }) async {
     resizes.add((cols, rows));
     return const Success(null);
@@ -336,10 +342,10 @@ void main() {
         WsEnvelope(
           id: 'err-1',
           type: WsMessageType.error,
-          payload: const WsErrorPayload(
+          payload: WsErrorPayload(
             code: WsErrorCode.ptySessionNotActive,
             message: 'PTY session is not active or has already ended.',
-            replyTo: 'pty-sub-1',
+            replyTo: '${ptyRepo.subscriptionPrefixes.last}-sub-1',
           ).toJson(),
         ),
       );
@@ -443,10 +449,10 @@ void main() {
         WsEnvelope(
           id: 'err-1',
           type: WsMessageType.error,
-          payload: const WsErrorPayload(
+          payload: WsErrorPayload(
             code: WsErrorCode.ptySessionNotActive,
             message: 'PTY session is not active or has already ended.',
-            replyTo: 'pty-sub-2',
+            replyTo: '${ptyRepo.subscriptionPrefixes.last}-sub-2',
           ).toJson(),
         ),
       );
@@ -467,6 +473,79 @@ void main() {
       await sessionController.close();
       await session1.close();
       await session2.close();
+    },
+  );
+
+  testWidgets(
+    'panel ignores foreign ptySessionNotActive error and still ends on '
+    'terminal node status',
+    (tester) async {
+      tester.view.physicalSize = const Size(960, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final now = DateTime.utc(2026, 11, 21, 5);
+      final run = _buildTerminalRun(status: RunStatus.running, now: now);
+      final session = _FakeWsSession();
+      final ptyRepo = _RecordingPtyRepository();
+      final runRepo = FakeRunRepository();
+
+      Future<void> pumpWithStatus(HiveNodeStatus status) {
+        return tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              runRepositoryProvider.overrideWithValue(runRepo),
+              ptyRepositoryProvider.overrideWithValue(ptyRepo),
+              backendWebSocketSessionProvider.overrideWithValue(session),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: HiveTheme.dark(),
+              home: Scaffold(
+                body: SizedBox.fromSize(
+                  size: const Size(640, 480),
+                  child: RunOutputPanel(
+                    runId: 'run-1',
+                    detailState: _detailStateFor(run: run, nodeStatus: status),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pumpWithStatus(HiveNodeStatus.running);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: _debounceSettleMs));
+      expect(ptyRepo.subscriptions, hasLength(1));
+
+      session.emit(
+        WsEnvelope(
+          id: 'err-foreign',
+          type: WsMessageType.error,
+          payload: const WsErrorPayload(
+            code: WsErrorCode.ptySessionNotActive,
+            message: 'PTY session is not active or has already ended.',
+            replyTo: 'pty999999-sub-1',
+          ).toJson(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Session ended'), findsNothing);
+      expect(find.text('Watching (read-only)'), findsOneWidget);
+
+      await pumpWithStatus(HiveNodeStatus.succeeded);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Session ended'), findsOneWidget);
+      expect(find.text('Ended'), findsOneWidget);
+
+      await session.close();
     },
   );
 }
