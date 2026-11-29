@@ -104,8 +104,10 @@ final class JsonRpcConnection {
     this._onRequest,
     this._onNotification,
   }) {
-    _subscription = input
-        .transform(utf8.decoder)
+    // A stray invalid byte must not end the session. `bind` also accepts a
+    // `Stream<Uint8List>`, which `transform` rejects at runtime.
+    _subscription = const Utf8Decoder(allowMalformed: true)
+        .bind(input)
         .transform(const LineSplitter())
         .listen(_onLine, onError: _shutdown, onDone: () => _shutdown(null));
   }
@@ -148,7 +150,6 @@ final class JsonRpcConnection {
 
   /// Sends a notification. Does nothing once the connection is closed.
   void sendNotification(String method, [Map<String, Object?>? params]) {
-    if (_closed) return;
     _write({'jsonrpc': '2.0', 'method': method, 'params': ?params});
   }
 
@@ -175,7 +176,7 @@ final class JsonRpcConnection {
     final method = decoded['method'];
     if (method is String) {
       if (id is int || id is String) {
-        _handleRequest(id!, method, decoded['params']);
+        unawaited(_handleRequest(id!, method, decoded['params']));
       } else {
         _handleNotification(method, decoded['params']);
       }
@@ -185,27 +186,25 @@ final class JsonRpcConnection {
     }
   }
 
-  void _handleRequest(Object id, String method, Object? rawParams) {
-    final handler = _onRequest;
-    if (handler == null) {
-      _reply(id, error: AcpRpcError.methodNotFound(method));
-      return;
-    }
-    final params = _paramsOf(rawParams);
+  Future<void> _handleRequest(
+    Object id,
+    String method,
+    Object? rawParams,
+  ) async {
     try {
-      final outcome = handler(method, params);
-      if (outcome is Future<Object?>) {
-        unawaited(
-          outcome.then(
-            (value) => _reply(id, result: value),
-            onError: (Object error) => _replyFailure(id, error),
-          ),
-        );
-      } else {
-        _reply(id, result: outcome);
+      try {
+        final handler = _onRequest;
+        if (handler == null) throw AcpRpcError.methodNotFound(method);
+        _reply(id, result: await handler(method, _paramsOf(rawParams)));
+      } on AcpRpcError catch (error) {
+        _reply(id, error: error);
       }
     } on Object catch (error) {
-      _replyFailure(id, error);
+      // Also covers a result or error data that cannot be encoded.
+      _reply(
+        id,
+        error: AcpRpcError(AcpRpcError.internalErrorCode, error.toString()),
+      );
     }
   }
 
@@ -250,17 +249,10 @@ final class JsonRpcConnection {
     });
   }
 
-  void _replyFailure(Object id, Object error) {
-    _reply(
-      id,
-      error: error is AcpRpcError
-          ? error
-          : AcpRpcError(AcpRpcError.internalErrorCode, error.toString()),
-    );
-  }
-
-  /// Writes one message. Returns false when the output is closed.
+  /// Writes one message. Returns false when the connection or the output is
+  /// closed.
   bool _write(Map<String, Object?> message) {
+    if (_closed) return false;
     final line = jsonEncode(message);
     try {
       _output.add(utf8.encode('$line\n'));

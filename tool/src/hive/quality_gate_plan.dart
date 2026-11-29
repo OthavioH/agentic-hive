@@ -12,6 +12,9 @@ enum WorkspacePackage {
   /// `tools/hive_lints/`.
   hiveLints('tools/hive_lints', ['dart', 'test', '-r', 'failures-only']),
 
+  /// `packages/acp_client/`.
+  acpClient('packages/acp_client', ['dart', 'test', '-r', 'failures-only']),
+
   /// `design_system/`, bundled by `very_good test` (about 2x faster); goldens
   /// run on Ubuntu CI only.
   designSystem('design_system', [
@@ -72,6 +75,9 @@ Set<WorkspacePackage> affectedPackages(Iterable<String> changedPaths) {
       'widgetbook' => const [WorkspacePackage.widgetbook],
       'tools' when path.startsWith('tools/hive_lints/') => const [
         WorkspacePackage.hiveLints,
+      ],
+      'packages' when path.startsWith('packages/acp_client/') => const [
+        WorkspacePackage.acpClient,
       ],
       'tool' || 'test' => const [WorkspacePackage.root],
       _ => const <WorkspacePackage>[],

@@ -146,7 +146,86 @@ void main() {
     },
   );
 
+  test('an invalid UTF-8 byte does not end the connection', () async {
+    final connection = connect();
+    final result = connection.sendRequest('ping');
+    await pipe.nextLine();
+
+    pipe
+      ..sendBytes([0xFF, 0x0A])
+      ..reply(0, 'ok');
+
+    expect(await result, 'ok');
+    await connection.close();
+  });
+
+  test('a non-map error object becomes -32603', () async {
+    final connection = connect();
+    final result = connection.sendRequest('ping');
+    await pipe.nextLine();
+
+    pipe.send({'jsonrpc': '2.0', 'id': 0, 'error': 'boom'});
+
+    await expectLater(
+      result,
+      throwsA(
+        isA<AcpRpcError>()
+            .having((e) => e.code, 'code', -32603)
+            .having((e) => e.message, 'message', 'boom'),
+      ),
+    );
+    await connection.close();
+  });
+
   group('incoming requests', () {
+    test('a handler finishing after close writes nothing', () async {
+      final answers = [Completer<Object?>(), Completer<Object?>()];
+      var next = 0;
+      final connection = connect(
+        onRequest: (method, params) => answers[next++].future,
+      );
+      pipe
+        ..request(1, 'slow', {})
+        ..request(2, 'slow', {});
+      await Future<void>.delayed(Duration.zero);
+
+      await connection.close();
+      answers[0].complete('late');
+      answers[1].completeError(StateError('late'));
+
+      // An unhandled error from either reply would fail this test.
+      await expectLater(
+        pipe.nextLine().timeout(const Duration(milliseconds: 50)),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+
+    test('an async result that cannot be encoded becomes -32603', () async {
+      final connection = connect(onRequest: (_, _) async => Object());
+      pipe.request(1, 'x', {});
+
+      final reply = await pipe.nextMessage().timeout(
+        const Duration(seconds: 1),
+      );
+      expect(reply['id'], 1);
+      expect(reply['error'], containsPair('code', -32603));
+      await connection.close();
+    });
+
+    test('error data that cannot be encoded becomes -32603', () async {
+      final connection = connect(
+        onRequest: (_, _) async =>
+            throw const AcpRpcError(-32000, 'bad', Object()),
+      );
+      pipe.request(1, 'x', {});
+
+      final reply = await pipe.nextMessage().timeout(
+        const Duration(seconds: 1),
+      );
+      expect(reply['error'], containsPair('code', -32603));
+      await connection.close();
+    });
+
     test('without onRequest, replies -32601 with the same id', () async {
       final connection = connect();
       pipe

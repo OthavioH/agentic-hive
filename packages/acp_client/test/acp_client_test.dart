@@ -64,6 +64,41 @@ void main() {
       expect(parsed.agentCapabilities, {'loadSession': true});
     });
 
+    test('initialize without protocolVersion is AcpRpcError', () async {
+      final result = client.initialize(clientName: 'n', clientVersion: '1');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'agentCapabilities': <String, Object?>{},
+      });
+
+      await expectLater(
+        result,
+        throwsA(
+          isA<AcpRpcError>().having(
+            (e) => e.message,
+            'message',
+            'Malformed initialize response',
+          ),
+        ),
+      );
+    });
+
+    test('malformed config option entries are skipped', () async {
+      final result = client.newSession(cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'sessionId': 's1',
+        'configOptions': [
+          'not a map',
+          {'name': 'No id'},
+          {'id': 'no-name'},
+          {'id': 'model', 'name': 'Model'},
+        ],
+      });
+
+      expect((await result).configOptions.map((o) => o.id), ['model']);
+    });
+
     test('newSession sends cwd, mcpServers with env pairs and dirs', () async {
       final result = client.newSession(
         cwd: '/work',
