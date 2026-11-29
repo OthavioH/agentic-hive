@@ -460,7 +460,7 @@ abstract base class PtySessionRunner implements PtyRunner {
         if (processTreeKiller != null && trackedRunId != null) {
           killFailure ??= (await terminateTree()).failureOrNull;
         }
-      } else if (waiterOutcome is! _WaiterFailed && !exitSignal.isCompleted) {
+      } else if (!exitSignal.isCompleted) {
         killFailure ??= (await terminateTree()).failureOrNull;
         final drained = await waiterFuture
             .then<_WaiterOutcome?>((o) => o)

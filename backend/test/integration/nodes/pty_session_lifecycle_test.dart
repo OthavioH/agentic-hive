@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/nodes/posix_pty_runner.dart';
 import 'package:agentic_hive_backend/src/data/nodes/pty_session_runner.dart';
 import 'package:agentic_hive_backend/src/data/nodes/windows_pty_runner.dart';
@@ -13,7 +14,7 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/runs/process_tree_killer.dart';
 import 'package:test/test.dart';
 
-enum _FaultMode { spawnThrows, diesBeforeReady, neverReady }
+enum _FaultMode { spawnThrows, diesBeforeReady, neverReady, runtimeError }
 
 void _die(Object? _) => throw StateError('injected');
 
@@ -22,9 +23,10 @@ void _hang(Object? _) {
 }
 
 final class _FaultySpawner extends PtyIsolateSpawner {
-  new({this.modes = const <String, _FaultMode>{}});
+  new({this.modes = const <String, _FaultMode>{}, this.waiterGate});
 
   final Map<String, _FaultMode> modes;
+  final Completer<void>? waiterGate;
   final Map<String, Completer<void>> spawnedExitCompleters =
       <String, Completer<void>>{};
   final List<ReceivePort> _ports = <ReceivePort>[];
@@ -80,11 +82,20 @@ final class _FaultySpawner extends PtyIsolateSpawner {
   }
 
   @override
-  Future<R> run<R>(FutureOr<R> Function() computation, {required String role}) {
+  Future<R> run<R>(
+    FutureOr<R> Function() computation, {
+    required String role,
+  }) async {
     if (modes[role] == _FaultMode.spawnThrows) {
-      return Future<R>.error(IsolateSpawnException('injected'));
+      throw IsolateSpawnException('injected');
     }
-    return super.run<R>(computation, role: role);
+    if (modes[role] == _FaultMode.runtimeError) {
+      throw StateError('injected');
+    }
+    if (role == PtyIsolateSpawner.waiter && waiterGate != null) {
+      await waiterGate!.future;
+    }
+    return await super.run<R>(computation, role: role);
   }
 
   void dispose() {
@@ -135,6 +146,19 @@ final class _RecordingTracker implements ProcessTreeTracker {
 
   @override
   void untrackPid(int pid) => delegate.untrackPid(pid);
+}
+
+final class _RecordingKiller implements ProcessTreeKiller {
+  new(this.delegate);
+
+  final ProcessTreeKiller delegate;
+  int killCalls = 0;
+
+  @override
+  Future<Result<void>> killTree({required String runId, String? nodeId}) {
+    killCalls++;
+    return delegate.killTree(runId: runId, nodeId: nodeId);
+  }
 }
 
 PtySessionRunner _buildRunner({
@@ -375,6 +399,58 @@ void main() {
     timeout: const Timeout(Duration(seconds: 30)),
   );
 
+  // T4b: waiter runtime failure (non-IsolateSpawnException) still kills tree.
+  test(
+    'T4b: waiter runtime failure returns waiter-named failure and kills tree',
+    () async {
+      late final ProcessTreeKiller baseKiller;
+      late final ProcessTreeTracker baseTracker;
+      if (Platform.isWindows) {
+        final impl = WindowsProcessTreeKiller(
+          confirmationTimeout: const Duration(milliseconds: 300),
+        );
+        baseKiller = impl;
+        baseTracker = impl;
+      } else {
+        final impl = PosixProcessTreeKiller(
+          gracePeriod: const Duration(milliseconds: 100),
+          confirmationTimeout: const Duration(milliseconds: 300),
+        );
+        baseKiller = impl;
+        baseTracker = impl;
+      }
+      final killer = _RecordingKiller(baseKiller);
+      final tracker = _RecordingTracker(baseTracker);
+      final spawner = _FaultySpawner(
+        modes: const <String, _FaultMode>{
+          PtyIsolateSpawner.waiter: _FaultMode.runtimeError,
+        },
+      );
+      addTearDown(spawner.dispose);
+      const runId = 'run-t4b';
+      addTearDown(() => baseKiller.killTree(runId: runId));
+
+      final runner = _buildRunner(
+        processTracker: tracker,
+        processTreeKiller: killer,
+        drainTimeout: const Duration(milliseconds: 200),
+        isolateSpawner: spawner,
+      );
+
+      final result = await runner.run(
+        _sleepInvocation(tempDir.path, runId: runId, nodeId: 'n1'),
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull, isA<NodeExecutionFailure>());
+      final msg = result.failureOrNull!.message;
+      expect(msg, contains('waiter'));
+      expect(msg, contains('exit unconfirmed'));
+      expect(killer.killCalls, greaterThanOrEqualTo(1));
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
   // T5: POSIX no fd leak across waiter and writer spawn failures.
   test(
     'T5: repeated waiter and writer spawn failures do not leak file '
@@ -445,15 +521,18 @@ void main() {
       setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
     }
     final tracker = _RecordingTracker(baseTracker);
+    final waiterGate = Completer<void>();
     final spawner = _FaultySpawner(
       modes: const <String, _FaultMode>{
         PtyIsolateSpawner.writer: _FaultMode.spawnThrows,
       },
+      waiterGate: waiterGate,
     );
     addTearDown(spawner.dispose);
     const runId = 'run-t6';
     addTearDown(() async {
       setSkipTerminate(false);
+      if (!waiterGate.isCompleted) waiterGate.complete();
       final cleanup = await killer.killTree(runId: runId);
       expect(cleanup.isSuccess, isTrue);
     });
