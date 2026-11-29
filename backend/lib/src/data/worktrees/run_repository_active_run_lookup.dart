@@ -8,10 +8,9 @@ final class RunRepositoryActiveRunLookup implements ActiveRunLookup {
   /// Creates a lookup over [_runs].
   const new(this._runs);
 
-  static const List<RunStatus> _activeStatuses = [
-    RunStatus.running,
-    RunStatus.paused,
-    RunStatus.cancelling,
+  static final List<RunStatus> _activeStatuses = [
+    for (final status in RunStatus.values)
+      if (status.isActive) status,
   ];
 
   final RunRepository _runs;
@@ -33,5 +32,19 @@ final class RunRepositoryActiveRunLookup implements ActiveRunLookup {
       }
     }
     return Success(folders);
+  }
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async {
+    final result = await _runs.listByStatus(RunStatus.preparing);
+    return result.map(
+      (runs) => [
+        for (final run in runs)
+          if (run.workspaceId == workspaceId && run.worktreePath != null)
+            (path: run.worktreePath!, branch: run.worktreeBranch),
+      ],
+    );
   }
 }

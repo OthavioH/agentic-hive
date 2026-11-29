@@ -65,7 +65,6 @@ void main() {
   late DriftSnapshotRepository snapshots;
   late GitClient git;
   late WorkspaceCapabilitiesService capabilitiesService;
-  late WorkspacePreparationService preparationService;
   late ShadowSnapshotService snapshotService;
   late RunService runService;
 
@@ -100,7 +99,6 @@ void main() {
     git = const GitClient(IoProcessRunner());
 
     capabilitiesService = WorkspaceCapabilitiesService(git);
-    preparationService = WorkspacePreparationService(git: git);
     snapshotService = ShadowSnapshotService(
       git: git,
       runs: runs,
@@ -114,7 +112,6 @@ void main() {
       checkpoints: checkpoints,
       events: events,
       snapshots: snapshotService,
-      workspacePreparation: preparationService,
     );
   });
 
@@ -382,6 +379,18 @@ void main() {
         isA<ConflictFailure>(),
       );
 
+      // While preparing, restore must also be rejected with ConflictFailure.
+      await runs.updateStatus('run-restore', status: RunStatus.preparing);
+      final preparingConflict = await snapshotService.restoreSnapshot(
+        'run-restore',
+        snap1.id,
+      );
+      expect(preparingConflict, isA<FailureResult<RestoreSnapshotResponse>>());
+      expect(
+        (preparingConflict as FailureResult<RestoreSnapshotResponse>).failure,
+        isA<ConflictFailure>(),
+      );
+
       // Pause run and restore.
       await runs.updateStatus('run-restore', status: RunStatus.paused);
       final restoreRes = (await snapshotService.restoreSnapshot(
@@ -594,7 +603,7 @@ void main() {
     });
   });
 
-  group('WorkspacePreparationService & RunService.deleteRun cleanup', () {
+  group('RunService.deleteRun worktree cleanup', () {
     test(
       'keeps a run worktree and its branch on deleteRun, leaving uncommitted '
       'work untouched',

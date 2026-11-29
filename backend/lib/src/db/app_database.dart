@@ -145,6 +145,13 @@ class Runs extends Table {
   /// Optional JSON list of Run attachment metadata (no bytes, ADR 0030).
   TextColumn get attachmentsJson => text().nullable()();
 
+  /// Whether this run created its worktree branch during preparation
+  /// (ADR 0032).
+  BoolColumn get worktreeBranchCreated => boolean().nullable()();
+
+  /// Base commit SHA resolved before creating the worktree branch (ADR 0032).
+  TextColumn get worktreeBaseCommit => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -394,7 +401,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -479,6 +486,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 13) {
         if (from >= 3) {
           await m.addColumn(checkpoints, checkpoints.fallbackIndexByNodeIdJson);
+        }
+      }
+      if (from < 14) {
+        if (from >= 3) {
+          await m.addColumn(runs, runs.worktreeBranchCreated);
+          await m.addColumn(runs, runs.worktreeBaseCommit);
         }
       }
     },

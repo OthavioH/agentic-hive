@@ -11,7 +11,6 @@ import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -21,11 +20,17 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../../unit/engine/support/engine_harness.dart';
+import 'support/slow_hook_repo.dart';
 
 final class _FakeActiveRunLookup implements ActiveRunLookup {
   @override
   Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
       const Success({});
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async => const Success([]);
 }
 
 final class _FakeWorkspaceRepository implements WorkspaceRepository {
@@ -134,7 +139,6 @@ void main() {
       ),
       workflows: _SingleWorkflowRepository(workflow),
       engine: harness.engine,
-      workspacePreparation: const WorkspacePreparationService(git: git),
       worktrees: WorktreeService(
         git: git,
         activeRuns: _FakeActiveRunLookup(),
@@ -163,8 +167,11 @@ void main() {
     );
 
     final run = res.valueOrNull!;
+    expect(run.status, RunStatus.preparing);
     expect(run.isolationMode, WorkspaceIsolationMode.worktree);
     expect(run.worktreeBranch, 'hive/${run.id}');
+
+    await service.waitForActiveExecutions();
     expect(Directory(run.worktreePath!).existsSync(), isTrue);
 
     final head = await Process.run('git', [
@@ -234,6 +241,148 @@ void main() {
       final dirty = (await service.inspectParentWorkspace(runId: 'parent-1'))
           .valueOrNull!;
       expect(dirty.hasUncommittedChanges, isTrue);
+    },
+  );
+
+  test('startChildRun returns preparing while slow hook blocks and succeeds '
+      'after release (two children in parallel)', () async {
+    final slow = await SlowHookRepo.create();
+    final slowHead = (await Process.run('git', [
+      '-C',
+      slow.dir.path,
+      'rev-parse',
+      'HEAD',
+    ])).stdout.toString().trim();
+    final slowWorkspace = Workspace(
+      id: 'ws-slow',
+      name: 'slow',
+      rootPath: slow.dir.path,
+      isGit: true,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+    final slowHarness = EngineHarness();
+    const git = GitClient(IoProcessRunner());
+    final slowService = RunService(
+      runs: slowHarness.runs,
+      checkpoints: slowHarness.checkpoints,
+      events: slowHarness.events,
+      workspaces: WorkspaceService(
+        workspaces: _FakeWorkspaceRepository(slowWorkspace),
+        capabilities: const WorkspaceCapabilitiesService(git),
+      ),
+      workflows: _SingleWorkflowRepository(workflow),
+      engine: slowHarness.engine,
+      worktrees: WorktreeService(
+        git: git,
+        activeRuns: _FakeActiveRunLookup(),
+        worktreesDir: worktreesDir.path,
+      ),
+    );
+    addTearDown(slowService.waitForActiveExecutions);
+
+    final first = (await slowService.startChildRun(
+      ChildRunRequest(
+        parentRunId: 'parent-1',
+        parentNodeId: 'fan-1',
+        index: 0,
+        name: 'Child 1',
+        workflow: workflow,
+        workspaceId: 'ws-slow',
+        placement: ChildRunPlacement.worktree,
+        worktreeName: 'child-1',
+        baseCommit: slowHead,
+      ),
+    )).valueOrNull!;
+    final second = (await slowService.startChildRun(
+      ChildRunRequest(
+        parentRunId: 'parent-1',
+        parentNodeId: 'fan-1',
+        index: 1,
+        name: 'Child 2',
+        workflow: workflow,
+        workspaceId: 'ws-slow',
+        placement: ChildRunPlacement.worktree,
+        worktreeName: 'child-2',
+        baseCommit: slowHead,
+      ),
+    )).valueOrNull!;
+
+    expect(first.status, RunStatus.preparing);
+    expect(second.status, RunStatus.preparing);
+    await slow.waitUntilHookEntered();
+
+    slow.release();
+    await slowService.waitForActiveExecutions();
+
+    expect(slowHarness.runs.runs[first.id]!.status, RunStatus.succeeded);
+    expect(slowHarness.runs.runs[second.id]!.status, RunStatus.succeeded);
+  });
+
+  test(
+    'startChildRun with failing hook fails the child with git stderr',
+    () async {
+      final slow =
+          await SlowHookRepo.create(
+              hookExitCode: 1,
+              beforeExit: const ['echo "child hook boom" >&2'],
+            )
+            ..release();
+      final slowHead = (await Process.run('git', [
+        '-C',
+        slow.dir.path,
+        'rev-parse',
+        'HEAD',
+      ])).stdout.toString().trim();
+      final slowWorkspace = Workspace(
+        id: 'ws-fail',
+        name: 'fail',
+        rootPath: slow.dir.path,
+        isGit: true,
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      );
+      final slowHarness = EngineHarness();
+      const git = GitClient(IoProcessRunner());
+      final slowService = RunService(
+        runs: slowHarness.runs,
+        checkpoints: slowHarness.checkpoints,
+        events: slowHarness.events,
+        workspaces: WorkspaceService(
+          workspaces: _FakeWorkspaceRepository(slowWorkspace),
+          capabilities: const WorkspaceCapabilitiesService(git),
+        ),
+        workflows: _SingleWorkflowRepository(workflow),
+        engine: slowHarness.engine,
+        worktrees: WorktreeService(
+          git: git,
+          activeRuns: _FakeActiveRunLookup(),
+          worktreesDir: worktreesDir.path,
+        ),
+      );
+      addTearDown(slowService.waitForActiveExecutions);
+
+      final child = (await slowService.startChildRun(
+        ChildRunRequest(
+          parentRunId: 'parent-1',
+          parentNodeId: 'fan-1',
+          index: 0,
+          name: 'Failing child',
+          workflow: workflow,
+          workspaceId: 'ws-fail',
+          placement: ChildRunPlacement.worktree,
+          worktreeName: 'child-fail',
+          baseCommit: slowHead,
+        ),
+      )).valueOrNull!;
+
+      expect(child.status, RunStatus.preparing);
+      await slowService.waitForActiveExecutions();
+
+      final settled = slowHarness.runs.runs[child.id]!;
+      expect(settled.status, RunStatus.failed);
+      expect(settled.errorMessage, contains('child hook boom'));
+      expect(Directory(child.worktreePath!).existsSync(), isFalse);
     },
   );
 }

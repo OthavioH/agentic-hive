@@ -10,6 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _pollMs = 10;
 const _poll = Duration(milliseconds: _pollMs);
+
+/// Keeps the fallback poll out of tests that assert the exact event-driven
+/// sequence.
+const _noPollHours = 1;
+const _noPoll = Duration(hours: _noPollHours);
 const _deleteTimeoutSeconds = 2;
 const _deleteTimeout = Duration(seconds: _deleteTimeoutSeconds);
 
@@ -131,18 +136,20 @@ void main() {
     await progress.close();
   });
 
-  WorkflowRepositoryImpl repository({bool withEvents = true}) =>
-      WorkflowRepositoryImpl(
-        remote,
-        deletionEvents: withEvents
-            ? _FakeDeletionEvents(finished, progress)
-            : null,
-        pollInterval: _poll,
-      );
+  WorkflowRepositoryImpl repository({
+    bool withEvents = true,
+    Duration pollInterval = _poll,
+  }) => WorkflowRepositoryImpl(
+    remote,
+    deletionEvents: withEvents ? _FakeDeletionEvents(finished, progress) : null,
+    pollInterval: pollInterval,
+  );
 
   test('emits Started then Succeeded with counts when workflow.deleted '
       'arrives', () async {
-    final pending = collect(repository().deleteWorkflow('wf-1'));
+    final pending = collect(
+      repository(pollInterval: _noPoll).deleteWorkflow('wf-1'),
+    );
     await pumpEventQueue();
     finished.add(
       const WorkflowDeletionFinished(
@@ -169,7 +176,9 @@ void main() {
 
   test('emits Progressed for progress events of its operation and ignores the '
       'done phase', () async {
-    final pending = collect(repository().deleteWorkflow('wf-1'));
+    final pending = collect(
+      repository(pollInterval: _noPoll).deleteWorkflow('wf-1'),
+    );
     await pumpEventQueue();
     progress
       ..add(
@@ -247,7 +256,9 @@ void main() {
   });
 
   test('ignores events of other operations', () async {
-    final pending = collect(repository().deleteWorkflow('wf-1'));
+    final pending = collect(
+      repository(pollInterval: _noPoll).deleteWorkflow('wf-1'),
+    );
     await pumpEventQueue();
     finished
       ..add(

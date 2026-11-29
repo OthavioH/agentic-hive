@@ -153,6 +153,30 @@ final class RunDetailState {
     return result;
   }
 
+  /// Whether [run] is still in worktree preparation (status `preparing`, or
+  /// a `run.preparing` event was recorded without a subsequent `run.started`).
+  bool get isPreparationUnfinished =>
+      run.status == RunStatus.preparing ||
+      (events.any((e) => e.type == RunEventType.runPreparing) &&
+          !events.any((e) => e.type == RunEventType.runStarted));
+
+  /// Failure message when [run] failed during worktree preparation, or `null`.
+  String? get preparationFailureMessage {
+    if (run.status != RunStatus.failed || !isPreparationUnfinished) {
+      return null;
+    }
+    final err = run.errorMessage;
+    if (err != null && err.isNotEmpty) return err;
+    for (var i = events.length - 1; i >= 0; i--) {
+      final event = events[i];
+      if (event.type == RunEventType.runFailed) {
+        final reason = event.payload['reason'];
+        if (reason is String && reason.isNotEmpty) return reason;
+      }
+    }
+    return null;
+  }
+
   /// Returns a copy with updated fields.
   RunDetailState copyWith({
     Run? run,
@@ -1164,6 +1188,7 @@ class RunDetailController extends _$RunDetailController {
 
   static RunStatus _statusFromEvent(RunEventType type, RunStatus fallback) {
     return switch (type) {
+      RunEventType.runPreparing => RunStatus.preparing,
       RunEventType.runStarted || RunEventType.runResumed => RunStatus.running,
       RunEventType.runPaused => RunStatus.paused,
       RunEventType.runCancelling => RunStatus.cancelling,
@@ -1302,6 +1327,7 @@ class RunDetailController extends _$RunDetailController {
           }
         }
         nextRunning = null;
+      case RunEventType.runPreparing:
       case RunEventType.runStarted:
       case RunEventType.runSucceeded:
       case RunEventType.runFailed:

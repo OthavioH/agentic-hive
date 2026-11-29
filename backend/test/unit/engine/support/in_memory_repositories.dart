@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/checkpoint_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// In-memory [RunRepository] for engine tests.
@@ -20,12 +21,22 @@ final class InMemoryRunRepository implements RunRepository {
   /// Statuses whose write fails with a [PersistenceFailure].
   final Set<RunStatus> failingStatuses = <RunStatus>{};
 
+  /// Worktree reservations recorded by [create], keyed by run ID.
+  final Map<String, WorktreeReservation> reservations =
+      <String, WorktreeReservation>{};
+
   /// Number of [getById] calls observed.
   int getByIdCalls = 0;
 
   @override
-  Future<Result<Run>> create(Run run) async {
+  Future<Result<Run>> create(
+    Run run, {
+    WorktreeReservation? reservation,
+  }) async {
     runs[run.id] = run;
+    if (reservation != null) {
+      reservations[run.id] = reservation;
+    }
     return Success(run);
   }
 
@@ -36,6 +47,14 @@ final class InMemoryRunRepository implements RunRepository {
     return run == null
         ? FailureResult(NotFoundFailure('Run "$id" not found.'))
         : Success(run);
+  }
+
+  @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async {
+    if (!runs.containsKey(runId)) {
+      return FailureResult(NotFoundFailure('Run "$runId" not found.'));
+    }
+    return Success(reservations[runId]);
   }
 
   @override

@@ -1,13 +1,19 @@
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Persistence contract for workflow execution [Run]s.
 abstract interface class RunRepository {
-  /// Persists a new [run].
-  Future<Result<Run>> create(Run run);
+  /// Persists a new [run], recording [reservation] when it is preparing a new
+  /// worktree (ADR 0032).
+  Future<Result<Run>> create(Run run, {WorktreeReservation? reservation});
 
   /// Loads a run by [id], or returns `NotFoundFailure`.
   Future<Result<Run>> getById(String id);
+
+  /// Loads the persisted [WorktreeReservation] for [runId], or `null` when
+  /// none was recorded. Returns `NotFoundFailure` when [runId] does not exist.
+  Future<Result<WorktreeReservation?>> getReservation(String runId);
 
   /// Loads every existing run whose id is in [ids], keyed by id.
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids);
