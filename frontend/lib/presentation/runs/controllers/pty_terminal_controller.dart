@@ -45,13 +45,21 @@ final class PtyTerminalState {
   }
 }
 
+/// Allocates a unique request-id prefix per [PtyTerminalController] build for
+/// the lifetime of the Riverpod container, even when the auto-dispose PTY
+/// repository is recreated and restarts its sequence counter.
+@Riverpod(keepAlive: true)
+String Function() ptyRequestToken(Ref ref) {
+  var next = 0;
+  return () => 'pty${++next}';
+}
+
 /// Manages WebSocket subscription, output decoding, input gating, debounced
 /// resize, and reconnect scrollback replay for a single `(runId, nodeId,
 /// attempt)` PTY session.
 @riverpod
 class PtyTerminalController extends _$PtyTerminalController {
   static const int _resizeDebounceMs = 80;
-  static int _nextToken = 0;
 
   /// Debounce duration applied to viewport cell size changes before sending
   /// `pty.resize`.
@@ -59,8 +67,8 @@ class PtyTerminalController extends _$PtyTerminalController {
     milliseconds: _resizeDebounceMs,
   );
 
-  // Unique for the app's lifetime because the auto-dispose repository restarts
-  // its counter.
+  // Unique for the container's lifetime because the auto-dispose repository
+  // restarts its counter.
   late String _requestIdPrefix;
   late bool _windowsPty;
   late HiveTerminalController _terminalController;
@@ -73,7 +81,7 @@ class PtyTerminalController extends _$PtyTerminalController {
 
   @override
   PtyTerminalState build(String runId, String nodeId, int attempt) {
-    _requestIdPrefix = 'pty${++_nextToken}';
+    _requestIdPrefix = ref.read(ptyRequestTokenProvider)();
     _windowsPty = ref.read(ptyPlatformProvider).usesConPty;
     _terminalController = HiveTerminalController(windowsPty: _windowsPty);
     _subscribedSession = null;

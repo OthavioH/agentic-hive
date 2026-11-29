@@ -93,38 +93,44 @@ void main() {
   test(
     'controller ids never collide even after WsPtyRepository is recreated',
     () async {
-      final sent1 = <WsEnvelope>[];
-      final session1 = _FakeWsSession();
-      final container1 = ProviderContainer.test(
+      final sent = <WsEnvelope>[];
+      var repoBuilds = 0;
+      final session = _FakeWsSession();
+      final container = ProviderContainer.test(
         overrides: [
-          ptyRepositoryProvider.overrideWith(
-            (ref) => WsPtyRepository((envelope) async {
-              sent1.add(envelope);
+          ptyRepositoryProvider.overrideWith((ref) {
+            repoBuilds++;
+            return WsPtyRepository((envelope) async {
+              sent.add(envelope);
               return const Success(null);
-            }),
-          ),
-          backendWebSocketSessionProvider.overrideWithValue(session1),
+            });
+          }),
+          backendWebSocketSessionProvider.overrideWithValue(session),
         ],
       );
+      addTearDown(() async {
+        container.dispose();
+        await session.close();
+      });
 
-      final subX = container1.listen(
+      final subX = container.listen(
         ptyTerminalControllerProvider('run-1', 'node-x', 1),
         (_, _) {},
       );
-      final subY = container1.listen(
+      final subY = container.listen(
         ptyTerminalControllerProvider('run-1', 'node-y', 1),
         (_, _) {},
       );
       await pumpEventQueue();
 
-      final idX = sent1
+      final idX = sent
           .firstWhere(
             (e) =>
                 e.type == WsMessageType.ptySubscribe &&
                 e.payload['nodeId'] == 'node-x',
           )
           .id;
-      final idY = sent1
+      final idY = sent
           .firstWhere(
             (e) =>
                 e.type == WsMessageType.ptySubscribe &&
@@ -132,37 +138,21 @@ void main() {
           )
           .id;
 
+      // Close both controllers and invalidate the auto-dispose repository so
+      // mounting Z constructs a fresh WsPtyRepository whose _nextId restarts.
       subX.close();
       subY.close();
-      container1.dispose();
-      await session1.close();
+      container.invalidate(ptyRepositoryProvider);
+      await pumpEventQueue();
 
-      final sent2 = <WsEnvelope>[];
-      final session2 = _FakeWsSession();
-      final container2 = ProviderContainer.test(
-        overrides: [
-          ptyRepositoryProvider.overrideWith(
-            (ref) => WsPtyRepository((envelope) async {
-              sent2.add(envelope);
-              return const Success(null);
-            }),
-          ),
-          backendWebSocketSessionProvider.overrideWithValue(session2),
-        ],
-      );
-      addTearDown(() async {
-        container2.dispose();
-        await session2.close();
-      });
-
-      final subZ = container2.listen(
+      final subZ = container.listen(
         ptyTerminalControllerProvider('run-1', 'node-z', 1),
         (_, _) {},
       );
       addTearDown(subZ.close);
       await pumpEventQueue();
 
-      final idZ = sent2
+      final idZ = sent
           .firstWhere(
             (e) =>
                 e.type == WsMessageType.ptySubscribe &&
@@ -170,6 +160,7 @@ void main() {
           )
           .id;
 
+      expect(repoBuilds, greaterThanOrEqualTo(2));
       expect(<String>{idX, idY, idZ}, hasLength(3));
       final tokenX = idX.split('-').first;
       final tokenY = idY.split('-').first;
