@@ -70,6 +70,7 @@ final class _FakePtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async => const Success(null);
 
   @override
@@ -77,6 +78,7 @@ final class _FakePtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async => const Success(null);
 
   @override
@@ -85,6 +87,7 @@ final class _FakePtyRepository implements PtyRepository {
     required String nodeId,
     required int attempt,
     required List<int> bytes,
+    required String requestIdPrefix,
   }) async => const Success(null);
 
   @override
@@ -94,6 +97,7 @@ final class _FakePtyRepository implements PtyRepository {
     required int attempt,
     required int cols,
     required int rows,
+    required String requestIdPrefix,
   }) async {
     resizes.add((cols, rows));
     return const Success(null);

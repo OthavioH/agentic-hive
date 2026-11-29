@@ -8,18 +8,21 @@ final class ResizePty {
 
   final PtyRepository _repository;
 
-  /// Resizes `(runId, nodeId, attempt)` to [cols] by [rows].
+  /// Resizes `(runId, nodeId, attempt)` to [cols] by [rows] using
+  /// [requestIdPrefix] as the caller's request id token.
   Future<Result<void>> call({
     required String runId,
     required String nodeId,
     required int attempt,
     required int cols,
     required int rows,
+    required String requestIdPrefix,
   }) => _repository.resize(
     runId: runId,
     nodeId: nodeId,
     attempt: attempt,
     cols: cols,
     rows: rows,
+    requestIdPrefix: requestIdPrefix,
   );
 }

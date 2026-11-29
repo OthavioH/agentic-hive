@@ -6,6 +6,7 @@ import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
 import 'package:agentic_hive_frontend/core/backend/pty_platform.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/runs/pty_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
 import 'package:agentic_hive_frontend/domain/runs/pty_repository.dart';
 import 'package:agentic_hive_frontend/presentation/runs/controllers/pty_terminal_controller.dart';
@@ -51,6 +52,7 @@ final class _FakeWsSession implements BackendWebSocketSession {
 final class _RecordingPtyRepository implements PtyRepository {
   final List<({String runId, String nodeId, int attempt})> subscriptions =
       <({String runId, String nodeId, int attempt})>[];
+  final List<String> subscriptionPrefixes = <String>[];
   final List<({String runId, String nodeId, int attempt})> unsubscriptions =
       <({String runId, String nodeId, int attempt})>[];
   final List<({String runId, String nodeId, int attempt, List<int> bytes})>
@@ -64,8 +66,10 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async {
     subscriptions.add((runId: runId, nodeId: nodeId, attempt: attempt));
+    subscriptionPrefixes.add(requestIdPrefix);
     return const Success(null);
   }
 
@@ -74,6 +78,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) async {
     unsubscriptions.add((runId: runId, nodeId: nodeId, attempt: attempt));
     return const Success(null);
@@ -85,6 +90,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required String nodeId,
     required int attempt,
     required List<int> bytes,
+    required String requestIdPrefix,
   }) async {
     inputs.add((runId: runId, nodeId: nodeId, attempt: attempt, bytes: bytes));
     return const Success(null);
@@ -97,6 +103,7 @@ final class _RecordingPtyRepository implements PtyRepository {
     required int attempt,
     required int cols,
     required int rows,
+    required String requestIdPrefix,
   }) async {
     resizes.add((
       runId: runId,
@@ -512,10 +519,10 @@ void main() {
       WsEnvelope(
         id: 'err-1',
         type: WsMessageType.error,
-        payload: const WsErrorPayload(
+        payload: WsErrorPayload(
           code: WsErrorCode.ptySessionNotActive,
           message: 'PTY session is not active or has already ended.',
-          replyTo: 'pty-sub-2',
+          replyTo: '${repo.subscriptionPrefixes.last}-sub-2',
         ).toJson(),
       ),
     );
@@ -571,10 +578,10 @@ void main() {
       WsEnvelope(
         id: 'err-1',
         type: WsMessageType.error,
-        payload: const WsErrorPayload(
+        payload: WsErrorPayload(
           code: WsErrorCode.ptySessionNotActive,
           message: 'PTY session is not active or has already ended.',
-          replyTo: 'pty-sub-1',
+          replyTo: '${repo.subscriptionPrefixes.last}-sub-1',
         ).toJson(),
       ),
     );
@@ -649,10 +656,10 @@ void main() {
         WsEnvelope(
           id: 'err-final',
           type: WsMessageType.error,
-          payload: const WsErrorPayload(
+          payload: WsErrorPayload(
             code: WsErrorCode.ptySessionNotActive,
             message: 'PTY session is not active or has already ended.',
-            replyTo: 'pty-sub-2',
+            replyTo: '${repo.subscriptionPrefixes.last}-sub-2',
           ).toJson(),
         ),
       );
@@ -735,4 +742,376 @@ void main() {
       expect(newController.plainText, contains('after-reset'));
     });
   }
+
+  group('pty_session_not_active replyTo correlation', () {
+    String sentIdFor(
+      List<WsEnvelope> sent, {
+      required String type,
+      required String nodeId,
+    }) {
+      return sent
+          .firstWhere((e) => e.type == type && e.payload['nodeId'] == nodeId)
+          .id;
+    }
+
+    test(
+      'two controllers on one stream: error answering X ends only X',
+      () async {
+        final session = _FakeWsSession();
+        final sent = <WsEnvelope>[];
+
+        final container = ProviderContainer.test(
+          overrides: [
+            ptyRepositoryProvider.overrideWith(
+              (ref) => WsPtyRepository((envelope) async {
+                sent.add(envelope);
+                return const Success(null);
+              }),
+            ),
+            backendWebSocketSessionProvider.overrideWithValue(session),
+          ],
+        );
+        addTearDown(() async {
+          container.dispose();
+          await session.close();
+        });
+
+        final subX = container.listen(
+          ptyTerminalControllerProvider('run-1', 'node-x', 1),
+          (_, _) {},
+        );
+        final subY = container.listen(
+          ptyTerminalControllerProvider('run-1', 'node-y', 1),
+          (_, _) {},
+        );
+        await pumpEventQueue();
+
+        final idX = sentIdFor(
+          sent,
+          type: WsMessageType.ptySubscribe,
+          nodeId: 'node-x',
+        );
+
+        session.emit(
+          WsEnvelope(
+            id: 'err-x',
+            type: WsMessageType.error,
+            payload: WsErrorPayload(
+              code: WsErrorCode.ptySessionNotActive,
+              message: 'PTY session is not active.',
+              replyTo: idX,
+            ).toJson(),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(subX.read().mode, HiveTerminalMode.ended);
+        expect(subY.read().mode, HiveTerminalMode.watch);
+      },
+    );
+
+    test('replyTo null is ignored and panel can still takeOver', () async {
+      final session = _FakeWsSession();
+      final sent = <WsEnvelope>[];
+
+      final container = ProviderContainer.test(
+        overrides: [
+          ptyRepositoryProvider.overrideWith(
+            (ref) => WsPtyRepository((envelope) async {
+              sent.add(envelope);
+              return const Success(null);
+            }),
+          ),
+          backendWebSocketSessionProvider.overrideWithValue(session),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await session.close();
+      });
+
+      final provider = ptyTerminalControllerProvider('run-1', 'node-1', 1);
+      final sub = container.listen(provider, (_, _) {});
+      await pumpEventQueue();
+
+      session.emit(
+        WsEnvelope(
+          id: 'err-null',
+          type: WsMessageType.error,
+          payload: const WsErrorPayload(
+            code: WsErrorCode.ptySessionNotActive,
+            message: 'PTY session is not active.',
+          ).toJson(),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(sub.read().mode, HiveTerminalMode.watch);
+      container.read(provider.notifier).takeOver();
+      expect(sub.read().mode, HiveTerminalMode.interactive);
+    });
+
+    test(
+      'foreign replyTo (old format and near-miss token) is ignored',
+      () async {
+        final session = _FakeWsSession();
+        final sent = <WsEnvelope>[];
+
+        final container = ProviderContainer.test(
+          overrides: [
+            ptyRepositoryProvider.overrideWith(
+              (ref) => WsPtyRepository((envelope) async {
+                sent.add(envelope);
+                return const Success(null);
+              }),
+            ),
+            backendWebSocketSessionProvider.overrideWithValue(session),
+          ],
+        );
+        addTearDown(() async {
+          container.dispose();
+          await session.close();
+        });
+
+        final provider = ptyTerminalControllerProvider('run-1', 'node-1', 1);
+        final sub = container.listen(provider, (_, _) {});
+        await pumpEventQueue();
+
+        final ownId = sentIdFor(
+          sent,
+          type: WsMessageType.ptySubscribe,
+          nodeId: 'node-1',
+        );
+        final ownToken = ownId.split('-').first;
+        // Near-miss prefix: e.g. pty1 vs pty10-sub-1.
+        final nearMissId = '${ownToken}0-sub-1';
+
+        for (final foreignId in <String>[
+          'pty-sub-1',
+          'pty999999-sub-1',
+          nearMissId,
+        ]) {
+          session.emit(
+            WsEnvelope(
+              id: 'err-$foreignId',
+              type: WsMessageType.error,
+              payload: WsErrorPayload(
+                code: WsErrorCode.ptySessionNotActive,
+                message: 'PTY session is not active.',
+                replyTo: foreignId,
+              ).toJson(),
+            ),
+          );
+        }
+        await pumpEventQueue();
+
+        expect(sub.read().mode, HiveTerminalMode.watch);
+      },
+    );
+
+    test('matching subscribe error ends the panel', () async {
+      final session = _FakeWsSession();
+      final sent = <WsEnvelope>[];
+
+      final container = ProviderContainer.test(
+        overrides: [
+          ptyRepositoryProvider.overrideWith(
+            (ref) => WsPtyRepository((envelope) async {
+              sent.add(envelope);
+              return const Success(null);
+            }),
+          ),
+          backendWebSocketSessionProvider.overrideWithValue(session),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await session.close();
+      });
+
+      final sub = container.listen(
+        ptyTerminalControllerProvider('run-1', 'node-1', 1),
+        (_, _) {},
+      );
+      await pumpEventQueue();
+
+      final id = sentIdFor(
+        sent,
+        type: WsMessageType.ptySubscribe,
+        nodeId: 'node-1',
+      );
+
+      session.emit(
+        WsEnvelope(
+          id: 'err-sub',
+          type: WsMessageType.error,
+          payload: WsErrorPayload(
+            code: WsErrorCode.ptySessionNotActive,
+            message: 'PTY session is not active.',
+            replyTo: id,
+          ).toJson(),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(sub.read().mode, HiveTerminalMode.ended);
+    });
+
+    test('matching input error ends the panel', () async {
+      final session = _FakeWsSession();
+      final sent = <WsEnvelope>[];
+
+      final container = ProviderContainer.test(
+        overrides: [
+          ptyRepositoryProvider.overrideWith(
+            (ref) => WsPtyRepository((envelope) async {
+              sent.add(envelope);
+              return const Success(null);
+            }),
+          ),
+          backendWebSocketSessionProvider.overrideWithValue(session),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await session.close();
+      });
+
+      final provider = ptyTerminalControllerProvider('run-1', 'node-1', 1);
+      final sub = container.listen(provider, (_, _) {});
+      await pumpEventQueue();
+
+      container.read(provider.notifier)
+        ..takeOver()
+        ..sendInput(Uint8List.fromList(<int>[65]));
+      await pumpEventQueue();
+
+      final inputId = sentIdFor(
+        sent,
+        type: WsMessageType.ptyInput,
+        nodeId: 'node-1',
+      );
+
+      session.emit(
+        WsEnvelope(
+          id: 'err-in',
+          type: WsMessageType.error,
+          payload: WsErrorPayload(
+            code: WsErrorCode.ptySessionNotActive,
+            message: 'PTY session is not active.',
+            replyTo: inputId,
+          ).toJson(),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(sub.read().mode, HiveTerminalMode.ended);
+    });
+
+    test('matching resize error ends the panel', () async {
+      final session = _FakeWsSession();
+      final sent = <WsEnvelope>[];
+
+      final container = ProviderContainer.test(
+        overrides: [
+          ptyRepositoryProvider.overrideWith(
+            (ref) => WsPtyRepository((envelope) async {
+              sent.add(envelope);
+              return const Success(null);
+            }),
+          ),
+          backendWebSocketSessionProvider.overrideWithValue(session),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await session.close();
+      });
+
+      final provider = ptyTerminalControllerProvider('run-1', 'node-1', 1);
+      final sub = container.listen(provider, (_, _) {});
+      await pumpEventQueue();
+
+      container.read(provider.notifier).onResize(80, 24);
+      await Future<void>.delayed(const Duration(milliseconds: _debounceWaitMs));
+
+      final resizeId = sentIdFor(
+        sent,
+        type: WsMessageType.ptyResize,
+        nodeId: 'node-1',
+      );
+
+      session.emit(
+        WsEnvelope(
+          id: 'err-resize',
+          type: WsMessageType.error,
+          payload: WsErrorPayload(
+            code: WsErrorCode.ptySessionNotActive,
+            message: 'PTY session is not active.',
+            replyTo: resizeId,
+          ).toJson(),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(sub.read().mode, HiveTerminalMode.ended);
+    });
+
+    test(
+      'all request ids use <token>-<kind>-<n> and unsubscribe shares token',
+      () async {
+        final session = _FakeWsSession();
+        final sent = <WsEnvelope>[];
+
+        final container = ProviderContainer.test(
+          overrides: [
+            ptyRepositoryProvider.overrideWith(
+              (ref) => WsPtyRepository((envelope) async {
+                sent.add(envelope);
+                return const Success(null);
+              }),
+            ),
+            backendWebSocketSessionProvider.overrideWithValue(session),
+          ],
+        );
+        addTearDown(() async {
+          await session.close();
+        });
+
+        final provider = ptyTerminalControllerProvider('run-1', 'node-1', 1);
+        final sub = container.listen(provider, (_, _) {});
+        await pumpEventQueue();
+
+        container.read(provider.notifier)
+          ..takeOver()
+          ..sendInput(Uint8List.fromList(<int>[65]))
+          ..onResize(80, 24);
+        await Future<void>.delayed(
+          const Duration(milliseconds: _debounceWaitMs),
+        );
+
+        sub.close();
+        container.dispose();
+        await pumpEventQueue();
+
+        final idPattern = RegExp(r'^pty\d+-(sub|unsub|in|resize)-\d+$');
+        expect(sent, hasLength(4));
+        for (final envelope in sent) {
+          expect(envelope.id, matches(idPattern));
+        }
+
+        final subId = sentIdFor(
+          sent,
+          type: WsMessageType.ptySubscribe,
+          nodeId: 'node-1',
+        );
+        final unsubId = sentIdFor(
+          sent,
+          type: WsMessageType.ptyUnsubscribe,
+          nodeId: 'node-1',
+        );
+        expect(unsubId.split('-').first, subId.split('-').first);
+      },
+    );
+  });
 }

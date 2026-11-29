@@ -15,17 +15,19 @@ final class WsPtyRepository implements PtyRepository {
   final WsEnvelopeSender _sendEnvelope;
   int _nextId = 0;
 
-  String _generateId(String prefix) => '$prefix-${++_nextId}';
+  String _generateId(String prefix, String kind) =>
+      '$prefix-$kind-${++_nextId}';
 
   @override
   Future<Result<void>> subscribe({
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) {
     return _sendEnvelope(
       WsEnvelope(
-        id: _generateId('pty-sub'),
+        id: _generateId(requestIdPrefix, 'sub'),
         type: WsMessageType.ptySubscribe,
         payload: PtySubscribePayload(
           runId: runId,
@@ -41,10 +43,11 @@ final class WsPtyRepository implements PtyRepository {
     required String runId,
     required String nodeId,
     required int attempt,
+    required String requestIdPrefix,
   }) {
     return _sendEnvelope(
       WsEnvelope(
-        id: _generateId('pty-unsub'),
+        id: _generateId(requestIdPrefix, 'unsub'),
         type: WsMessageType.ptyUnsubscribe,
         payload: PtyUnsubscribePayload(
           runId: runId,
@@ -61,10 +64,11 @@ final class WsPtyRepository implements PtyRepository {
     required String nodeId,
     required int attempt,
     required List<int> bytes,
+    required String requestIdPrefix,
   }) {
     return _sendEnvelope(
       WsEnvelope(
-        id: _generateId('pty-in'),
+        id: _generateId(requestIdPrefix, 'in'),
         type: WsMessageType.ptyInput,
         payload: PtyInputPayload(
           runId: runId,
@@ -83,10 +87,11 @@ final class WsPtyRepository implements PtyRepository {
     required int attempt,
     required int cols,
     required int rows,
+    required String requestIdPrefix,
   }) {
     return _sendEnvelope(
       WsEnvelope(
-        id: _generateId('pty-resize'),
+        id: _generateId(requestIdPrefix, 'resize'),
         type: WsMessageType.ptyResize,
         payload: PtyResizePayload(
           runId: runId,
