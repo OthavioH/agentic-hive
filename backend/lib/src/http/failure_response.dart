@@ -1,8 +1,12 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
 import 'package:agentic_hive_backend/src/http/request_context.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 import 'package:shelf/shelf.dart';
+
+final _log = Logger('http.failure');
 
 /// An HTTP status code paired with its [ApiError] response body.
 typedef HttpFailureMapping = ({int statusCode, ApiError error});
@@ -92,6 +96,23 @@ HttpFailureMapping mapFailureToHttp(Failure failure, {String? requestId}) =>
 
 /// Builds a JSON [Response] for [failure], tagged with the request id.
 Response failureResponse(Request request, Failure failure) {
-  final mapped = mapFailureToHttp(failure, requestId: requestIdOf(request));
+  final requestId = requestIdOf(request);
+  final mapped = mapFailureToHttp(failure, requestId: requestId);
+  if (mapped.statusCode == 500) {
+    final cause = failure.cause;
+    _log.severe(
+      LogEvent(
+        'http.failure_response',
+        fields: {
+          'method': request.method,
+          'path': request.requestedUri.path,
+          'requestId': requestId,
+          'failure': failure.runtimeType.toString(),
+        },
+      ),
+      cause == null ? failure.message : '${failure.message} Cause: $cause',
+      failure.stackTrace ?? StackTrace.current,
+    );
+  }
   return jsonResponse(mapped.statusCode, mapped.error);
 }

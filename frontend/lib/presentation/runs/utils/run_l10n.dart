@@ -43,6 +43,7 @@ abstract final class RunL10n {
   /// Returns the localized label for [status].
   static String localizeStatus(AppLocalizations l10n, RunStatus status) {
     return switch (status) {
+      RunStatus.preparing => l10n.runsStatusPreparing,
       RunStatus.running => l10n.runsStatusRunning,
       RunStatus.paused => l10n.runsStatusPaused,
       RunStatus.cancelling => l10n.runsStatusCancelling,
@@ -76,6 +77,7 @@ abstract final class RunL10n {
   /// Maps a [RunStatus] to its [HiveNodeStatus] visual shape and color.
   static HiveNodeStatus nodeStatusFor(RunStatus status) {
     return switch (status) {
+      RunStatus.preparing => HiveNodeStatus.idle,
       RunStatus.running => HiveNodeStatus.running,
       RunStatus.paused => HiveNodeStatus.paused,
       RunStatus.cancelling => HiveNodeStatus.cancelling,
@@ -90,6 +92,7 @@ abstract final class RunL10n {
   /// Maps a [RunStatus] to a [HiveBadgeTone].
   static HiveBadgeTone badgeToneFor(RunStatus status) {
     return switch (status) {
+      RunStatus.preparing => HiveBadgeTone.info,
       RunStatus.running => HiveBadgeTone.info,
       RunStatus.paused => HiveBadgeTone.warning,
       RunStatus.cancelling => HiveBadgeTone.warning,
@@ -104,6 +107,7 @@ abstract final class RunL10n {
   /// Maps a [RunEventType] to a [HiveBadgeTone].
   static HiveBadgeTone eventToneFor(RunEventType type) {
     return switch (type) {
+      RunEventType.runPreparing ||
       RunEventType.runStarted ||
       RunEventType.runResumed ||
       RunEventType.nodeStarted => HiveBadgeTone.info,
@@ -152,6 +156,22 @@ abstract final class RunL10n {
     if (minutes > 0) return '${minutes}m ${seconds}s';
     if (duration.inSeconds > 0) return '${duration.inSeconds}s';
     return '${duration.inMilliseconds}ms';
+  }
+
+  /// Formats [elapsed] as `m:ss` under one hour or `h:mm:ss` from one hour up.
+  ///
+  /// Negative durations are clamped to `0:00`.
+  static String formatElapsedClock(Duration elapsed) {
+    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      final mm = minutes.toString().padLeft(2, '0');
+      return '$hours:$mm:$ss';
+    }
+    return '$minutes:$ss';
   }
 
   /// Formats an attachment byte count in KB or MB.

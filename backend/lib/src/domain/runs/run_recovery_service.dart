@@ -1,7 +1,10 @@
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/runs/checkpoint_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_attachment_store.dart';
+import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -53,11 +56,17 @@ final class RunRecoveryService {
   new({
     required this._runs,
     required this._checkpoints,
+    this._events,
+    this._worktrees,
     this._attachments,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _generateId = generateId ?? randomId,
        _now = now ?? _utcNow;
+
+  /// Error message recorded when a preparing run is interrupted by restart.
+  static const String preparationInterruptedMessage =
+      'preparation interrupted by a backend restart';
 
   static final _log = Logger('run_recovery');
 
@@ -65,6 +74,8 @@ final class RunRecoveryService {
 
   final RunRepository _runs;
   final CheckpointRepository _checkpoints;
+  final RunEventRepository? _events;
+  final WorktreeService? _worktrees;
   final RunAttachmentStore? _attachments;
   final String Function() _generateId;
   final DateTime Function() _now;
@@ -129,6 +140,8 @@ final class RunRecoveryService {
       recovered++;
     }
 
+    recovered += await _failInterruptedPreparations();
+
     if (recovered > 0) {
       _log.info(
         LogEvent('runs.orphaned_recovered', fields: {'count': recovered}),
@@ -136,6 +149,71 @@ final class RunRecoveryService {
     }
     await _sweepAttachments();
     return Success(recovered);
+  }
+
+  Future<int> _failInterruptedPreparations() async {
+    final preparingResult = await _runs.listByStatus(RunStatus.preparing);
+    if (preparingResult case FailureResult<List<Run>>(:final failure)) {
+      _log.warning(
+        LogEvent(
+          'runs.preparation_recovery_failed',
+          fields: {'error': failure.message},
+        ),
+      );
+      return 0;
+    }
+
+    var recovered = 0;
+    for (final run in preparingResult.valueOrNull!) {
+      try {
+        final now = _now().toUtc();
+        final updated = await _runs.updateStatus(
+          run.id,
+          status: RunStatus.failed,
+          finishedAt: now,
+          errorMessage: preparationInterruptedMessage,
+        );
+        if (updated case FailureResult<Run>(:final failure)) {
+          _log.warning(
+            LogEvent(
+              'runs.preparation_recovery_failed',
+              fields: {'runId': run.id, 'error': failure.message},
+            ),
+          );
+          continue;
+        }
+        await _events?.append(
+          id: _generateId(),
+          runId: run.id,
+          type: RunEventType.runFailed,
+          createdAt: now,
+          payload: const {'reason': preparationInterruptedMessage},
+        );
+        recovered++;
+
+        if (run.worktreePath case final worktreePath?) {
+          final reservation =
+              (await _runs.getReservation(run.id)).valueOrNull ??
+              const WorktreeReservation(createdBranch: false, baseCommit: '');
+          await _worktrees?.removeUnfinished(
+            workspaceRoot: run.workspaceRoot,
+            path: worktreePath,
+            branch: run.worktreeBranch,
+            reservation: reservation,
+          );
+        }
+      } on Object catch (error, stackTrace) {
+        _log.warning(
+          LogEvent(
+            'runs.preparation_recovery_failed',
+            fields: {'runId': run.id, 'error': '$error'},
+          ),
+          error,
+          stackTrace,
+        );
+      }
+    }
+    return recovered;
   }
 
   Future<void> _sweepAttachments() async {

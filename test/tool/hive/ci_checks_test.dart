@@ -5,6 +5,12 @@ import '../../../tool/src/hive/ci_checks.dart';
 CiCheck _check(String bucket) => CiCheck(name: bucket, bucket: bucket);
 
 void main() {
+  test('only a single-ticket spec skips the spec PR CI wait', () {
+    expect(skipsSpecCiWait(1), isTrue);
+    expect(skipsSpecCiWait(0), isFalse);
+    expect(skipsSpecCiWait(2), isFalse);
+  });
+
   test('no checks yet is pending', () {
     expect(ciStateOf([]), CiState.pending);
   });

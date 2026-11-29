@@ -4,8 +4,8 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_target_preparer.dart';
-import 'package:agentic_hive_backend/src/domain/workspace/workspace_preparation_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -16,6 +16,11 @@ final class _EmptyActiveRuns implements ActiveRunLookup {
   @override
   Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
       const Success({});
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async => const Success([]);
 }
 
 Future<void> _git(String dir, List<String> args) async {
@@ -33,7 +38,6 @@ void main() {
   late Directory root;
   late Directory repo;
   late WorktreeService worktrees;
-  late WorkspacePreparationService workspacePreparation;
 
   final baseWorkspace = Workspace(
     id: 'ws-1',
@@ -63,7 +67,6 @@ void main() {
       activeRuns: _EmptyActiveRuns(),
       worktreesDir: p.join(root.path, 'worktrees'),
     );
-    workspacePreparation = const WorkspacePreparationService(git: git);
   });
 
   tearDown(() async {
@@ -79,7 +82,6 @@ void main() {
       RunTargetPreparer.forTarget(
         const RunTarget.primary(),
         worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
       ),
       isA<PrimaryCheckoutPreparer>(),
     );
@@ -87,7 +89,6 @@ void main() {
       RunTargetPreparer.forTarget(
         const RunTarget.worktree(worktreeId: 'wt-1'),
         worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
       ),
       isA<ExistingWorktreePreparer>(),
     );
@@ -95,7 +96,6 @@ void main() {
       RunTargetPreparer.forTarget(
         const RunTarget.newWorktree(),
         worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
       ),
       isA<NewWorktreePreparer>(),
     );
@@ -229,37 +229,109 @@ void main() {
         expect(prepared.worktreeBranch, 'feat/wt-1');
       },
     );
-  });
 
-  group('NewWorktreePreparer', () {
     test(
-      'defaults blank or null name and branch to runId and hive/<runId>',
+      'returns ConflictFailure for broken worktree without calling claim',
       () async {
-        final preparer = NewWorktreePreparer(
-          name: '   ',
-          worktrees: worktrees,
-          workspacePreparation: workspacePreparation,
-        );
-        final result = await preparer.prepare(
-          workspace: workspace(),
-          runId: 'run-42',
-          claim: (_) async => null,
-        );
+        final created = (await worktrees.create(
+          workspace(),
+          const CreateWorktreeRequest(name: 'wt-1'),
+        )).valueOrNull!;
+        final dotGit = File(p.join(created.path, '.git'));
+        if (dotGit.existsSync()) dotGit.deleteSync();
+        dotGit.writeAsStringSync('gitdir: ${p.join(root.path, 'nowhere')}\n');
+        var claimCalled = false;
 
-        final prepared = result.valueOrNull!;
-        expect(prepared.isolationMode, WorkspaceIsolationMode.worktree);
-        expect(p.basename(prepared.worktreePath!), 'run-42');
-        expect(prepared.worktreeBranch, 'hive/run-42');
-        expect(Directory(prepared.worktreePath!).existsSync(), isTrue);
+        final result =
+            await ExistingWorktreePreparer(
+              worktreeId: 'wt-1',
+              worktrees: worktrees,
+            ).prepare(
+              workspace: workspace(),
+              runId: 'run-1',
+              claim: (_) async {
+                claimCalled = true;
+                return null;
+              },
+            );
+
+        expect(claimCalled, isFalse);
+        expect(result.failureOrNull, isA<ConflictFailure>());
+        expect(
+          result.failureOrNull!.message,
+          'Worktree "wt-1" is broken: git cannot read it. '
+          'Remove it and create a new one.',
+        );
       },
     );
 
-    test('cleans up created worktree when claim returns a conflict', () async {
+    test('passes through claim conflict on an existing worktree', () async {
+      final created = (await worktrees.create(
+        workspace(),
+        const CreateWorktreeRequest(name: 'wt-1'),
+      )).valueOrNull!;
+      const conflict = ConflictFailure('busy');
+
+      final result =
+          await ExistingWorktreePreparer(
+            worktreeId: created.id,
+            worktrees: worktrees,
+          ).prepare(
+            workspace: workspace(),
+            runId: 'run-1',
+            claim: (_) async => conflict,
+          );
+
+      expect(result.failureOrNull, same(conflict));
+    });
+  });
+
+  group('NewWorktreePreparer', () {
+    Future<bool> branchExists(String name) async {
+      final res = await Process.run('git', [
+        '-C',
+        repo.path,
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        'refs/heads/$name',
+      ]);
+      return res.exitCode == 0;
+    }
+
+    test('prepare creates the branch without the folder, then complete creates '
+        'the folder', () async {
+      final preparer = NewWorktreePreparer(name: '   ', worktrees: worktrees);
+      final result = await preparer.prepare(
+        workspace: workspace(),
+        runId: 'run-42',
+        claim: (_) async => null,
+      );
+
+      final prepared = result.valueOrNull!;
+      expect(prepared.isolationMode, WorkspaceIsolationMode.worktree);
+      expect(p.basename(prepared.worktreePath!), 'run-42');
+      expect(prepared.worktreeBranch, 'hive/run-42');
+      expect(prepared.reservation, isNotNull);
+      expect(prepared.reservation!.createdBranch, isTrue);
+      expect(prepared.reservation!.baseCommit, isNotEmpty);
+      expect(await branchExists('hive/run-42'), isTrue);
+      expect(Directory(prepared.worktreePath!).existsSync(), isFalse);
+
+      final completed = await preparer.complete(
+        workspace(),
+        prepared,
+        runId: 'run-42',
+      );
+      expect(completed.isSuccess, isTrue);
+      expect(Directory(prepared.worktreePath!).existsSync(), isTrue);
+    });
+
+    test('claim conflict creates neither branch nor folder', () async {
       const conflict = ConflictFailure('busy');
       final preparer = NewWorktreePreparer(
         name: 'wt-conflict',
         worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
       );
 
       final result = await preparer.prepare(
@@ -273,24 +345,95 @@ void main() {
         p.join(root.path, 'worktrees', 'ws-1', 'wt-conflict'),
       );
       expect(wtDir.existsSync(), isFalse);
+      expect(await branchExists('hive/run-99'), isFalse);
     });
 
-    test('discard removes the created worktree directory', () async {
+    test('discard removes both the worktree directory and branch', () async {
       final preparer = NewWorktreePreparer(
         name: 'wt-discard',
         worktrees: worktrees,
-        workspacePreparation: workspacePreparation,
       );
       final prepared = (await preparer.prepare(
         workspace: workspace(),
         runId: 'run-77',
         claim: (_) async => null,
       )).valueOrNull!;
+      final completed = await preparer.complete(
+        workspace(),
+        prepared,
+        runId: 'run-77',
+      );
+      expect(completed.isSuccess, isTrue);
       expect(Directory(prepared.worktreePath!).existsSync(), isTrue);
+      expect(await branchExists('hive/run-77'), isTrue);
 
       await preparer.discard(workspace(), prepared);
 
       expect(Directory(prepared.worktreePath!).existsSync(), isFalse);
+      expect(await branchExists('hive/run-77'), isFalse);
     });
+
+    test(
+      'reserveBranch race returns ConflictFailure and keeps the raced branch',
+      () async {
+        final racingRunner = _RacingBranchRunner(
+          repoPath: repo.path,
+          branchToCreate: 'raced-branch',
+        );
+        final racingWorktrees = WorktreeService(
+          git: GitClient(racingRunner),
+          activeRuns: _EmptyActiveRuns(),
+          worktreesDir: p.join(root.path, 'worktrees'),
+        );
+        final preparer = NewWorktreePreparer(
+          name: 'wt-race',
+          branch: 'raced-branch',
+          worktrees: racingWorktrees,
+        );
+
+        final result = await preparer.prepare(
+          workspace: workspace(),
+          runId: 'run-race',
+          claim: (_) async => null,
+        );
+
+        expect(result.failureOrNull, isA<ConflictFailure>());
+        expect(await branchExists('raced-branch'), isTrue);
+      },
+    );
   });
+}
+
+final class _RacingBranchRunner implements ProcessRunner {
+  new({required this.repoPath, required this.branchToCreate});
+
+  final String repoPath;
+  final String branchToCreate;
+  bool _raced = false;
+
+  @override
+  Future<ProcessRunResult> run(
+    String executable,
+    List<String> arguments, {
+    required Duration timeout,
+  }) async {
+    final result = await const IoProcessRunner().run(
+      executable,
+      arguments,
+      timeout: timeout,
+    );
+    if (!_raced &&
+        arguments.contains('rev-parse') &&
+        arguments.contains('refs/heads/$branchToCreate')) {
+      _raced = true;
+      await const IoProcessRunner().run('git', [
+        '-C',
+        repoPath,
+        'branch',
+        branchToCreate,
+        'HEAD',
+      ], timeout: timeout);
+    }
+    return result;
+  }
 }

@@ -73,6 +73,7 @@ class SideRailTree extends ConsumerWidget {
           (failure is BackendFailure && failure.statusCode == 409);
       final isDirtyConflict =
           is409 &&
+          !wt.isPreparing &&
           wtNode.activeRuns.isEmpty &&
           (wt.hasUncommittedChanges ||
               failure.message.toLowerCase().contains('uncommitted'));
@@ -347,7 +348,9 @@ class _SideRailTreeContent extends ConsumerWidget {
         indentLevel: 1,
         label: wtLabel,
         subtitle: wtSubtitle,
-        semanticLabel: wt.isBroken
+        semanticLabel: wt.isPreparing
+            ? '$wtLabel, ${l10n.sideRailTreePreparingBadgeSemantic}'
+            : wt.isBroken
             ? '$wtLabel, ${l10n.sideRailTreeBrokenBadgeSemantic}'
             : null,
         leading: HiveIcon(
@@ -374,7 +377,16 @@ class _SideRailTreeContent extends ConsumerWidget {
                       label: l10n.sideRailTreePrimaryBadge,
                       tone: HiveBadgeTone.accentMuted,
                     ),
-                  if (wt.isBroken)
+                  if (wt.isPreparing)
+                    HiveBadge(
+                      key: Key(
+                        'tree_worktree_preparing_${workspace.id}_${wt.id}',
+                      ),
+                      label: l10n.sideRailTreePreparingBadge,
+                      tone: HiveBadgeTone.info,
+                      semanticLabel: l10n.sideRailTreePreparingBadgeSemantic,
+                    ),
+                  if (wt.isBroken && !wt.isPreparing)
                     HiveBadge(
                       key: Key('tree_worktree_broken_${workspace.id}_${wt.id}'),
                       label: l10n.sideRailTreeBrokenBadge,
@@ -384,9 +396,12 @@ class _SideRailTreeContent extends ConsumerWidget {
                   if (wt.isPrimary &&
                       workspace.isGit &&
                       wt.hasUncommittedChanges &&
-                      !wt.isBroken)
+                      !wt.isBroken &&
+                      !wt.isPreparing)
                     SizedBox(width: spacing.spaceHalf),
-                  if (wt.hasUncommittedChanges && !wt.isBroken)
+                  if (wt.hasUncommittedChanges &&
+                      !wt.isBroken &&
+                      !wt.isPreparing)
                     HiveIcon(
                       HiveIcons.edit,
                       key: Key('tree_worktree_dirty_${workspace.id}_${wt.id}'),
@@ -394,14 +409,16 @@ class _SideRailTreeContent extends ConsumerWidget {
                       color: colors.warning,
                       semanticLabel: l10n.sideRailTreeDirtyBadge,
                     ),
-                  SizedBox(width: spacing.spaceHalf),
-                  HiveIconButton(
-                    key: Key('tree_start_run_${workspace.id}_${wt.id}'),
-                    icon: HiveIcons.play,
-                    size: HiveButtonSize.small,
-                    semanticLabel: l10n.sideRailTreeStartRunTooltip(wtLabel),
-                    onPressed: () => onStartRun(workspace, wt),
-                  ),
+                  if (!wt.isPreparing) ...<Widget>[
+                    SizedBox(width: spacing.spaceHalf),
+                    HiveIconButton(
+                      key: Key('tree_start_run_${workspace.id}_${wt.id}'),
+                      icon: HiveIcons.play,
+                      size: HiveButtonSize.small,
+                      semanticLabel: l10n.sideRailTreeStartRunTooltip(wtLabel),
+                      onPressed: () => onStartRun(workspace, wt),
+                    ),
+                  ],
                   if (!wt.isPrimary) ...<Widget>[
                     SizedBox(width: spacing.spaceHalf),
                     HiveIconButton(

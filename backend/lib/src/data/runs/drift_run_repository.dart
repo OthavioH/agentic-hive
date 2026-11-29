@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/drift.dart';
 
@@ -15,7 +16,10 @@ final class DriftRunRepository implements RunRepository {
   final AppDatabase _db;
 
   @override
-  Future<Result<Run>> create(Run run) async {
+  Future<Result<Run>> create(
+    Run run, {
+    WorktreeReservation? reservation,
+  }) async {
     try {
       await _db
           .into(_db.runs)
@@ -36,6 +40,8 @@ final class DriftRunRepository implements RunRepository {
               isolationMode: Value(run.isolationMode.name),
               worktreePath: Value(run.worktreePath),
               worktreeBranch: Value(run.worktreeBranch),
+              worktreeBranchCreated: Value(reservation?.createdBranch),
+              worktreeBaseCommit: Value(reservation?.baseCommit),
               input: Value(run.input),
               attachmentsJson: Value(
                 run.attachments == null
@@ -70,6 +76,40 @@ final class DriftRunRepository implements RunRepository {
     } on Object catch (error) {
       return FailureResult(
         PersistenceFailure('Failed to load run "$id".', cause: error),
+      );
+    }
+  }
+
+  @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async {
+    try {
+      final query = _db.selectOnly(_db.runs)
+        ..addColumns([
+          _db.runs.worktreeBranchCreated,
+          _db.runs.worktreeBaseCommit,
+        ])
+        ..where(_db.runs.id.equals(runId));
+      final row = await query.getSingleOrNull();
+      if (row == null) {
+        return FailureResult(NotFoundFailure('Run "$runId" not found.'));
+      }
+      final baseCommit = row.read(_db.runs.worktreeBaseCommit);
+      if (baseCommit == null) {
+        return const Success(null);
+      }
+      final createdBranch = row.read(_db.runs.worktreeBranchCreated) ?? false;
+      return Success(
+        WorktreeReservation(
+          createdBranch: createdBranch,
+          baseCommit: baseCommit,
+        ),
+      );
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to load worktree reservation for run "$runId".',
+          cause: error,
+        ),
       );
     }
   }

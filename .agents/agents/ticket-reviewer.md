@@ -28,6 +28,7 @@ required_skills: [code-review, ponytail-review]
 ## Execution guidance
 - Block only on confirmed problems: a bug, an unmet acceptance criterion, a broken rule from `AGENTS.md` or an ADR, risky logic without a test, or code the change does not need. Style nits do not block.
 - The quality gate runs format, analyze, `dart fix` and every affected test suite after you approve. Do not repeat it: never run a whole package's test suite, and never run `--update-goldens`.
+- Missing captures do not block when the spec and ticket do not ask for them; a capture gallery is required only for a new screen or state or a change in how something looks, and a layout or behavior fix is proven by its widget tests.
 - Check the implementer's self-check table against the diff instead of rediscovering everything. A false or missing row for a criterion that applies is a blocking finding.
 - Run at most one existing test file, and only to prove a finding you cannot confirm by reading the code.
 - A `shortcut:` comment is fine when it names a real ceiling and upgrade path; list it.

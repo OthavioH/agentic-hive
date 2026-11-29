@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/domain/overview/overview_service.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/status_handler.dart';
@@ -21,7 +22,10 @@ final class _FakeRunRepository implements RunRepository {
   Failure? failOnListByStatus;
 
   @override
-  Future<Result<Run>> create(Run run) async {
+  Future<Result<Run>> create(
+    Run run, {
+    WorktreeReservation? reservation,
+  }) async {
     runs.add(run);
     return Success(run);
   }
@@ -35,6 +39,10 @@ final class _FakeRunRepository implements RunRepository {
   @override
   Future<Result<Run>> getById(String id) async =>
       FailureResult(NotFoundFailure('Run "$id" not found.'));
+
+  @override
+  Future<Result<WorktreeReservation?>> getReservation(String runId) async =>
+      const Success(null);
 
   @override
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids) async =>
@@ -587,6 +595,37 @@ void main() {
       'run-ok-1',
       'run-ok-2',
     ]);
+  });
+
+  test('lists a preparing run as active and excludes it from recent', () async {
+    final wf = _workflow('wf-prep', 'Prep Flow', [
+      const WorkflowNode(
+        id: 'n1',
+        type: NodeTypeId.command,
+        label: 'Run',
+        position: WorkflowPosition(x: 0, y: 0),
+      ),
+    ]);
+    runsRepo.runs.add(
+      Run(
+        id: 'run-preparing',
+        workflowId: wf.id,
+        workflowName: wf.name,
+        workflowDefinition: wf,
+        workspaceRoot: '/ws/prep',
+        status: RunStatus.preparing,
+        startedAt: now.subtract(const Duration(seconds: 30)),
+      ),
+    );
+
+    final response = await handler(buildRequest('/api/v1/overview'));
+    expect(response.statusCode, 200);
+
+    final snapshot = OverviewSnapshot.fromJson(await readJson(response));
+    expect(snapshot.metrics.activeRunsCount, 1);
+    expect(snapshot.activeRuns.map((r) => r.runId), ['run-preparing']);
+    expect(snapshot.activeRuns.single.status, RunStatus.preparing);
+    expect(snapshot.recentRuns, isEmpty);
   });
 
   test('rejects requests with an Origin header', () async {

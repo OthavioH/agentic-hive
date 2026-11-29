@@ -31,8 +31,8 @@ Mandatory. Satisfy every row that applies and put the rows in the report as a sh
 - **T2** Every new branch (if, catch, timeout, error path) has a test.
 - **T3** No production code exists only to make a test pass.
 - **A1** Every acceptance criterion of the issue maps to file:line and a test. Copy the planner's criteria table and fill in the evidence.
-- **U1** (UI only) Each state produces a distinct capture; byte-identical PNGs across states are a failure.
-- **U2** (UI only) Captures exist at the minimum viewport and at large text, with no overflow and fonts loaded in the capture gallery.
+- **U1** (only when the spec or ticket asks for captures) Each state produces a distinct capture; byte-identical PNGs across states are a failure.
+- **U2** (only when the spec or ticket asks for captures) Captures exist at the minimum viewport and at large text, with no overflow and fonts loaded in the capture gallery.
 - **U3** (UI only) Keys use a stable id, never the index; focus stays correct after a reorder and after keyboard actions.
 - **G1** New goldens are committed.
 

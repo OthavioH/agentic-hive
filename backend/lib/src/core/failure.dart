@@ -11,6 +11,12 @@ sealed class Failure {
 
   /// A short description of the failure.
   final String message;
+
+  /// Underlying cause for logging; never exposed over HTTP.
+  Object? get cause => null;
+
+  /// Where the failure arose, for logging; never exposed over HTTP.
+  StackTrace? get stackTrace => null;
 }
 
 /// The requested resource does not exist (`404`).
@@ -68,16 +74,22 @@ final class PersistenceFailure extends Failure {
   const new(super.message, {this.cause});
 
   /// Optional underlying cause for logging; never exposed over HTTP.
+  @override
   final Object? cause;
 }
 
 /// An unexpected internal failure (`500`).
 final class UnexpectedFailure extends Failure {
   /// Creates an unexpected failure.
-  const new(super.message, {this.cause});
+  const new(super.message, {this.cause, this.stackTrace});
 
   /// Optional underlying cause for logging; never exposed over HTTP.
+  @override
   final Object? cause;
+
+  /// Optional stack trace for logging; never exposed over HTTP.
+  @override
+  final StackTrace? stackTrace;
 }
 
 /// A harness CLI failed because the user is not signed in or credentials
@@ -149,6 +161,7 @@ final class NodeExecutionFailure extends Failure {
   final int? exitCode;
 
   /// Optional underlying cause for logging.
+  @override
   final Object? cause;
 }
 

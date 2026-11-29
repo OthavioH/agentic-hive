@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/runs/widgets/run_chat_outputs
 import 'package:agentic_hive_frontend/presentation/runs/widgets/run_graph_view.dart';
 import 'package:agentic_hive_frontend/presentation/runs/widgets/run_inspector_tabs.dart';
 import 'package:agentic_hive_frontend/presentation/runs/widgets/run_output_panel.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/snapshots_panel.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -198,9 +199,14 @@ class _RunDetailBodyState extends ConsumerState<_RunDetailBody> {
     final statusLabel = RunL10n.localizeStatus(l10n, run.status);
     final isCancelling = run.status == RunStatus.cancelling;
     final showCancel =
+        run.status == RunStatus.preparing ||
         run.status == RunStatus.running ||
         run.status == RunStatus.paused ||
         isCancelling;
+    final showPreparingBody =
+        run.status == RunStatus.preparing ||
+        (isCancelling && detailState.isPreparationUnfinished);
+    final preparationFailureMessage = detailState.preparationFailureMessage;
     final showRetryCancel = run.status == RunStatus.cancellationUncertain;
     final showResume = run.status == RunStatus.interrupted;
 
@@ -433,7 +439,19 @@ class _RunDetailBodyState extends ConsumerState<_RunDetailBody> {
                   ),
                 ),
               ],
-              if (run.errorMessage != null &&
+              if (preparationFailureMessage != null) ...<Widget>[
+                SizedBox(height: spacing.space2),
+                HiveBanner(
+                  key: const Key('run_detail_preparation_failed_banner'),
+                  tone: HiveFeedbackTone.danger,
+                  title: l10n.runDetailPreparationFailedTitle,
+                  liveRegion: true,
+                  detail: HiveCodeBlock(
+                    code: preparationFailureMessage,
+                    maxHeight: spacing.space8 * 4,
+                  ),
+                ),
+              ] else if (run.errorMessage != null &&
                   run.errorMessage!.isNotEmpty) ...<Widget>[
                 SizedBox(height: spacing.space2),
                 HiveCard(
@@ -474,45 +492,122 @@ class _RunDetailBodyState extends ConsumerState<_RunDetailBody> {
               ],
               SizedBox(height: spacing.space3),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth >= 840) {
-                      return HiveSplitter(
-                        key: ValueKey<String>(
-                          'run_detail_splitter_horizontal_'
-                          '$_sideBySideSplitterVersion',
-                        ),
-                        initialPosition: splitterPref.sideBySide,
-                        semanticLabel: l10n.runDetailResizeWorkArea,
-                        onChanged: (value) {
-                          _userDraggedSideBySide = true;
-                          unawaited(splitterController.setSideBySide(value));
+                child: showPreparingBody
+                    ? _PreparingBody(run: run)
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (constraints.maxWidth >= 840) {
+                            return HiveSplitter(
+                              key: ValueKey<String>(
+                                'run_detail_splitter_horizontal_'
+                                '$_sideBySideSplitterVersion',
+                              ),
+                              initialPosition: splitterPref.sideBySide,
+                              semanticLabel: l10n.runDetailResizeWorkArea,
+                              onChanged: (value) {
+                                _userDraggedSideBySide = true;
+                                unawaited(
+                                  splitterController.setSideBySide(value),
+                                );
+                              },
+                              first: graphView,
+                              second: inspector,
+                            );
+                          }
+                          return HiveSplitter(
+                            key: ValueKey<String>(
+                              'run_detail_splitter_vertical_'
+                              '$_stackedSplitterVersion',
+                            ),
+                            axis: Axis.vertical,
+                            initialPosition: splitterPref.stacked,
+                            minFirst: spacing.space8 * 2,
+                            minSecond: spacing.space8 * 2,
+                            semanticLabel: l10n.runDetailResizeWorkArea,
+                            onChanged: (value) {
+                              _userDraggedStacked = true;
+                              unawaited(splitterController.setStacked(value));
+                            },
+                            first: graphView,
+                            second: inspector,
+                          );
                         },
-                        first: graphView,
-                        second: inspector,
-                      );
-                    }
-                    return HiveSplitter(
-                      key: ValueKey<String>(
-                        'run_detail_splitter_vertical_$_stackedSplitterVersion',
                       ),
-                      axis: Axis.vertical,
-                      initialPosition: splitterPref.stacked,
-                      minFirst: spacing.space8 * 2,
-                      minSecond: spacing.space8 * 2,
-                      semanticLabel: l10n.runDetailResizeWorkArea,
-                      onChanged: (value) {
-                        _userDraggedStacked = true;
-                        unawaited(splitterController.setStacked(value));
-                      },
-                      first: graphView,
-                      second: inspector,
-                    );
-                  },
-                ),
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreparingBody extends ConsumerWidget {
+  const new({required this.run});
+
+  final Run run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+    final colors = context.hiveColors;
+    final typography = context.hiveTypography;
+    final motion = context.hiveMotion;
+    final now =
+        ref.watch(sideRailTreeNowProvider).value ??
+        ref.read(sideRailTreeClockProvider)();
+    final elapsed = now.difference(run.startedAt.toUtc());
+    final worktreePath = run.worktreePath;
+
+    return Center(
+      child: SingleChildScrollView(
+        child: HiveEmptyState(
+          key: const Key('run_detail_preparing_body'),
+          icon: HiveIcons.branch,
+          title: l10n.runDetailPreparingTitle,
+          message: l10n.runDetailPreparingElapsed(
+            RunL10n.formatElapsedClock(elapsed),
+          ),
+          action: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              HiveSpinner(size: spacing.space4, color: colors.info),
+              if (worktreePath != null) ...<Widget>[
+                SizedBox(height: spacing.space2),
+                Tooltip(
+                  message: worktreePath,
+                  excludeFromSemantics: true,
+                  waitDuration: motion.resolve(context, motion.long),
+                  exitDuration: motion.resolve(context, motion.short),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.space1,
+                    vertical: spacing.spaceHalf,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: colors.surface3,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: colors.borderSubtle,
+                        width: context.hiveElevation.hairline,
+                      ),
+                    ),
+                  ),
+                  textStyle: typography.bodySmall.copyWith(
+                    color: colors.onSurface,
+                  ),
+                  child: Text(
+                    l10n.runDetailPreparingCreating(worktreePath),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: typography.mono.copyWith(
+                      color: colors.onSurfaceMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

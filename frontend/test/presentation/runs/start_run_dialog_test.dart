@@ -1269,6 +1269,88 @@ void main() {
       },
     );
   });
+
+  testWidgets('closes with preparing Run on new-worktree submit', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 11, 21, 4, 30);
+    final preparingRun = Run(
+      id: 'run-preparing-201',
+      workflowId: 'wf-1',
+      workflowName: 'Release Build',
+      workflowDefinition: Workflow(
+        id: 'wf-1',
+        name: 'Release Build',
+        nodes: const <WorkflowNode>[],
+        edges: const <WorkflowEdge>[],
+        createdAt: now,
+        updatedAt: now,
+      ),
+      workspaceRoot: '/projects/hive',
+      workspaceId: 'ws-1',
+      isolationMode: WorkspaceIsolationMode.worktree,
+      worktreePath: '/projects/hive/.worktrees/wt-new',
+      status: RunStatus.preparing,
+      startedAt: now,
+    );
+    final runsRepo = _FakeRunRepository()
+      ..startOverride = Success(preparingRun);
+    final workspaces = FakeWorkspaceRepository()
+      ..workspaces = <Workspace>[
+        Workspace(
+          id: 'ws-1',
+          name: 'Hive',
+          rootPath: '/projects/hive',
+          isGit: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+    Run? dialogResult;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          runRepositoryProvider.overrideWithValue(runsRepo),
+          workflowRepositoryProvider.overrideWithValue(
+            _FakeWorkflowRepository(),
+          ),
+          workspaceRepositoryProvider.overrideWithValue(workspaces),
+          workspaceSettingsRepositoryProvider.overrideWithValue(
+            FakeWorkspaceSettingsRepository(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: HiveTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: HiveButton(
+                label: 'Open',
+                onPressed: () async {
+                  dialogResult = await StartRunDialog.show(context);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StartRunDialog), findsOneWidget);
+    await tester.tap(find.byKey(const Key('start_run_target_new_worktree')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start_run_confirm_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StartRunDialog), findsNothing);
+    expect(dialogResult, preparingRun);
+    expect(runsRepo.lastStartRequest?.target, const RunTarget.newWorktree());
+  });
 }
 
 final class _PendingStartRunRepository extends _FakeRunRepository {

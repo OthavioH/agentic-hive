@@ -1362,6 +1362,10 @@
   "@runsClearFiltersAction": {
     "description": "Button label to clear active status and workflow filters."
   },
+  "runsStatusPreparing": "Preparing",
+  "@runsStatusPreparing": {
+    "description": "Display label for RunStatus.preparing."
+  },
   "runsStatusRunning": "Running",
   "@runsStatusRunning": {
     "description": "Display label for RunStatus.running."
@@ -4233,5 +4237,39 @@
         "type": "String"
       }
     }
+  },
+  "runDetailPreparingTitle": "Preparing worktree…",
+  "@runDetailPreparingTitle": {
+    "description": "Headline on the Run Detail page while a new worktree is being created."
+  },
+  "runDetailPreparingElapsed": "Elapsed: {elapsed}",
+  "@runDetailPreparingElapsed": {
+    "description": "Elapsed time label shown on the Run Detail page while preparing a worktree.",
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailPreparingCreating": "Creating {path}",
+  "@runDetailPreparingCreating": {
+    "description": "Line showing the worktree path being created while preparing a run.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailPreparationFailedTitle": "Could not create the worktree",
+  "@runDetailPreparationFailedTitle": {
+    "description": "Banner title on the Run Detail page when worktree preparation fails."
+  },
+  "sideRailTreePreparingBadge": "Preparing",
+  "@sideRailTreePreparingBadge": {
+    "description": "Badge label on a worktree item in the side rail tree while it is being created."
+  },
+  "sideRailTreePreparingBadgeSemantic": "Worktree is being created",
+  "@sideRailTreePreparingBadgeSemantic": {
+    "description": "Accessible semantic label for the Preparing badge on a worktree item in the side rail tree."
   }
 }
