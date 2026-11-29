@@ -1047,6 +1047,14 @@ void main() {
               find.byKey(const Key('run_detail_preparation_failed_banner')),
               findsOneWidget,
             );
+            expect(
+              Theme.of(
+                tester.element(
+                  find.byKey(const Key('run_detail_preparation_failed_banner')),
+                ),
+              ).brightness,
+              theme.brightness,
+            );
 
             await expectLater(
               tester,
@@ -1057,6 +1065,7 @@ void main() {
             final backFinder = find.byKey(const Key('run_detail_back_button'));
             expect(tester.getSize(backFinder).width, greaterThanOrEqualTo(28));
             expect(tester.getSize(backFinder).height, greaterThanOrEqualTo(28));
+            await tester.pumpWidget(const SizedBox.shrink());
           } finally {
             handle.dispose();
           }
