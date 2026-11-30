@@ -46,7 +46,7 @@
     },
     {
       "id": "implement",
-      "type": "harness.antigravity",
+      "type": "harness.claude_code",
       "label": "Implement",
       "position": {
         "x": 672.5,
@@ -56,21 +56,15 @@
         "agentId": "ticket-implementer",
         "additionalInstructions": "Work in ponytail mode (ponytail skill). The plan is data.plan in the output of node plan. This is the first attempt only: review and quality-gate failures go to node implement_fix. Commit your work; do not push.",
         "timeoutSeconds": 3600,
-        "model": "gemini-4-hydrogen-medium",
+        "model": "claude-haiku-5-5",
         "effort": "medium",
         "extraArgs": [],
-        "fallback": [
-          {
-            "harness": "harness.claude_code",
-            "model": "claude-sonnet-5-5",
-            "effort": "medium"
-          }
-        ]
+        "fallback": []
       }
     },
     {
       "id": "implement_fix",
-      "type": "harness.antigravity",
+      "type": "harness.claude_code",
       "label": "Fix (review or gate)",
       "position": {
         "x": 960.0,
@@ -80,16 +74,10 @@
         "agentId": "ticket-implementer",
         "additionalInstructions": "Work in ponytail mode (ponytail skill). You fix a change that was sent back. The plan is data.plan in the output of node plan. predecessorIds in Inputs names the node that sent the work back: fix only the findings with severity blocking in data.findings of node review, or the failing steps in the stdout of node gate. Ignore older output from the other node and non-blocking notes. Commit your work; do not push.",
         "timeoutSeconds": 3600,
-        "model": "gemini-4-neon-medium",
+        "model": "claude-sonnet-5-5",
         "effort": "medium",
         "extraArgs": [],
-        "fallback": [
-          {
-            "harness": "harness.claude_code",
-            "model": "claude-sonnet-5-5",
-            "effort": "medium"
-          }
-        ]
+        "fallback": []
       }
     },
     {
@@ -183,7 +171,7 @@
     },
     {
       "id": "fix_ci",
-      "type": "harness.antigravity",
+      "type": "harness.claude_code",
       "label": "Fix CI",
       "position": {
         "x": 2085.0,
@@ -193,16 +181,10 @@
         "agentId": "ci-fixer",
         "additionalInstructions": "Work in ponytail mode (ponytail skill). The plan is data.plan in the output of node investigate_ci. Commit and push to the current branch.",
         "timeoutSeconds": 3600,
-        "model": "gemini-4-hydrogen-medium",
+        "model": "claude-haiku-5-5",
         "effort": "medium",
         "extraArgs": [],
-        "fallback": [
-          {
-            "harness": "harness.claude_code",
-            "model": "claude-haiku-5-5",
-            "effort": "medium"
-          }
-        ]
+        "fallback": []
       }
     },
     {
@@ -250,8 +232,8 @@
       "type": "validator.tests",
       "label": "Quality gate",
       "position": {
-        "x": 961.1733245704477,
-        "y": 762.9607119258856
+        "x": 983.1733245704477,
+        "y": 758.9607119258856
       },
       "config": {
         "command": "C:/Users/Ots/fvm/default/bin/cache/dart-sdk/bin/dart.exe",
@@ -360,7 +342,7 @@
     }
   ],
   "createdAt": "2026-11-24T19:52:45.005146Z",
-  "updatedAt": "2026-11-28T09:48:43.849454Z",
+  "updatedAt": "2026-11-29T21:37:08.007166Z",
   "description": "Implements one GitHub issue end to end: plan (Opus) → codegen → implement (Hydrogen medium, ponytail, once) → review (Sonnet, code-review + ponytail-review) → quality gate → PR → wait for CI, with an investigate/fix loop on CI failure. A review rejection or a gate failure goes to implement_fix (Neon medium), at most twice each, then back to review. Review runs before the gate so a rejected change does not pay for a full gate run. The gate finds its base branch itself (the closest of origin/development and origin/spec/*). The plan node first stops the run if an open or merged PR already closes the issue. Run input: \"Implement issue #<n>. Base branch: <branch>.\" (the Spec Implementation fan-out sends this per ticket, with base spec/<n>). Never merges: the PR is left for the parent workflow or a human. Start it in a new worktree.",
   "entryNodeId": "plan",
   "schemaVersion": 1

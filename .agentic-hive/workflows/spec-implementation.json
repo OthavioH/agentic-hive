@@ -25,7 +25,7 @@
     },
     {
       "id": "pr_scope",
-      "type": "harness.antigravity",
+      "type": "harness.claude_code",
       "label": "Spec PR scope (Haiku 5.5)",
       "position": {
         "x": 260.0,
@@ -34,7 +34,7 @@
       "config": {
         "additionalInstructions": "The output of node setup has the spec number, the draft spec PR number (data.pr) and its tickets. Read the spec with gh issue view. Rewrite the PR body with `gh pr edit <pr> --body-file` using the pr skill template: Summary = what the spec will deliver, one line per ticket (#n title); Evidence = \"Filled in when every ticket is merged.\"; Merge Danger = your estimate from the spec. Keep the line \"Part of #<spec>\". End the body with: 🤖 Generated with Agentic Hive.",
         "timeoutSeconds": 900,
-        "model": "gemini-4-hydrogen-low",
+        "model": "claude-haiku-5-5",
         "effort": "low",
         "extraArgs": [],
         "fallback": []
@@ -207,7 +207,7 @@
     },
     {
       "id": "fix_ci",
-      "type": "harness.antigravity",
+      "type": "harness.claude_code",
       "label": "Fix CI (Hydrogen medium)",
       "position": {
         "x": 1820.0,
@@ -217,16 +217,10 @@
         "agentId": "ci-fixer",
         "additionalInstructions": "Work in ponytail mode (ponytail skill). The plan is data.plan in the output of node investigate_ci. Commit and push to the current branch (it tracks the spec branch).",
         "timeoutSeconds": 3600,
-        "model": "gemini-4-hydrogen-medium",
+        "model": "claude-haiku-5-5",
         "effort": "medium",
         "extraArgs": [],
-        "fallback": [
-          {
-            "harness": "harness.claude_code",
-            "model": "claude-haiku-5-5",
-            "effort": "medium"
-          }
-        ]
+        "fallback": []
       }
     },
     {
@@ -393,7 +387,7 @@
     }
   ],
   "createdAt": "2026-11-24T19:53:09.443552Z",
-  "updatedAt": "2026-11-27T23:26:56.159572Z",
+  "updatedAt": "2026-11-29T21:37:53.109858Z",
   "description": "Implements every sub-issue of a spec in dependency waves. Run input: the spec issue number (for example \"100\"). Start it in a NEW worktree based on development. Setup pushes spec/<n> and opens a draft spec PR; each wave fans out Ticket Implementation (2 at a time) with PRs into spec/<n>, merges the green ones, and loops until every ticket is done; then the spec PR leaves draft and waits for CI, with an investigate/fix loop. Humans are asked only when tickets fail or no ticket can start. Requires the sub-issues to carry GitHub blocked-by dependencies.",
   "entryNodeId": "setup",
   "schemaVersion": 1
