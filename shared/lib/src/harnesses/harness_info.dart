@@ -1,3 +1,4 @@
+import 'package:agentic_hive_shared/src/harnesses/harness_adapter_status.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_mcp_status.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_skill_status.dart';
@@ -24,6 +25,12 @@ sealed class HarnessInfo with _$HarnessInfo {
     String? mcpMessage,
     HarnessSkillStatus? skillStatus,
     String? skillMessage,
+
+    /// Null without an adapter, or when the harness is not installed.
+    HarnessAdapterStatus? adapterStatus,
+
+    /// Minimum adapter version for ACP; null when there is no adapter.
+    String? adapterMinVersion,
   }) = _HarnessInfo;
 
   /// Decodes a harness info record; throws a [FormatException] on a bad shape.

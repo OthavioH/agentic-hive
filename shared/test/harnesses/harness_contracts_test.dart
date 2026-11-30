@@ -205,6 +205,90 @@ void main() {
     });
   });
 
+  group('HarnessInfo adapter fields', () {
+    test('round-trips all three HarnessAdapterStatus values', () {
+      for (final status in HarnessAdapterStatus.values) {
+        final info = HarnessInfo(
+          id: HarnessId.claudeCode,
+          displayName: 'Claude Code',
+          status: HarnessStatus.ready,
+          checkedAt: checkedAt,
+          adapterStatus: status,
+          adapterMinVersion: '0.113.0',
+        );
+        final json = _overTheWire(info.toJson());
+        expect(HarnessInfo.fromJson(json), info);
+      }
+    });
+
+    test('uses the wire names acp_in_use, not_installed and outdated', () {
+      final json = HarnessInfo(
+        id: HarnessId.codex,
+        displayName: 'Codex',
+        status: HarnessStatus.ready,
+        checkedAt: checkedAt,
+        adapterStatus: HarnessAdapterStatus.acpInUse,
+      ).toJson();
+      expect(json['adapterStatus'], 'acp_in_use');
+      for (final (status, wire) in [
+        (HarnessAdapterStatus.notInstalled, 'not_installed'),
+        (HarnessAdapterStatus.outdated, 'outdated'),
+      ]) {
+        final info = HarnessInfo(
+          id: HarnessId.codex,
+          displayName: 'Codex',
+          status: HarnessStatus.ready,
+          checkedAt: checkedAt,
+          adapterStatus: status,
+        );
+        expect(info.toJson()['adapterStatus'], wire);
+      }
+    });
+
+    test('defaults both fields to null when absent from JSON', () {
+      final info = HarnessInfo.fromJson({
+        'id': 'codex',
+        'displayName': 'Codex',
+        'status': 'ready',
+        'checkedAt': checkedAt.toIso8601String(),
+      });
+      expect(info.adapterStatus, isNull);
+      expect(info.adapterMinVersion, isNull);
+    });
+
+    test('throws a FormatException naming "adapterStatus" for an unknown '
+        'value', () {
+      expect(
+        () => HarnessInfo.fromJson({
+          'id': 'codex',
+          'displayName': 'Codex',
+          'status': 'ready',
+          'checkedAt': checkedAt.toIso8601String(),
+          'adapterStatus': 'bogus',
+        }),
+        throwsA(_formatErrorNaming('adapterStatus')),
+      );
+    });
+
+    test('copyWith clears adapterStatus and adapterMinVersion when set to '
+        'null', () {
+      final info = HarnessInfo(
+        id: HarnessId.claudeCode,
+        displayName: 'Claude Code',
+        status: HarnessStatus.ready,
+        checkedAt: checkedAt,
+        adapterStatus: HarnessAdapterStatus.acpInUse,
+        adapterMinVersion: '0.113.0',
+      );
+      final cleared = info.copyWith(
+        adapterStatus: null,
+        adapterMinVersion: null,
+      );
+      expect(cleared.adapterStatus, isNull);
+      expect(cleared.adapterMinVersion, isNull);
+    });
+  });
+
   group('HarnessListResponse', () {
     test('round-trips a list of harnesses through JSON', () {
       final response = HarnessListResponse(

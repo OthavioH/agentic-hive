@@ -67,6 +67,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
@@ -264,12 +265,23 @@ Future<void> registerDependencies(
         ),
       ]),
     )
+    ..registerSingleton<List<HarnessAdapterDetector>>([
+      ClaudeAgentAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
+      CodexAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
+    ])
     ..registerSingleton<HarnessService>(
       DefaultHarnessService(
         detectors: di<List<HarnessDetector>>(),
         mcpInstallers: di<HarnessMcpInstallerRegistry>(),
         mcpLocator: di<HiveMcpLocator>(),
         skillInstallers: di<HarnessSkillInstallerRegistry>(),
+        adapterDetectors: di<List<HarnessAdapterDetector>>(),
       ),
       dispose: (service) => service.dispose(),
     )

@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/shared_agents_skill_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
@@ -455,6 +456,171 @@ void main() {
       },
     );
   });
+
+  group('adapter status', () {
+    const acpInUse = HarnessAdapterDetection(
+      status: HarnessAdapterStatus.acpInUse,
+      executablePath: '/usr/bin/claude-agent-acp',
+      version: '0.113.0',
+    );
+
+    test(
+      'claude_code gets adapter state; gemini and antigravity get none',
+      () async {
+        final adapter = _FakeAdapterDetector(HarnessId.claudeCode, acpInUse);
+        final svc = DefaultHarnessService(
+          detectors: [claude, gemini, agy],
+          adapterDetectors: [adapter],
+        );
+        addTearDown(svc.dispose);
+
+        final list = (await svc.listHarnesses()).valueOrNull!;
+        final byId = {for (final h in list) h.id: h};
+
+        expect(
+          byId[HarnessId.claudeCode]?.adapterStatus,
+          HarnessAdapterStatus.acpInUse,
+        );
+        expect(byId[HarnessId.claudeCode]?.adapterMinVersion, '0.113.0');
+        expect(byId[HarnessId.geminiCli]?.adapterStatus, isNull);
+        expect(byId[HarnessId.geminiCli]?.adapterMinVersion, isNull);
+        expect(byId[HarnessId.antigravity]?.adapterStatus, isNull);
+      },
+    );
+
+    test('a notInstalled harness has no adapter state and the adapter is never '
+        'probed', () async {
+      final notInstalledClaude = _FakeDetector(
+        HarnessId.claudeCode,
+        HarnessInfo(
+          id: HarnessId.claudeCode,
+          displayName: 'Claude Code',
+          status: HarnessStatus.notInstalled,
+          checkedAt: t0,
+        ),
+      );
+      final adapter = _FakeAdapterDetector(HarnessId.claudeCode, acpInUse);
+      final svc = DefaultHarnessService(
+        detectors: [notInstalledClaude],
+        adapterDetectors: [adapter],
+      );
+      addTearDown(svc.dispose);
+
+      final info = (await svc.listHarnesses()).valueOrNull!.single;
+
+      expect(info.adapterStatus, isNull);
+      expect(info.adapterMinVersion, isNull);
+      expect(adapter.calls, 0);
+    });
+
+    test('a failed adapter probe leaves the harness ready', () async {
+      final adapter = _FakeAdapterDetector(
+        HarnessId.claudeCode,
+        const HarnessAdapterDetection(status: HarnessAdapterStatus.outdated),
+      );
+      final svc = DefaultHarnessService(
+        detectors: [claude],
+        adapterDetectors: [adapter],
+      );
+      addTearDown(svc.dispose);
+
+      final info = (await svc.listHarnesses()).valueOrNull!.single;
+
+      expect(info.status, HarnessStatus.ready);
+      expect(info.version, '2.1.0');
+      expect(info.adapterStatus, HarnessAdapterStatus.outdated);
+    });
+
+    test(
+      'refreshAll broadcasts a harness whose only change is adapterStatus',
+      () async {
+        final adapter = _FakeAdapterDetector(
+          HarnessId.claudeCode,
+          const HarnessAdapterDetection(
+            status: HarnessAdapterStatus.notInstalled,
+          ),
+        );
+        final svc = DefaultHarnessService(
+          detectors: [claude],
+          adapterDetectors: [adapter],
+        );
+        addTearDown(svc.dispose);
+        await svc.listHarnesses();
+        final updates = <HarnessInfo>[];
+        final sub = svc.statusUpdates.listen(updates.add);
+        addTearDown(sub.cancel);
+
+        adapter.next = acpInUse;
+        await svc.refreshAll();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(updates, hasLength(1));
+        expect(updates.single.adapterStatus, HarnessAdapterStatus.acpInUse);
+      },
+    );
+
+    test('refreshOne emits an info carrying the adapter fields', () async {
+      final adapter = _FakeAdapterDetector(HarnessId.claudeCode, acpInUse);
+      final svc = DefaultHarnessService(
+        detectors: [claude],
+        adapterDetectors: [adapter],
+      );
+      addTearDown(svc.dispose);
+      final updates = <HarnessInfo>[];
+      final sub = svc.statusUpdates.listen(updates.add);
+      addTearDown(sub.cancel);
+
+      await svc.refreshOne(HarnessId.claudeCode);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(updates.single.adapterStatus, HarnessAdapterStatus.acpInUse);
+      expect(updates.single.adapterMinVersion, '0.113.0');
+    });
+
+    test(
+      'reportAuthError and reportOutdated keep the previous adapter state',
+      () async {
+        final adapter = _FakeAdapterDetector(HarnessId.claudeCode, acpInUse);
+        final svc = DefaultHarnessService(
+          detectors: [claude],
+          adapterDetectors: [adapter],
+        );
+        addTearDown(svc.dispose);
+        await svc.listHarnesses();
+
+        svc.reportAuthError(HarnessId.claudeCode);
+        var info = svc.cachedInfo(HarnessId.claudeCode)!;
+        expect(info.status, HarnessStatus.authError);
+        expect(info.adapterStatus, HarnessAdapterStatus.acpInUse);
+        expect(info.adapterMinVersion, '0.113.0');
+
+        svc.reportOutdated(HarnessId.claudeCode);
+        info = svc.cachedInfo(HarnessId.claudeCode)!;
+        expect(info.status, HarnessStatus.outdated);
+        expect(info.adapterStatus, HarnessAdapterStatus.acpInUse);
+        expect(info.adapterMinVersion, '0.113.0');
+      },
+    );
+  });
+}
+
+final class _FakeAdapterDetector implements HarnessAdapterDetector {
+  new(this.harnessId, this.next);
+
+  @override
+  final HarnessId harnessId;
+
+  HarnessAdapterDetection next;
+  int calls = 0;
+
+  @override
+  String get minimumVersion => '0.113.0';
+
+  @override
+  Future<HarnessAdapterDetection> detect() async {
+    calls++;
+    return next;
+  }
 }
 
 final class _FakeBundledSkillLoader implements BundledSkillLoader {

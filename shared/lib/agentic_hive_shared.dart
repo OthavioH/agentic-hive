@@ -8,6 +8,7 @@ export 'src/agents/agents_migration_status.dart';
 export 'src/agents/create_agent_request.dart';
 export 'src/agents/update_agent_request.dart';
 export 'src/definitions/definition_scope.dart';
+export 'src/harnesses/harness_adapter_status.dart';
 export 'src/harnesses/harness_id.dart';
 export 'src/harnesses/harness_info.dart';
 export 'src/harnesses/harness_mcp_status.dart';
