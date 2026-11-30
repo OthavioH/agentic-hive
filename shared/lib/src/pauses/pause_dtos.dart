@@ -12,9 +12,10 @@ part 'pause_dtos.g.dart';
 /// is stored on the target [Pause] record. For `PauseKind.humanApproval`,
 /// supply [decision] (`approved` or `rejected`) and optional [feedback]. For
 /// `PauseKind.askHuman`, supply a non-blank [answer]. For `humanApproval`,
-/// an optional [proposal] is the edited JSON value. Kind-specific validation
-/// against the persisted [Pause] lives in the backend's `PauseAnswerHandler`
-/// strategies.
+/// an optional [proposal] is the edited JSON value. For
+/// `PauseKind.permissionRequest`, supply [optionId], the chosen option's id
+/// exactly as offered. Kind-specific validation against the persisted [Pause]
+/// lives in the backend's `PauseAnswerHandler` strategies.
 @freezed
 sealed class AnswerPauseRequest with _$AnswerPauseRequest {
   /// Creates an answer-pause request.
@@ -23,6 +24,9 @@ sealed class AnswerPauseRequest with _$AnswerPauseRequest {
     String? feedback,
     String? answer,
     Object? proposal,
+
+    /// Id of the chosen option for a `PauseKind.permissionRequest` pause.
+    String? optionId,
   }) = _AnswerPauseRequest;
 
   /// Decodes an answer-pause request; throws a [FormatException] on a bad

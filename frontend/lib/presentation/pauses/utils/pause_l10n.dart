@@ -11,12 +11,14 @@ extension PauseKindPresentation on PauseKind {
   String label(AppLocalizations l10n) => switch (this) {
     PauseKind.humanApproval => l10n.pausesKindApproval,
     PauseKind.askHuman => l10n.pausesKindQuestion,
+    PauseKind.permissionRequest => l10n.pausesKindPermissionRequest,
   };
 
   /// Returns the semantic [HiveBadgeTone] for this [PauseKind].
   HiveBadgeTone get badgeTone => switch (this) {
     PauseKind.humanApproval => HiveBadgeTone.warning,
     PauseKind.askHuman => HiveBadgeTone.info,
+    PauseKind.permissionRequest => HiveBadgeTone.accentMuted,
   };
 }
 

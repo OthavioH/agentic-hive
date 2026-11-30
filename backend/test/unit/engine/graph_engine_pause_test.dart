@@ -543,6 +543,56 @@ void main() {
   });
 
   group('GraphEngine resume guards', () {
+    test(
+      'rejects resuming a permissionRequest pause until it is supported',
+      () async {
+        final flow = approvalFlow();
+        await h.createRun(flow, status: RunStatus.paused);
+        await h.checkpoints.append(
+          id: 'cp-permission',
+          runId: runId,
+          pendingNodeIds: const ['gate'],
+          attemptsByEdge: const {},
+          circuitBreakerCount: 0,
+          nodeOutputs: const {},
+          createdAt: h.tick(),
+        );
+        await h.events.append(
+          id: 'ev-permission',
+          runId: runId,
+          type: RunEventType.runPaused,
+          createdAt: h.tick(),
+          payload: const <String, Object?>{
+            'pausedNodes': <Object?>[
+              <String, Object?>{'nodeId': 'gate', 'kind': 'permissionRequest'},
+            ],
+          },
+        );
+
+        final byAnswer = await h.engine.resume(
+          runId,
+          input: const HumanAnswerInput(answer: 'allow-once'),
+        );
+        expect(
+          byAnswer.failureOrNull,
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('permission request'),
+          ),
+        );
+
+        final byDecision = await h.engine.resume(
+          runId,
+          input: const ApprovalDecisionInput(
+            decision: HumanApprovalDecision.approved,
+          ),
+        );
+        expect(byDecision.failureOrNull, isA<ValidationFailure>());
+        expect(h.run.status, RunStatus.paused);
+      },
+    );
+
     test('rejects resuming a run that is not paused or interrupted', () async {
       await h.createRun(buildWorkflow(nodeIds: ['a'], edges: const []));
       await h.engine.start(runId);
