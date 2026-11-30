@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
@@ -71,11 +72,16 @@ final class DefaultHarnessService implements HarnessService {
     this._mcpInstallers,
     this._mcpLocator,
     this._skillInstallers,
+    List<HarnessAdapterDetector> adapterDetectors = const [],
     DateTime Function()? now,
   }) : _detectors = {for (final detector in detectors) detector.id: detector},
+       _adapterDetectors = {
+         for (final detector in adapterDetectors) detector.harnessId: detector,
+       },
        _now = now ?? DateTime.now;
 
   final Map<HarnessId, HarnessDetector> _detectors;
+  final Map<HarnessId, HarnessAdapterDetector> _adapterDetectors;
   final HarnessMcpInstallerRegistry? _mcpInstallers;
   final HiveMcpLocator? _mcpLocator;
   final HarnessSkillInstallerRegistry? _skillInstallers;
@@ -330,8 +336,27 @@ final class DefaultHarnessService implements HarnessService {
     return _orderedCache();
   }
 
-  Future<HarnessInfo> _enrich(HarnessInfo info) async =>
-      _enrichSkillStatus(await _enrichMcpStatus(info));
+  Future<HarnessInfo> _enrich(HarnessInfo info) async {
+    final withMcpAndSkill = _enrichSkillStatus(await _enrichMcpStatus(info));
+    final enriched = await _enrichAdapterStatus(withMcpAndSkill);
+    return enriched;
+  }
+
+  /// Adds the adapter state. It never changes [HarnessInfo.status], so a failed
+  /// adapter probe cannot break harness detection.
+  Future<HarnessInfo> _enrichAdapterStatus(HarnessInfo info) async {
+    final detector = _adapterDetectors[info.id];
+    if (detector == null ||
+        info.status == HarnessStatus.notInstalled ||
+        info.executablePath == null) {
+      return info.copyWith(adapterStatus: null, adapterMinVersion: null);
+    }
+    final detection = await detector.detect();
+    return info.copyWith(
+      adapterStatus: detection.status,
+      adapterMinVersion: detector.minimumVersion,
+    );
+  }
 
   HarnessInfo _enrichSkillStatus(HarnessInfo info) {
     final installer = _skillInstallers?[info.id];
@@ -405,6 +430,8 @@ final class DefaultHarnessService implements HarnessService {
       executablePath: previous?.executablePath,
       errorMessage: errorMessage,
       checkedAt: _now(),
+      adapterStatus: previous?.adapterStatus,
+      adapterMinVersion: previous?.adapterMinVersion,
     );
     _cache[id] = updated;
     _emit(updated);
@@ -435,6 +462,8 @@ final class DefaultHarnessService implements HarnessService {
         previous.mcpStatus != next.mcpStatus ||
         previous.mcpMessage != next.mcpMessage ||
         previous.skillStatus != next.skillStatus ||
-        previous.skillMessage != next.skillMessage;
+        previous.skillMessage != next.skillMessage ||
+        previous.adapterStatus != next.adapterStatus ||
+        previous.adapterMinVersion != next.adapterMinVersion;
   }
 }

@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/shared_agents_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
@@ -53,10 +54,20 @@ void main() {
               stdout: '/usr/local/bin/agy\n',
               stderr: '',
             ),
+            'claude-agent-acp' => const ProcessRunResult(
+              exitCode: 0,
+              stdout: '/usr/local/bin/claude-agent-acp\n',
+              stderr: '',
+            ),
             _ => const ProcessRunResult(exitCode: 1, stdout: '', stderr: ''),
           };
         }
         return switch (executable) {
+          '/usr/local/bin/claude-agent-acp' => const ProcessRunResult(
+            exitCode: 0,
+            stdout: '0.113.0',
+            stderr: '',
+          ),
           '/usr/local/bin/claude' => const ProcessRunResult(
             exitCode: 0,
             stdout: '2.1.0 (Claude Code)',
@@ -95,6 +106,16 @@ void main() {
           processRunner: processRunner,
         ),
       ],
+      adapterDetectors: [
+        ClaudeAgentAcpDetector(
+          executableLocator: locator,
+          processRunner: processRunner,
+        ),
+        CodexAcpDetector(
+          executableLocator: locator,
+          processRunner: processRunner,
+        ),
+      ],
     );
 
     handler = buildApiHandler(
@@ -113,6 +134,24 @@ void main() {
   });
 
   tearDown(() => harnessService.dispose());
+
+  test('GET /api/v1/harnesses carries adapter state only for Claude Code and '
+      'Codex', () async {
+    final response = await handler(buildRequest('/api/v1/harnesses'));
+    expect(response.statusCode, 200);
+    final harnesses = (await readJson(response))['harnesses']! as List;
+    final byId = {
+      for (final h in harnesses.cast<Map<String, Object?>>())
+        h['id']! as String: h,
+    };
+
+    final claude = byId['claude_code']!;
+    expect(claude['adapterStatus'], 'acp_in_use');
+    expect(claude['adapterMinVersion'], '0.113.0');
+    expect(byId['codex']!['adapterStatus'], 'not_installed');
+    expect(byId['gemini_cli'], isNot(contains('adapterStatus')));
+    expect(byId['antigravity'], isNot(contains('adapterStatus')));
+  });
 
   test(
     'GET /api/v1/harnesses returns all 4 harnesses and caches them',
