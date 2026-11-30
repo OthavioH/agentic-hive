@@ -1,0 +1,573 @@
+@Timeout(Duration(seconds: 60))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+import '../../support/fake_acp_support.dart';
+
+const Map<String, Object?> _report = {
+  'report': {'status': 'success'},
+};
+const Map<String, Object?> _respond = {
+  'respond': {'stopReason': 'end_turn'},
+};
+
+Map<String, Object?> _permission(String title, String kind) => {
+  'request': {
+    'method': 'session/request_permission',
+    'params': {
+      'sessionId': 'sess-1',
+      'toolCall': {'toolCallId': 'c', 'title': title, 'kind': kind},
+      'options': [
+        {'optionId': 'once', 'name': 'Once', 'kind': 'allow_once'},
+        {'optionId': 'always', 'name': 'Always', 'kind': 'allow_always'},
+        {'optionId': 'no', 'name': 'No', 'kind': 'reject_once'},
+      ],
+    },
+  },
+};
+
+const List<Map<String, Object?>> _modeOptions = [
+  {
+    'id': 'model',
+    'name': 'Model',
+    'category': 'model',
+    'options': [
+      {'value': 'yolo', 'name': 'A model named like the mode'},
+    ],
+  },
+  {
+    'id': 'mode',
+    'name': 'Mode',
+    'category': 'mode',
+    'options': [
+      {'value': 'default', 'name': 'Default'},
+      {'value': 'yolo', 'name': 'YOLO'},
+    ],
+  },
+];
+
+/// A launcher that cannot start anything.
+final class _FailingLauncher implements DuplexProcessLauncher {
+  const new();
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async =>
+      const FailureResult(NodeExecutionFailure('no launch'));
+}
+
+/// Kills for real but never confirms the exit.
+final class _UnconfirmedLauncher implements DuplexProcessLauncher {
+  new(this._inner);
+
+  final DuplexProcessLauncher _inner;
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async {
+    final process = (await _inner.start(invocation)).valueOrNull!;
+    return Success(_UnconfirmedProcess(process));
+  }
+}
+
+final class _UnconfirmedProcess implements DuplexProcess {
+  new(this._inner);
+
+  final DuplexProcess _inner;
+
+  @override
+  Stream<List<int>> get stdout => _inner.stdout;
+
+  @override
+  Stream<List<int>> get stderr => _inner.stderr;
+
+  @override
+  StreamSink<List<int>> get stdin => _inner.stdin;
+
+  @override
+  Future<int> get exitCode => _inner.exitCode;
+
+  @override
+  Future<Result<void>> killTree() async {
+    await _inner.killTree();
+    return const FailureResult(NodeExecutionFailure('not confirmed'));
+  }
+}
+
+void main() {
+  late Directory workspace;
+  late Directory side;
+  late RedirectingDuplexLauncher launcher;
+  late List<(String, String)> output;
+  var runs = 0;
+  var runId = '';
+
+  setUp(() {
+    workspace = Directory.systemTemp.createTempSync('hive_acp_ws_');
+    side = Directory.systemTemp.createTempSync('hive_acp_side_');
+    output = <(String, String)>[];
+  });
+
+  tearDown(() async {
+    await deleteFolder(workspace);
+    await deleteFolder(side);
+  });
+
+  Future<Result<NodeOutcome>> run(
+    List<Map<String, Object?>> steps, {
+    Map<String, Object?> scenario = const {},
+    JsonMap config = const {},
+    bool fullPermissions = false,
+    List<RunAttachmentFile> attachments = const [],
+    List<String> allowed = const [],
+    List<String> denied = const [],
+  }) {
+    launcher = RedirectingDuplexLauncher(
+      writeScenario(side, {...scenario, 'steps': steps}),
+    );
+    final node = AntigravityNode(
+      processLauncher: launcher,
+      resultContract: const FileResultContract(),
+      agentPromptResolver: ToolAgentResolver(allowed: allowed, denied: denied),
+    );
+    runId = 'acp-run-${runs++}';
+    return node.execute(
+      NodeExecutionContext(
+        runId: runId,
+        nodeId: 'node-1',
+        targetFolder: workspace.path,
+        resultJsonPath: p.join(side.path, 'results', 'r.json'),
+        fullPermissions: fullPermissions,
+        runAttachments: attachments,
+        config: {
+          'agentId': 'dev',
+          'additionalInstructions': 'PROMPT MARKER',
+          ...config,
+        },
+        onOutput: (stream, line) => output.add((stream, line)),
+      ),
+    );
+  }
+
+  Object? recorded(String name) =>
+      jsonDecode(File(p.join(workspace.path, name)).readAsStringSync());
+
+  List<Map<String, Object?>> recordedLines(String name) =>
+      File(p.join(workspace.path, name))
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+
+  List<Object?> chosenOptions() => [
+    for (final reply in recordedLines('replies.jsonl'))
+      ((reply['result']! as Map)['outcome'] as Map)['optionId'],
+  ];
+
+  String stored(String stream) =>
+      output.where((o) => o.$1 == stream).map((o) => o.$2).join('\n');
+
+  test('handshake, updates and a report succeed over agy acp', () async {
+    final attachment = p.join(side.path, 'attachments', 'a.txt');
+
+    final result = await run(
+      [
+        {
+          'update': {
+            'sessionUpdate': 'available_commands_update',
+            'availableCommands': <Object?>[],
+          },
+        },
+        {
+          'update': {'sessionUpdate': 'usage_update', 'used': 1, 'size': 2},
+        },
+        {
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'VISIBLE'},
+          },
+        },
+        _report,
+        _respond,
+      ],
+      config: {
+        'extraArgs': ['--extra'],
+      },
+      attachments: [RunAttachmentFile(path: attachment, fileName: 'a.txt')],
+    );
+
+    expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+    expect(launcher.invocations.single.executable, 'agy');
+    expect(recorded('argv.json'), [
+      'acp',
+      '--add-dir',
+      p.join(side.path, 'results'),
+      '--add-dir',
+      p.dirname(attachment),
+      '--extra',
+    ]);
+    expect(
+      launcher.invocations.single.arguments.join(' '),
+      isNot(contains('PROMPT MARKER')),
+    );
+    final prompt = jsonEncode(recorded('prompt.json'));
+    expect(prompt, contains('PROMPT MARKER'));
+    expect(prompt, contains('Do not use native question tools'));
+    expect((recorded('session_new.json')! as Map)['mcpServers'], [
+      {
+        'name': 'hive',
+        'command': 'hive-mcp',
+        'args': ['--run-id', 'r'],
+        'env': [
+          {'name': 'HIVE_TEST_RUN_ID', 'value': runId},
+        ],
+      },
+    ]);
+    expect(recorded('env.json'), {'HIVE_TEST_RUN_ID': runId});
+    final stdout = stored('stdout');
+    expect(stdout, contains('VISIBLE'));
+    expect(stdout, contains('end_turn'));
+    for (final hidden in [
+      'PROMPT MARKER',
+      'tier',
+      'available_commands_update',
+      'usage_update',
+    ]) {
+      expect(stdout, isNot(contains(hidden)));
+    }
+  });
+
+  test('every attempt starts a new process', () async {
+    await run([_report, _respond]);
+    final first = launcher;
+    await run([_respond]);
+
+    expect(first.invocations, hasLength(1));
+    expect(launcher.invocations, hasLength(1));
+    expect(recorded('argv.json'), contains('acp'));
+  });
+
+  test('answers permissions with Full permissions off', () async {
+    await run(
+      [
+        _permission('shell', 'execute'),
+        _permission('report_result', 'other'),
+        _permission('Read file', 'read'),
+        _report,
+        _respond,
+      ],
+      scenario: {'configOptions': _modeOptions},
+      allowed: ['read'],
+    );
+
+    expect(chosenOptions(), ['no', 'once', 'once']);
+    expect(
+      File(p.join(workspace.path, 'set_config.jsonl')).existsSync(),
+      isFalse,
+    );
+  });
+
+  test('Full permissions sets the bypass mode, allows once and still rejects '
+      'denied tools', () async {
+    await run(
+      [
+        _permission('shell', 'execute'),
+        _permission('Read file', 'read'),
+        _report,
+        _respond,
+      ],
+      scenario: {'configOptions': _modeOptions},
+      fullPermissions: true,
+      denied: ['read'],
+    );
+
+    expect(chosenOptions(), ['once', 'no']);
+    expect(recordedLines('set_config.jsonl').single, {
+      'sessionId': 'sess-1',
+      'configId': 'mode',
+      'value': 'yolo',
+      'type': 'id',
+    });
+  });
+
+  test('declines native questions and answers -32601 to unknown requests, '
+      'including a malformed permission', () async {
+    final result = await run([
+      {
+        'request': {
+          'method': 'elicitation/create',
+          'params': {'sessionId': 'sess-1', 'message': 'Which one?'},
+        },
+      },
+      {
+        'request': {
+          'method': 'fs/read_text_file',
+          'params': <String, Object?>{},
+        },
+      },
+      {
+        'request': {
+          'method': 'session/request_permission',
+          'params': <String, Object?>{},
+        },
+      },
+      _report,
+      _respond,
+    ]);
+
+    expect(result.isSuccess, isTrue);
+    final replies = recordedLines('replies.jsonl');
+    expect(replies[0]['result'], {'action': 'decline'});
+    expect((replies[1]['error']! as Map)['code'], -32601);
+    expect((replies[2]['error']! as Map)['code'], -32601);
+  });
+
+  for (final error in [
+    {'code': -32000, 'message': 'login needed'},
+    {'code': -32603, 'message': 'Not authenticated'},
+  ]) {
+    test('maps "${error['message']}" to an authentication failure', () async {
+      final result = await run([
+        {'errorResponse': error},
+      ]);
+
+      expect(result.failureOrNull, isA<HarnessAuthenticationFailure>());
+    });
+  }
+
+  test('maps an error during initialize too', () async {
+    final result = await run(
+      [],
+      scenario: {
+        'initializeError': {'code': -32000, 'message': 'login needed'},
+      },
+    );
+
+    expect(result.failureOrNull, isA<HarnessAuthenticationFailure>());
+  });
+
+  const quota = <String, Object?>{
+    'errorResponse': {
+      'code': -32603,
+      'message': 'Internal error',
+      'data': {'reason': 'RESOURCE_EXHAUSTED'},
+    },
+  };
+
+  test('maps a rate limit without a report to a rate limit failure', () async {
+    final result = await run([quota]);
+
+    expect(result.failureOrNull, isA<HarnessRateLimitFailure>());
+  });
+
+  test('classifies by the ACP error, not by noise on stderr', () async {
+    final result = await run([
+      {'stderr': 'telemetry upload: unauthorized'},
+      quota,
+    ]);
+
+    expect(result.failureOrNull, isA<HarnessRateLimitFailure>());
+  });
+
+  test('ignores a rate limit after an accepted report', () async {
+    final result = await run([_report, quota]);
+
+    expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+  });
+
+  test('any other ACP error is an infrastructure failure shown in the log', () {
+    return run([
+      _report,
+      {
+        'errorResponse': {'code': -32603, 'message': 'boom'},
+      },
+    ]).then((result) {
+      expect(result.failureOrNull, isA<NodeExecutionFailure>());
+      expect(stored('stderr'), contains('ACP error -32603: boom'));
+    });
+  });
+
+  test('kills the whole tree of an agent that stays alive after its '
+      'response', () async {
+    final result = await run([
+      {'spawnChild': true},
+      _report,
+      {'hangAfterResponse': true},
+      _respond,
+    ]);
+
+    expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+    expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
+  });
+
+  test('a crash before the response fails even with a report, and shows the '
+      'CLI error', () async {
+    final result = await run([
+      {'stderr': 'agy: kaboom'},
+      _report,
+      {'crash': true},
+    ]);
+
+    expect(
+      result.failureOrNull,
+      isA<NodeExecutionFailure>().having((f) => f.exitCode, 'exitCode', 3),
+    );
+    expect(stored('stderr'), contains('agy: kaboom'));
+    expect(stored('stderr'), contains('exited before the prompt response'));
+  });
+
+  test('exit 0 before the response is a failure', () async {
+    final result = await run([
+      _report,
+      {'exitZeroNoResponse': true},
+    ]);
+
+    expect(
+      result.failureOrNull,
+      isA<NodeExecutionFailure>().having((f) => f.exitCode, 'exitCode', 1),
+    );
+  });
+
+  AntigravityNode nodeWith(DuplexProcessLauncher processLauncher) =>
+      AntigravityNode(
+        processLauncher: processLauncher,
+        resultContract: const FileResultContract(),
+        agentPromptResolver: const ToolAgentResolver(),
+      );
+
+  NodeExecutionContext plainContext() => NodeExecutionContext(
+    runId: 'acp-plain',
+    nodeId: 'node-1',
+    targetFolder: workspace.path,
+    config: const {'additionalInstructions': 'x'},
+  );
+
+  test('returns the launch failure', () async {
+    final result = await nodeWith(const _FailingLauncher())
+        .execute(plainContext());
+
+    expect(result.failureOrNull?.message, 'no launch');
+  });
+
+  test('is not done when the tree kill is not confirmed', () async {
+    final result = await nodeWith(
+      _UnconfirmedLauncher(
+        RedirectingDuplexLauncher(
+          writeScenario(side, {
+            'steps': [_report, _respond],
+          }),
+        ),
+      ),
+    ).execute(plainContext());
+
+    expect(result.failureOrNull?.message, 'not confirmed');
+  });
+
+  test('passes no MCP server without a hive-mcp command', () async {
+    final result = await nodeWith(
+      RedirectingDuplexLauncher(
+        writeScenario(side, {
+          'steps': [_respond],
+        }),
+      ),
+    ).runHarness(plainContext(), workingDirectory: workspace.path, prompt: 'p');
+
+    expect(result.valueOrNull?.exitCode, 0);
+    expect((recorded('session_new.json')! as Map)['mcpServers'], isEmpty);
+  });
+
+  test('notices a crash while a child still holds stdout open', () async {
+    addTearDown(
+      () =>
+          Process.killPid(recorded('child.pid')! as int, ProcessSignal.sigkill),
+    );
+
+    final result = await run([
+      {'spawnStdoutHolder': true},
+      {'crash': true},
+    ]).timeout(const Duration(seconds: 30));
+
+    expect(
+      result.failureOrNull,
+      isA<NodeExecutionFailure>().having((f) => f.exitCode, 'exitCode', 3),
+    );
+  });
+
+  test('fails when the agent closes stdout but stays alive', () async {
+    final result = await run([
+      _report,
+      {'closeStdout': true},
+      {'hang': true},
+    ]);
+
+    expect(
+      result.failureOrNull,
+      isA<NodeExecutionFailure>().having((f) => f.exitCode, 'exitCode', 1),
+    );
+  });
+
+  test('keeps at most 1 MiB of stderr, while logging every line', () async {
+    final line = 'x' * (600 * 1024);
+
+    final result = await nodeWith(
+      RedirectingDuplexLauncher(
+        writeScenario(side, {
+          'steps': [
+            {'stderr': line},
+            {'stderr': line},
+            _respond,
+          ],
+        }),
+      ),
+    ).runHarness(plainContext(), workingDirectory: workspace.path, prompt: 'p');
+
+    expect(result.valueOrNull!.stderr.trim(), line);
+  });
+
+  test('a response without a report is a failure', () async {
+    final result = await run([_respond]);
+
+    expect(result.failureOrNull?.message, contains('without submitting'));
+  });
+
+  test('the node timeout kills the tree', () async {
+    final result = await run(
+      [
+        {'spawnChild': true},
+        {'hang': true},
+      ],
+      config: {'timeoutSeconds': 5},
+    );
+
+    expect(result.failureOrNull?.message, contains('timed out after 5s'));
+    expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
+  });
+
+  test('logs that model and effort are not applied yet', () async {
+    for (final config in [
+      {'model': 'm'},
+      {'effort': 'high'},
+    ]) {
+      final records = <String>[];
+      final subscription = Logger.root.onRecord.listen(
+        (r) => records.add(r.message),
+      );
+
+      await run([_report, _respond], config: config);
+      await subscription.cancel();
+
+      expect(records, contains(contains('#343')), reason: '$config');
+    }
+  });
+}

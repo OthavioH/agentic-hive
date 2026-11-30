@@ -1,15 +1,15 @@
 import 'dart:convert';
 
-import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// Antigravity CLI headless harness (`agy --input-format stream-json`).
-final class AntigravityNode extends HeadlessHarnessNode {
+/// Antigravity CLI harness, driven over ACP (`agy acp`).
+final class AntigravityNode extends AcpHarnessNode {
   /// Creates an Antigravity CLI harness node.
   const new({
-    required super.processRunner,
+    required super.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
   });
@@ -40,112 +40,38 @@ final class AntigravityNode extends HeadlessHarnessNode {
   String get typeId => NodeTypeId.antigravity;
 
   @override
-  List<String> buildPermissionArgs({
-    required bool fullPermissions,
+  String get executable => 'agy';
+
+  @override
+  List<String> buildLaunchArguments({
     String? resultsDir,
     String? attachmentsDir,
-    List<String> allowedTools = const <String>[],
-    List<String> deniedTools = const <String>[],
-    String? runId,
-  }) {
-    final resolved = HarnessNode.resolveToolLists(
-      allowedTools: allowedTools,
-      deniedTools: deniedTools,
-    );
-    if (resolved.allowed.isNotEmpty) {
-      logPolicyGapOnce(
-        runId: runId,
-        gapKey: 'allowed_tools',
-        message:
-            'Antigravity CLI (`agy`) has no per-tool allow flag; ignoring '
-            'agent allowed_tools: ${resolved.allowed.join(', ')} (ADR 0021).',
-      );
-    }
-    if (resolved.denied.isNotEmpty) {
-      logPolicyGapOnce(
-        runId: runId,
-        gapKey: 'denied_tools',
-        message:
-            'Antigravity CLI (`agy`) has no per-tool deny flag; ignoring '
-            'agent denied_tools: ${resolved.denied.join(', ')} (ADR 0021).',
-      );
-    }
-
-    return <String>[
-      if (fullPermissions)
-        '--dangerously-skip-permissions'
-      else ...<String>['--mode', 'accept-edits'],
-      if (resultsDir != null && resultsDir.isNotEmpty) ...<String>[
-        '--add-dir',
-        resultsDir,
-      ],
-      if (attachmentsDir != null && attachmentsDir.isNotEmpty) ...<String>[
-        '--add-dir',
-        attachmentsDir,
-      ],
-    ];
-  }
-
-  @override
-  List<String> buildModelArgs(String model) => <String>['--model', model];
-
-  @override
-  List<String> buildEffortArgs(HarnessEffort effort) => <String>[
-    '--effort',
-    effort.name,
+  }) => <String>[
+    'acp',
+    if (resultsDir != null) ...<String>['--add-dir', resultsDir],
+    if (attachmentsDir != null) ...<String>['--add-dir', attachmentsDir],
   ];
 
+  // shortcut: unverified mode ids, update from the #339 findings.
   @override
-  ProcessInvocation buildInvocation({
-    required HarnessNodeConfig config,
-    required String workingDirectory,
-    required String prompt,
-    String? mcpConfigPath,
-    Map<String, String> environment = const <String, String>{},
-    bool fullPermissions = false,
-    String? resultsDir,
-    String? attachmentsDir,
-    List<String> allowedTools = const <String>[],
-    List<String> deniedTools = const <String>[],
-    String? runId,
-  }) => ProcessInvocation(
-    executable: 'agy',
-    arguments: <String>[
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-      ...buildPermissionArgs(
-        fullPermissions: fullPermissions,
-        resultsDir: resultsDir,
-        attachmentsDir: attachmentsDir,
-        allowedTools: allowedTools,
-        deniedTools: deniedTools,
-        runId: runId,
-      ),
-      ...buildModelAndEffortArgs(config),
-      ...config.extraArgs,
-    ],
-    workingDirectory: workingDirectory,
-    environment: environment,
-    stdinContent:
-        '${jsonEncode(<String, Object?>{
-          'event': 'user',
-          'message': <String, Object?>{'role': 'user', 'content': prompt},
-        })}\n',
-    timeout: config.timeoutSeconds != null
-        ? Duration(seconds: config.timeoutSeconds!)
-        : null,
-  );
+  Set<String> get bypassModeIds => const <String>{'bypassPermissions', 'yolo'};
 
   @override
-  HarnessOutputAnalysis parseOutput(ProcessExecutionResult result) =>
-      analyzeCliOutput(
-        result,
-        authPattern: _authPattern,
-        rateLimitPattern: _rateLimitPattern,
-        rateLimitOnCleanExit: true,
-      );
+  RegExp get authPattern => _authPattern;
+
+  @override
+  RegExp get rateLimitPattern => _rateLimitPattern;
+
+  @override
+  void reportUnsupportedConfig(HarnessNodeConfig config, String runId) {
+    final model = config.model?.trim() ?? '';
+    if (model.isEmpty && HarnessEffort.tryParse(config.effort) == null) return;
+    logPolicyGapOnce(
+      runId: runId,
+      gapKey: 'model_effort',
+      message: 'Model/Effort are not applied in ACP mode yet (#343).',
+    );
+  }
 
   @override
   TranscriptInterpreter createTranscriptInterpreter() =>
@@ -156,9 +82,12 @@ final class _AntigravityTranscriptInterpreter
     extends JsonLineTranscriptInterpreter {
   final Map<String, RunLogEntry> _stepFirst = <String, RunLogEntry>{};
   final Map<String, StringBuffer> _stepText = <String, StringBuffer>{};
+  final AcpTranscript _acp = AcpTranscript();
 
   @override
   List<TranscriptEntry>? interpretEvent(JsonMap event, RunLogEntry entry) {
+    // Logs stored before the move to ACP hold stream-json events.
+    if (event['jsonrpc'] == '2.0') return _acp.interpret(event, entry);
     return switch (event['event']) {
       'init' => const [],
       'step_update' => _interpretStepUpdate(event['step_update'], entry),

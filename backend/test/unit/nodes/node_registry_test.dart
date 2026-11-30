@@ -24,6 +24,14 @@ final class _NoopProcessRunner implements NodeProcessRunner {
   }) async => const Success(ProcessExecutionResult(exitCode: 0));
 }
 
+final class _FakeProcessLauncher implements DuplexProcessLauncher {
+  const new();
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async =>
+      const FailureResult(NodeExecutionFailure('unused'));
+}
+
 final class _FakePtyRunner implements PtyRunner {
   const new();
 
@@ -90,6 +98,7 @@ void main() {
     setUp(() {
       registry = NodeRegistry.withDefaults(
         processRunner: const _NoopProcessRunner(),
+        acpProcessLauncher: const _FakeProcessLauncher(),
         ptyRunner: const _FakePtyRunner(),
         defaultShellProvider: const PosixShellProvider(),
         resultContract: const _FakeResultContract(),

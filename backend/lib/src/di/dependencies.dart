@@ -33,6 +33,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/shared_agents_skill_installer.dart';
+import 'package:agentic_hive_backend/src/data/nodes/dart_duplex_process_launcher.dart';
 import 'package:agentic_hive_backend/src/data/nodes/dart_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_process_platform.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
@@ -307,6 +308,12 @@ Future<void> registerDependencies(
         processTracker: di<ProcessTreeTracker>(),
       ),
     )
+    ..registerSingleton<DuplexProcessLauncher>(
+      DartDuplexProcessLauncher(
+        platform: di<OsProcessPlatform>(),
+        processTracker: di<ProcessTreeTracker>(),
+      ),
+    )
     ..registerSingleton<PtySessionRegistry>(
       PtySessionRegistry(),
       dispose: (registry) => registry.dispose(),
@@ -375,6 +382,7 @@ Future<void> registerDependencies(
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
         processRunner: di<NodeProcessRunner>(),
+        acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),
         defaultShellProvider: di<DefaultShellProvider>(),
         resultContract: di<ResultContract>(),

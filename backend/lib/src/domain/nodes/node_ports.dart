@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 
@@ -57,6 +59,12 @@ abstract interface class ResultContractSession {
   /// Temporary MCP config JSON file path for harnesses requiring file config,
   /// or `null` when no file is generated.
   String? get mcpConfigPath;
+
+  /// Executable that launches `hive-mcp`, for the `hive` MCP server entry.
+  String get command;
+
+  /// Arguments that launch `hive-mcp` for this attempt.
+  List<String> get arguments;
 
   /// Environment variables containing the `hive-mcp` execution context.
   Map<String, String> get env;
@@ -170,6 +178,34 @@ abstract interface class NodeProcessRunner {
     ProcessInvocation invocation, {
     NodeOutputCallback? onOutput,
   });
+}
+
+/// A running child process whose pipes stay open for a conversation.
+abstract interface class DuplexProcess {
+  /// Standard output of the process.
+  Stream<List<int>> get stdout;
+
+  /// Standard error of the process.
+  Stream<List<int>> get stderr;
+
+  /// Standard input of the process.
+  StreamSink<List<int>> get stdin;
+
+  /// Exit code of the process.
+  Future<int> get exitCode;
+
+  /// Kills the whole process tree; succeeds only once the exit is confirmed
+  /// (ADR 0009). Succeeds at once when the process has already exited.
+  Future<Result<void>> killTree();
+}
+
+/// Port for starting long-lived duplex child processes.
+abstract interface class DuplexProcessLauncher {
+  /// Starts the executable of [invocation] with its arguments, environment and
+  /// working directory, tracked under its run and node ids.
+  ///
+  /// `stdinContent` and `timeout` are ignored: the caller owns both.
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation);
 }
 
 /// Specification for running an interactive pseudo-terminal (PTY) session.
