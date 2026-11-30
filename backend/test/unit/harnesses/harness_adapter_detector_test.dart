@@ -106,20 +106,25 @@ void main() {
       },
     );
 
-    test(
-      'a non-zero exit that prints a version at or above minimum is acpInUse',
-      () async {
-        final detector = ClaudeAgentAcpDetector(
-          executableLocator: _RecordingExecutableLocator({
-            'claude-agent-acp': '/usr/bin/claude-agent-acp',
-          }),
-          processRunner: _RecordingProcessRunner(
-            const ProcessRunResult(exitCode: 1, stdout: '0.113.0', stderr: ''),
+    test('a crashed adapter is outdated and reports no version', () async {
+      final detector = ClaudeAgentAcpDetector(
+        executableLocator: _RecordingExecutableLocator({
+          'claude-agent-acp': '/usr/bin/claude-agent-acp',
+        }),
+        processRunner: _RecordingProcessRunner(
+          const ProcessRunResult(
+            exitCode: 1,
+            stdout: '',
+            stderr: "Error: Cannot find module 'x'\n\nNode.js v24.12.0",
           ),
-        );
-        expect((await detector.detect()).status, HarnessAdapterStatus.acpInUse);
-      },
-    );
+        ),
+      );
+
+      final result = await detector.detect();
+
+      expect(result.status, HarnessAdapterStatus.outdated);
+      expect(result.version, isNull);
+    });
 
     test('probes a Windows .cmd shim with --version exactly once', () async {
       const shim = r'C:\Users\dev\AppData\Roaming\npm\claude-agent-acp.cmd';

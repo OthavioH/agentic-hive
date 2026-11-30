@@ -11,7 +11,8 @@ enum HarnessAdapterStatus {
   notInstalled,
 
   /// The adapter is below the minimum version, or its version cannot be
-  /// confirmed (probe timed out, failed to launch, or printed no version).
+  /// confirmed (probe timed out, failed to launch, exited non-zero, or printed
+  /// no version).
   @JsonValue('outdated')
   outdated,
 }

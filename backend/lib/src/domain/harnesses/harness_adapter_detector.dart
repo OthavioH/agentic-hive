@@ -63,16 +63,13 @@ abstract base class CliHarnessAdapterDetector
     final result = await _processRunner.run(path, const [
       '--version',
     ], timeout: _timeout);
-    if (result.timedOut || result.launchError != null) {
-      return HarnessAdapterDetection(
-        status: HarnessAdapterStatus.outdated,
-        executablePath: path,
-      );
-    }
-
-    // A version printed on a non-zero exit still counts, so the exit code is
-    // ignored.
-    final version = parseSemver('${result.stdout}\n${result.stderr}');
+    // A crashing Node adapter prints the Node version, so only a clean exit
+    // can confirm the adapter version.
+    final failed =
+        result.timedOut || result.launchError != null || result.exitCode != 0;
+    final version = failed
+        ? null
+        : parseSemver('${result.stdout}\n${result.stderr}');
     if (version == null) {
       return HarnessAdapterDetection(
         status: HarnessAdapterStatus.outdated,
