@@ -65,6 +65,11 @@ Future<void> _runSmoke(_Harness harness) async {
       '(${error.message}). Ask the human; never install it or use npx.',
     );
   }
+  // A tear-down also runs on a test Timeout; the body's `finally` does not.
+  addTearDown(() async {
+    await platform.terminateTree(process);
+    await tmp.delete(recursive: true);
+  });
 
   final raw = <AcpRawLine>[];
   final permissions = <AcpPermissionRequest>[];
@@ -177,9 +182,7 @@ Future<void> _runSmoke(_Harness harness) async {
       onTimeout: () => -1,
     );
     stdout.writeln('exitCode: $exitCode');
-    await platform.terminateTree(process);
     await stderrSub.cancel();
     stdout.writeln('stderr:\n$stderrBuffer');
-    await tmp.delete(recursive: true);
   }
 }
