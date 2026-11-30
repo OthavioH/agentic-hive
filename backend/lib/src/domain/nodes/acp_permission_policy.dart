@@ -19,21 +19,28 @@ Map<String, Object?> answerPermission(
 }) {
   final title = request.toolCall['title'];
   final kind = request.toolCall['kind'];
-  final names = <String>{
-    if (title is String) ...[title, title.split('__').last],
-    if (kind is String) kind,
-  }.map((name) => name.toLowerCase()).toSet();
-  bool listed(List<String> tools) =>
-      tools.any((tool) => names.contains(tool.toLowerCase()));
+  final segment = title is String ? title.split('__').last : null;
+  bool listed(List<String> tools, List<Object?> names) => tools.any(
+    (tool) => names.whereType<String>().any(
+      (name) => name.toLowerCase() == tool.toLowerCase(),
+    ),
+  );
+  // A command's title is the command line, so it proves nothing.
+  final isCommand = kind == 'execute';
+  final isToolName = title is String && _toolName.hasMatch(title);
 
+  // Denying matches the last segment of any title; allowing needs a tool name.
   final allow =
-      !listed(deniedTools) &&
+      !listed(deniedTools, [title, kind, segment]) &&
       (fullPermissions ||
-          // A command's title is the command line, so it proves nothing.
-          (kind != 'execute' &&
+          (!isCommand &&
               (_isHiveTool(title) ||
                   _writesOnlyInto(request.toolCall, resultsDir))) ||
-          listed(allowedTools));
+          listed(allowedTools, [
+            title,
+            kind,
+            if (!isCommand && isToolName) segment,
+          ]));
 
   final wanted = allow
       ? <String>['allow_once', if (fullPermissions) 'allow_always']
@@ -48,16 +55,15 @@ Map<String, Object?> answerPermission(
   return AcpPermissionRequest.cancelled();
 }
 
-/// A tool name has no spaces or shell separators; free text that merely
-/// mentions a Hive tool does.
+/// A tool name has no spaces or shell separators; free text does.
 final RegExp _toolName = RegExp(r'^[\w.:/-]+$');
 
-bool _isHiveTool(Object? title) =>
-    title is String &&
-    _toolName.hasMatch(title) &&
-    (title.startsWith('mcp__hive__') ||
-        title.endsWith('report_result') ||
-        title.endsWith('ask_human'));
+/// The whole title, so another server's or a file's `ask_human` does not pass.
+final RegExp _hiveTool = RegExp(
+  r'^(mcp__hive__\w+|(hive[./:])?(report_result|ask_human))$',
+);
+
+bool _isHiveTool(Object? title) => title is String && _hiveTool.hasMatch(title);
 
 bool _writesOnlyInto(Map<String, Object?> toolCall, String? folder) {
   final locations = toolCall['locations'];
