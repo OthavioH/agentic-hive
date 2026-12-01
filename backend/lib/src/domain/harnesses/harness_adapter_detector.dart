@@ -24,6 +24,9 @@ abstract interface class HarnessAdapterDetector {
   /// The harness whose adapter this detector probes.
   HarnessId get harnessId;
 
+  /// Binary name to look up on `PATH` (for example `codex-acp`).
+  String get executableName;
+
   /// The lowest adapter version that supports ACP.
   String get minimumVersion;
 
@@ -47,9 +50,6 @@ abstract base class CliHarnessAdapterDetector
   final ExecutableLocator _executableLocator;
   final ProcessRunner _processRunner;
   final Duration _timeout;
-
-  /// Binary name to look up on `PATH` (for example `codex-acp`).
-  String get executableName;
 
   @override
   Future<HarnessAdapterDetection> detect() async {

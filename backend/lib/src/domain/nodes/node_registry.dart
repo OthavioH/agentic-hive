@@ -1,8 +1,10 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/fan_out_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/human_approval_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
@@ -44,25 +46,47 @@ final class NodeRegistry {
     required ChildRunPort Function() childRuns,
     ProcessTreeKiller? processTreeKiller,
     ExecutionSettingsService Function()? executionSettings,
+    List<HarnessAdapterDetector> adapterDetectors = const [],
   }) {
+    final adapters = {for (final d in adapterDetectors) d.harnessId: d};
     final registry = NodeRegistry();
     registry
-      ..register(
-        NodeDescriptors.claudeCode,
-        () => ClaudeCodeNode(
+      ..register(NodeDescriptors.claudeCode, () {
+        final headless = ClaudeCodeNode(
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
-        ),
-      )
-      ..register(
-        NodeDescriptors.codex,
-        () => CodexNode(
+        );
+        final detector = adapters[HarnessId.claudeCode];
+        if (detector == null) return headless;
+        return HarnessModeNode(
+          acp: ClaudeCodeAcpNode(
+            processLauncher: acpProcessLauncher,
+            resultContract: resultContract,
+            agentPromptResolver: agentPromptResolver,
+          ),
+          headless: headless,
+          adapterDetector: detector,
+        );
+      })
+      ..register(NodeDescriptors.codex, () {
+        final headless = CodexNode(
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
-        ),
-      )
+        );
+        final detector = adapters[HarnessId.codex];
+        if (detector == null) return headless;
+        return HarnessModeNode(
+          acp: CodexAcpNode(
+            processLauncher: acpProcessLauncher,
+            resultContract: resultContract,
+            agentPromptResolver: agentPromptResolver,
+          ),
+          headless: headless,
+          adapterDetector: detector,
+        );
+      })
       ..register(
         NodeDescriptors.geminiCli,
         () => GeminiCliNode(

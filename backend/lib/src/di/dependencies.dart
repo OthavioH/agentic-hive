@@ -381,6 +381,7 @@ Future<void> registerDependencies(
     )
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
+        adapterDetectors: di<List<HarnessAdapterDetector>>(),
         processRunner: di<NodeProcessRunner>(),
         acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),

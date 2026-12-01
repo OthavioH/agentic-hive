@@ -1,9 +1,11 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/fan_out_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/human_approval_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -13,6 +15,23 @@ import 'package:agentic_hive_backend/src/domain/nodes/terminal_harness_node.dart
 import 'package:agentic_hive_backend/src/domain/nodes/validator_nodes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
+
+final class _Detector implements HarnessAdapterDetector {
+  const new(this.harnessId);
+
+  @override
+  final HarnessId harnessId;
+
+  @override
+  String get executableName => 'adapter';
+
+  @override
+  String get minimumVersion => '1.0.0';
+
+  @override
+  Future<HarnessAdapterDetection> detect() async =>
+      const HarnessAdapterDetection(status: HarnessAdapterStatus.notInstalled);
+}
 
 final class _NoopProcessRunner implements NodeProcessRunner {
   const new();
@@ -105,6 +124,36 @@ void main() {
         approvalPort: const _FakeHumanApprovalPort(),
         agentPromptResolver: const _FakeAgentPromptResolver(),
         childRuns: () => const _FakeChildRunPort(),
+      );
+    });
+
+    test('wraps Claude Code and Codex in a mode node with detectors', () {
+      final withAdapters = NodeRegistry.withDefaults(
+        processRunner: const _NoopProcessRunner(),
+        acpProcessLauncher: const _FakeProcessLauncher(),
+        ptyRunner: const _FakePtyRunner(),
+        defaultShellProvider: const PosixShellProvider(),
+        resultContract: const _FakeResultContract(),
+        approvalPort: const _FakeHumanApprovalPort(),
+        agentPromptResolver: const _FakeAgentPromptResolver(),
+        childRuns: () => const _FakeChildRunPort(),
+        adapterDetectors: const [
+          _Detector(HarnessId.claudeCode),
+          _Detector(HarnessId.codex),
+        ],
+      );
+
+      expect(
+        withAdapters.create(NodeTypeId.claudeCode).valueOrNull,
+        isA<HarnessModeNode>()
+            .having((n) => n.acp, 'acp', isA<ClaudeCodeAcpNode>())
+            .having((n) => n.headless, 'headless', isA<ClaudeCodeNode>()),
+      );
+      expect(
+        withAdapters.create(NodeTypeId.codex).valueOrNull,
+        isA<HarnessModeNode>()
+            .having((n) => n.acp, 'acp', isA<CodexAcpNode>())
+            .having((n) => n.headless, 'headless', isA<CodexNode>()),
       );
     });
 

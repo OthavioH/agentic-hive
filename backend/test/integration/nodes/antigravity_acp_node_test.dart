@@ -257,6 +257,12 @@ void main() {
     final prompt = jsonEncode(recorded('prompt.json'));
     expect(prompt, contains('PROMPT MARKER'));
     expect(prompt, contains('Do not use native question tools'));
+    expect(
+      (recorded('session_new.json')! as Map).containsKey(
+        'additionalDirectories',
+      ),
+      isFalse,
+    );
     expect((recorded('session_new.json')! as Map)['mcpServers'], [
       {
         'name': 'hive',

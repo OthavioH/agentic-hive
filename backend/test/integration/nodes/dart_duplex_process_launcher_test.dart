@@ -159,6 +159,45 @@ void main() {
     expect((await process.killTree()).isSuccess, isTrue);
   });
 
+  test('killTree ends the whole tree behind an npm-style .cmd shim', () async {
+    final scenario = writeScenario(folder, {
+      'steps': [
+        {'spawnChild': true},
+        {
+          'respond': {'stopReason': 'end_turn'},
+        },
+      ],
+    });
+    final shim = File(p.join(folder.path, 'fake-agent.cmd'))
+      ..writeAsStringSync(
+        '@echo off\r\n'
+        '"${Platform.resolvedExecutable}" '
+        '"${p.absolute('test', 'support', 'fake_acp_agent.dart')}" %*\r\n',
+      );
+    final process = (await const DartDuplexProcessLauncher().start(
+      ProcessInvocation(
+        executable: shim.path,
+        arguments: <String>[scenario],
+        workingDirectory: folder.path,
+        nodeId: 'n',
+      ),
+    )).valueOrNull!;
+    addTearDown(process.killTree);
+    process.stdin.add(
+      utf8.encode('${jsonEncode({'id': 1, 'method': 'session/prompt'})}\n'),
+    );
+    await process.stdout.first;
+    final child = int.parse(
+      File(p.join(folder.path, 'child.pid')).readAsStringSync(),
+    );
+    expect(isProcessAlive(child), isTrue);
+
+    expect((await process.killTree()).isSuccess, isTrue);
+
+    await process.exitCode;
+    expect(isProcessAlive(child), isFalse);
+  }, testOn: 'windows');
+
   test('killTree fails when the exit cannot be confirmed', () async {
     final platform = _NoKillPlatform();
     final process = (await DartDuplexProcessLauncher(
