@@ -18,6 +18,14 @@ abstract interface class SettingsRemoteDataSource {
   /// Calls `PUT /api/v1/settings`.
   Future<Result<AppSettings>> updateSettings(UpdateSettingsRequest request);
 
+  /// Calls `GET /api/v1/settings/execution`.
+  Future<Result<ExecutionSettings>> getExecutionSettings();
+
+  /// Calls `PUT /api/v1/settings/execution`; null fields are omitted.
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  );
+
   /// Stream of [AppSettings] emitted by `settings.updated` WebSocket messages.
   Stream<AppSettings> watchSettingsUpdates();
 }
@@ -29,19 +37,41 @@ final class SettingsRemoteDataSourceImpl implements SettingsRemoteDataSource {
   const new({required this._client, required this._wsMessages});
 
   static const String _settingsPath = '/api/v1/settings';
+  static const String _executionPath = '/api/v1/settings/execution';
 
   final BackendClient _client;
   final Stream<WsEnvelope> _wsMessages;
 
   @override
-  Future<Result<AppSettings>> getSettings() =>
-      _decode(_client.sendJsonRequest('GET', _settingsPath));
+  Future<Result<AppSettings>> getSettings() => _decode(
+    _client.sendJsonRequest('GET', _settingsPath),
+    AppSettings.fromJson,
+    'settings',
+  );
 
   @override
   Future<Result<AppSettings>> updateSettings(UpdateSettingsRequest request) =>
       _decode(
         _client.sendJsonRequest('PUT', _settingsPath, body: request.toJson()),
+        AppSettings.fromJson,
+        'settings',
       );
+
+  @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() => _decode(
+    _client.sendJsonRequest('GET', _executionPath),
+    ExecutionSettings.fromJson,
+    'execution settings',
+  );
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) => _decode(
+    _client.sendJsonRequest('PUT', _executionPath, body: settings.toJson()),
+    ExecutionSettings.fromJson,
+    'execution settings',
+  );
 
   @override
   Stream<AppSettings> watchSettingsUpdates() => _wsMessages
@@ -59,23 +89,23 @@ final class SettingsRemoteDataSourceImpl implements SettingsRemoteDataSource {
         ),
       );
 
-  Future<Result<AppSettings>> _decode(Future<Result<JsonMap>> request) async {
+  Future<Result<T>> _decode<T>(
+    Future<Result<JsonMap>> request,
+    T Function(JsonMap json) fromJson,
+    String payloadName,
+  ) async {
     final result = await request;
-    return switch (result) {
-      FailureResult<JsonMap>(:final failure) => FailureResult<AppSettings>(
-        failure,
-      ),
-      Success<JsonMap>(:final value) => _parseSettings(value),
-    };
-  }
-
-  Result<AppSettings> _parseSettings(JsonMap json) {
-    try {
-      return Success<AppSettings>(AppSettings.fromJson(json));
-    } on FormatException catch (error) {
-      return FailureResult<AppSettings>(
-        BackendFailure('Malformed settings payload: ${error.message}'),
-      );
+    switch (result) {
+      case FailureResult<JsonMap>(:final failure):
+        return FailureResult<T>(failure);
+      case Success<JsonMap>(:final value):
+        try {
+          return Success<T>(fromJson(value));
+        } on FormatException catch (error) {
+          return FailureResult<T>(
+            BackendFailure('Malformed $payloadName payload: ${error.message}'),
+          );
+        }
     }
   }
 }

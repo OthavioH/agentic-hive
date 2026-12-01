@@ -54,9 +54,11 @@ import 'package:agentic_hive_frontend/domain/runs/use_cases/send_pty_input.dart'
 import 'package:agentic_hive_frontend/domain/runs/use_cases/start_run.dart';
 import 'package:agentic_hive_frontend/domain/runs/use_cases/subscribe_pty.dart';
 import 'package:agentic_hive_frontend/domain/runs/use_cases/unsubscribe_pty.dart';
+import 'package:agentic_hive_frontend/domain/settings/get_execution_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/get_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/pick_directory.dart';
 import 'package:agentic_hive_frontend/domain/settings/pick_file.dart';
+import 'package:agentic_hive_frontend/domain/settings/update_execution_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/update_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/watch_settings_updates.dart';
 import 'package:agentic_hive_frontend/domain/skills/acknowledge_outdated_version_use_case.dart';
@@ -353,6 +355,16 @@ GetSettings getSettings(Ref ref) =>
 @riverpod
 UpdateSettings updateSettings(Ref ref) =>
     UpdateSettings(ref.watch(settingsRepositoryProvider));
+
+/// Provides [GetExecutionSettings].
+@riverpod
+GetExecutionSettings getExecutionSettings(Ref ref) =>
+    GetExecutionSettings(ref.watch(settingsRepositoryProvider));
+
+/// Provides [UpdateExecutionSettings].
+@riverpod
+UpdateExecutionSettings updateExecutionSettings(Ref ref) =>
+    UpdateExecutionSettings(ref.watch(settingsRepositoryProvider));
 
 /// Provides [WatchSettingsUpdates].
 @riverpod

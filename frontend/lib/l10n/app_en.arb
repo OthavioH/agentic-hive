@@ -3164,6 +3164,27 @@
   "@workspaceSettingsIsolationWorktree": {
     "description": "Segment for the worktree isolation mode."
   },
+  "workspaceSettingsFullPermissionsLabel": "Full permissions",
+  "@workspaceSettingsFullPermissionsLabel": {
+    "description": "Label of the workspace full permissions override."
+  },
+  "workspaceSettingsFullPermissionsInherit": "Inherit ({global})",
+  "@workspaceSettingsFullPermissionsInherit": {
+    "description": "Segment that follows the global full permissions value, which is shown in parentheses.",
+    "placeholders": {
+      "global": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceSettingsFullPermissionsOn": "On",
+  "@workspaceSettingsFullPermissionsOn": {
+    "description": "Segment that turns full permissions on."
+  },
+  "workspaceSettingsFullPermissionsOff": "Off",
+  "@workspaceSettingsFullPermissionsOff": {
+    "description": "Segment that turns full permissions off."
+  },
   "workspaceSettingsInheritedValue": "Inherited: {value}",
   "@workspaceSettingsInheritedValue": {
     "description": "Shows the global value a setting falls back to.",
@@ -3805,6 +3826,18 @@
   "settingsAutoInstallSkillsLabel": "Install the skill automatically for new harnesses",
   "@settingsAutoInstallSkillsLabel": {
     "description": "Label for the Settings switch controlling automatic skill installation."
+  },
+  "settingsSectionPermissions": "Permissions",
+  "@settingsSectionPermissions": {
+    "description": "Title of the Settings section about harness permissions."
+  },
+  "settingsFullPermissionsLabel": "Full permissions",
+  "@settingsFullPermissionsLabel": {
+    "description": "Label of the global full permissions switch in Settings."
+  },
+  "settingsFullPermissionsHelp": "Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).",
+  "@settingsFullPermissionsHelp": {
+    "description": "Helper text under the global full permissions switch in Settings."
   },
   "settingsAutoInstallSkillsHelp": "The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.",
   "@settingsAutoInstallSkillsHelp": {
