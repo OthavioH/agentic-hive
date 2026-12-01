@@ -62,6 +62,13 @@ abstract base class AcpHarnessNode extends HarnessNode {
     String? attachmentsDir,
   });
 
+  /// Folders sent as `session/new` `additionalDirectories`; empty when the
+  /// launch arguments already grant them (`--add-dir`).
+  List<String> buildAdditionalDirectories({
+    String? resultsDir,
+    String? attachmentsDir,
+  }) => const <String>[];
+
   /// Values of the `mode` config option that skip permission requests.
   Set<String> get bypassModeIds;
 
@@ -194,6 +201,10 @@ abstract base class AcpHarnessNode extends HarnessNode {
               env: environment,
             ),
         ],
+        additionalDirectories: buildAdditionalDirectories(
+          resultsDir: directories.resultsDir,
+          attachmentsDir: directories.attachmentsDir,
+        ),
         timeout: timeoutSeconds != null
             ? Duration(seconds: timeoutSeconds)
             : null,
@@ -236,6 +247,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
     required String workingDirectory,
     required String prompt,
     required List<AcpStdioMcpServer> mcpServers,
+    required List<String> additionalDirectories,
     required Duration? timeout,
     required Future<void> stop,
   }) async {
@@ -250,6 +262,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
       final session = await client.newSession(
         cwd: workingDirectory,
         mcpServers: mcpServers,
+        additionalDirectories: additionalDirectories,
       );
       sessionId = session.sessionId;
       await _applyModelAndEffort(context, client, session, config);

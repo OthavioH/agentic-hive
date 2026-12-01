@@ -614,6 +614,9 @@ final class _FakeAdapterDetector implements HarnessAdapterDetector {
   int calls = 0;
 
   @override
+  String get executableName => 'claude-agent-acp';
+
+  @override
   String get minimumVersion => '0.113.0';
 
   @override

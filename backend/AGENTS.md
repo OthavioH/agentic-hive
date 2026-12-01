@@ -45,7 +45,7 @@ Existing infrastructure folders (`server/`, `config/`, `logging/`, `db/`, `http/
 
 **Error handling:** A sealed `Result<T>` (`Success` / `Failure`) and the base `Failure` hierarchy live in `lib/src/core/`. Domain services return `Result`; `api/` maps `Failure` to the shared `ApiError` with codes from `ApiErrorCode`. Exceptions are reserved for bugs.
 
-**Nodes and harnesses (ADR 0006):** Every node extends `Node`. Agent nodes extend the abstract `HarnessNode` template method, with one subclass per harness (`ClaudeCodeNode`, `CodexNode`, `GeminiCliNode`, `AntigravityNode`, `TerminalHarnessNode`) implementing only invocation building and output interpretation; validators extend `ValidatorNode`. Node types live in a registry, and the engine never switches on node type.
+**Nodes and harnesses (ADR 0006):** Every node extends `Node`. Agent nodes extend the abstract `HarnessNode` template method, with one subclass per harness (`ClaudeCodeNode`, `CodexNode`, `GeminiCliNode`, `AntigravityNode`, `TerminalHarnessNode`) implementing only invocation building and output interpretation; validators extend `ValidatorNode`. `ClaudeCodeNode`/`CodexNode` (headless) and `ClaudeCodeAcpNode`/`CodexAcpNode` (ACP) are combined by `HarnessModeNode`, which picks the harness mode per attempt from the harness adapter detection (ADR 0033). Node types live in a registry, and the engine never switches on node type.
 
 ## Dependency injection
 
