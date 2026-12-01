@@ -35,6 +35,7 @@ final class NodeRegistry {
   /// created, so they can be registered after the registry.
   factory withDefaults({
     required NodeProcessRunner processRunner,
+    required DuplexProcessLauncher acpProcessLauncher,
     required PtyRunner ptyRunner,
     required DefaultShellProvider defaultShellProvider,
     required ResultContract resultContract,
@@ -73,7 +74,7 @@ final class NodeRegistry {
       ..register(
         NodeDescriptors.antigravity,
         () => AntigravityNode(
-          processRunner: processRunner,
+          processLauncher: acpProcessLauncher,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
         ),

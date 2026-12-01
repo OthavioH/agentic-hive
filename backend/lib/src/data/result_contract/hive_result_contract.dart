@@ -50,10 +50,10 @@ final class HiveResultContractSession implements ResultContractSession {
   @override
   String get resultFilePath => resultJsonPath;
 
-  /// Command executable to launch `hive-mcp`.
+  @override
   final String command;
 
-  /// Full CLI arguments for `hive-mcp`.
+  @override
   final List<String> arguments;
 
   /// Environment variables containing the `hive-mcp` execution context.

@@ -73,6 +73,12 @@ final class _FakeResultContractSession implements ResultContractSession {
   String? get mcpConfigPath => null;
 
   @override
+  String get command => 'hive-mcp';
+
+  @override
+  List<String> get arguments => const <String>[];
+
+  @override
   Map<String, String> get env => const <String, String>{};
 
   @override
@@ -298,29 +304,6 @@ void main() {
     expect(args, isNot(contains('high')));
   });
 
-  test('antigravity: --model and --effort', () {
-    final node = AntigravityNode(
-      processRunner: processRunner,
-      resultContract: resultContract,
-      agentPromptResolver: agentPromptResolver,
-    );
-    final args = node
-        .buildInvocation(
-          config: const HarnessNodeConfig(
-            additionalInstructions: 'x',
-            model: 'agy-model',
-            effort: 'medium',
-          ),
-          workingDirectory: '/tmp/w',
-          prompt: 'p',
-        )
-        .arguments;
-    expect(
-      args,
-      containsAllInOrder(['--model', 'agy-model', '--effort', 'medium']),
-    );
-  });
-
   test(
     'T-B1 each subclass translates exactly the fields its descriptor declares',
     () {
@@ -336,11 +319,6 @@ void main() {
           agentPromptResolver: agentPromptResolver,
         ),
         GeminiCliNode(
-          processRunner: processRunner,
-          resultContract: resultContract,
-          agentPromptResolver: agentPromptResolver,
-        ),
-        AntigravityNode(
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,

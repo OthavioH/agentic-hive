@@ -8,7 +8,7 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-final class _StubProcessRunner implements NodeProcessRunner {
+final class _StubProcessLauncher implements DuplexProcessLauncher {
   const new();
 
   @override
@@ -30,7 +30,7 @@ final class _StubAgentPromptResolver implements AgentPromptResolver {
 }
 
 AntigravityNode _buildNode() => const AntigravityNode(
-  processRunner: _StubProcessRunner(),
+  processLauncher: _StubProcessLauncher(),
   resultContract: _StubResultContract(),
   agentPromptResolver: _StubAgentPromptResolver(),
 );
@@ -52,7 +52,246 @@ RunLogEntry _entry({
   offset: offset,
 );
 
+/// The incoming lines of the ACP fixture, as stored stdout entries.
+List<RunLogEntry> _loadAcpFixture() {
+  final messages = File(p.join('test', 'fixtures', 'acp', 'antigravity.jsonl'))
+      .readAsLinesSync()
+      .map((line) => jsonDecode(line) as JsonMap)
+      .where((line) => line['direction'] == 'incoming')
+      .toList();
+  return [
+    for (final (index, line) in messages.indexed)
+      _entry(offset: index + 1, chunk: jsonEncode(line['message'])),
+  ];
+}
+
+RunLogEntry _update(int offset, JsonMap update) => _entry(
+  offset: offset,
+  chunk: jsonEncode({
+    'jsonrpc': '2.0',
+    'method': 'session/update',
+    'params': {'sessionId': 's', 'update': update},
+  }),
+);
+
+JsonMap _chunk(String kind, String text) => {
+  'sessionUpdate': kind,
+  'content': {'type': 'text', 'text': text},
+};
+
 void main() {
+  group('Antigravity ACP transcript', () {
+    test('interprets the ACP fixture', () {
+      final transcript = buildTranscript(
+        _buildNode().createTranscriptInterpreter(),
+        _loadAcpFixture(),
+      );
+
+      expect(
+        transcript.whereType<TranscriptThinking>().single.text,
+        'Plan the smoke file.',
+      );
+      expect(
+        transcript.whereType<TranscriptPlainText>().map((e) => e.text),
+        contains(
+          'Plan:\n- [pending] Create smoke.txt\n'
+          '- [pending] Report the result through hive',
+        ),
+      );
+      final calls = transcript.whereType<TranscriptToolCall>().toList();
+      expect(calls.map((c) => (c.name, c.callId)), [
+        ('Write smoke.txt', 'call-1'),
+        ('report_result', 'call-2'),
+      ]);
+      expect(calls.first.input['content'], 'ok');
+      final results = transcript.whereType<TranscriptToolResult>();
+      expect(results.map((r) => (r.id, r.callId, r.isError)), [
+        ('${calls.first.id}.1', 'call-1', false),
+        ('${calls.last.id}.1', 'call-2', false),
+      ]);
+      expect(
+        transcript.whereType<TranscriptAgentMessage>().single.text,
+        'Done. smoke.txt contains ok.',
+      );
+      final done = transcript.last as TranscriptFinalResult;
+      expect(
+        (done.status, done.inputTokens, done.outputTokens),
+        ('end_turn', 1200, 180),
+      );
+    });
+
+    test('folding incrementally equals buildTranscript', () {
+      final entries = _loadAcpFixture();
+      final interpreter = _buildNode().createTranscriptInterpreter();
+      final byId = <String, TranscriptEntry>{};
+      for (final entry in entries) {
+        for (final item in interpreter.interpret(entry)) {
+          byId[item.id] = item;
+        }
+      }
+
+      expect(
+        byId.values.toList(),
+        buildTranscript(_buildNode().createTranscriptInterpreter(), entries),
+      );
+    });
+
+    test('merges consecutive chunks, and any other update ends the run', () {
+      final transcript = buildTranscript(
+        _buildNode().createTranscriptInterpreter(),
+        [
+          _update(1, _chunk('agent_message_chunk', 'Hel')),
+          _update(2, _chunk('agent_message_chunk', 'lo')),
+          _update(3, _chunk('agent_thought_chunk', 'hm')),
+          _update(4, _chunk('agent_message_chunk', 'Bye')),
+          _update(5, {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 't',
+            'kind': 'read',
+          }),
+          _update(6, _chunk('agent_message_chunk', '!')),
+        ],
+      );
+
+      expect(
+        transcript.whereType<TranscriptAgentMessage>().map(
+          (m) => (m.id, m.lastOffset, m.text),
+        ),
+        [('1', 2, 'Hello'), ('4', 4, 'Bye'), ('6', 6, '!')],
+      );
+      expect(transcript.whereType<TranscriptThinking>().single.text, 'hm');
+      expect(transcript.whereType<TranscriptToolCall>().single.name, 'read');
+    });
+
+    test('shows nothing for a run of chunks without text', () {
+      final interpreter = _buildNode().createTranscriptInterpreter();
+
+      expect(
+        interpreter.interpret(
+          _update(1, {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'image'},
+          }),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('keeps name and input, and shows tool output and failures', () {
+      final transcript = buildTranscript(
+        _buildNode().createTranscriptInterpreter(),
+        [
+          _update(1, {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'a',
+            'title': 'Read',
+            'rawInput': {'path': 'x'},
+          }),
+          _update(2, {
+            'sessionUpdate': 'tool_call_update',
+            'toolCallId': 'a',
+            'status': 'completed',
+            'rawOutput': {'size': 1},
+          }),
+          _update(3, {'sessionUpdate': 'tool_call', 'toolCallId': 'b'}),
+          _update(4, {
+            'sessionUpdate': 'tool_call_update',
+            'toolCallId': 'b',
+            'status': 'failed',
+            'content': [
+              {
+                'type': 'content',
+                'content': {'type': 'text', 'text': 'denied'},
+              },
+            ],
+          }),
+          _update(5, {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'c',
+            'status': 'completed',
+            'rawOutput': 'plain',
+          }),
+        ],
+      );
+
+      expect(transcript, const <TranscriptEntry>[
+        TranscriptEntry.toolCall(
+          id: '1',
+          firstOffset: 1,
+          lastOffset: 2,
+          name: 'Read',
+          input: {'path': 'x'},
+          callId: 'a',
+        ),
+        TranscriptEntry.toolResult(
+          id: '1.1',
+          firstOffset: 1,
+          lastOffset: 2,
+          output: '{"size":1}',
+          callId: 'a',
+        ),
+        TranscriptEntry.toolCall(
+          id: '3',
+          firstOffset: 3,
+          lastOffset: 4,
+          name: 'tool',
+          callId: 'b',
+        ),
+        TranscriptEntry.toolResult(
+          id: '3.1',
+          firstOffset: 3,
+          lastOffset: 4,
+          output: 'denied',
+          callId: 'b',
+          isError: true,
+        ),
+        TranscriptEntry.toolCall(
+          id: '5',
+          firstOffset: 5,
+          lastOffset: 5,
+          name: 'tool',
+          callId: 'c',
+        ),
+        TranscriptEntry.toolResult(
+          id: '5.1',
+          firstOffset: 5,
+          lastOffset: 5,
+          output: 'plain',
+          callId: 'c',
+        ),
+      ]);
+    });
+
+    test('hides usage and command updates, and shows the rest as text', () {
+      final interpreter = _buildNode().createTranscriptInterpreter();
+
+      for (final update in <JsonMap>[
+        {'sessionUpdate': 'usage_update', 'used': 1, 'size': 2},
+        {
+          'sessionUpdate': 'available_commands_update',
+          'availableCommands': <Object?>[],
+        },
+      ]) {
+        expect(interpreter.interpret(_update(1, update)), isEmpty);
+      }
+      expect(
+        interpreter.interpret(_update(2, {'sessionUpdate': 'new_kind'})).single,
+        isA<TranscriptPlainText>(),
+      );
+      expect(
+        interpreter
+            .interpret(
+              _entry(
+                offset: 3,
+                chunk: '{"jsonrpc":"2.0","id":1,"method":"x/y"}',
+              ),
+            )
+            .single,
+        isA<TranscriptPlainText>(),
+      );
+    });
+  });
+
   group('AntigravityNode.createTranscriptInterpreter', () {
     test('returns a distinct non-PlainTextTranscriptInterpreter each call', () {
       final node = _buildNode();

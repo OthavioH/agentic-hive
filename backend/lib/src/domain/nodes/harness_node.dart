@@ -256,11 +256,30 @@ abstract base class HarnessNode extends Node {
     required String prompt,
     String? mcpConfigPath,
     String? resultFilePath,
+    String? mcpCommand,
+    List<String> mcpArguments = const <String>[],
     Future<ResultContractReport>? onMcpReportAccepted,
     Map<String, String> environment = const <String, String>{},
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
   });
+
+  /// The folders outside the workspace the harness must reach: the one for
+  /// the result file and the one holding the Run attachments.
+  ({String? resultsDir, String? attachmentsDir}) accessDirectories(
+    NodeExecutionContext context,
+    String? resultFilePath,
+  ) {
+    final resultPath = resultFilePath ?? context.resultJsonPath;
+    return (
+      resultsDir: resultPath != null && resultPath.isNotEmpty
+          ? p.dirname(resultPath)
+          : null,
+      attachmentsDir: context.runAttachments.isEmpty
+          ? null
+          : p.dirname(context.runAttachments.first.path),
+    );
+  }
 
   /// Interprets stdout/stderr from [result] to detect auth/quota failures and
   /// extract structured metadata.
@@ -327,6 +346,8 @@ abstract base class HarnessNode extends Node {
         prompt: prompt,
         mcpConfigPath: session.mcpConfigPath,
         resultFilePath: session.resultFilePath,
+        mcpCommand: session.command,
+        mcpArguments: session.arguments,
         onMcpReportAccepted: session.onMcpReportAccepted,
         environment: session.env,
         allowedTools: resolvedAgent?.allowedTools ?? const <String>[],
@@ -403,7 +424,7 @@ abstract base class HarnessNode extends Node {
 }
 
 /// Template Method base for headless CLI harness nodes (`claude`, `codex`,
-/// `gemini`, `agy`).
+/// `gemini`).
 abstract base class HeadlessHarnessNode extends HarnessNode {
   /// Creates a headless harness node.
   const new({
@@ -467,20 +488,15 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     required String prompt,
     String? mcpConfigPath,
     String? resultFilePath,
+    String? mcpCommand,
+    List<String> mcpArguments = const <String>[],
     Future<ResultContractReport>? onMcpReportAccepted,
     Map<String, String> environment = const <String, String>{},
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
   }) {
     final config = HarnessNodeConfig.fromJson(context.config);
-    final effectiveResultPath = resultFilePath ?? context.resultJsonPath;
-    final resultsDir =
-        effectiveResultPath != null && effectiveResultPath.isNotEmpty
-        ? p.dirname(effectiveResultPath)
-        : null;
-    final attachmentsDir = context.runAttachments.isEmpty
-        ? null
-        : p.dirname(context.runAttachments.first.path);
+    final directories = accessDirectories(context, resultFilePath);
     final invocation = buildInvocation(
       config: config,
       workingDirectory: workingDirectory,
@@ -488,8 +504,8 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
       mcpConfigPath: mcpConfigPath,
       environment: environment,
       fullPermissions: context.fullPermissions,
-      resultsDir: resultsDir,
-      attachmentsDir: attachmentsDir,
+      resultsDir: directories.resultsDir,
+      attachmentsDir: directories.attachmentsDir,
       allowedTools: allowedTools,
       deniedTools: deniedTools,
       runId: context.runId,

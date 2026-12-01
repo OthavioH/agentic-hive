@@ -12,6 +12,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  acp_client:
+    path: ../packages/acp_client
   agentic_hive_shared:
     path: ../shared
   args: ^2.7.0
@@ -31,8 +33,6 @@ dependencies:
   yaml: ^3.1.4
 
 dev_dependencies:
-  acp_client:
-    path: ../packages/acp_client
   # Pinned <2.17.0 for compatibility with widgetbook_generator ^3.24.0
   # (which requires build ^4.0.0).
   build_runner: ">=2.16.1 <2.17.0"

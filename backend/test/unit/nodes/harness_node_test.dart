@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
@@ -35,6 +34,14 @@ final class _FakeProcessRunner implements NodeProcessRunner {
     lastInvocation = invocation;
     return Success(result);
   }
+}
+
+final class _UnusedProcessLauncher implements DuplexProcessLauncher {
+  const new();
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async =>
+      const FailureResult(NodeExecutionFailure('unused'));
 }
 
 final class _FakePtyRunner implements PtyRunner {
@@ -106,6 +113,12 @@ final class _FakeResultContractSession implements ResultContractSession {
 
   @override
   String? get mcpConfigPath => null;
+
+  @override
+  String get command => 'hive-mcp';
+
+  @override
+  List<String> get arguments => const <String>[];
 
   @override
   Map<String, String> get env => const <String, String>{};
@@ -442,87 +455,6 @@ void main() {
     });
 
     test(
-      'AntigravityNode invokes agy stream-json with NDJSON user event on stdin',
-      () async {
-        final node = AntigravityNode(
-          processRunner: processRunner,
-          resultContract: resultContract,
-          agentPromptResolver: agentResolver,
-        );
-
-        final result = await node.execute(
-          _context(
-            config: const {
-              'additionalInstructions': 'Implement feature X',
-              'extraArgs': ['--model', 'gemini-3-pro'],
-            },
-          ),
-        );
-        expect(result.isSuccess, isTrue);
-        final invocation = processRunner.lastInvocation!;
-        expect(invocation.executable, 'agy');
-        expect(invocation.arguments, [
-          '--input-format',
-          'stream-json',
-          '--output-format',
-          'stream-json',
-          '--mode',
-          'accept-edits',
-          '--model',
-          'gemini-3-pro',
-        ]);
-        expect(
-          invocation.arguments.join(' '),
-          isNot(contains('Implement feature X')),
-        );
-        expect(invocation.stdinContent, endsWith('\n'));
-
-        final payload =
-            jsonDecode(invocation.stdinContent!.trim()) as Map<String, Object?>;
-        expect(payload['event'], 'user');
-        final message = payload['message']! as Map<String, Object?>;
-        expect(message['role'], 'user');
-        expect(message['content'], contains('Implement feature X'));
-      },
-    );
-
-    test('AntigravityNode handles stream-json events without bypassing the '
-        'result contract', () async {
-      const streamJsonStdout = '''
-{"event":"init","conversation_id":"c1","init":{"cwd":"/tmp/ws","tools":["run_command","view_file"],"permission_mode":"request-review"}}
-{"event":"step_update","step_update":{"conversation_id":"c1","step_index":0,"state":"DONE","step_type":"user_input"}}
-{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"OK"}}
-{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"OK"}}
-''';
-      final runner = _FakeProcessRunner(
-        const ProcessExecutionResult(exitCode: 0, stdout: streamJsonStdout),
-      );
-      final node = AntigravityNode(
-        processRunner: runner,
-        resultContract: _FakeResultContract(),
-        agentPromptResolver: agentResolver,
-      );
-
-      final missingReportResult = await node.execute(_context());
-      expect(missingReportResult.isFailure, isTrue);
-      expect(
-        missingReportResult.failureOrNull,
-        isA<NodeExecutionFailure>().having(
-          (f) => f.message,
-          'message',
-          contains('Exited 0 without report.'),
-        ),
-      );
-
-      final analysis = node.parseOutput(
-        const ProcessExecutionResult(exitCode: 1, stdout: streamJsonStdout),
-      );
-      expect(analysis.isAuthenticationError, isFalse);
-      expect(analysis.isRateLimitError, isFalse);
-      expect(analysis.metadata, isEmpty);
-    });
-
-    test(
       'exit code 0 without ResultContract report is a failure (ADR 0003)',
       () async {
         resultContract.report = null;
@@ -658,15 +590,6 @@ void main() {
       final geminiResult = await gemini.execute(_context());
       expect(geminiResult.isSuccess, isTrue);
       expect(geminiResult.valueOrNull!.outputLabel, NodeOutput.onSuccess);
-
-      final agy = AntigravityNode(
-        processRunner: processRunner,
-        resultContract: resultContract,
-        agentPromptResolver: agentResolver,
-      );
-      final agyResult = await agy.execute(_context());
-      expect(agyResult.isSuccess, isTrue);
-      expect(agyResult.valueOrNull!.outputLabel, NodeOutput.onSuccess);
     });
   });
 
@@ -878,62 +801,6 @@ void main() {
       expect(offArgs, containsAllInOrder(['--approval-mode', 'auto_edit']));
       expect(warnings.where((w) => w.contains('denied_tools')), hasLength(1));
     });
-
-    test(
-      'AntigravityNode applies full permissions bypass, off accept-edits mode, '
-      'results dir, extraArgs last, and logs unsupported tool lists once '
-      'per run',
-      () async {
-        final warnings = <String>[];
-        final sub = Logger.root.onRecord.listen((record) {
-          if (record.level >= Level.WARNING) {
-            warnings.add(record.message);
-          }
-        });
-        addTearDown(sub.cancel);
-
-        final node = AntigravityNode(
-          processRunner: processRunner,
-          resultContract: resultContract,
-          agentPromptResolver: policyAgentResolver,
-        );
-
-        await node.execute(
-          _context(
-            runId: 'agy-policy-run-1',
-            fullPermissions: true,
-            resultJsonPath: resultJsonPath,
-            config: const {
-              'agentId': 'sweeper',
-              'extraArgs': ['--model', 'gemini-3-pro'],
-            },
-          ),
-        );
-
-        final onArgs = processRunner.lastInvocation!.arguments;
-        expect(onArgs, contains('--dangerously-skip-permissions'));
-        expect(onArgs, containsAllInOrder(['--add-dir', resultsDir]));
-        expect(onArgs.sublist(onArgs.length - 2), ['--model', 'gemini-3-pro']);
-
-        await node.execute(
-          _context(
-            runId: 'agy-policy-run-1',
-            resultJsonPath: resultJsonPath,
-            config: const {'agentId': 'sweeper'},
-          ),
-        );
-
-        final offArgs = processRunner.lastInvocation!.arguments;
-        expect(offArgs, isNot(contains('--dangerously-skip-permissions')));
-        expect(offArgs, containsAllInOrder(['--mode', 'accept-edits']));
-        expect(offArgs, containsAllInOrder(['--add-dir', resultsDir]));
-        expect(
-          warnings.where((w) => w.contains('allowed_tools')),
-          hasLength(1),
-        );
-        expect(warnings.where((w) => w.contains('denied_tools')), hasLength(1));
-      },
-    );
   });
 
   group('Headless harness flags follow fullPermissions only', () {
@@ -973,15 +840,6 @@ void main() {
             ),
             on: ['--approval-mode', 'yolo'],
             off: ['--approval-mode', 'auto_edit'],
-          ),
-          'AntigravityNode': (
-            build: () => AntigravityNode(
-              processRunner: processRunner,
-              resultContract: resultContract,
-              agentPromptResolver: agentResolver,
-            ),
-            on: ['--dangerously-skip-permissions'],
-            off: ['--mode', 'accept-edits'],
           ),
         };
 
@@ -1427,26 +1285,6 @@ void main() {
       args = processRunner.lastInvocation!.arguments;
       expect(args, isNot(contains(attachmentsDir)));
     });
-
-    test(
-      'AntigravityNode adds --add-dir for attachmentsDir only when present',
-      () async {
-        final node = AntigravityNode(
-          processRunner: processRunner,
-          resultContract: resultContract,
-          agentPromptResolver: agentResolver,
-        );
-
-        await node.execute(_context(runAttachments: attachments));
-        var args = processRunner.lastInvocation!.arguments;
-        expect(args, containsAllInOrder(['--add-dir', attachmentsDir]));
-        expect(args, isNot(contains('/runs/r1')));
-
-        await node.execute(_context());
-        args = processRunner.lastInvocation!.arguments;
-        expect(args, isNot(contains(attachmentsDir)));
-      },
-    );
   });
 
   group('Rate limit after the result contract', () {
@@ -1507,17 +1345,6 @@ void main() {
               agentPromptResolver: agentResolver,
             ).execute(ctx),
             rateLimitLine: 'RESOURCE_EXHAUSTED: quota exceeded',
-            authLine: '401 Unauthorized',
-          ),
-          (
-            name: 'AntigravityNode',
-            typeId: 'harness.antigravity',
-            execute: (ctx) => AntigravityNode(
-              processRunner: processRunner,
-              resultContract: resultContract,
-              agentPromptResolver: agentResolver,
-            ).execute(ctx),
-            rateLimitLine: 'Error: model is at capacity',
             authLine: '401 Unauthorized',
           ),
         ];
@@ -1791,33 +1618,24 @@ void main() {
         },
       );
 
-      test(
-        'AntigravityNode detects quota, capacity, and rate-limit codes',
-        () async {
-          resultContract.report = null;
-          final node = AntigravityNode(
-            processRunner: processRunner,
-            resultContract: resultContract,
-            agentPromptResolver: agentResolver,
-          );
+      test('AntigravityNode detects quota, capacity, and rate-limit codes', () {
+        final node = AntigravityNode(
+          processLauncher: const _UnusedProcessLauncher(),
+          resultContract: resultContract,
+          agentPromptResolver: agentResolver,
+        );
 
-          for (final payload in const <String>[
-            'RESOURCE_EXHAUSTED: quota_exhausted',
-            'Error: MODEL_CAPACITY_EXHAUSTED',
-            '{"error":{"code":"rate_limit_exceeded"}}',
-          ]) {
-            processRunner.result = ProcessExecutionResult(
-              exitCode: 1,
-              stderr: payload,
-            );
-            expect(
-              (await node.execute(_context())).failureOrNull,
-              isA<HarnessRateLimitFailure>(),
-              reason: 'Expected HarnessRateLimitFailure for: $payload',
-            );
-          }
-        },
-      );
+        for (final payload in const <String>[
+          'RESOURCE_EXHAUSTED: quota_exhausted',
+          'Error: MODEL_CAPACITY_EXHAUSTED',
+          '{"error":{"code":"rate_limit_exceeded"}}',
+        ]) {
+          final analysis = node.parseOutput(
+            ProcessExecutionResult(exitCode: 1, stderr: payload),
+          );
+          expect(analysis.isRateLimitError, isTrue, reason: payload);
+        }
+      });
     });
 
     test('TerminalHarnessNode: exit 0 + rate limit + null report stays '
