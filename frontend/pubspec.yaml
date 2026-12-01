@@ -1,6 +1,6 @@
 name: agentic_hive_frontend
 description: Agentic Hive Flutter desktop application.
-version: 0.4.5
+version: 0.5.0
 publish_to: none
 resolution: workspace
 
