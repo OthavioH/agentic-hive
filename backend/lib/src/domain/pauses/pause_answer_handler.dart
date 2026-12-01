@@ -147,6 +147,60 @@ final class HumanApprovalPauseAnswerHandler extends PauseAnswerHandler {
   }
 }
 
+/// Strategy for answering [PauseKind.permissionRequest] pauses (ADR 0034).
+/// The choice reaches only the process that asked, so there is no resume path.
+final class PermissionRequestPauseAnswerHandler extends PauseAnswerHandler {
+  /// Creates a permission request pause answer handler.
+  const new();
+
+  @override
+  PauseKind get kind => PauseKind.permissionRequest;
+
+  @override
+  Future<Result<Pause>> answer({
+    required Pause pause,
+    required AnswerPauseRequest request,
+    required DateTime answeredAt,
+    required PauseRepository pauses,
+    required HumanPauseGateway pauseGateway,
+    required ResumePausedRunCallback resumePausedRun,
+  }) async {
+    final optionId = request.optionId;
+    final offered =
+        pause.permissionRequest?.options ?? const <PermissionOption>[];
+    if (optionId == null ||
+        optionId.trim().isEmpty ||
+        !offered.any((option) => option.id == optionId)) {
+      return const FailureResult(
+        ValidationFailure(
+          'Field "optionId" must be one of the offered options for a '
+          'permission request pause.',
+        ),
+      );
+    }
+
+    final delivered = pauseGateway.submitAnswer(
+      pauseId: pause.id,
+      answer: optionId,
+      runId: pause.runId,
+      nodeId: pause.nodeId,
+    );
+    if (delivered.isFailure) {
+      return const FailureResult(
+        ConflictFailure(
+          'This permission request is no longer pending: its harness process '
+          'has ended.',
+        ),
+      );
+    }
+    return await pauses.markAnswered(
+      pause.id,
+      answeredAt: answeredAt,
+      answer: optionId,
+    );
+  }
+}
+
 /// Strategy for answering [PauseKind.askHuman] pauses (ADR 0019).
 final class AskHumanPauseAnswerHandler extends PauseAnswerHandler {
   /// Creates an `ask_human` pause answer handler.

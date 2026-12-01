@@ -28,6 +28,48 @@ final class _ModelRejected implements Exception {
   final String message;
 }
 
+/// The node timeout of one attempt. Time spent waiting for a human to answer a
+/// permission request does not count (ADR 0034).
+final class _Deadline {
+  new(this._total) {
+    _resume();
+  }
+
+  final Duration? _total;
+  final Stopwatch _spent = Stopwatch();
+  final Completer<void> _expired = Completer<void>();
+  Timer? _timer;
+  int _holds = 0;
+  bool _cancelled = false;
+
+  /// Completes once the time is used up; never without a total.
+  Future<void> get expired => _expired.future;
+
+  /// Stops the clock until the matching [release].
+  void hold() {
+    if (_holds++ > 0) return;
+    _spent.stop();
+    _timer?.cancel();
+  }
+
+  void release() {
+    if (--_holds == 0) _resume();
+  }
+
+  /// Stops the clock for good.
+  void cancel() {
+    _cancelled = true;
+    _timer?.cancel();
+  }
+
+  void _resume() {
+    final total = _total;
+    if (total == null || _cancelled || _expired.isCompleted) return;
+    _spent.start();
+    _timer = Timer(total - _spent.elapsed, _expired.complete);
+  }
+}
+
 /// Template Method base for harnesses driven over the Agent Client Protocol
 /// (ADR 0033).
 ///
@@ -52,6 +94,9 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
   /// Starts the agent process of each attempt.
   final DuplexProcessLauncher processLauncher;
+
+  /// Harness named in this node's permission request pauses.
+  HarnessId get harnessId;
 
   /// Executable that speaks ACP over stdin and stdout.
   String get executable;
@@ -153,17 +198,40 @@ abstract base class AcpHarnessNode extends HarnessNode {
         deniedTools: deniedTools,
       );
 
+      final timeoutSeconds = config.timeoutSeconds;
+      final deadline = _Deadline(
+        timeoutSeconds != null ? Duration(seconds: timeoutSeconds) : null,
+      );
+      // Completed once no choice can reach the agent any more.
+      final abandoned = Completer<void>();
+      void abandon() {
+        if (!abandoned.isCompleted) abandoned.complete();
+      }
+
+      FutureOr<Map<String, Object?>> decide(AcpPermissionRequest request) {
+        final reply = answerPermission(
+          request,
+          fullPermissions: context.fullPermissions,
+          allowedTools: tools.allowed,
+          deniedTools: tools.denied,
+          resultsDir: directories.resultsDir,
+        );
+        if (reply != null) return reply;
+        final ask = context.requestPermission;
+        if (ask == null) return rejectPermission(request);
+        if (abandoned.isCompleted) return AcpPermissionRequest.cancelled();
+        return _askHuman(
+          () => ask(toPermissionRequest(request, harness: harnessId)),
+          deadline: deadline,
+          abandoned: abandoned.future,
+        );
+      }
+
       final client = AcpClient(
         input: process.stdout,
         output: process.stdin,
         onAgentRequest: (request) => switch (request) {
-          AcpPermissionRequest() => answerPermission(
-            request,
-            fullPermissions: context.fullPermissions,
-            allowedTools: tools.allowed,
-            deniedTools: tools.denied,
-            resultsDir: directories.resultsDir,
-          ),
+          AcpPermissionRequest() => decide(request),
           AcpQuestionRequest() => AcpQuestionRequest.declined(),
           AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
         },
@@ -199,32 +267,34 @@ abstract base class AcpHarnessNode extends HarnessNode {
       });
 
       try {
-        final timeoutSeconds = config.timeoutSeconds;
-        final turn = await _driveSession(
-          context,
-          config: config,
-          client: client,
-          process: process,
-          workingDirectory: workingDirectory,
-          prompt: '$prompt\n\n$_askHumanNote',
-          mcpServers: <AcpStdioMcpServer>[
-            if (mcpCommand != null)
-              AcpStdioMcpServer(
-                name: 'hive',
-                command: mcpCommand,
-                args: mcpArguments,
-                env: environment,
+        final turn =
+            await _driveSession(
+              context,
+              config: config,
+              client: client,
+              process: process,
+              workingDirectory: workingDirectory,
+              prompt: '$prompt\n\n$_askHumanNote',
+              mcpServers: <AcpStdioMcpServer>[
+                if (mcpCommand != null)
+                  AcpStdioMcpServer(
+                    name: 'hive',
+                    command: mcpCommand,
+                    args: mcpArguments,
+                    env: environment,
+                  ),
+              ],
+              additionalDirectories: buildAdditionalDirectories(
+                resultsDir: directories.resultsDir,
+                attachmentsDir: directories.attachmentsDir,
               ),
-          ],
-          additionalDirectories: buildAdditionalDirectories(
-            resultsDir: directories.resultsDir,
-            attachmentsDir: directories.attachmentsDir,
-          ),
-          timeout: timeoutSeconds != null
-              ? Duration(seconds: timeoutSeconds)
-              : null,
-          stop: stop.future,
-        ).whenComplete(settled.complete);
+              deadline: deadline,
+              stop: stop.future,
+              onCancel: abandon,
+            ).whenComplete(() {
+              abandon();
+              settled.complete();
+            });
 
         // Never by closing stdin: only the confirmed tree kill ends an attempt.
         final killed = await process.killTree();
@@ -246,6 +316,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
         );
       } finally {
         unregister?.call();
+        deadline.cancel();
         // A no-op unless something above threw.
         await process.killTree();
         await client.close();
@@ -260,6 +331,27 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
+  /// The reply carrying the human's choice, or `cancelled` when the pause or
+  /// the turn ends first.
+  Future<Map<String, Object?>> _askHuman(
+    Future<Result<String>> Function() ask, {
+    required _Deadline deadline,
+    required Future<void> abandoned,
+  }) async {
+    deadline.hold();
+    try {
+      final choice = await Future.any(<Future<Result<String>?>>[
+        ask(),
+        abandoned.then((_) => null),
+      ]);
+      return choice is Success<String>
+          ? AcpPermissionRequest.selected(choice.value)
+          : AcpPermissionRequest.cancelled();
+    } finally {
+      deadline.release();
+    }
+  }
+
   Future<_Turn> _driveSession(
     NodeExecutionContext context, {
     required HarnessNodeConfig config,
@@ -269,8 +361,9 @@ abstract base class AcpHarnessNode extends HarnessNode {
     required String prompt,
     required List<AcpStdioMcpServer> mcpServers,
     required List<String> additionalDirectories,
-    required Duration? timeout,
+    required _Deadline deadline,
     required Future<void> stop,
+    required void Function() onCancel,
   }) async {
     String? sessionId;
     var stopping = false;
@@ -311,6 +404,8 @@ abstract base class AcpHarnessNode extends HarnessNode {
       final id = sessionId;
       if (id == null) return;
       client.cancel(id);
+      // ACP: pending permission requests answer `cancelled` after the cancel.
+      onCancel();
       try {
         await conversation.timeout(_cancelGrace);
       } on Exception {
@@ -320,10 +415,11 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
     try {
       final cancelled = await Future.any(<Future<bool>>[
-        (timeout == null ? conversation : conversation.timeout(timeout)).then(
-          (_) => false,
-        ),
+        conversation.then((_) => false),
         stop.then((_) => true),
+        deadline.expired.then(
+          (_) => throw TimeoutException('The node timed out.'),
+        ),
       ]);
       if (!cancelled) {
         return (failure: null, exitCode: 0, timedOut: false, note: null);

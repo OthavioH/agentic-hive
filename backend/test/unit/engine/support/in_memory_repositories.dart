@@ -415,6 +415,10 @@ final class InMemoryPauseRepository implements PauseRepository {
   /// When non-null, [create] fails with this failure.
   Failure? createFailure;
 
+  /// Awaited by [listPendingForRun] before it reads, to act in between two
+  /// engine writes.
+  Future<void> Function()? beforeListPending;
+
   @override
   Future<Result<Pause>> create(Pause pause) async {
     if (createFailure != null) return FailureResult(createFailure!);
@@ -456,11 +460,14 @@ final class InMemoryPauseRepository implements PauseRepository {
   }
 
   @override
-  Future<Result<List<Pause>>> listPendingForRun(String runId) async => Success(
-    pauses.values
-        .where((p) => p.runId == runId && p.status == PauseStatus.pending)
-        .toList(growable: false),
-  );
+  Future<Result<List<Pause>>> listPendingForRun(String runId) async {
+    await beforeListPending?.call();
+    return Success(
+      pauses.values
+          .where((p) => p.runId == runId && p.status == PauseStatus.pending)
+          .toList(growable: false),
+    );
+  }
 
   @override
   Future<Result<Pause>> markAnswered(
@@ -517,11 +524,13 @@ final class InMemoryPauseRepository implements PauseRepository {
     String runId,
     String nodeId, {
     required DateTime cancelledAt,
+    Set<String> except = const <String>{},
   }) async {
     final cancelled = <Pause>[];
     for (final entry in pauses.entries.toList()) {
       if (entry.value.runId == runId &&
           entry.value.nodeId == nodeId &&
+          !except.contains(entry.key) &&
           entry.value.status == PauseStatus.pending) {
         final updated = entry.value.copyWith(
           status: PauseStatus.cancelled,

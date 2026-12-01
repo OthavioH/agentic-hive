@@ -78,6 +78,11 @@ final class DriftPauseRepository implements PauseRepository {
               createdAt: utcCreatedAt.toIso8601String(),
               answeredAt: Value(normalized.answeredAt?.toIso8601String()),
               parentRunId: Value(normalized.parentRunId),
+              permissionRequestJson: Value(
+                normalized.permissionRequest == null
+                    ? null
+                    : jsonEncode(normalized.permissionRequest!.toJson()),
+              ),
             ),
           );
       if (normalized.status == PauseStatus.pending &&
@@ -297,6 +302,7 @@ final class DriftPauseRepository implements PauseRepository {
     String runId,
     String nodeId, {
     required DateTime cancelledAt,
+    Set<String> except = const <String>{},
   }) async {
     try {
       final utcCancelledAt = cancelledAt.toUtc();
@@ -307,26 +313,21 @@ final class DriftPauseRepository implements PauseRepository {
                     (p) =>
                         p.runId.equals(runId) &
                         p.nodeId.equals(nodeId) &
-                        p.status.equals(PauseStatus.pending.name),
+                        p.status.equals(PauseStatus.pending.name) &
+                        p.id.isNotIn(except),
                   )
                   ..orderBy([(p) => OrderingTerm.asc(p.createdAt)]))
                 .get();
         if (pendingRows.isEmpty) return <Pause>[];
 
-        await (_db.update(_db.pauses)..where(
-              (p) =>
-                  p.runId.equals(runId) &
-                  p.nodeId.equals(nodeId) &
-                  p.status.equals(PauseStatus.pending.name),
-            ))
-            .write(
-              PausesCompanion(
-                status: Value(PauseStatus.cancelled.name),
-                answeredAt: Value(utcCancelledAt.toIso8601String()),
-              ),
-            );
-
         final ids = pendingRows.map((r) => r.id).toList(growable: false);
+        await (_db.update(_db.pauses)..where((p) => p.id.isIn(ids))).write(
+          PausesCompanion(
+            status: Value(PauseStatus.cancelled.name),
+            answeredAt: Value(utcCancelledAt.toIso8601String()),
+          ),
+        );
+
         final updatedRows =
             await (_db.select(_db.pauses)
                   ..where((p) => p.id.isIn(ids))
@@ -380,6 +381,11 @@ final class DriftPauseRepository implements PauseRepository {
           ? null
           : DateTime.parse(row.answeredAt!).toUtc(),
       parentRunId: row.parentRunId,
+      permissionRequest: row.permissionRequestJson == null
+          ? null
+          : PermissionRequest.fromJson(
+              jsonDecode(row.permissionRequestJson!) as JsonMap,
+            ),
     );
   }
 }

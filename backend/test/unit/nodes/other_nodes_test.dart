@@ -7,7 +7,9 @@ import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/human_approval_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/validator_nodes.dart';
@@ -44,6 +46,25 @@ final class _FakeProcessRunner implements NodeProcessRunner {
   }) async {
     lastInvocation = invocation;
     return Success(onRun(invocation));
+  }
+}
+
+/// Records the context a delegating node passes on.
+final class _ContextNode extends Node {
+  new(this.seen);
+
+  final List<NodeExecutionContext> seen;
+
+  @override
+  String get typeId => NodeTypeId.claudeCode;
+
+  @override
+  NodeDescriptor get descriptor => NodeDescriptors.claudeCode;
+
+  @override
+  Future<Result<NodeOutcome>> execute(NodeExecutionContext context) async {
+    seen.add(context);
+    return const Success(NodeOutcome(outputLabel: NodeOutput.approved));
   }
 }
 
@@ -555,6 +576,29 @@ void main() {
         processRunner.lastInvocation!.stdinContent,
         isNot(contains('## Run attachments')),
       );
+    });
+
+    test('forwards requestPermission to the delegated harness', () async {
+      final seen = <NodeExecutionContext>[];
+      final registry = NodeRegistry()
+        ..register(NodeDescriptors.claudeCode, () => _ContextNode(seen));
+      Future<Result<String>> ask(PermissionRequest request) async =>
+          const Success('y');
+
+      await ReviewValidatorNode(resolveNode: registry.create).execute(
+        NodeExecutionContext(
+          runId: 'run-1',
+          nodeId: 'review-1',
+          targetFolder: tempDir.path,
+          config: const {
+            'harnessType': NodeTypeId.claudeCode,
+            'reviewCriteria': 'Check tests.',
+          },
+          requestPermission: ask,
+        ),
+      );
+
+      expect(seen.single.requestPermission, ask);
     });
 
     test('forwards cancelSignal to queued Antigravity session', () async {

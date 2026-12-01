@@ -162,6 +162,9 @@ final class CodexAcpNode extends AcpHarnessNode {
   String get typeId => NodeTypeId.codex;
 
   @override
+  HarnessId get harnessId => HarnessId.codex;
+
+  @override
   String get executable => 'codex-acp';
 
   @override

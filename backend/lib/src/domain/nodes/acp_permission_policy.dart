@@ -1,16 +1,19 @@
+import 'dart:convert';
+
 import 'package:acp_client/acp_client.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 
 /// Answers a `session/request_permission` request of a headless attempt
-/// (ADR 0034). A denied tool is always rejected; with [fullPermissions] off,
-/// only Hive tools, writes into [resultsDir] and [allowedTools] are allowed.
+/// (ADR 0034). A denied tool is always rejected. With [fullPermissions] off,
+/// Hive tools, writes into [resultsDir] and [allowedTools] are allowed, and
+/// `null` means a human must decide.
 ///
 /// `allow_always` is chosen only with [fullPermissions] on and no
 /// `allow_once` option.
 // shortcut: tool identification unverified
 // (docs/research/acp-harness-findings.md), revisit after the #339 capture.
-// shortcut: everything else is rejected, #347 replaces that with a pause.
-Map<String, Object?> answerPermission(
+Map<String, Object?>? answerPermission(
   AcpPermissionRequest request, {
   required bool fullPermissions,
   required List<String> allowedTools,
@@ -30,22 +33,63 @@ Map<String, Object?> answerPermission(
   final isToolName = title is String && _toolName.hasMatch(title);
 
   // Denying matches the last segment of any title; allowing needs a tool name.
+  if (listed(deniedTools, [title, kind, segment])) {
+    return rejectPermission(request);
+  }
   final allow =
-      !listed(deniedTools, [title, kind, segment]) &&
-      (fullPermissions ||
-          (!isCommand &&
-              (_isHiveTool(title) ||
-                  _writesOnlyInto(request.toolCall, resultsDir))) ||
-          listed(allowedTools, [
-            title,
-            kind,
-            if (!isCommand && isToolName) segment,
-          ]));
+      fullPermissions ||
+      (!isCommand &&
+          (_isHiveTool(title) ||
+              _writesOnlyInto(request.toolCall, resultsDir))) ||
+      listed(allowedTools, [
+        title,
+        kind,
+        if (!isCommand && isToolName) segment,
+      ]);
+  if (!allow) return null;
+  return _select(request, ['allow_once', if (fullPermissions) 'allow_always']);
+}
 
-  final wanted = allow
-      ? <String>['allow_once', if (fullPermissions) 'allow_always']
-      : const <String>['reject_once', 'reject_always'];
-  for (final optionKind in wanted) {
+/// The reply that refuses [request]: `reject_once`, else `reject_always`,
+/// else `cancelled`.
+Map<String, Object?> rejectPermission(AcpPermissionRequest request) =>
+    _select(request, const <String>['reject_once', 'reject_always']);
+
+/// What a permission request pause shows for [request] (ADR 0034).
+PermissionRequest toPermissionRequest(
+  AcpPermissionRequest request, {
+  required HarnessId harness,
+}) {
+  final toolCall = request.toolCall;
+  String? text(String key) {
+    final value = toolCall[key];
+    return value is String && value.trim().isNotEmpty ? value : null;
+  }
+
+  final details = <String, Object?>{
+    for (final key in const <String>['rawInput', 'content', 'locations'])
+      if (toolCall[key] != null) key: toolCall[key],
+  };
+  return PermissionRequest(
+    harness: harness,
+    toolTitle: text('title') ?? text('kind') ?? 'Unknown tool',
+    toolKind: text('kind') ?? 'other',
+    details: details.isEmpty
+        ? null
+        : const JsonEncoder.withIndent('  ').convert(details),
+    options: <PermissionOption>[
+      for (final option in request.options)
+        PermissionOption(
+          id: option.optionId,
+          label: option.name,
+          kind: option.kind,
+        ),
+    ],
+  );
+}
+
+Map<String, Object?> _select(AcpPermissionRequest request, List<String> kinds) {
+  for (final optionKind in kinds) {
     for (final option in request.options) {
       if (option.kind == optionKind) {
         return AcpPermissionRequest.selected(option.optionId);

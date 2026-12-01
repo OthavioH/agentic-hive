@@ -97,7 +97,7 @@ void main() {
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 15);
+    expect(db.schemaVersion, 16);
     final tables = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='pauses'",
@@ -235,6 +235,61 @@ void main() {
         (await pauses.getById('p3')).failureOrNull,
         isA<NotFoundFailure>(),
       );
+    },
+  );
+
+  test(
+    'round-trips a permission request and keeps excepted pauses pending',
+    () async {
+      final db = AppDatabase.open(dbFile);
+      addTearDown(db.close);
+      await DriftRunRepository(db).create(makeRun('r1'));
+      final pauses = DriftPauseRepository(db);
+      addTearDown(pauses.close);
+      final created = <Pause>[];
+      final subscription = pauses.created.listen(created.add);
+      addTearDown(subscription.cancel);
+
+      const request = PermissionRequest(
+        harness: HarnessId.claudeCode,
+        toolTitle: 'Edit a.txt',
+        toolKind: 'edit',
+        details: '{}',
+        options: [
+          PermissionOption(id: 'y', label: 'Yes', kind: 'allow_once'),
+          PermissionOption(id: 'n', label: 'No', kind: 'reject_once'),
+        ],
+      );
+      for (final id in ['p1', 'p2', 'p3']) {
+        await pauses.create(
+          Pause(
+            id: id,
+            runId: 'r1',
+            nodeId: 'n1',
+            kind: PauseKind.permissionRequest,
+            status: PauseStatus.pending,
+            workflowName: 'Release Flow',
+            nodeLabel: 'Agent',
+            permissionRequest: request,
+            createdAt: DateTime.utc(2026, 12),
+          ),
+        );
+      }
+      await pumpEventQueue();
+      expect(created.first.permissionRequest, request);
+      final listed = (await pauses.list()).valueOrNull!;
+      expect(listed.items.first.permissionRequest, request);
+
+      final cancelled = (await pauses.cancelPendingForNode(
+        'r1',
+        'n1',
+        cancelledAt: DateTime.utc(2026, 12, 1, 1),
+        except: {'p2'},
+      )).valueOrNull!;
+
+      expect(cancelled.map((p) => p.id), unorderedEquals(['p1', 'p3']));
+      final pending = (await pauses.listPendingForRun('r1')).valueOrNull!;
+      expect(pending.map((p) => p.id), ['p2']);
     },
   );
 

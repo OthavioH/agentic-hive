@@ -165,6 +165,7 @@ void main() {
     List<String> denied = const [],
     CancelSignal? cancelSignal,
     AcpSessionGate? gate,
+    Future<Result<String>> Function(PermissionRequest)? requestPermission,
   }) {
     launcher = RedirectingDuplexLauncher(
       writeScenario(side, {...scenario, 'steps': steps}),
@@ -185,6 +186,7 @@ void main() {
         fullPermissions: fullPermissions,
         runAttachments: attachments,
         cancelSignal: cancelSignal,
+        requestPermission: requestPermission,
         config: {
           'agentId': 'dev',
           'additionalInstructions': 'PROMPT MARKER',
@@ -318,6 +320,181 @@ void main() {
       File(p.join(workspace.path, 'set_config.jsonl')).existsSync(),
       isFalse,
     );
+  });
+
+  group('permission request pause', () {
+    final edit = _permission('Edit a.txt', 'edit')['request'];
+    final ask = {'request': edit};
+    const timeout = {'timeoutSeconds': 3};
+
+    Future<void> waitFor(bool Function() condition) async {
+      for (var i = 0; !condition() && i < 200; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    test('sends the human choice back and asks nothing else', () async {
+      final asked = <PermissionRequest>[];
+
+      final result = await run(
+        [
+          _permission('report_result', 'other'),
+          _permission('Read file', 'read'),
+          ask,
+          _report,
+          _respond,
+        ],
+        allowed: ['read'],
+        requestPermission: (request) async {
+          asked.add(request);
+          return const Success('always');
+        },
+      );
+
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(chosenOptions(), ['once', 'once', 'always']);
+      expect(asked.single.toolTitle, 'Edit a.txt');
+      expect(asked.single.harness, HarnessId.antigravity);
+    });
+
+    test('Full permissions never asks', () async {
+      var asked = 0;
+
+      await run(
+        [ask, _report, _respond],
+        fullPermissions: true,
+        requestPermission: (_) async {
+          asked++;
+          return const Success('no');
+        },
+      );
+
+      expect(asked, 0);
+      expect(chosenOptions(), ['once']);
+    });
+
+    test('answers cancelled when the pause was cancelled', () async {
+      await run(
+        [ask, _report, _respond],
+        requestPermission: (_) async =>
+            const FailureResult(ConflictFailure('cancelled')),
+      );
+
+      expect(
+        (recordedLines('replies.jsonl').single['result']! as Map)['outcome'],
+        {'outcome': 'cancelled'},
+      );
+    });
+
+    test('time waiting for the human does not count toward the timeout, even '
+        'with overlapping requests', () async {
+      var asked = 0;
+
+      final result = await run(
+        [
+          {
+            'requests': [edit, edit],
+          },
+          _report,
+          _respond,
+        ],
+        config: timeout,
+        requestPermission: (_) async {
+          // The first answer arrives while the second is still pending.
+          final wait = asked++ == 0 ? 0 : 5;
+          await Future<void>.delayed(Duration(seconds: wait));
+          return const Success('once');
+        },
+      );
+
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(chosenOptions(), ['once', 'once']);
+    });
+
+    test('the timeout runs again after the answer', () async {
+      final result = await run(
+        [
+          ask,
+          {'ignoreCancel': true},
+        ],
+        config: timeout,
+        requestPermission: (_) async => const Success('once'),
+      );
+
+      expect(result.failureOrNull?.message, contains('timed out after 3s'));
+    });
+
+    test('a cancel answers the pending request cancelled', () async {
+      final signal = CancelSignal();
+      final asked = Completer<void>();
+      final result = run(
+        [
+          {
+            'requests': [edit],
+          },
+          {
+            'respond': {'stopReason': 'cancelled'},
+          },
+        ],
+        cancelSignal: signal,
+        requestPermission: (_) {
+          asked.complete();
+          return Completer<Result<String>>().future;
+        },
+      );
+      await asked.future;
+      final turn = Stopwatch()..start();
+
+      await signal.request();
+
+      // Answered at once, so the turn ends without using up the cancel grace.
+      expect(turn.elapsed, lessThan(const Duration(seconds: 2)));
+      expect((await result).failureOrNull?.message, 'ACP session cancelled.');
+      expect(recorded('cancel.json'), {'sessionId': 'sess-1'});
+      expect(
+        (recordedLines('replies.jsonl').single['result']! as Map)['outcome'],
+        {'outcome': 'cancelled'},
+      );
+    });
+
+    test('a crash while a request is pending ends the attempt', () async {
+      final result = await run([
+        {'unansweredRequest': edit},
+        {'sleep': 500},
+        {'crash': true},
+      ], requestPermission: (_) => Completer<Result<String>>().future);
+
+      expect(result.failureOrNull, isA<NodeExecutionFailure>());
+    });
+
+    test('keeps the Antigravity slot while paused', () async {
+      final gate = AcpSessionGate();
+      final answer = Completer<Result<String>>();
+      var asked = false;
+      final paused = run(
+        [ask, _report, _respond],
+        gate: gate,
+        requestPermission: (_) {
+          asked = true;
+          return answer.future;
+        },
+      );
+      await waitFor(() => asked);
+      final pausedLauncher = launcher;
+
+      var acquired = false;
+      final next = gate.acquire().then((release) {
+        acquired = true;
+        return release;
+      });
+      await pumpEventQueue();
+      expect(acquired, isFalse);
+
+      answer.complete(const Success('once'));
+      await paused;
+      (await next)!();
+      expect(pausedLauncher.invocations, hasLength(1));
+    });
   });
 
   test('Full permissions sets the bypass mode, allows once and still rejects '

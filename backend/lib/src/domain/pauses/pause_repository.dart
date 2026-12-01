@@ -44,11 +44,13 @@ abstract interface class PauseRepository {
     required DateTime cancelledAt,
   });
 
-  /// Atomically transitions all `pending` pauses for `(runId, nodeId)` to
-  /// [PauseStatus.cancelled] and returns the newly cancelled pauses.
+  /// Atomically transitions all `pending` pauses for `(runId, nodeId)`, other
+  /// than the ids in [except], to [PauseStatus.cancelled] and returns the
+  /// newly cancelled pauses.
   Future<Result<List<Pause>>> cancelPendingForNode(
     String runId,
     String nodeId, {
     required DateTime cancelledAt,
+    Set<String> except = const <String>{},
   });
 }
