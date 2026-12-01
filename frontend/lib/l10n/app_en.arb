@@ -2689,6 +2689,10 @@
   "@pausesKindQuestion": {
     "description": "Badge label for an ask_human question pause."
   },
+  "pausesKindPermissionRequest": "Permission request",
+  "@pausesKindPermissionRequest": {
+    "description": "Badge label for a permission request pause, where a harness asks to use a tool."
+  },
   "pausesStatusPending": "Pending",
   "@pausesStatusPending": {
     "description": "Semantic status label for a pending pause."

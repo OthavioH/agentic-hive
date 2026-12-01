@@ -558,7 +558,9 @@ final class GraphEngine implements RunCanceller {
         );
         x.wakeUp();
         return const Success(null);
-      case (PauseKind.humanApproval, _) || (PauseKind.askHuman, _):
+      case (PauseKind.humanApproval, _) ||
+          (PauseKind.askHuman, _) ||
+          (PauseKind.permissionRequest, _):
         return FailureResult(
           ValidationFailure(
             'Node "${target.nodeId}" is waiting for '
@@ -788,7 +790,9 @@ final class GraphEngine implements RunCanceller {
         if (rollback case FailureResult<void>(:final failure)) {
           return FailureResult(failure);
         }
-      case (PauseKind.humanApproval, _) || (PauseKind.askHuman, _):
+      case (PauseKind.humanApproval, _) ||
+          (PauseKind.askHuman, _) ||
+          (PauseKind.permissionRequest, _):
         return FailureResult(
           ValidationFailure(
             'Node "${target.nodeId}" is waiting for '
@@ -802,6 +806,8 @@ final class GraphEngine implements RunCanceller {
   String _waitingFor(PauseKind kind) => switch (kind) {
     PauseKind.humanApproval => 'an approval decision',
     PauseKind.askHuman => 'a human answer',
+    PauseKind.permissionRequest =>
+      'a permission request choice, which cannot be resumed yet',
   };
 
   Future<Result<_RunExecution>> _prepareInterruptedResume(
