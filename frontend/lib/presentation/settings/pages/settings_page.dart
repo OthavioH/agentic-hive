@@ -229,6 +229,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 state: state,
                 onAutoInstallSkillsChanged: controller.setAutoInstallSkills,
               ),
+              SizedBox(height: spacing.space3),
+              _PermissionsSection(
+                state: state,
+                onFullPermissionsChanged: controller.setFullPermissions,
+              ),
             ],
           ),
         ),
@@ -238,10 +243,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const new({required this.title, required this.description});
+  const new({required this.title, this.description});
 
   final String title;
-  final String description;
+  final String? description;
 
   @override
   Widget build(BuildContext context) {
@@ -255,11 +260,13 @@ class _SectionHeader extends StatelessWidget {
           title,
           style: typography.titleSmall.copyWith(color: colors.onSurface),
         ),
-        SizedBox(height: spacing.spaceHalf),
-        Text(
-          description,
-          style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
-        ),
+        if (description case final description?) ...<Widget>[
+          SizedBox(height: spacing.spaceHalf),
+          Text(
+            description,
+            style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
+          ),
+        ],
       ],
     );
   }
@@ -525,6 +532,36 @@ class _HarnessesSection extends StatelessWidget {
     HarnessId.geminiCli => l10n.settingsHarnessGeminiCli,
     HarnessId.antigravity => l10n.settingsHarnessAntigravity,
   };
+}
+
+class _PermissionsSection extends StatelessWidget {
+  const new({required this.state, required this.onFullPermissionsChanged});
+
+  final SettingsState state;
+  final ValueChanged<bool> onFullPermissionsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+
+    return HiveCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _SectionHeader(title: l10n.settingsSectionPermissions),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>('settings_full_permissions_switch'),
+            label: l10n.settingsFullPermissionsLabel,
+            helperText: l10n.settingsFullPermissionsHelp,
+            value: state.fullPermissionsDraft,
+            onChanged: state.isSaving ? null : onFullPermissionsChanged,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SkillsSection extends StatelessWidget {

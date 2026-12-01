@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_settings_providers.dart';
@@ -186,6 +188,97 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Inherited: Worktree'), findsOneWidget);
+  });
+
+  const permissionsKey = Key('workspace_settings_full_permissions');
+  const saveKey = Key('workspace_settings_save_button');
+
+  Finder segment(String label) => find.descendant(
+    of: find.byKey(permissionsKey),
+    matching: find.text(label),
+  );
+
+  testWidgets('inherit shows the global value off by default', (tester) async {
+    await pumpDialog(tester);
+
+    expect(segment('Inherit (Off)'), findsOneWidget);
+  });
+
+  testWidgets('inherit shows the global value on', (tester) async {
+    settings.global = settings.global.copyWith(fullPermissions: true);
+
+    await pumpDialog(tester);
+
+    expect(segment('Inherit (On)'), findsOneWidget);
+  });
+
+  for (final (start, label, saved) in const <(bool?, String, bool?)>[
+    (null, 'On', true),
+    (null, 'Off', false),
+    (true, 'Inherit (Off)', null),
+  ]) {
+    testWidgets('choosing $label saves $saved', (tester) async {
+      settings.overrides = ExecutionSettings(fullPermissions: start);
+      await pumpDialog(tester);
+
+      await tester.tap(segment(label));
+      await tester.pump();
+      await tester.tap(find.byKey(saveKey));
+      await tester.pumpAndSettle();
+
+      expect(settings.updateCalls.single.overrides.fullPermissions, saved);
+    });
+  }
+
+  testWidgets('saving another setting keeps the full permissions override', (
+    tester,
+  ) async {
+    settings.overrides = const ExecutionSettings(fullPermissions: true);
+    await pumpDialog(tester);
+
+    expect(
+      tester
+          .widget<HiveSegmentedControl<bool?>>(find.byKey(permissionsKey))
+          .selected,
+      isTrue,
+    );
+    await tester.enterText(
+      find.byKey(const Key('workspace_settings_shell_field')),
+      'pwsh',
+    );
+    await tester.tap(find.byKey(saveKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      settings.updateCalls.single.overrides,
+      const ExecutionSettings(defaultShell: 'pwsh', fullPermissions: true),
+    );
+  });
+
+  testWidgets('the control is disabled while saving', (tester) async {
+    await pumpDialog(tester);
+    settings.updateGate = Completer<void>();
+
+    await tester.tap(find.byKey(saveKey));
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<HiveSegmentedControl<bool?>>(find.byKey(permissionsKey))
+          .onChanged,
+      isNull,
+    );
+    settings.updateGate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the full permissions control is labelled', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpDialog(tester);
+
+    expect(find.bySemanticsLabel('Full permissions'), findsWidgets);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    semantics.dispose();
   });
 
   testWidgets('the registry dialog opens the settings of a workspace', (

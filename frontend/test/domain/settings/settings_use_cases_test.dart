@@ -2,16 +2,27 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/domain/settings/file_picker_repository.dart';
+import 'package:agentic_hive_frontend/domain/settings/get_execution_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/get_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/pick_directory.dart';
 import 'package:agentic_hive_frontend/domain/settings/pick_file.dart';
 import 'package:agentic_hive_frontend/domain/settings/settings_repository.dart';
+import 'package:agentic_hive_frontend/domain/settings/update_execution_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/update_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/watch_settings_updates.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeSettingsRepository implements SettingsRepository {
+  @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      const Success(ExecutionSettings());
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) async => Success(settings);
+
   Result<AppSettings> getResult = const Success(
     AppSettings(
       effectiveAgentsDir: '/default/agents',
@@ -94,6 +105,21 @@ void main() {
         expect(received, <AppSettings>[updated]);
       },
     );
+
+    test('execution settings use cases delegate to the repository', () async {
+      final repo = _FakeSettingsRepository();
+      addTearDown(repo.dispose);
+      const settings = ExecutionSettings(fullPermissions: true);
+
+      expect(
+        (await GetExecutionSettings(repo)()).valueOrNull,
+        const ExecutionSettings(),
+      );
+      expect(
+        (await UpdateExecutionSettings(repo)(settings)).valueOrNull,
+        settings,
+      );
+    });
 
     test(
       'PickDirectory and PickFile delegate to FilePickerRepository',

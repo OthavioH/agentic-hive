@@ -21,6 +21,15 @@ final class SettingsRepositoryImpl implements SettingsRepository {
       _remoteDataSource.updateSettings(request);
 
   @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() =>
+      _remoteDataSource.getExecutionSettings();
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) => _remoteDataSource.updateExecutionSettings(settings);
+
+  @override
   Stream<AppSettings> watchSettingsUpdates() =>
       _remoteDataSource.watchSettingsUpdates();
 }
