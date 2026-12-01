@@ -415,6 +415,9 @@ final class InMemoryPauseRepository implements PauseRepository {
   /// When non-null, [create] fails with this failure.
   Failure? createFailure;
 
+  /// When non-null, [listPendingForRun] fails with this failure.
+  Failure? listPendingFailure;
+
   /// Awaited by [listPendingForRun] before it reads, to act in between two
   /// engine writes.
   Future<void> Function()? beforeListPending;
@@ -462,6 +465,7 @@ final class InMemoryPauseRepository implements PauseRepository {
   @override
   Future<Result<List<Pause>>> listPendingForRun(String runId) async {
     await beforeListPending?.call();
+    if (listPendingFailure case final failure?) return FailureResult(failure);
     return Success(
       pauses.values
           .where((p) => p.runId == runId && p.status == PauseStatus.pending)

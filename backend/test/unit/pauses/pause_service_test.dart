@@ -682,6 +682,16 @@ void main() {
       expect(resumedCalls.map((c) => c.$1), ['bad', 'good']);
     });
 
+    test('expiry does not resume a run whose pause cannot be closed', () async {
+      await repo.create(pause('p-1'));
+      repo.cancelFailure = const PersistenceFailure('locked');
+
+      final result = await service.expirePermissionRequests();
+
+      expect(result.valueOrNull, 0);
+      expect(resumedCalls, isEmpty);
+    });
+
     test('expiry returns the listing failure', () async {
       repo.listFailure = const PersistenceFailure('no db');
 
@@ -696,6 +706,7 @@ final class _FakePauseRepository implements PauseRepository {
   final Map<String, Pause> _items = <String, Pause>{};
 
   Failure? listFailure;
+  Failure? cancelFailure;
 
   @override
   Future<Result<Pause>> create(Pause pause) async {
@@ -776,6 +787,7 @@ final class _FakePauseRepository implements PauseRepository {
     required DateTime cancelledAt,
     Set<String> except = const <String>{},
   }) async {
+    if (cancelFailure != null) return FailureResult(cancelFailure!);
     final cancelled = <Pause>[
       for (final pause in _items.values)
         if (pause.runId == runId &&

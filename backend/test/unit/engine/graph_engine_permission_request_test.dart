@@ -521,6 +521,28 @@ void main() {
       expect(launcher.invocations, isEmpty);
     });
 
+    for (final MapEntry(key: what, value: breakIt) in {
+      'the rollback fails': (EngineHarness h) =>
+          h.snapshots.restoreFailure = const PersistenceFailure('broken'),
+      'the pending pauses cannot be read': (EngineHarness h) =>
+          h.pauses.listPendingFailure = const PersistenceFailure('broken'),
+    }.entries) {
+      test('leaves the run paused when $what', () async {
+        build(const []);
+        await seed();
+        breakIt(h);
+
+        final expiry = h.engine.resume(
+          runId,
+          input: const PermissionRequestsExpiredInput(nodeIds: {'a'}),
+        );
+
+        expect((await expiry).isFailure, isTrue);
+        expect(h.run.status, RunStatus.paused);
+        expect(launcher.invocations, isEmpty);
+      });
+    }
+
     test('refuses to expire a node that is not pending', () async {
       build(const []);
       await seed();

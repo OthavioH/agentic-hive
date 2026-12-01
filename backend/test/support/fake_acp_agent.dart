@@ -123,6 +123,15 @@ Future<void> _runSteps(
             _append('replies.jsonl', reply);
           }
         }
+      // Asks only once the client has cancelled the turn.
+      case 'requestAfterCancel':
+        await _awaitCancel(lines);
+        await _send(<String, Object?>{
+          'id': requestId++,
+          ...value! as Map<String, Object?>,
+        });
+        if (!await lines.moveNext()) exit(4);
+        _append('replies.jsonl', jsonDecode(lines.current));
       case 'unansweredRequest':
         await _send(<String, Object?>{
           'id': requestId++,

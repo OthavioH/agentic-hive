@@ -457,6 +457,35 @@ void main() {
       );
     });
 
+    test('a request that arrives after the cancel is not asked', () async {
+      final signal = CancelSignal();
+      var asked = 0;
+      final result = run(
+        [
+          {'spawnChild': true},
+          {'requestAfterCancel': edit},
+          {
+            'respond': {'stopReason': 'cancelled'},
+          },
+        ],
+        cancelSignal: signal,
+        requestPermission: (_) {
+          asked++;
+          return Completer<Result<String>>().future;
+        },
+      );
+      await waitFor(() => exists('child.pid'));
+
+      await signal.request();
+      await result;
+
+      expect(asked, 0);
+      expect(
+        (recordedLines('replies.jsonl').single['result']! as Map)['outcome'],
+        {'outcome': 'cancelled'},
+      );
+    });
+
     test('a crash while a request is pending ends the attempt', () async {
       final result = await run([
         {'unansweredRequest': edit},
