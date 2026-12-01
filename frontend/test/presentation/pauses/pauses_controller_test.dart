@@ -318,4 +318,236 @@ void main() {
       expect(container.read(pausesControllerProvider).lastAnnouncement, isNull);
     },
   );
+
+  group('permission request', () {
+    Pause makePermission({
+      String id = 'pause-perm',
+      List<PermissionOption>? options,
+    }) => Pause(
+      id: id,
+      runId: 'run-7',
+      nodeId: 'node-impl',
+      kind: PauseKind.permissionRequest,
+      status: PauseStatus.pending,
+      workflowName: 'Ship feature',
+      nodeLabel: 'Implementer',
+      createdAt: DateTime.utc(2026, 11, 30, 10),
+      permissionRequest: PermissionRequest(
+        harness: HarnessId.claudeCode,
+        toolTitle: 'Run shell command',
+        toolKind: 'execute',
+        details: 'rm -rf build/\n(cwd: /repo)',
+        options:
+            options ??
+            const <PermissionOption>[
+              PermissionOption(
+                id: 'reject-1',
+                label: 'Reject',
+                kind: 'reject_once',
+              ),
+              PermissionOption(
+                id: 'allow-1',
+                label: 'Allow once',
+                kind: 'allow_once',
+              ),
+              PermissionOption(
+                id: 'allow-always',
+                label: 'Always allow',
+                kind: 'allow_always',
+              ),
+            ],
+      ),
+    );
+
+    test('submits allow optionId unchanged and removes pause', () async {
+      final repo = FakePauseRepository(initial: <Pause>[makePermission()]);
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+
+      final ok = await container
+          .read(pausesControllerProvider.notifier)
+          .submitPermissionOption(pauseId: 'pause-perm', optionId: 'allow-1');
+
+      expect(ok, isTrue);
+      expect(repo.recordedAnswers, hasLength(1));
+      expect(
+        repo.recordedAnswers.single.request,
+        const AnswerPauseRequest(optionId: 'allow-1'),
+      );
+      final state = container.read(pausesControllerProvider);
+      expect(state.pauses.requireValue, isEmpty);
+      expect(state.submittingOptionId, isNull);
+      expect(state.submittingAction, isNull);
+    });
+
+    test('submits reject optionId unchanged', () async {
+      final repo = FakePauseRepository(initial: <Pause>[makePermission()]);
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+
+      final ok = await container
+          .read(pausesControllerProvider.notifier)
+          .submitPermissionOption(pauseId: 'pause-perm', optionId: 'reject-1');
+
+      expect(ok, isTrue);
+      expect(
+        repo.recordedAnswers.single.request,
+        const AnswerPauseRequest(optionId: 'reject-1'),
+      );
+    });
+
+    test('sends optionId with spaces and unicode byte-identical', () async {
+      const rawId = ' opt üñîçødé  ';
+      final repo = FakePauseRepository(
+        initial: <Pause>[
+          makePermission(
+            options: const <PermissionOption>[
+              PermissionOption(id: rawId, label: 'Allow', kind: 'allow_once'),
+            ],
+          ),
+        ],
+      );
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+
+      final ok = await container
+          .read(pausesControllerProvider.notifier)
+          .submitPermissionOption(pauseId: 'pause-perm', optionId: rawId);
+
+      expect(ok, isTrue);
+      expect(repo.recordedAnswers.single.request.optionId, rawId);
+    });
+
+    test(
+      'records network failure, clears submittingOptionId, keeps pause',
+      () async {
+        final repo = FakePauseRepository(initial: <Pause>[makePermission()])
+          ..onAnswerPause = (_, _) async =>
+              const FailureResult<Pause>(NetworkFailure('offline'));
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+        );
+
+        final sub = container.listen(pausesControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await Future<void>.delayed(Duration.zero);
+
+        final ok = await container
+            .read(pausesControllerProvider.notifier)
+            .submitPermissionOption(pauseId: 'pause-perm', optionId: 'allow-1');
+
+        expect(ok, isFalse);
+        final state = container.read(pausesControllerProvider);
+        expect(state.submitFailure, isA<NetworkFailure>());
+        expect(state.submittingOptionId, isNull);
+        expect(state.submittingAction, isNull);
+        expect(state.pauses.requireValue, hasLength(1));
+      },
+    );
+
+    test(
+      'sets hasConflict on 409, clears submittingOptionId, reloads',
+      () async {
+        final repo = FakePauseRepository(initial: <Pause>[makePermission()]);
+        var listCalls = 0;
+        repo
+          ..onListPendingPauses = () async {
+            listCalls++;
+            return Success<List<Pause>>(
+              listCalls == 1 ? <Pause>[makePermission()] : const <Pause>[],
+            );
+          }
+          ..onAnswerPause = (_, _) async =>
+              const FailureResult<Pause>(ConflictFailure('expired'));
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+        );
+
+        final sub = container.listen(pausesControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await Future<void>.delayed(Duration.zero);
+
+        final ok = await container
+            .read(pausesControllerProvider.notifier)
+            .submitPermissionOption(pauseId: 'pause-perm', optionId: 'allow-1');
+
+        expect(ok, isFalse);
+        final state = container.read(pausesControllerProvider);
+        expect(state.hasConflict, isTrue);
+        expect(state.submittingOptionId, isNull);
+        expect(state.pauses.requireValue, isEmpty);
+      },
+    );
+
+    test(
+      'ignores second submit while permission option is in flight',
+      () async {
+        final completer = Completer<Result<Pause>>();
+        final repo = FakePauseRepository(initial: <Pause>[makePermission()])
+          ..onAnswerPause = (_, _) => completer.future;
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+        );
+
+        final sub = container.listen(pausesControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await Future<void>.delayed(Duration.zero);
+
+        final notifier = container.read(pausesControllerProvider.notifier);
+        final first = notifier.submitPermissionOption(
+          pauseId: 'pause-perm',
+          optionId: 'allow-1',
+        );
+        expect(
+          container.read(pausesControllerProvider).submittingOptionId,
+          'allow-1',
+        );
+
+        final second = await notifier.submitPermissionOption(
+          pauseId: 'pause-perm',
+          optionId: 'reject-1',
+        );
+        expect(second, isFalse);
+        expect(repo.recordedAnswers, hasLength(1));
+
+        completer.complete(
+          Success<Pause>(
+            makePermission().copyWith(status: PauseStatus.answered),
+          ),
+        );
+        expect(await first, isTrue);
+        expect(
+          container.read(pausesControllerProvider).submittingOptionId,
+          isNull,
+        );
+      },
+    );
+  });
 }

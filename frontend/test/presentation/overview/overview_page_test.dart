@@ -18,6 +18,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pauses/fake_pause_repository.dart';
@@ -544,6 +545,105 @@ void main() {
       final semantics = tester.getSemantics(liveRegionFinder);
       expect(semantics.flagsCollection.isLiveRegion, isTrue);
       expect(semantics.label, contains('Pending pauses: 1'));
+    },
+  );
+
+  testWidgets(
+    'permissionRequest pause shows Open button (no inline approve/reject) and opens /pauses',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(
+          OverviewSnapshot(
+            metrics: const OverviewMetrics(
+              activeRunsCount: 1,
+              activeNodesCount: 0,
+              pendingPausesCount: 1,
+              succeededLast24hCount: 0,
+              failedLast24hCount: 0,
+            ),
+            activeRuns: const <ActiveRunSummary>[],
+            activeNodes: const <ActiveNodeSummary>[],
+            pendingPauses: <PendingPauseSummary>[
+              PendingPauseSummary(
+                pauseId: 'pause-perm',
+                runId: 'run-7',
+                workflowName: 'Ship feature',
+                nodeId: 'node-impl',
+                nodeLabel: 'Implementer',
+                pauseKind: PauseKind.permissionRequest,
+                prompt: '',
+                requiresFeedback: false,
+                createdAt: startedEarlier,
+              ),
+            ],
+            recentRuns: const <RunSummary>[],
+          ),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      final router = GoRouter(
+        routes: <RouteBase>[
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: OverviewPage()),
+          ),
+          GoRoute(
+            path: '/pauses',
+            builder: (_, _) => const Scaffold(
+              body: Text('pauses-destination', key: Key('pauses_destination')),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            overviewRepositoryProvider.overrideWithValue(overviewRepo),
+            pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            overviewClockConfigProvider.overrideWithValue(
+              OverviewClockConfig(now: () => baseTime),
+            ),
+          ],
+          child: NodeVisualScope(
+            registry: createNodeVisualRegistry(),
+            child: MaterialApp.router(
+              theme: HiveTheme.dark(),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('overview_pause_approve_pause-perm')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('overview_pause_reject_pause-perm')),
+        findsNothing,
+      );
+      final openBtn = find.byKey(const Key('overview_pause_open_pause-perm'));
+      expect(openBtn, findsOneWidget);
+
+      await tester.tap(openBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pauses_destination')), findsOneWidget);
     },
   );
 }

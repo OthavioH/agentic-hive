@@ -4177,6 +4177,40 @@
       }
     }
   },
+  "pausesPermissionHeader": "{harness} wants to use a tool",
+  "@pausesPermissionHeader": {
+    "description": "Header shown in the permission request detail pane naming the harness requesting tool use.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesPermissionToolKind": "Tool kind: {kind}",
+  "@pausesPermissionToolKind": {
+    "description": "Muted label showing the verbatim tool kind for a permission request.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesPermissionNoDetails": "No details provided by the harness.",
+  "@pausesPermissionNoDetails": {
+    "description": "Shown in the permission request detail pane when the harness provided no details."
+  },
+  "pausesPermissionCopyDetails": "Copy tool details",
+  "@pausesPermissionCopyDetails": {
+    "description": "Copy button label for the tool details code block in a permission request."
+  },
+  "pausesPermissionNoOptions": "The harness offered no options.",
+  "@pausesPermissionNoOptions": {
+    "description": "Defensive message shown when a permission request has an empty options list."
+  },
+  "pausesPermissionMissing": "This permission request has no details from the backend.",
+  "@pausesPermissionMissing": {
+    "description": "Defensive message shown when a permissionRequest pause has a null permissionRequest payload."
+  },
   "editorChangeHarnessAction": "Change harness",
   "@editorChangeHarnessAction": {
     "description": "Button label in the node inspector to switch a headless harness node to another harness."
