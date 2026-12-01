@@ -1,14 +1,9 @@
-import 'dart:ui' show SemanticsRole;
-
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/skill_row_models.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skill_row.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
-
-/// Confirmed by owner via ask_human during planning (ADR 0033 records none).
-final Uri antigravityFaqUri = Uri.parse('https://antigravity.google/docs/faq/');
 
 /// Displays a single detected CLI harness, its status, version, executable
 /// path, copy/re-check actions, and actionable guidance.
@@ -28,7 +23,6 @@ class HarnessCard extends StatelessWidget {
     this.onUpdateSkill,
     this.onRemoveSkill,
     this.onRetrySkill,
-    this.onOpenUrl,
     super.key,
   });
 
@@ -71,9 +65,6 @@ class HarnessCard extends StatelessWidget {
 
   /// Called when the user taps Retry on a failed skill banner.
   final VoidCallback? onRetrySkill;
-
-  /// Called when the user opens an external link (such as the FAQ).
-  final ValueChanged<Uri>? onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -166,35 +157,6 @@ class HarnessCard extends StatelessWidget {
               ),
             ],
           ),
-          if (harness.id == HarnessId.antigravity) ...<Widget>[
-            SizedBox(height: spacing.space2),
-            // HiveBanner has no warning cue for screen readers, so name the
-            // region here.
-            Semantics(
-              container: true,
-              explicitChildNodes: true,
-              role: SemanticsRole.region,
-              label: l10n.harnessesWarningRegionLabel,
-              child: HiveBanner(
-                key: const ValueKey<String>('harness_acp_risk_banner'),
-                tone: HiveFeedbackTone.warning,
-                density: HiveBannerDensity.compact,
-                title: l10n.harnessesAntigravityRiskTitle,
-                message: l10n.harnessesAntigravityRiskBody,
-                actions: <Widget>[
-                  HiveButton(
-                    key: const ValueKey<String>('harness_acp_risk_faq'),
-                    label: l10n.harnessesAntigravityRiskFaq,
-                    variant: HiveButtonVariant.ghost,
-                    size: HiveButtonSize.small,
-                    onPressed: onOpenUrl == null
-                        ? null
-                        : () => onOpenUrl!(antigravityFaqUri),
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (executablePath != null && executablePath.isNotEmpty) ...<Widget>[
             SizedBox(height: spacing.space2),
             HiveInsetPanel(
@@ -246,7 +208,7 @@ class HarnessCard extends StatelessWidget {
             isInstallingMcp: isInstallingMcp,
             onInstallMcp: onInstallMcp,
           ),
-          if (adapterStatus != null && acpInstallCommand != null) ...<Widget>[
+          if (adapterStatus != null) ...<Widget>[
             SizedBox(height: spacing.space2),
             _AcpSection(
               status: adapterStatus,
@@ -502,7 +464,9 @@ class _AcpSection extends StatelessWidget {
 
   final HarnessAdapterStatus status;
   final String? minVersion;
-  final String installCommand;
+
+  /// Null when ACP is built into the harness CLI (Antigravity).
+  final String? installCommand;
 
   @override
   Widget build(BuildContext context) {
@@ -556,11 +520,13 @@ class _AcpSection extends StatelessWidget {
                 color: colors.onSurfaceMuted,
               ),
             ),
-            SizedBox(height: spacing.space2),
-            HiveCodeBlock(
-              code: installCommand,
-              copyLabel: l10n.harnessesAcpCopyInstallCommand,
-            ),
+            if (installCommand case final command?) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              HiveCodeBlock(
+                code: command,
+                copyLabel: l10n.harnessesAcpCopyInstallCommand,
+              ),
+            ],
           ],
         ],
       ),

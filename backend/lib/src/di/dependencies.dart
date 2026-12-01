@@ -275,6 +275,10 @@ Future<void> registerDependencies(
         executableLocator: di<ExecutableLocator>(),
         processRunner: di<ProcessRunner>(),
       ),
+      AntigravityAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
     ])
     ..registerSingleton<HarnessService>(
       DefaultHarnessService(

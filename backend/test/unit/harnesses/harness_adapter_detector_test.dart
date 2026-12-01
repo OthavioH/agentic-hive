@@ -66,6 +66,21 @@ void main() {
       expect((await probe('2.12.1')).status, HarnessAdapterStatus.acpInUse);
     });
 
+    test('agy below 1.5.0 is outdated; 1.5.0 is acpInUse', () async {
+      Future<HarnessAdapterDetection> probe(String version) =>
+          AntigravityAcpDetector(
+            executableLocator: _RecordingExecutableLocator({
+              'agy': '/usr/bin/agy',
+            }),
+            processRunner: _RecordingProcessRunner(
+              ProcessRunResult(exitCode: 0, stdout: version, stderr: ''),
+            ),
+          ).detect();
+
+      expect((await probe('1.4.9')).status, HarnessAdapterStatus.outdated);
+      expect((await probe('1.5.0')).status, HarnessAdapterStatus.acpInUse);
+    });
+
     test(
       'an unparsable, timed-out or launch-failed probe is outdated',
       () async {
