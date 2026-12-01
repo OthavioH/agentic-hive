@@ -51,10 +51,19 @@ Future<void> main(List<String> args) async {
         });
       case 'session/set_config_option':
         _append('set_config.jsonl', params);
+        final value = (params! as Map<String, Object?>)['value'];
+        final error = (scenario['setConfigErrors'] as Map?)?[value];
+        if (error != null) {
+          await _send(<String, Object?>{'id': id, 'error': error});
+          break;
+        }
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'configOptions': scenario['configOptions'] ?? <Object?>[],
+            'configOptions':
+                (scenario['configOptionsAfter'] as Map?)?[value] ??
+                scenario['configOptions'] ??
+                <Object?>[],
           },
         });
       case 'session/prompt':
