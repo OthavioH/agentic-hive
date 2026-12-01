@@ -587,7 +587,7 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
           header: true,
           child: Text(
             l10n.pausesPermissionHeader(request.harness.displayName),
-            style: typography.labelLarge.copyWith(color: colors.onSurface),
+            style: typography.label.copyWith(color: colors.onSurface),
           ),
         ),
         SizedBox(height: spacing.space1),
@@ -615,7 +615,7 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
             key: const Key('pauses_permission_tool_title'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: typography.body.copyWith(color: colors.onSurface),
+            style: typography.labelLarge.copyWith(color: colors.onSurface),
           ),
         ),
         SizedBox(height: spacing.spaceHalf),
