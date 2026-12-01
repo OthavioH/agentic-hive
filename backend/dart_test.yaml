@@ -1,3 +1,5 @@
 tags:
   flaky:
     retry: 1
+  acp_smoke:
+    skip: "Manual ACP smoke test against real harnesses. Owner only: HIVE_ACP_SMOKE=1 dart test --run-skipped -t acp_smoke test/integration/acp/acp_smoke_test.dart"

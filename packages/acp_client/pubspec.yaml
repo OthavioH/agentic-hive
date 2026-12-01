@@ -1,0 +1,12 @@
+name: acp_client
+description: Pure Dart client for the Agent Client Protocol (JSON-RPC 2.0 over stdio), used by Agentic Hive (ADR 0033).
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  test: ^1.32.0
+  very_good_analysis: ^11.0.0

@@ -70,6 +70,20 @@ void main() {
     expect(state.isSaving, isFalse);
   });
 
+  test('save forwards the full permissions override', () async {
+    await container.read(workspaceSettingsControllerProvider('ws-1').future);
+
+    await container
+        .read(workspaceSettingsControllerProvider('ws-1').notifier)
+        .save(const ExecutionSettings(fullPermissions: true));
+
+    expect(repo.updateCalls.single.overrides.fullPermissions, isTrue);
+    final state = container
+        .read(workspaceSettingsControllerProvider('ws-1'))
+        .requireValue;
+    expect(state.response.effective.fullPermissions, isTrue);
+  });
+
   test(
     'a failed save keeps the loaded settings and returns the failure',
     () async {

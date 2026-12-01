@@ -16,6 +16,18 @@ _Avoid_: plugin, extension
 An agent CLI installed by the user that does an agent's work, such as Claude Code or Antigravity CLI.
 _Avoid_: provider, model, engine
 
+**ACP**:
+The Agent Client Protocol: the way an editor talks to a harness over a long-lived session, in which the harness can ask the client for permission.
+_Avoid_: agent protocol, JSON-RPC mode
+
+**Harness mode**:
+How a harness node drives its harness for one attempt: through ACP, headless (a one-shot command with structured output) or in a terminal.
+_Avoid_: transport, runner, print mode
+
+**Harness adapter**:
+A separate program the user installs that lets a harness without built-in ACP speak ACP, such as `claude-agent-acp` for Claude Code.
+_Avoid_: bridge, plugin, wrapper
+
 **Model**:
 The AI model a harness node asks its harness to use, named in that harness's own terms. Without one, the harness uses its own default.
 _Avoid_: harness, provider, LLM (when naming the setting)
@@ -137,8 +149,16 @@ How an agent tells the backend it has finished and with which status: the `repor
 _Avoid_: return value, exit status
 
 **Pause**:
-The state of a run waiting for a human answer, through an approval node or `ask_human`.
+The state of a run waiting for a human answer, through an approval node, `ask_human` or a permission request.
 _Avoid_: block, wait
+
+**Permission request**:
+A pause in which a harness asks whether it may use a tool, and the human picks one of the options the harness offered.
+_Avoid_: approval (which is the approval node), permission prompt
+
+**Full permissions**:
+An execution setting that lets agents use any tool their agent does not deny, without asking the human. It is off unless the user turns it on.
+_Avoid_: bypass mode, YOLO mode, auto-approve
 
 **Proposal**:
 A value produced by an earlier node that an approval node shows to the human, who approves it as is, edits and approves it, or rejects it. The approved value is what later nodes receive.

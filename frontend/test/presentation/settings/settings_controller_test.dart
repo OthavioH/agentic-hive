@@ -24,8 +24,27 @@ final class _FakeSettingsRepository implements SettingsRepository {
   );
   Completer<Result<AppSettings>>? pendingUpdate;
   UpdateSettingsRequest? lastRequest;
+  Result<ExecutionSettings> getExecutionResult = const Success(
+    ExecutionSettings(),
+  );
+  FailureResult<ExecutionSettings>? executionUpdateFailure;
+  Completer<void>? executionUpdateGate;
+  final List<ExecutionSettings> executionUpdates = <ExecutionSettings>[];
   final StreamController<AppSettings> updates =
       StreamController<AppSettings>.broadcast();
+
+  @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      getExecutionResult;
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) async {
+    executionUpdates.add(settings);
+    await executionUpdateGate?.future;
+    return executionUpdateFailure ?? Success(settings);
+  }
 
   @override
   Future<Result<AppSettings>> getSettings() async => getResult;
@@ -359,6 +378,257 @@ void main() {
               .autoInstallSkillsDraft,
           isTrue,
         );
+      },
+    );
+  });
+
+  group('SettingsController full permissions', () {
+    const execution = ExecutionSettings(
+      defaultIsolationMode: WorkspaceIsolationMode.direct,
+      ignorePatterns: <String>['build/'],
+      defaultShell: 'bash',
+    );
+
+    late _FakeSettingsRepository repo;
+    late ProviderContainer container;
+
+    setUp(() {
+      repo = _FakeSettingsRepository()
+        ..getResult = const Success(initialSettings)
+        ..getExecutionResult = const Success(execution);
+      addTearDown(repo.dispose);
+      container = ProviderContainer.test(
+        retry: (_, _) => null,
+        overrides: [settingsRepositoryProvider.overrideWithValue(repo)],
+      );
+    });
+
+    Future<SettingsController> load() async {
+      final sub = container.listen(settingsControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(settingsControllerProvider.future);
+      final notifier = container.read(settingsControllerProvider.notifier);
+      return notifier;
+    }
+
+    SettingsState current() =>
+        container.read(settingsControllerProvider).requireValue;
+
+    test('a null global value loads as off', () async {
+      await load();
+
+      expect(current().fullPermissionsDraft, isFalse);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
+
+    test('a true global value loads as on', () async {
+      repo.getExecutionResult = const Success(
+        ExecutionSettings(fullPermissions: true),
+      );
+      await load();
+
+      expect(current().fullPermissionsDraft, isTrue);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
+
+    test('a failed execution load gives an error state', () async {
+      repo.getExecutionResult = const FailureResult(NetworkFailure('down'));
+
+      await expectLater(load(), throwsA(isA<NetworkFailure>()));
+    });
+
+    test('setFullPermissions dirties the state and discard reverts', () async {
+      final notifier = (await load())..setFullPermissions(true);
+
+      expect(current().hasUnsavedChanges, isTrue);
+
+      notifier.discard();
+
+      expect(current().fullPermissionsDraft, isFalse);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
+
+    test(
+      'saving only the switch keeps the other global execution fields',
+      () async {
+        final notifier = (await load())..setFullPermissions(true);
+
+        final result = await notifier.save();
+
+        expect(result.isSuccess, isTrue);
+        expect(repo.executionUpdates, <ExecutionSettings>[
+          execution.copyWith(fullPermissions: true),
+        ]);
+        expect(repo.lastRequest, isNull);
+        expect(current().fullPermissionsDraft, isTrue);
+        expect(current().hasUnsavedChanges, isFalse);
+        expect(current().isSaving, isFalse);
+      },
+    );
+
+    test('saving only app settings skips the execution endpoint', () async {
+      final notifier = (await load())..setAutoInstallSkills(false);
+      repo.updateResult = Success(
+        initialSettings.copyWith(autoInstallSkills: false),
+      );
+
+      await notifier.save();
+
+      expect(repo.lastRequest, isNotNull);
+      expect(repo.executionUpdates, isEmpty);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
+
+    test('saving both calls both endpoints', () async {
+      final notifier = (await load())
+        ..setAutoInstallSkills(false)
+        ..setFullPermissions(true);
+      repo.updateResult = Success(
+        initialSettings.copyWith(autoInstallSkills: false),
+      );
+
+      final result = await notifier.save();
+
+      expect(result.isSuccess, isTrue);
+      expect(repo.lastRequest, isNotNull);
+      expect(repo.executionUpdates.single.fullPermissions, isTrue);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
+
+    test('a failed app update never reaches the execution endpoint', () async {
+      final notifier = (await load())
+        ..setAutoInstallSkills(false)
+        ..setFullPermissions(true);
+      repo.updateResult = const FailureResult(NetworkFailure('down'));
+
+      final result = await notifier.save();
+
+      expect(result, isA<FailureResult<void>>());
+      expect(repo.executionUpdates, isEmpty);
+      expect(current().fullPermissionsDraft, isTrue);
+      expect(current().autoInstallSkillsDraft, isFalse);
+      expect(current().isSaving, isFalse);
+    });
+
+    test(
+      'a failed execution update keeps the draft and the saved app settings',
+      () async {
+        final saved = initialSettings.copyWith(autoInstallSkills: false);
+        final notifier = (await load())
+          ..setAutoInstallSkills(false)
+          ..setFullPermissions(true);
+        repo
+          ..updateResult = Success(saved)
+          ..executionUpdateFailure = const FailureResult(
+            ValidationFailure(
+              'Nope.',
+              details: <String, String>{'agentsDir': 'unrelated'},
+            ),
+          );
+
+        final result = await notifier.save();
+
+        expect(result, isA<FailureResult<void>>());
+        expect(current().isSaving, isFalse);
+        expect(current().saved, saved);
+        expect(current().fieldErrors, isEmpty);
+        expect(current().fullPermissionsDraft, isTrue);
+        expect(current().hasUnsavedAppChanges, isFalse);
+        expect(current().hasUnsavedFullPermissions, isTrue);
+      },
+    );
+
+    test('a toggle made while saving survives the save', () async {
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+      final notifier = (await load())..setFullPermissions(true);
+
+      final save = notifier.save();
+      await Future<void>.delayed(Duration.zero);
+      notifier.setFullPermissions(false);
+      gate.complete();
+      await save;
+
+      expect(current().savedExecution.fullPermissions, isTrue);
+      expect(current().fullPermissionsDraft, isFalse);
+      expect(current().hasUnsavedChanges, isTrue);
+    });
+
+    test('disposal during the app update skips the execution call', () async {
+      final pending = Completer<Result<AppSettings>>();
+      repo.pendingUpdate = pending;
+      final notifier = (await load())
+        ..setAutoInstallSkills(false)
+        ..setFullPermissions(true);
+
+      final save = notifier.save();
+      container.dispose();
+      pending.complete(const Success(initialSettings));
+
+      expect(await save, isA<FailureResult<void>>());
+      expect(repo.executionUpdates, isEmpty);
+    });
+
+    test('disposal during the execution update reports a failure', () async {
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+      final notifier = (await load())..setFullPermissions(true);
+
+      final save = notifier.save();
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      gate.complete();
+
+      expect(await save, isA<FailureResult<void>>());
+    });
+
+    test('a live app settings update keeps the execution fields', () async {
+      await load();
+      const remote = AppSettings(
+        effectiveAgentsDir: '/remote/agents',
+        defaultAgentsDir: '/default/agents',
+      );
+      repo.updates.add(remote);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(current().saved, remote);
+      expect(current().savedExecution, execution);
+
+      container
+          .read(settingsControllerProvider.notifier)
+          .setFullPermissions(true);
+      repo.updates.add(initialSettings);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(current().saved, initialSettings);
+      expect(current().savedExecution, execution);
+      expect(current().fullPermissionsDraft, isTrue);
+    });
+
+    test(
+      'a live update refreshes clean app fields while only the switch saves',
+      () async {
+        final gate = Completer<void>();
+        repo.executionUpdateGate = gate;
+        final notifier = (await load())..setFullPermissions(true);
+        final save = notifier.save();
+        await Future<void>.delayed(Duration.zero);
+        const remote = AppSettings(
+          agentsDir: '/remote/agents',
+          effectiveAgentsDir: '/remote/agents',
+          defaultAgentsDir: '/default/agents',
+        );
+
+        repo.updates.add(remote);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(current().isSaving, isTrue);
+        expect(current().agentsDirDraft, '/remote/agents');
+        expect(current().hasUnsavedAppChanges, isFalse);
+        gate.complete();
+        await save;
+        expect(repo.lastRequest, isNull);
+        expect(current().hasUnsavedChanges, isFalse);
       },
     );
   });

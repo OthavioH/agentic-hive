@@ -1,0 +1,575 @@
+import 'dart:async';
+
+import 'package:acp_client/acp_client.dart';
+import 'package:test/test.dart';
+
+import 'support/in_memory_pipe.dart';
+
+void main() {
+  late InMemoryPipe pipe;
+  late AcpClient client;
+  late List<AcpAgentRequest> agentRequests;
+  FutureOr<Map<String, Object?>> Function(AcpAgentRequest)? answer;
+
+  void startClient() {
+    client = AcpClient(
+      input: pipe.input,
+      output: pipe.output,
+      onAgentRequest: (request) {
+        agentRequests.add(request);
+        final handler = answer;
+        if (handler == null) throw AcpRpcError.methodNotFound(request.method);
+        return handler(request);
+      },
+    );
+  }
+
+  setUp(() {
+    pipe = InMemoryPipe();
+    agentRequests = [];
+    answer = null;
+    startClient();
+  });
+
+  tearDown(() async {
+    await client.close();
+    pipe.dispose();
+  });
+
+  group('calls', () {
+    test('initialize sends protocolVersion 1 and clientInfo', () async {
+      final result = client.initialize(
+        clientName: 'agentic-hive',
+        clientVersion: '1.2.3',
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['method'], 'initialize');
+      expect(request['params'], {
+        'protocolVersion': 1,
+        'clientCapabilities': {
+          'fs': {'readTextFile': false, 'writeTextFile': false},
+          'terminal': false,
+        },
+        'clientInfo': {'name': 'agentic-hive', 'version': '1.2.3'},
+      });
+      pipe.reply(request['id']! as int, {
+        'protocolVersion': 1,
+        'agentCapabilities': {'loadSession': true},
+        'authMethods': <Object?>[],
+      });
+
+      final parsed = await result;
+      expect(parsed.protocolVersion, 1);
+      expect(parsed.agentCapabilities, {'loadSession': true});
+    });
+
+    test('initialize without protocolVersion is AcpRpcError', () async {
+      final result = client.initialize(clientName: 'n', clientVersion: '1');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'agentCapabilities': <String, Object?>{},
+      });
+
+      await expectLater(
+        result,
+        throwsA(
+          isA<AcpRpcError>().having(
+            (e) => e.message,
+            'message',
+            'Malformed initialize response',
+          ),
+        ),
+      );
+    });
+
+    test('malformed config option entries are skipped', () async {
+      final result = client.newSession(cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'sessionId': 's1',
+        'configOptions': [
+          'not a map',
+          {'name': 'No id'},
+          {'id': 'no-name'},
+          {'id': 'model', 'name': 'Model'},
+        ],
+      });
+
+      expect((await result).configOptions.map((o) => o.id), ['model']);
+    });
+
+    test('newSession sends cwd, mcpServers with env pairs and dirs', () async {
+      final result = client.newSession(
+        cwd: '/work',
+        mcpServers: const [
+          AcpStdioMcpServer(
+            name: 'hive',
+            command: 'hive-mcp',
+            args: ['--stdio'],
+            env: {'HIVE_RUN': 'r1'},
+          ),
+        ],
+        additionalDirectories: const ['/results'],
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['params'], {
+        'cwd': '/work',
+        'mcpServers': [
+          {
+            'name': 'hive',
+            'command': 'hive-mcp',
+            'args': ['--stdio'],
+            'env': [
+              {'name': 'HIVE_RUN', 'value': 'r1'},
+            ],
+          },
+        ],
+        'additionalDirectories': ['/results'],
+      });
+      pipe.reply(request['id']! as int, {'sessionId': 's1'});
+      expect((await result).sessionId, 's1');
+    });
+
+    test('newSession omits additionalDirectories when empty', () async {
+      final result = client.newSession(cwd: '/work');
+
+      final request = await pipe.nextMessage();
+      expect(request['params'], {'cwd': '/work', 'mcpServers': <Object?>[]});
+      pipe.reply(request['id']! as int, {'sessionId': 's1'});
+      await result;
+    });
+
+    test('newSession parses grouped options, flattens them and maps '
+        'missing category to null', () async {
+      final result = client.newSession(cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'sessionId': 's1',
+        'configOptions': [
+          {
+            'id': 'model',
+            'name': 'Model',
+            'category': 'model',
+            'currentValue': 'fast',
+            'type': 'select',
+            'options': [
+              {'value': 'fast', 'name': 'Fast'},
+              {
+                'group': 'g',
+                'name': 'Group',
+                'options': [
+                  {'value': 'deep', 'name': 'Deep'},
+                ],
+              },
+            ],
+          },
+          {
+            'id': 'thinking',
+            'name': 'Thinking',
+            'category': 'not_a_category',
+            'options': [
+              {'value': 'high', 'name': 'High'},
+            ],
+          },
+        ],
+      });
+
+      final session = await result;
+      expect(session.configOptions, hasLength(2));
+      final model = session.configOptions.first;
+      expect(model.category, 'model');
+      expect(model.currentValue, 'fast');
+      expect(model.values.map((v) => v.value), ['fast', 'deep']);
+      expect(session.configOptions.last.category, isNull);
+    });
+
+    test('newSession with no configOptions gives an empty list', () async {
+      final result = client.newSession(cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {'sessionId': 's1'});
+
+      expect((await result).configOptions, isEmpty);
+    });
+
+    test('setConfigOption sends the ids and parses the options', () async {
+      final result = client.setConfigOption(
+        sessionId: 's1',
+        configId: 'model',
+        value: 'deep',
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['method'], 'session/set_config_option');
+      expect(request['params'], {
+        'sessionId': 's1',
+        'configId': 'model',
+        'value': 'deep',
+        'type': 'id',
+      });
+      pipe.reply(request['id']! as int, {
+        'configOptions': [
+          {
+            'id': 'model',
+            'name': 'Model',
+            'options': [
+              {'value': 'deep', 'name': 'Deep'},
+            ],
+          },
+        ],
+      });
+
+      final options = await result;
+      expect(options.single.values.single.value, 'deep');
+    });
+
+    test('prompt sends a text block and parses stopReason and usage', () async {
+      final result = client.prompt(sessionId: 's1', text: 'hello');
+
+      final request = await pipe.nextMessage();
+      expect(request['params'], {
+        'sessionId': 's1',
+        'prompt': [
+          {'type': 'text', 'text': 'hello'},
+        ],
+      });
+      pipe.reply(request['id']! as int, {
+        'stopReason': 'end_turn',
+        'usage': {
+          'totalTokens': 30,
+          'inputTokens': 10,
+          'outputTokens': 20,
+          'thoughtTokens': 4,
+        },
+      });
+
+      final prompt = await result;
+      expect(prompt.stopReason, 'end_turn');
+      expect(prompt.usage?.totalTokens, 30);
+      expect(prompt.usage?.thoughtTokens, 4);
+      expect(prompt.usage?.cachedReadTokens, isNull);
+    });
+
+    test('prompt without usage gives a null usage', () async {
+      final result = client.prompt(sessionId: 's1', text: 'hi');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {'stopReason': 'cancelled'});
+
+      final prompt = await result;
+      expect(prompt.stopReason, 'cancelled');
+      expect(prompt.usage, isNull);
+    });
+
+    test('cancel writes a session/cancel notification with no id', () async {
+      client.cancel('s1');
+
+      final message = await pipe.nextMessage();
+      expect(message, {
+        'jsonrpc': '2.0',
+        'method': 'session/cancel',
+        'params': {'sessionId': 's1'},
+      });
+    });
+
+    test(
+      'an error response reaches the caller with code, message and data',
+      () async {
+        final result = client.prompt(sessionId: 's1', text: 'hi');
+        final request = await pipe.nextMessage();
+        pipe.replyError(request['id']! as int, -32000, 'quota', {'retry': 5});
+
+        await expectLater(
+          result,
+          throwsA(
+            isA<AcpRpcError>()
+                .having((e) => e.code, 'code', -32000)
+                .having((e) => e.message, 'message', 'quota')
+                .having((e) => e.data, 'data', {'retry': 5}),
+          ),
+        );
+      },
+    );
+
+    test(
+      'the stream closing mid-prompt fails with AcpConnectionClosed',
+      () async {
+        final result = client.prompt(sessionId: 's1', text: 'hi');
+        await pipe.nextMessage();
+
+        await pipe.endInput();
+
+        await expectLater(result, throwsA(isA<AcpConnectionClosed>()));
+      },
+    );
+
+    test(
+      'a malformed session/new result is AcpRpcError, not a TypeError',
+      () async {
+        final result = client.newSession(cwd: '/work');
+        final request = await pipe.nextMessage();
+        pipe.reply(request['id']! as int, {'nothing': true});
+
+        await expectLater(
+          result,
+          throwsA(
+            isA<AcpRpcError>()
+                .having((e) => e.code, 'code', AcpRpcError.internalErrorCode)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Malformed session/new response',
+                ),
+          ),
+        );
+      },
+    );
+
+    test('a non-map result is AcpRpcError', () async {
+      final result = client.prompt(sessionId: 's1', text: 'hi');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, 'oops');
+
+      await expectLater(result, throwsA(isA<AcpRpcError>()));
+    });
+  });
+
+  group('session/update', () {
+    Future<AcpSessionUpdate> nextUpdate(Map<String, Object?> update) {
+      final received = client.updates.first;
+      pipe.notify('session/update', {'sessionId': 's1', 'update': update});
+      return received;
+    }
+
+    test('agent_message_chunk is a message chunk with its text', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'agent_message_chunk',
+        'content': {'type': 'text', 'text': 'Hi'},
+      });
+      expect(update, isA<AcpMessageChunk>());
+      expect((update as AcpMessageChunk).text, 'Hi');
+      expect(update.sessionId, 's1');
+    });
+
+    test('agent_thought_chunk is a thought chunk', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'agent_thought_chunk',
+        'content': {'type': 'text', 'text': 'hmm'},
+      });
+      expect(update, isA<AcpThoughtChunk>());
+      expect((update as AcpThoughtChunk).text, 'hmm');
+    });
+
+    test('a non-text content chunk has empty text', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'agent_message_chunk',
+        'content': {'type': 'image', 'data': 'x'},
+      });
+      expect((update as AcpMessageChunk).text, isEmpty);
+    });
+
+    test('tool_call is an initial tool call update', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 't1',
+        'title': 'Read file',
+        'kind': 'read',
+        'status': 'pending',
+      });
+      expect(update, isA<AcpToolCallUpdate>());
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.isInitial, isTrue);
+      expect(tool.toolCallId, 't1');
+      expect(tool.title, 'Read file');
+      expect(tool.kind, 'read');
+      expect(tool.status, 'pending');
+    });
+
+    test('tool_call_update is a later tool call update', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 't1',
+        'status': 'completed',
+      });
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.isInitial, isFalse);
+      expect(tool.title, isNull);
+      expect(tool.status, 'completed');
+    });
+
+    test('plan lists its entries', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'plan',
+        'entries': [
+          {'content': 'Read', 'priority': 'high', 'status': 'done'},
+          {'content': 'Write', 'priority': 'low', 'status': 'pending'},
+        ],
+      });
+      final plan = update as AcpPlanUpdate;
+      expect(plan.entries.map((e) => e.content), ['Read', 'Write']);
+      expect(plan.entries.first.status, 'done');
+    });
+
+    test('usage_update is the context window, not token totals', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'usage_update',
+        'used': 1200,
+        'size': 200000,
+      });
+      final usage = update as AcpUsageUpdate;
+      expect(usage.used, 1200);
+      expect(usage.size, 200000);
+    });
+
+    test('available_commands_update lists the commands', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'available_commands_update',
+        'availableCommands': [
+          {'name': 'review', 'description': 'Review code'},
+          {'name': 'plain'},
+        ],
+      });
+      final commands = (update as AcpAvailableCommandsUpdate).commands;
+      expect(commands.map((c) => c.name), ['review', 'plain']);
+      expect(commands.last.description, isEmpty);
+    });
+
+    test(
+      'an unknown kind is AcpUnknownUpdate, and later calls still work',
+      () async {
+        final received = <AcpSessionUpdate>[];
+        final subscription = client.updates.listen(received.add);
+        final result = client.prompt(sessionId: 's1', text: 'hi');
+        final request = await pipe.nextMessage();
+
+        pipe
+          ..notify('session/update', {
+            'sessionId': 's1',
+            'update': {'sessionUpdate': 'future_kind', 'x': 1},
+          })
+          ..reply(request['id']! as int, {'stopReason': 'end_turn'});
+
+        expect((await result).stopReason, 'end_turn');
+        await Future<void>.delayed(Duration.zero);
+        expect(received.single, isA<AcpUnknownUpdate>());
+        expect((received.single as AcpUnknownUpdate).kind, 'future_kind');
+        await subscription.cancel();
+      },
+    );
+
+    test(
+      'a known kind with bad fields is AcpUnknownUpdate, not a throw',
+      () async {
+        final update = await nextUpdate({
+          'sessionUpdate': 'usage_update',
+          'used': 'x',
+          'size': 10,
+        });
+        expect(update, isA<AcpUnknownUpdate>());
+        expect((update as AcpUnknownUpdate).kind, 'usage_update');
+      },
+    );
+
+    test('a user_message_chunk is unknown', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'user_message_chunk',
+        'content': {'type': 'text', 'text': 'me'},
+      });
+      expect(update, isA<AcpUnknownUpdate>());
+    });
+  });
+
+  group('agent requests', () {
+    test(
+      'a permission request is typed and the selected option is written',
+      () async {
+        answer = (request) {
+          final permission = request as AcpPermissionRequest;
+          expect(permission.sessionId, 's1');
+          expect(permission.toolTitle, 'Run ls');
+          expect(permission.options.map((o) => o.optionId), ['allow', 'deny']);
+          expect(permission.options.first.kind, 'allow_once');
+          return AcpPermissionRequest.selected('allow');
+        };
+
+        pipe.request(41, 'session/request_permission', {
+          'sessionId': 's1',
+          'toolCall': {'toolCallId': 't1', 'title': 'Run ls'},
+          'options': [
+            {'optionId': 'allow', 'name': 'Allow', 'kind': 'allow_once'},
+            {'optionId': 'deny', 'name': 'Deny', 'kind': 'reject_once'},
+          ],
+        });
+
+        expect(await pipe.nextMessage(), {
+          'jsonrpc': '2.0',
+          'id': 41,
+          'result': {
+            'outcome': {'outcome': 'selected', 'optionId': 'allow'},
+          },
+        });
+      },
+    );
+
+    test(
+      'a malformed permission request is AcpOtherRequest and still answered',
+      () async {
+        answer = (request) => {
+          'outcome': {'outcome': 'cancelled'},
+        };
+
+        pipe.request(5, 'session/request_permission', {'sessionId': 's1'});
+
+        final reply = await pipe.nextMessage();
+        expect(reply['id'], 5);
+        expect(agentRequests.single, isA<AcpOtherRequest>());
+        expect(reply['result'], {
+          'outcome': {'outcome': 'cancelled'},
+        });
+      },
+    );
+
+    test('elicitation/create is a question, answered with decline', () async {
+      answer = (request) {
+        expect(request, isA<AcpQuestionRequest>());
+        expect((request as AcpQuestionRequest).message, 'Which branch?');
+        return AcpQuestionRequest.declined();
+      };
+
+      pipe.request(9, 'elicitation/create', {
+        'sessionId': 's1',
+        'mode': 'form',
+        'message': 'Which branch?',
+      });
+
+      expect(await pipe.nextMessage(), {
+        'jsonrpc': '2.0',
+        'id': 9,
+        'result': {'action': 'decline'},
+      });
+    });
+
+    test('an unknown method is AcpOtherRequest and a methodNotFound throw '
+        'becomes -32601', () async {
+      pipe.request(2, 'fs/read_text_file', {'path': '/x'});
+
+      final reply = await pipe.nextMessage();
+      expect(agentRequests.single, isA<AcpOtherRequest>());
+      expect(agentRequests.single.params, {'path': '/x'});
+      expect(reply['id'], 2);
+      expect(reply['error'], containsPair('code', -32601));
+    });
+
+    test(
+      'a handler that throws a plain error is answered with -32603',
+      () async {
+        answer = (request) => throw StateError('nope');
+
+        pipe.request(3, 'elicitation/create', {'message': 'q'});
+
+        final reply = await pipe.nextMessage();
+        expect(reply['error'], containsPair('code', -32603));
+      },
+    );
+  });
+}

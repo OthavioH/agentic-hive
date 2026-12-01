@@ -12,25 +12,39 @@ sealed class SettingsState with _$SettingsState {
     required String agentsDirDraft,
     required Map<HarnessId, String> harnessOverridesDraft,
     required bool autoInstallSkillsDraft,
+    required ExecutionSettings savedExecution,
+    required bool fullPermissionsDraft,
     @Default(false) bool isSaving,
     @Default(<String, String>{}) Map<String, String> fieldErrors,
   }) = _SettingsState;
 
   const new _();
 
-  /// Builds an initial [SettingsState] synchronized to [settings].
-  factory fromAppSettings(AppSettings settings) => SettingsState(
-    saved: settings,
-    agentsDirDraft: settings.effectiveAgentsDir,
-    harnessOverridesDraft: Map<HarnessId, String>.from(
-      settings.harnessOverrides,
-    ),
-    autoInstallSkillsDraft: settings.autoInstallSkills,
-  );
+  /// Builds an initial [SettingsState] synchronized to [settings] and
+  /// [execution].
+  factory fromSettings(AppSettings settings, ExecutionSettings execution) =>
+      SettingsState(
+        saved: settings,
+        agentsDirDraft: settings.effectiveAgentsDir,
+        harnessOverridesDraft: Map<HarnessId, String>.from(
+          settings.harnessOverrides,
+        ),
+        autoInstallSkillsDraft: settings.autoInstallSkills,
+        savedExecution: execution,
+        fullPermissionsDraft: execution.fullPermissions ?? false,
+      );
+
+  /// Whether any draft differs from [saved] or [savedExecution].
+  bool get hasUnsavedChanges =>
+      hasUnsavedAppChanges || hasUnsavedFullPermissions;
+
+  /// Whether the full permissions draft differs from [savedExecution].
+  bool get hasUnsavedFullPermissions =>
+      fullPermissionsDraft != (savedExecution.fullPermissions ?? false);
 
   /// Whether any path, override, or skill auto-install draft differs from
   /// [saved].
-  bool get hasUnsavedChanges {
+  bool get hasUnsavedAppChanges {
     if (agentsDirDraft.trim() != saved.effectiveAgentsDir) return true;
     if (autoInstallSkillsDraft != saved.autoInstallSkills) return true;
     return !_mapsEqual(normalizedHarnessOverrides, saved.harnessOverrides);

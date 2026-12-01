@@ -12,6 +12,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  acp_client:
+    path: ../packages/acp_client
   agentic_hive_shared:
     path: ../shared
   args: ^2.7.0

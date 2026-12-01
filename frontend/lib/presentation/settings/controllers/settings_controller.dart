@@ -22,17 +22,19 @@ class SettingsController extends _$SettingsController {
     ref.onDispose(() => unawaited(subscription.cancel()));
 
     final getSettings = ref.watch(getSettingsProvider);
-    final result = await getSettings();
-    return switch (result) {
-      Success<AppSettings>(:final value) => SettingsState.fromAppSettings(
-        value,
-      ),
-      FailureResult<AppSettings>(:final failure) => Error.throwWithStackTrace(
-        failure,
-        StackTrace.current,
-      ),
-    };
+    final getExecutionSettings = ref.watch(getExecutionSettingsProvider);
+    final settings = _unwrap(await getSettings());
+    final execution = _unwrap(await getExecutionSettings());
+    return SettingsState.fromSettings(settings, execution);
   }
+
+  T _unwrap<T>(Result<T> result) => switch (result) {
+    Success<T>(:final value) => value,
+    FailureResult<T>(:final failure) => Error.throwWithStackTrace(
+      failure,
+      StackTrace.current,
+    ),
+  };
 
   /// Updates the draft Agents folder path and clears its inline error.
   void setAgentsDir(String value) {
@@ -86,6 +88,13 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(current.copyWith(autoInstallSkillsDraft: value));
   }
 
+  /// Updates the draft global full permissions toggle.
+  void setFullPermissions(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(fullPermissionsDraft: value));
+  }
+
   /// Opens the native folder picker for the Agents folder.
   Future<void> browseAgentsDir() async {
     final current = state.value;
@@ -115,7 +124,9 @@ class SettingsController extends _$SettingsController {
   void discard() {
     final current = state.value;
     if (current == null || current.isSaving) return;
-    state = AsyncData(SettingsState.fromAppSettings(current.saved));
+    state = AsyncData(
+      SettingsState.fromSettings(current.saved, current.savedExecution),
+    );
   }
 
   /// Saves pending draft edits to the backend.
@@ -132,44 +143,74 @@ class SettingsController extends _$SettingsController {
       current.copyWith(isSaving: true, fieldErrors: const <String, String>{}),
     );
 
-    final result = await ref.read(updateSettingsProvider)(
-      current.toUpdateRequest(),
-    );
-    if (!ref.mounted) {
-      return const FailureResult<void>(
-        UnexpectedFailure('Settings controller was disposed.'),
+    if (current.hasUnsavedAppChanges) {
+      final result = await ref.read(updateSettingsProvider)(
+        current.toUpdateRequest(),
       );
+      if (!ref.mounted) return _disposed;
+      final latest = state.value ?? current;
+      switch (result) {
+        case Success<AppSettings>(:final value):
+          state = AsyncData(
+            _mergeSavedWithConcurrentEdits(
+              saved: value,
+              atSaveStart: current,
+              latest: latest,
+            ),
+          );
+        case FailureResult<AppSettings>(:final failure):
+          final fieldErrors = failure is ValidationFailure
+              ? failure.details
+              : const <String, String>{};
+          state = AsyncData(
+            latest.copyWith(isSaving: false, fieldErrors: fieldErrors),
+          );
+          return FailureResult<void>(failure);
+      }
     }
 
-    final latest = state.value ?? current;
-    return switch (result) {
-      Success<AppSettings>(:final value) => () {
-        final next = _mergeSavedWithConcurrentEdits(
-          saved: value,
-          atSaveStart: current,
-          latest: latest,
-        );
-        state = AsyncData(next);
-        return const Success<void>(null);
-      }(),
-      FailureResult<AppSettings>(:final failure) => () {
-        final fieldErrors = failure is ValidationFailure
-            ? failure.details
-            : const <String, String>{};
-        state = AsyncData(
-          latest.copyWith(isSaving: false, fieldErrors: fieldErrors),
-        );
-        return FailureResult<void>(failure);
-      }(),
-    };
+    if (current.hasUnsavedFullPermissions) {
+      // shortcut: the PUT replaces all global execution settings with the copy
+      // loaded with the page; re-read it first once another client can edit
+      // them while Settings is open.
+      final result = await ref.read(updateExecutionSettingsProvider)(
+        current.savedExecution.copyWith(
+          fullPermissions: current.fullPermissionsDraft,
+        ),
+      );
+      if (!ref.mounted) return _disposed;
+      final latest = state.value ?? current;
+      switch (result) {
+        case Success<ExecutionSettings>(:final value):
+          state = AsyncData(
+            latest.copyWith(
+              savedExecution: value,
+              fullPermissionsDraft:
+                  latest.fullPermissionsDraft == current.fullPermissionsDraft
+                  ? value.fullPermissions ?? false
+                  : latest.fullPermissionsDraft,
+            ),
+          );
+        case FailureResult<ExecutionSettings>(:final failure):
+          state = AsyncData(latest.copyWith(isSaving: false));
+          return FailureResult<void>(failure);
+      }
+    }
+
+    state = AsyncData((state.value ?? current).copyWith(isSaving: false));
+    return const Success<void>(null);
   }
+
+  static const FailureResult<void> _disposed = FailureResult<void>(
+    UnexpectedFailure('Settings controller was disposed.'),
+  );
 
   SettingsState _mergeSavedWithConcurrentEdits({
     required AppSettings saved,
     required SettingsState atSaveStart,
     required SettingsState latest,
   }) {
-    final base = SettingsState.fromAppSettings(saved);
+    final base = SettingsState.fromSettings(saved, latest.savedExecution);
     final agentsDirDraft = latest.agentsDirDraft == atSaveStart.agentsDirDraft
         ? base.agentsDirDraft
         : latest.agentsDirDraft;
@@ -194,6 +235,8 @@ class SettingsController extends _$SettingsController {
           latest.autoInstallSkillsDraft == atSaveStart.autoInstallSkillsDraft
           ? base.autoInstallSkillsDraft
           : latest.autoInstallSkillsDraft,
+      fullPermissionsDraft: latest.fullPermissionsDraft,
+      isSaving: latest.isSaving,
     );
   }
 
@@ -201,8 +244,13 @@ class SettingsController extends _$SettingsController {
     if (!ref.mounted) return;
     final current = state.value;
     if (current == null) return;
-    if (!current.hasUnsavedChanges) {
-      state = AsyncData(SettingsState.fromAppSettings(updated));
+    if (!current.hasUnsavedAppChanges) {
+      state = AsyncData(
+        SettingsState.fromSettings(updated, current.savedExecution).copyWith(
+          fullPermissionsDraft: current.fullPermissionsDraft,
+          isSaving: current.isSaving,
+        ),
+      );
     } else {
       state = AsyncData(current.copyWith(saved: updated));
     }

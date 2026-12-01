@@ -11,6 +11,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Displays detected local CLI harnesses, their readiness statuses, versions,
 /// executable paths, and refresh actions.
@@ -94,6 +95,7 @@ class HarnessesPage extends ConsumerWidget {
                     _removeSkill(context, ref, l10n, harness),
                 onRetrySkill: (harness, error) =>
                     _retrySkill(context, ref, l10n, harness, error),
+                onOpenUrl: _openUrl,
               ),
             },
           ),
@@ -194,6 +196,11 @@ class HarnessesPage extends ConsumerWidget {
         UnexpectedFailure() ||
         _ => l10n.harnessesErrorUnexpected,
       };
+
+  void _openUrl(Uri uri) {
+    // shortcut: a failed launch is silent, show an error toast if it happens.
+    unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+  }
 
   Future<void> _copyPath(
     BuildContext context,
@@ -346,6 +353,7 @@ class _HarnessesGrid extends StatelessWidget {
     required this.onUpdateSkill,
     required this.onRemoveSkill,
     required this.onRetrySkill,
+    required this.onOpenUrl,
   });
 
   final HarnessesState state;
@@ -356,6 +364,7 @@ class _HarnessesGrid extends StatelessWidget {
   final ValueChanged<HarnessInfo> onUpdateSkill;
   final ValueChanged<HarnessInfo> onRemoveSkill;
   final void Function(HarnessInfo harness, SkillRowError error) onRetrySkill;
+  final ValueChanged<Uri> onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -398,6 +407,7 @@ class _HarnessesGrid extends StatelessWidget {
                             harness,
                             state.skillErrors[harness.id]!,
                           ),
+                    onOpenUrl: onOpenUrl,
                   ),
                 ),
             ],

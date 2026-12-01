@@ -16,6 +16,7 @@ class PauseDetailPane extends StatefulWidget {
     required this.onApprove,
     required this.onReject,
     required this.onSubmitAnswer,
+    required this.onSelectPermissionOption,
     required this.onFeedbackDraftChanged,
     required this.onAnswerDraftChanged,
     required this.onStartProposalEdit,
@@ -47,6 +48,9 @@ class PauseDetailPane extends StatefulWidget {
 
   /// Called when submitting an `askHuman` answer.
   final ValueChanged<String> onSubmitAnswer;
+
+  /// Called when selecting an offered option on a `permissionRequest` pause.
+  final ValueChanged<String> onSelectPermissionOption;
 
   /// Called when the user edits the optional feedback draft for the selected
   /// pause.
@@ -195,20 +199,30 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    HiveStatusDot(
-                      status: HiveNodeStatus.paused,
-                      semanticLabel: l10n.pausesStatusPending,
-                    ),
-                    SizedBox(width: spacing.space1),
-                    HiveBadge(label: kindText, tone: pause.kind.badgeTone),
-                    SizedBox(width: spacing.space2),
-                    Text(
-                      waitingText,
-                      style: typography.label.copyWith(
-                        color: colors.onSurfaceMuted,
+                    Expanded(
+                      child: Wrap(
+                        spacing: spacing.space1,
+                        runSpacing: spacing.spaceHalf,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          HiveStatusDot(
+                            status: HiveNodeStatus.paused,
+                            semanticLabel: l10n.pausesStatusPending,
+                          ),
+                          HiveBadge(
+                            label: kindText,
+                            tone: pause.kind.badgeTone,
+                          ),
+                          Text(
+                            waitingText,
+                            style: typography.label.copyWith(
+                              color: colors.onSurfaceMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const Spacer(),
+                    SizedBox(width: spacing.space2),
                     HiveButton(
                       key: const Key('pauses_open_run_button'),
                       label: l10n.pausesOpenRunAction,
@@ -247,10 +261,23 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
                   style: typography.body.copyWith(color: colors.onSurfaceMuted),
                 ),
                 SizedBox(height: spacing.space3),
-                if (pause.kind == PauseKind.humanApproval)
-                  _buildApprovalSection(context, l10n, pause)
-                else
-                  _buildQuestionSection(context, l10n, pause),
+                switch (pause.kind) {
+                  PauseKind.humanApproval => _buildApprovalSection(
+                    context,
+                    l10n,
+                    pause,
+                  ),
+                  PauseKind.askHuman => _buildQuestionSection(
+                    context,
+                    l10n,
+                    pause,
+                  ),
+                  PauseKind.permissionRequest => _buildPermissionSection(
+                    context,
+                    l10n,
+                    pause,
+                  ),
+                },
               ],
             ),
           ),
@@ -521,6 +548,122 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
             onPressed: isBusy ? null : () => _handleSubmitAnswer(l10n),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildPermissionSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    Pause pause,
+  ) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final motion = context.hiveMotion;
+    final request = pause.permissionRequest;
+    if (request == null) {
+      return Text(
+        l10n.pausesPermissionMissing,
+        style: typography.body.copyWith(color: colors.onSurface),
+      );
+    }
+
+    final isBusy = widget.state.isSubmitting;
+    final details = request.details;
+    String? primaryId;
+    for (final option in request.options) {
+      if (option.kind.startsWith('allow')) {
+        primaryId = option.id;
+        break;
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.pausesPermissionHeader(request.harness.displayName),
+            style: typography.label.copyWith(color: colors.onSurface),
+          ),
+        ),
+        SizedBox(height: spacing.space1),
+        Tooltip(
+          message: request.toolTitle,
+          excludeFromSemantics: true,
+          waitDuration: motion.resolve(context, motion.long),
+          exitDuration: motion.resolve(context, motion.short),
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.space1,
+            vertical: spacing.spaceHalf,
+          ),
+          decoration: ShapeDecoration(
+            color: colors.surface3,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: colors.borderSubtle,
+                width: context.hiveElevation.hairline,
+              ),
+            ),
+          ),
+          textStyle: typography.bodySmall.copyWith(color: colors.onSurface),
+          child: Text(
+            request.toolTitle,
+            key: const Key('pauses_permission_tool_title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: typography.labelLarge.copyWith(color: colors.onSurface),
+          ),
+        ),
+        SizedBox(height: spacing.spaceHalf),
+        Text(
+          l10n.pausesPermissionToolKind(request.toolKind),
+          style: typography.label.copyWith(color: colors.onSurfaceMuted),
+        ),
+        SizedBox(height: spacing.space3),
+        if (details != null && details.trim().isNotEmpty)
+          HiveCodeBlock(
+            key: const Key('pauses_permission_details'),
+            code: details,
+            copyLabel: l10n.pausesPermissionCopyDetails,
+            maxHeight: spacing.space8 * 5,
+          )
+        else
+          Text(
+            l10n.pausesPermissionNoDetails,
+            key: const Key('pauses_permission_no_details'),
+            style: typography.body.copyWith(color: colors.onSurfaceMuted),
+          ),
+        SizedBox(height: spacing.space3),
+        if (request.options.isEmpty)
+          Text(
+            l10n.pausesPermissionNoOptions,
+            style: typography.body.copyWith(color: colors.onSurfaceMuted),
+          )
+        else
+          Wrap(
+            spacing: spacing.space2,
+            runSpacing: spacing.space2,
+            children: <Widget>[
+              for (final option in request.options)
+                HiveButton(
+                  key: ValueKey<String>(
+                    'pauses_permission_option_${option.id}',
+                  ),
+                  label: option.label,
+                  variant: option.id == primaryId
+                      ? HiveButtonVariant.primary
+                      : HiveButtonVariant.secondary,
+                  loading: widget.state.submittingOptionId == option.id,
+                  onPressed: isBusy
+                      ? null
+                      : () => widget.onSelectPermissionOption(option.id),
+                ),
+            ],
+          ),
       ],
     );
   }

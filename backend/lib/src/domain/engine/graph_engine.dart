@@ -5,6 +5,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/engine/fallback_config.dart';
 import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
 import 'package:agentic_hive_backend/src/domain/engine/workflow_graph.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
@@ -40,6 +41,7 @@ final class _PausedNode {
     this.proposalNodeId,
     this.proposal,
     this.proposalSchema,
+    this.permissionRequest,
   });
 
   /// Decodes a paused node from a `run.paused` event payload, accepting both
@@ -64,8 +66,9 @@ final class _PausedNode {
   final Object? proposal;
   final String? proposalSchema;
   final List<String> options;
+  final PermissionRequest? permissionRequest;
 
-  /// Id of the pending gateway request of a live `ask_human` pause.
+  /// Id of the pending gateway request of a live pause.
   final String? pauseId;
 
   /// Whether the harness is still alive, waiting on the gateway (ADR 0019).
@@ -92,6 +95,8 @@ final class _ActiveNode {
 
   final String nodeId;
   final int attempt;
+
+  final CancelSignal cancelSignal = CancelSignal();
 
   /// Assigned right after the node is registered as running, because a node
   /// can raise an `ask_human` request synchronously while it starts.
@@ -129,8 +134,9 @@ final class _RunExecution {
   /// Nodes paused by a checkpoint (ADR 0007): they are not running.
   final Map<String, _PausedNode> paused = <String, _PausedNode>{};
 
-  /// Nodes whose harness is alive and waits for a human on the gateway
-  /// (ADR 0019): they are still in [running].
+  /// Live pauses by pause id: their harness is alive and waits for a human on
+  /// the gateway (ADR 0019), so the nodes are still in [running]. One node can
+  /// have several.
   final Map<String, _PausedNode> livePaused = <String, _PausedNode>{};
 
   /// Gateway signals queued for the loop: `(request, answered)`.
@@ -142,7 +148,7 @@ final class _RunExecution {
       <String, Map<String, JsonMap>>{};
 
   /// Whether the persisted status is `paused` while the engine still drives
-  /// the run (live `ask_human` pause).
+  /// the run (live pause).
   bool statusPaused = false;
 
   final Map<String, int> executionsByNode = <String, int>{};
@@ -204,10 +210,13 @@ final class _WakeUp {
 ///
 /// **Pauses.** A `human_approval` pause persists a checkpoint and releases
 /// the run from memory (ADR 0007); `resume` resolves it directly. An
-/// `ask_human` pause keeps the harness alive (ADR 0019): the engine marks the
-/// run `paused`, never terminates the harness, and moves the run back to
-/// `running` when the gateway reports the answer. Only after a backend restart
-/// does `resume` with a `HumanAnswerInput` re-run the node.
+/// `ask_human` or permission request pause keeps the harness alive (ADR 0019,
+/// ADR 0034): the engine marks the run `paused`, never terminates the harness,
+/// and moves the run back to `running` once the gateway reported an answer for
+/// every live pause. After a backend restart, `resume` with a
+/// `HumanAnswerInput` re-runs an `ask_human` node, and a
+/// `PermissionRequestsExpiredInput` retries the nodes that waited for a
+/// permission.
 final class GraphEngine implements RunCanceller {
   /// Creates a graph engine.
   ///
@@ -558,7 +567,9 @@ final class GraphEngine implements RunCanceller {
         );
         x.wakeUp();
         return const Success(null);
-      case (PauseKind.humanApproval, _) || (PauseKind.askHuman, _):
+      case (PauseKind.humanApproval, _) ||
+          (PauseKind.askHuman, _) ||
+          (PauseKind.permissionRequest, _):
         return FailureResult(
           ValidationFailure(
             'Node "${target.nodeId}" is waiting for '
@@ -737,6 +748,10 @@ final class GraphEngine implements RunCanceller {
       circuitBreakerCount: point.circuitBreakerCount,
     );
 
+    if (input is PermissionRequestsExpiredInput) {
+      return await _prepareExpiredPermissions(x, point, input);
+    }
+
     if (pausedNodes.isEmpty) {
       if (input != null) {
         return const FailureResult(
@@ -788,7 +803,9 @@ final class GraphEngine implements RunCanceller {
         if (rollback case FailureResult<void>(:final failure)) {
           return FailureResult(failure);
         }
-      case (PauseKind.humanApproval, _) || (PauseKind.askHuman, _):
+      case (PauseKind.humanApproval, _) ||
+          (PauseKind.askHuman, _) ||
+          (PauseKind.permissionRequest, _):
         return FailureResult(
           ValidationFailure(
             'Node "${target.nodeId}" is waiting for '
@@ -799,9 +816,50 @@ final class GraphEngine implements RunCanceller {
     return Success(x);
   }
 
+  /// Fails the attempts that waited for a permission when the backend stopped,
+  /// so the normal retries run them again in a new process (ADR 0034). Every
+  /// pause still pending in the repository keeps waiting.
+  Future<Result<_RunExecution>> _prepareExpiredPermissions(
+    _RunExecution x,
+    ResumePoint point,
+    PermissionRequestsExpiredInput input,
+  ) async {
+    final runId = point.run.id;
+    // Still listed in `pending`, so they run again.
+    final expired = input.nodeIds.intersection(point.pendingNodeIds.toSet());
+    if (expired.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('The run has no pending permission request.'),
+      );
+    }
+    // Not the `run.paused` event: it can still list answered live pauses.
+    final waiting = await _pendingPausedNodes(runId);
+    if (waiting case FailureResult<List<_PausedNode>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    for (final node in waiting.valueOrNull!) {
+      if (!expired.contains(node.nodeId)) x.paused[node.nodeId] = node;
+    }
+    final rollback = await _rollbackBefore(runId, expired);
+    if (rollback case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    for (final nodeId in expired) {
+      await _failInfrastructure(
+        x,
+        nodeId,
+        const NodeExecutionFailure(
+          'The backend restarted while a permission request was pending.',
+        ),
+      );
+    }
+    return Success(x);
+  }
+
   String _waitingFor(PauseKind kind) => switch (kind) {
     PauseKind.humanApproval => 'an approval decision',
     PauseKind.askHuman => 'a human answer',
+    PauseKind.permissionRequest => 'a permission request choice',
   };
 
   Future<Result<_RunExecution>> _prepareInterruptedResume(
@@ -925,32 +983,43 @@ final class GraphEngine implements RunCanceller {
     }
     final raw = lastPaused?.payload['pausedNodes'];
     if (raw is List<Object?>) {
-      return Success(raw.map(_PausedNode.fromJson).toList(growable: false));
-    }
-    final pausesRepo = _pauses;
-    if (pausesRepo != null) {
-      final pendingResult = await pausesRepo.listPendingForRun(runId);
-      if (pendingResult case FailureResult<List<Pause>>(:final failure)) {
+      final nodes = raw.map(_PausedNode.fromJson).toList(growable: false);
+      final pausesRepo = _pauses;
+      if (pausesRepo == null || !nodes.any((n) => n.pauseId != null)) {
+        return Success(nodes);
+      }
+      // The `run.paused` event can still list live pauses answered before a
+      // restart; drop entries whose pause is no longer pending.
+      final pending = await pausesRepo.listPendingForRun(runId);
+      if (pending case FailureResult<List<Pause>>(:final failure)) {
         return FailureResult(failure);
       }
-      final pendingPauses = pendingResult.valueOrNull!;
-      if (pendingPauses.isNotEmpty) {
-        return Success(
-          pendingPauses
-              .map(
-                (pause) => _PausedNode(
-                  nodeId: pause.nodeId,
-                  kind: pause.kind,
-                  question: pause.question ?? pause.instructions,
-                  options: pause.options,
-                  pauseId: pause.id,
-                ),
-              )
-              .toList(growable: false),
-        );
-      }
+      final pendingIds = pending.valueOrNull!.map((p) => p.id).toSet();
+      return Success(
+        nodes
+            .where((n) => n.pauseId == null || pendingIds.contains(n.pauseId))
+            .toList(growable: false),
+      );
     }
-    return const Success(<_PausedNode>[]);
+    return await _pendingPausedNodes(runId);
+  }
+
+  Future<Result<List<_PausedNode>>> _pendingPausedNodes(String runId) async {
+    final pausesRepo = _pauses;
+    if (pausesRepo == null) return const Success(<_PausedNode>[]);
+    final pending = await pausesRepo.listPendingForRun(runId);
+    return pending.map(
+      (pauses) => <_PausedNode>[
+        for (final pause in pauses)
+          _PausedNode(
+            nodeId: pause.nodeId,
+            kind: pause.kind,
+            question: pause.question ?? pause.instructions,
+            options: pause.options,
+            pauseId: pause.id,
+          ),
+      ],
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1097,42 +1166,50 @@ final class GraphEngine implements RunCanceller {
   }
 
   // ---------------------------------------------------------------------------
-  // Live ask_human pauses (ADR 0019)
+  // Live pauses (ADR 0019, ADR 0034)
   // ---------------------------------------------------------------------------
 
   /// Applies the queued gateway signals.
   ///
-  /// A question from a running harness pauses the run (checkpoint, `paused`
-  /// status, `run.paused`) while the harness stays alive and the gateway holds
-  /// its request open. The engine never terminates the harness for it. When
-  /// the human answers through the gateway (F11), the run goes back to
-  /// `running` and the harness continues in the same process.
+  /// A question or permission request from a running harness pauses the run
+  /// (checkpoint, `paused` status, `run.paused`) while the harness stays alive
+  /// and the gateway holds its request open. The engine never terminates the
+  /// harness for it. When the human answered every live pause through the
+  /// gateway (F11), the run goes back to `running` and the harnesses continue
+  /// in the same processes.
   Future<void> _handleSignals(_RunExecution x) async {
-    var entered = false;
+    final entered = <String>[];
     var left = false;
     while (x.signals.isNotEmpty) {
       final (request, answered) = x.signals.removeAt(0);
       final active = x.running[request.nodeId];
       if (active == null || active.attempt != request.attempt) continue;
       if (answered) {
-        left = x.livePaused.remove(request.nodeId) != null || left;
-      } else if (!x.livePaused.containsKey(request.nodeId)) {
-        x.livePaused[request.nodeId] = _PausedNode(
+        left = x.livePaused.remove(request.pauseId) != null || left;
+      } else if (!x.livePaused.containsKey(request.pauseId)) {
+        x.livePaused[request.pauseId] = _PausedNode(
           nodeId: request.nodeId,
-          kind: PauseKind.askHuman,
+          kind: request.permissionRequest == null
+              ? PauseKind.askHuman
+              : PauseKind.permissionRequest,
           question: request.question,
           options: request.options,
+          permissionRequest: request.permissionRequest,
           pauseId: request.pauseId,
           live: true,
         );
-        entered = true;
+        entered.add(request.pauseId);
       }
     }
-    if (entered) await _enterLivePause(x);
+    if (entered.isNotEmpty) {
+      await _enterLivePause(x, [for (final id in entered) ?x.livePaused[id]]);
+    }
     if (left) await _leaveLivePause(x);
   }
 
-  Future<void> _enterLivePause(_RunExecution x) async {
+  /// [added] are the pauses to persist: an older one may have been answered
+  /// meanwhile and must not be created again.
+  Future<void> _enterLivePause(_RunExecution x, List<_PausedNode> added) async {
     await _saveCheckpoint(x);
     if (x.failReason != null) return;
     if (!x.statusPaused) {
@@ -1146,7 +1223,7 @@ final class GraphEngine implements RunCanceller {
       }
       x.statusPaused = true;
     }
-    await _persistPauses(x, x.livePaused.values);
+    await _persistPauses(x, added);
     if (x.failReason != null) return;
     await _emit(
       x.run.id,
@@ -1327,13 +1404,20 @@ final class GraphEngine implements RunCanceller {
           availableOutputs: node.availableOutputs,
           config: config,
           inputs: _inputsFor(x, id),
-          isolationMode: x.run.isolationMode,
+          fullPermissions: x.run.fullPermissions,
           humanAnswer: x.humanAnswers.remove(id),
           runInput: id == x.run.workflowDefinition.entryNodeId
               ? x.run.input
               : null,
           stoppedAttempt: x.stoppedAttempts.remove(id),
           runAttachments: _attachmentFilesOf(x.run),
+          cancelSignal: active.cancelSignal,
+          requestPermission: (request) => _pauseGateway.requestPermission(
+            runId: x.run.id,
+            nodeId: id,
+            attempt: attempt,
+            request: request,
+          ),
           onOutput: _logStore == null
               ? null
               : (stream, line) => _recordNodeOutput(
@@ -1434,9 +1518,10 @@ final class GraphEngine implements RunCanceller {
 
   Future<void> _onCompletion(_RunExecution x, _NodeCompletion done) async {
     final active = x.running.remove(done.nodeId);
-    final hadAnsweredSignal = x.signals.any(
-      (s) => s.$1.nodeId == done.nodeId && s.$2,
-    );
+    final answeredIds = <String>{
+      for (final (request, answered) in x.signals)
+        if (answered && request.nodeId == done.nodeId) request.pauseId,
+    };
     x.signals.removeWhere((s) => s.$1.nodeId == done.nodeId);
     if (active != null) {
       _pauseGateway.cancelAttempt(
@@ -1445,14 +1530,14 @@ final class GraphEngine implements RunCanceller {
         attempt: active.attempt,
       );
     }
-    final wasLive = x.livePaused.remove(done.nodeId) != null;
-    if (!hadAnsweredSignal) {
-      await _pauses?.cancelPendingForNode(
-        x.run.id,
-        done.nodeId,
-        cancelledAt: _now(),
-      );
-    }
+    final wasLive = x.livePaused.values.any((n) => n.nodeId == done.nodeId);
+    x.livePaused.removeWhere((_, node) => node.nodeId == done.nodeId);
+    await _pauses?.cancelPendingForNode(
+      x.run.id,
+      done.nodeId,
+      cancelledAt: _now(),
+      except: answeredIds,
+    );
     if (x.cancelRequested) return;
     if (wasLive) await _leaveLivePause(x);
 
@@ -1462,6 +1547,32 @@ final class GraphEngine implements RunCanceller {
       case FailureResult<NodeOutcome>(:final failure):
         await _onNodeFailure(x, done.nodeId, failure);
     }
+  }
+
+  /// Counts an infrastructure failure of node [id] on the circuit breaker, and
+  /// returns whether the node may run again.
+  Future<bool> _failInfrastructure(
+    _RunExecution x,
+    String id,
+    NodeExecutionFailure failure,
+  ) async {
+    x.circuitBreakerCount++;
+    await _emit(
+      x.run.id,
+      RunEventType.nodeFailed,
+      nodeId: id,
+      payload: <String, Object?>{
+        'infrastructure': true,
+        'message': failure.message,
+        'circuitBreakerCount': x.circuitBreakerCount,
+        if (failure.exitCode != null) 'exitCode': failure.exitCode,
+      },
+    );
+    if (x.circuitBreakerCount < circuitBreakerThreshold) return true;
+    x.failReason =
+        'Circuit breaker tripped after ${x.circuitBreakerCount} '
+        'consecutive infrastructure failures: ${failure.message}';
+    return false;
   }
 
   Future<void> _onNodeFailure(
@@ -1495,25 +1606,7 @@ final class GraphEngine implements RunCanceller {
     if (failure is NodeExecutionFailure) {
       // Infrastructure failure: no outcome was reported. Retry the node in
       // place until a normal outcome arrives or the breaker trips.
-      x.circuitBreakerCount++;
-      await _emit(
-        x.run.id,
-        RunEventType.nodeFailed,
-        nodeId: id,
-        payload: <String, Object?>{
-          'infrastructure': true,
-          'message': failure.message,
-          'circuitBreakerCount': x.circuitBreakerCount,
-          if (failure.exitCode != null) 'exitCode': failure.exitCode,
-        },
-      );
-      if (x.circuitBreakerCount >= circuitBreakerThreshold) {
-        x.failReason =
-            'Circuit breaker tripped after ${x.circuitBreakerCount} '
-            'consecutive infrastructure failures: ${failure.message}';
-      } else {
-        x.pending.insert(0, id);
-      }
+      if (await _failInfrastructure(x, id, failure)) x.pending.insert(0, id);
       return;
     }
 
@@ -1824,12 +1917,16 @@ final class GraphEngine implements RunCanceller {
       await _failPausePersistence(x, nodes.firstOrNull?.nodeId, failure);
       return;
     }
-    final existingByNodeId = <String, Pause>{
-      for (final p in existingResult.valueOrNull!) p.nodeId: p,
-    };
+    final existing = existingResult.valueOrNull!;
+    final existingIds = <String>{for (final p in existing) p.id};
+    final existingNodeIds = <String>{for (final p in existing) p.nodeId};
 
     for (final node in nodes) {
-      if (existingByNodeId.containsKey(node.nodeId)) continue;
+      // A node can hold several live pauses, each with its own id.
+      final persisted = node.pauseId == null
+          ? existingNodeIds.contains(node.nodeId)
+          : existingIds.contains(node.pauseId);
+      if (persisted) continue;
       final workflowNode = x.graph.node(node.nodeId);
       final nodeLabel = workflowNode?.label ?? node.nodeId;
       String? title;
@@ -1868,6 +1965,7 @@ final class GraphEngine implements RunCanceller {
             : null,
         createdAt: _now(),
         parentRunId: x.run.parentRunId,
+        permissionRequest: node.permissionRequest,
       );
       final created = await pausesRepo.create(pause);
       if (created case FailureResult<Pause>(:final failure)) {
@@ -2122,15 +2220,22 @@ final class GraphEngine implements RunCanceller {
     return null;
   }
 
-  /// Kills the process trees of every running node, waits for the kill to be
-  /// confirmed, then requires all active node futures to settle within
-  /// [cancelGracePeriod]. If node futures do not settle in time, treats the
-  /// termination as unconfirmed so the run enters `cancellationUncertain`.
+  /// Asks every running node to stop gracefully, kills their process trees,
+  /// waits for the kill to be confirmed, then requires all active node futures
+  /// to settle within [cancelGracePeriod]. If node futures do not settle in
+  /// time, treats the termination as unconfirmed so the run enters
+  /// `cancellationUncertain`.
   Future<Result<void>> _stopRunningNodes(_RunExecution x) async {
     if (x.running.isEmpty) return const Success(null);
     final futures = x.running.values
         .map((active) => active.future)
         .toList(growable: false);
+
+    // Graceful stop first (ACP `session/cancel`), bounded so that a stuck
+    // handler cannot block the kill.
+    await Future.wait(<Future<void>>[
+      for (final active in x.running.values) active.cancelSignal.request(),
+    ]).timeout(cancelGracePeriod, onTimeout: () => const <void>[]);
 
     final killed = await _processTreeKiller.killTree(runId: x.run.id);
     if (killed.isFailure) return killed;

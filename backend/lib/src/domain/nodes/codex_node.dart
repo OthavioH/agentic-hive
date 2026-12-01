@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
@@ -35,14 +37,14 @@ final class CodexNode extends HeadlessHarnessNode {
 
   @override
   List<String> buildPermissionArgs({
-    required WorkspaceIsolationMode isolationMode,
+    required bool fullPermissions,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
     String? runId,
   }) {
-    final resolved = HeadlessHarnessNode.resolveToolLists(
+    final resolved = HarnessNode.resolveToolLists(
       allowedTools: allowedTools,
       deniedTools: deniedTools,
     );
@@ -66,7 +68,7 @@ final class CodexNode extends HeadlessHarnessNode {
     }
 
     return <String>[
-      if (isolationMode == WorkspaceIsolationMode.worktree)
+      if (fullPermissions)
         '--dangerously-bypass-approvals-and-sandbox'
       else ...<String>['--sandbox', 'workspace-write'],
       if (resultsDir != null && resultsDir.isNotEmpty) ...<String>[
@@ -103,7 +105,7 @@ final class CodexNode extends HeadlessHarnessNode {
     required String prompt,
     String? mcpConfigPath,
     Map<String, String> environment = const <String, String>{},
-    WorkspaceIsolationMode isolationMode = WorkspaceIsolationMode.direct,
+    bool fullPermissions = false,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
@@ -115,7 +117,7 @@ final class CodexNode extends HeadlessHarnessNode {
       'exec',
       '--json',
       ...buildPermissionArgs(
-        isolationMode: isolationMode,
+        fullPermissions: fullPermissions,
         resultsDir: resultsDir,
         attachmentsDir: attachmentsDir,
         allowedTools: allowedTools,
@@ -147,11 +149,67 @@ final class CodexNode extends HeadlessHarnessNode {
       );
 }
 
+/// Codex harness, driven over ACP through `codex-acp` (ADR 0033).
+final class CodexAcpNode extends AcpHarnessNode {
+  /// Creates a Codex ACP harness node.
+  const new({
+    required super.processLauncher,
+    required super.resultContract,
+    required super.agentPromptResolver,
+  });
+
+  @override
+  String get typeId => NodeTypeId.codex;
+
+  @override
+  HarnessId get harnessId => HarnessId.codex;
+
+  @override
+  String get executable => 'codex-acp';
+
+  @override
+  List<String> buildLaunchArguments({
+    String? resultsDir,
+    String? attachmentsDir,
+  }) => const <String>[];
+
+  // The adapter has no `--add-dir` flag.
+  @override
+  List<String> buildAdditionalDirectories({
+    String? resultsDir,
+    String? attachmentsDir,
+  }) => <String>[
+    if (resultsDir != null && resultsDir.isNotEmpty) resultsDir,
+    if (attachmentsDir != null && attachmentsDir.isNotEmpty) attachmentsDir,
+  ];
+
+  // shortcut: unverified mode ids, update from the #339 findings.
+  @override
+  Set<String> get bypassModeIds => const <String>{'agent-full-access'};
+
+  @override
+  RegExp get authPattern => CodexNode._authPattern;
+
+  @override
+  RegExp get rateLimitPattern => CodexNode._rateLimitPattern;
+
+  // shortcut: unverified category, update from the #339 findings.
+  @override
+  String get reasoningLevelCategory => 'thought_level';
+
+  @override
+  TranscriptInterpreter createTranscriptInterpreter() =>
+      _CodexTranscriptInterpreter();
+}
+
 final class _CodexTranscriptInterpreter extends JsonLineTranscriptInterpreter {
+  final AcpTranscript _acp = AcpTranscript();
   final Map<String, ({String id, int firstOffset})> _items = {};
 
   @override
   List<TranscriptEntry>? interpretEvent(JsonMap event, RunLogEntry entry) {
+    // Logs stored before ACP hold exec JSON events.
+    if (event['jsonrpc'] == '2.0') return _acp.interpret(event, entry);
     final type = event['type'] as String?;
     if (type == 'thread.started') {
       _items.clear();

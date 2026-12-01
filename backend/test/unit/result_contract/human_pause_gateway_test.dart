@@ -1,5 +1,7 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/human_pause_gateway.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -276,5 +278,43 @@ void main() {
         await f2;
       },
     );
+
+    group('requestPermission', () {
+      const request = PermissionRequest(
+        harness: HarnessId.antigravity,
+        toolTitle: 'Edit a.txt',
+        toolKind: 'edit',
+        options: [PermissionOption(id: 'y', label: 'Yes', kind: 'allow_once')],
+      );
+
+      Future<Result<String>> open() => gateway.requestPermission(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        attempt: 1,
+        request: request,
+      );
+
+      test('announces the request and completes with the option id', () async {
+        final seen = <HumanPauseRequest>[];
+        final subscription = gateway.requests.listen(seen.add);
+
+        final answer = open();
+
+        expect(seen.single.permissionRequest, request);
+        expect(seen.single.question, 'Edit a.txt');
+        expect(seen.single.options, isEmpty);
+        gateway.submitAnswer(pauseId: seen.single.pauseId, answer: 'y');
+        expect((await answer).valueOrNull, 'y');
+        await subscription.cancel();
+      });
+
+      test('fails when the attempt is cancelled', () async {
+        final answer = open();
+
+        gateway.cancelAttempt(runId: 'run-1', nodeId: 'node-1', attempt: 1);
+
+        expect((await answer).failureOrNull, isA<ConflictFailure>());
+      });
+    });
   });
 }

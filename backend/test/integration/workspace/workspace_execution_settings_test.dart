@@ -133,6 +133,36 @@ void main() {
     expect(effective.defaultShell, 'b');
   });
 
+  test('full permissions round-trips through the global and workspace APIs '
+      'and is copied into a new run', () async {
+    final workflowId = await createWorkflowId();
+    final workspaceId = await registerWorkspaceId();
+    final global = await http.put(
+      '/api/v1/settings/execution',
+      body: jsonEncode({'fullPermissions': true}),
+    );
+    expect(global.statusCode, 200);
+    final readBack = await http.get('/api/v1/settings/execution');
+    expect(ExecutionSettings.fromJson(readBack.json).fullPermissions, isTrue);
+    expect((await effectiveSettings(workspaceId)).fullPermissions, isTrue);
+
+    final off = await http.put(
+      '/api/v1/workspaces/$workspaceId/settings',
+      body: jsonEncode({'fullPermissions': false}),
+    );
+    expect(off.statusCode, 200);
+    expect((await effectiveSettings(workspaceId)).fullPermissions, isFalse);
+
+    await http.put(
+      '/api/v1/workspaces/$workspaceId/settings',
+      body: jsonEncode(<String, Object?>{}),
+    );
+    expect((await effectiveSettings(workspaceId)).fullPermissions, isTrue);
+
+    final run = await startRun(workflowId, workspaceId);
+    expect(run.fullPermissions, isTrue);
+  });
+
   test('a run without a target ignores the default isolation mode', () async {
     final workflowId = await createWorkflowId();
     final workspaceId = await registerWorkspaceId();

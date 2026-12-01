@@ -127,6 +127,66 @@ void main() {
       },
     );
 
+    test('getExecutionSettings calls GET /api/v1/settings/execution', () async {
+      client.nextResult = const Success(<String, Object?>{
+        'defaultShell': 'bash',
+        'fullPermissions': true,
+      });
+
+      final result = await repository.getExecutionSettings();
+
+      expect(client.lastMethod, 'GET');
+      expect(client.lastPath, '/api/v1/settings/execution');
+      expect(
+        result.valueOrNull,
+        const ExecutionSettings(defaultShell: 'bash', fullPermissions: true),
+      );
+    });
+
+    test(
+      'updateExecutionSettings PUTs the settings without null keys',
+      () async {
+        client.nextResult = const Success(<String, Object?>{
+          'fullPermissions': false,
+        });
+
+        final result = await repository.updateExecutionSettings(
+          const ExecutionSettings(fullPermissions: false),
+        );
+
+        expect(client.lastMethod, 'PUT');
+        expect(client.lastPath, '/api/v1/settings/execution');
+        expect(client.lastBody, <String, Object?>{'fullPermissions': false});
+        expect(result.isSuccess, isTrue);
+      },
+    );
+
+    test('a malformed execution payload is a BackendFailure', () async {
+      client.nextResult = const Success(<String, Object?>{
+        'fullPermissions': 'yes',
+      });
+
+      final result = await repository.getExecutionSettings();
+
+      expect(
+        result.failureOrNull,
+        isA<BackendFailure>().having(
+          (f) => f.message,
+          'message',
+          startsWith('Malformed execution settings payload: '),
+        ),
+      );
+    });
+
+    test('an execution transport failure passes through unchanged', () async {
+      const failure = NetworkFailure('down');
+      client.nextResult = const FailureResult<JsonMap>(failure);
+
+      final result = await repository.getExecutionSettings();
+
+      expect(result.failureOrNull, failure);
+    });
+
     test(
       'watchSettingsUpdates emits decoded settings and ignores bad frames',
       () async {

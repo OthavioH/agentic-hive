@@ -77,8 +77,8 @@ void main() {
             (
               HarnessId.antigravity,
               '/usr/local/bin/agy',
-              'Antigravity v1.4.2-beta.1',
-              '1.4.2-beta.1',
+              'Antigravity v1.5.2-beta.1',
+              '1.5.2-beta.1',
               (l, r) => AntigravityDetector(
                 executableLocator: l,
                 processRunner: r,
@@ -217,6 +217,54 @@ void main() {
 
       expect(info.status, HarnessStatus.unavailable);
       expect(info.errorMessage, contains('Could not parse'));
+    });
+
+    test(
+      'flags Antigravity below 1.5.0 as outdated with a clear message',
+      () async {
+        Future<HarnessInfo> probe(String stdout) => AntigravityDetector(
+          executableLocator: _FakeExecutableLocator({'agy': '/usr/bin/agy'}),
+          processRunner: _FakeProcessRunner(
+            ProcessRunResult(exitCode: 0, stdout: stdout, stderr: ''),
+          ),
+          now: () => fixedNow,
+        ).detect();
+
+        final old = await probe('Antigravity v1.4.2');
+        expect(old.status, HarnessStatus.outdated);
+        expect(old.version, '1.4.2');
+        expect(old.errorMessage, contains('1.5.0'));
+        expect(old.errorMessage, contains('Update'));
+
+        expect(
+          (await probe('Antigravity v1.4.9')).status,
+          HarnessStatus.outdated,
+        );
+        expect(
+          (await probe('Antigravity v1.5.0-rc.1')).status,
+          HarnessStatus.outdated,
+        );
+        for (final version in ['1.5.0', '1.5.3', '2.0.0']) {
+          expect(
+            (await probe('Antigravity v$version')).status,
+            HarnessStatus.ready,
+            reason: version,
+          );
+        }
+      },
+    );
+
+    test('applies the agy minimum only to Antigravity', () async {
+      final claude = ClaudeCodeDetector(
+        executableLocator: _FakeExecutableLocator({
+          'claude': '/usr/bin/claude',
+        }),
+        processRunner: _FakeProcessRunner(
+          const ProcessRunResult(exitCode: 0, stdout: '0.9.0', stderr: ''),
+        ),
+        now: () => fixedNow,
+      );
+      expect((await claude.detect()).status, HarnessStatus.ready);
     });
   });
 }

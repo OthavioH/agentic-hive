@@ -2689,6 +2689,10 @@
   "@pausesKindQuestion": {
     "description": "Badge label for an ask_human question pause."
   },
+  "pausesKindPermissionRequest": "Permission request",
+  "@pausesKindPermissionRequest": {
+    "description": "Badge label for a permission request pause, where a harness asks to use a tool."
+  },
   "pausesStatusPending": "Pending",
   "@pausesStatusPending": {
     "description": "Semantic status label for a pending pause."
@@ -3159,6 +3163,27 @@
   "workspaceSettingsIsolationWorktree": "Worktree",
   "@workspaceSettingsIsolationWorktree": {
     "description": "Segment for the worktree isolation mode."
+  },
+  "workspaceSettingsFullPermissionsLabel": "Full permissions",
+  "@workspaceSettingsFullPermissionsLabel": {
+    "description": "Label of the workspace full permissions override."
+  },
+  "workspaceSettingsFullPermissionsInherit": "Inherit ({global})",
+  "@workspaceSettingsFullPermissionsInherit": {
+    "description": "Segment that follows the global full permissions value, which is shown in parentheses.",
+    "placeholders": {
+      "global": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceSettingsFullPermissionsOn": "On",
+  "@workspaceSettingsFullPermissionsOn": {
+    "description": "Segment that turns full permissions on."
+  },
+  "workspaceSettingsFullPermissionsOff": "Off",
+  "@workspaceSettingsFullPermissionsOff": {
+    "description": "Segment that turns full permissions off."
   },
   "workspaceSettingsInheritedValue": "Inherited: {value}",
   "@workspaceSettingsInheritedValue": {
@@ -3649,6 +3674,51 @@
   "@harnessesSkillCancel": {
     "description": "Cancel button label in skill confirmation dialogs."
   },
+  "harnessesAcpInUse": "ACP in use",
+  "@harnessesAcpInUse": {
+    "description": "Badge label when the harness ACP adapter is installed and up to date."
+  },
+  "harnessesAcpAdapterNotInstalled": "Adapter not installed: headless",
+  "@harnessesAcpAdapterNotInstalled": {
+    "description": "Badge label when the harness ACP adapter is not installed."
+  },
+  "harnessesAcpAdapterOutdated": "Adapter outdated: headless",
+  "@harnessesAcpAdapterOutdated": {
+    "description": "Badge label when the harness ACP adapter is below the minimum version."
+  },
+  "harnessesAcpRecommended": "Recommended: install the ACP adapter so this harness can ask before using tools. Needs Node.",
+  "@harnessesAcpRecommended": {
+    "description": "Guidance text shown when the ACP adapter is not installed."
+  },
+  "harnessesAcpUpdateTo": "Update to {minVersion} or later.",
+  "@harnessesAcpUpdateTo": {
+    "description": "Guidance text shown when the ACP adapter is outdated.",
+    "placeholders": {
+      "minVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesAcpCopyInstallCommand": "Copy install command",
+  "@harnessesAcpCopyInstallCommand": {
+    "description": "Accessible label for the button that copies the ACP adapter install command."
+  },
+  "harnessesWarningRegionLabel": "Warning",
+  "@harnessesWarningRegionLabel": {
+    "description": "Screen reader label of the region around the Antigravity account-risk warning banner."
+  },
+  "harnessesAntigravityRiskTitle": "Account risk",
+  "@harnessesAntigravityRiskTitle": {
+    "description": "Title of the permanent account-risk warning banner on the Antigravity harness card."
+  },
+  "harnessesAntigravityRiskBody": "Google has not explicitly authorized using a consumer plan from Agentic Hive. It may suspend the account's Antigravity access, reportedly also for its family group.",
+  "@harnessesAntigravityRiskBody": {
+    "description": "Body copy of the permanent account-risk warning banner on the Antigravity harness card."
+  },
+  "harnessesAntigravityRiskFaq": "Read the FAQ",
+  "@harnessesAntigravityRiskFaq": {
+    "description": "Button label on the Antigravity account-risk banner that opens the FAQ."
+  },
   "skillNoticeInstalledTitle": "Installed the Agentic Hive skill and MCP for {harnesses}.",
   "@skillNoticeInstalledTitle": {
     "description": "First-run banner title when automatic skill and MCP installs succeeded.",
@@ -3756,6 +3826,18 @@
   "settingsAutoInstallSkillsLabel": "Install the skill automatically for new harnesses",
   "@settingsAutoInstallSkillsLabel": {
     "description": "Label for the Settings switch controlling automatic skill installation."
+  },
+  "settingsSectionPermissions": "Permissions",
+  "@settingsSectionPermissions": {
+    "description": "Title of the Settings section about harness permissions."
+  },
+  "settingsFullPermissionsLabel": "Full permissions",
+  "@settingsFullPermissionsLabel": {
+    "description": "Label of the global full permissions switch in Settings."
+  },
+  "settingsFullPermissionsHelp": "Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).",
+  "@settingsFullPermissionsHelp": {
+    "description": "Helper text under the global full permissions switch in Settings."
   },
   "settingsAutoInstallSkillsHelp": "The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.",
   "@settingsAutoInstallSkillsHelp": {
@@ -4094,6 +4176,40 @@
         "type": "String"
       }
     }
+  },
+  "pausesPermissionHeader": "{harness} wants to use a tool",
+  "@pausesPermissionHeader": {
+    "description": "Header shown in the permission request detail pane naming the harness requesting tool use.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesPermissionToolKind": "Tool kind: {kind}",
+  "@pausesPermissionToolKind": {
+    "description": "Muted label showing the verbatim tool kind for a permission request.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesPermissionNoDetails": "No details provided by the harness.",
+  "@pausesPermissionNoDetails": {
+    "description": "Shown in the permission request detail pane when the harness provided no details."
+  },
+  "pausesPermissionCopyDetails": "Copy tool details",
+  "@pausesPermissionCopyDetails": {
+    "description": "Copy button label for the tool details code block in a permission request."
+  },
+  "pausesPermissionNoOptions": "The harness offered no options.",
+  "@pausesPermissionNoOptions": {
+    "description": "Defensive message shown when a permission request has an empty options list."
+  },
+  "pausesPermissionMissing": "This permission request has no details from the backend.",
+  "@pausesPermissionMissing": {
+    "description": "Defensive message shown when a permissionRequest pause has a null permissionRequest payload."
   },
   "editorChangeHarnessAction": "Change harness",
   "@editorChangeHarnessAction": {

@@ -74,15 +74,16 @@ class PauseListPane extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Row(
+                  Wrap(
+                    spacing: spacing.space1,
+                    runSpacing: spacing.spaceHalf,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       HiveStatusDot(
                         status: HiveNodeStatus.paused,
                         semanticLabel: l10n.pausesStatusPending,
                       ),
-                      SizedBox(width: spacing.space1),
                       HiveBadge(label: kindText, tone: pause.kind.badgeTone),
-                      const Spacer(),
                       Text(
                         waitingText,
                         style: typography.label.copyWith(

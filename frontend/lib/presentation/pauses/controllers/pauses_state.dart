@@ -12,6 +12,9 @@ enum PauseSubmittingAction {
 
   /// Submitting an `askHuman` answer.
   answer,
+
+  /// Answering a `permissionRequest` pause with one offered option.
+  permissionOption,
 }
 
 /// Live-region announcement kind for screen readers.
@@ -45,6 +48,7 @@ final class PausesState {
     this.pauses = const AsyncLoading<List<Pause>>(),
     this.selectedPauseId,
     this.submittingAction,
+    this.submittingOptionId,
     this.submitFailure,
     this.hasConflict = false,
     this.remoteResolvedNodeLabel,
@@ -63,6 +67,9 @@ final class PausesState {
 
   /// In-flight submission action, or `null` when idle.
   final PauseSubmittingAction? submittingAction;
+
+  /// Id of the option being submitted, or `null` when idle.
+  final String? submittingOptionId;
 
   /// Last non-conflict submission failure, if any.
   final Failure? submitFailure;
@@ -126,6 +133,7 @@ final class PausesState {
     AsyncValue<List<Pause>>? pauses,
     String? Function()? selectedPauseId,
     PauseSubmittingAction? Function()? submittingAction,
+    String? Function()? submittingOptionId,
     Failure? Function()? submitFailure,
     bool? hasConflict,
     String? Function()? remoteResolvedNodeLabel,
@@ -143,6 +151,9 @@ final class PausesState {
       submittingAction: submittingAction != null
           ? submittingAction()
           : this.submittingAction,
+      submittingOptionId: submittingOptionId != null
+          ? submittingOptionId()
+          : this.submittingOptionId,
       submitFailure: submitFailure != null
           ? submitFailure()
           : this.submitFailure,

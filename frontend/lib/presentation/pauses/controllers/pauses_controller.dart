@@ -238,14 +238,28 @@ class PausesController extends _$PausesController {
     );
   }
 
+  /// Answers a `permissionRequest` pause with the chosen offered [optionId],
+  /// sent unchanged.
+  Future<bool> submitPermissionOption({
+    required String pauseId,
+    required String optionId,
+  }) => _submit(
+    pauseId: pauseId,
+    action: PauseSubmittingAction.permissionOption,
+    request: AnswerPauseRequest(optionId: optionId),
+    optionId: optionId,
+  );
+
   Future<bool> _submit({
     required String pauseId,
     required PauseSubmittingAction action,
     required AnswerPauseRequest request,
+    String? optionId,
   }) async {
     if (state.isSubmitting) return false;
     state = state.copyWith(
       submittingAction: () => action,
+      submittingOptionId: () => optionId,
       submitFailure: () => null,
       hasConflict: false,
       remoteResolvedNodeLabel: () => null,
@@ -278,6 +292,7 @@ class PausesController extends _$PausesController {
           selectedPauseId: () =>
               _resolveSelection(updatedList, state.selectedPauseId),
           submittingAction: () => null,
+          submittingOptionId: () => null,
           feedbackDrafts: nextFeedbackDrafts,
           answerDrafts: nextAnswerDrafts,
           proposalDrafts: nextProposalDrafts,
@@ -290,6 +305,7 @@ class PausesController extends _$PausesController {
         if (isConflict) {
           state = state.copyWith(
             submittingAction: () => null,
+            submittingOptionId: () => null,
             hasConflict: true,
             submitFailure: () => null,
           );
@@ -298,6 +314,7 @@ class PausesController extends _$PausesController {
         }
         state = state.copyWith(
           submittingAction: () => null,
+          submittingOptionId: () => null,
           submitFailure: () => failure,
         );
         return false;

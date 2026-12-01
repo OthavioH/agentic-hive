@@ -9,7 +9,20 @@ void main() {
       expect(settings.defaultIsolationMode, isNull);
       expect(settings.ignorePatterns, isNull);
       expect(settings.defaultShell, isNull);
+      expect(settings.fullPermissions, isNull);
       expect(settings.isEmpty, isTrue);
+    });
+
+    test('round-trips fullPermissions on, off and inherit', () {
+      for (final value in <bool?>[true, false, null]) {
+        final settings = ExecutionSettings(fullPermissions: value);
+
+        expect(
+          ExecutionSettings.fromJson(settings.toJson()).fullPermissions,
+          value,
+        );
+        expect(settings.isEmpty, value == null);
+      }
     });
 
     test('round-trips through JSON', () {
@@ -40,6 +53,7 @@ void main() {
         'defaultIsolationMode',
         'ignorePatterns',
         'defaultShell',
+        'fullPermissions',
       });
     });
   });
@@ -56,6 +70,44 @@ void main() {
         EffectiveExecutionSettings.fromJson(effective.toJson()),
         effective,
       );
+    });
+  });
+
+  group('full permissions defaults', () {
+    test('settings stored without the key read as off', () {
+      final effective = EffectiveExecutionSettings.fromJson(const {
+        'defaultIsolationMode': 'worktree',
+        'ignorePatterns': <String>[],
+        'defaultShell': 'sh',
+      });
+
+      expect(effective.fullPermissions, isFalse);
+    });
+
+    test('a run stored without the key reads as off', () {
+      final json = Run(
+        id: 'r1',
+        workflowId: 'wf',
+        workflowName: 'Flow',
+        workflowDefinition: Workflow(
+          id: 'wf',
+          name: 'Flow',
+          entryNodeId: 'n1',
+          nodes: const [],
+          edges: const [],
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+        workspaceRoot: '.',
+        status: RunStatus.running,
+        startedAt: DateTime.utc(2026),
+        fullPermissions: true,
+      ).toJson();
+      expect(json['fullPermissions'], isTrue);
+
+      json.remove('fullPermissions');
+
+      expect(Run.fromJson(json).fullPermissions, isFalse);
     });
   });
 

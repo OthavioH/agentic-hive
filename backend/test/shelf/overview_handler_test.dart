@@ -244,6 +244,7 @@ final class _FakePauseRepository implements PauseRepository {
     String runId,
     String nodeId, {
     required DateTime cancelledAt,
+    Set<String> except = const <String>{},
   }) => throw UnimplementedError();
 }
 

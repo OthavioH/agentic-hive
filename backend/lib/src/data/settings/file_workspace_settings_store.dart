@@ -70,6 +70,8 @@ final class FileWorkspaceSettingsStore implements WorkspaceSettingsStore {
           'ignorePatterns': settings.ignorePatterns,
         if (settings.defaultShell != null)
           'defaultShell': settings.defaultShell,
+        if (settings.fullPermissions != null)
+          'fullPermissions': settings.fullPermissions,
       };
       await file.parent.create(recursive: true);
       await file.writeAsString(

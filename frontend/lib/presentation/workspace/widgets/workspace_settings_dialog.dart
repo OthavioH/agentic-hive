@@ -9,8 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Wireframe dialog that edits the per-workspace execution settings
-/// overrides: default isolation mode, snapshot ignore patterns and default
-/// shell. Anything left on inherit follows the global value.
+/// overrides: default isolation mode, full permissions, snapshot ignore
+/// patterns and default shell. Anything left on inherit follows the global
+/// value.
 class WorkspaceSettingsDialog extends ConsumerStatefulWidget {
   /// Creates a [WorkspaceSettingsDialog] for [workspace].
   const new({required this.workspace, super.key});
@@ -38,6 +39,7 @@ class _WorkspaceSettingsDialogState
   final TextEditingController _shellController = TextEditingController();
   bool _initialized = false;
   WorkspaceIsolationMode? _mode;
+  bool? _fullPermissions;
   bool _overridePatterns = false;
   List<String> _patterns = <String>[];
   String? _errorMessage;
@@ -51,6 +53,7 @@ class _WorkspaceSettingsDialogState
   void _initialize(ExecutionSettings overrides, EffectiveExecutionSettings g) {
     _initialized = true;
     _mode = overrides.defaultIsolationMode;
+    _fullPermissions = overrides.fullPermissions;
     _overridePatterns = overrides.ignorePatterns != null;
     _patterns = List<String>.of(overrides.ignorePatterns ?? g.ignorePatterns);
     _shellController.text = overrides.defaultShell ?? '';
@@ -67,6 +70,7 @@ class _WorkspaceSettingsDialogState
             ]
           : null,
       defaultShell: shell.isEmpty ? null : shell,
+      fullPermissions: _fullPermissions,
     );
   }
 
@@ -194,6 +198,41 @@ class _WorkspaceSettingsDialogState
                     ),
                     style: typography.bodySmall.copyWith(
                       color: colors.onSurfaceMuted,
+                    ),
+                  ),
+                  SizedBox(height: spacing.space3),
+                  Text(
+                    l10n.workspaceSettingsFullPermissionsLabel,
+                    style: typography.label.copyWith(color: colors.onSurface),
+                  ),
+                  SizedBox(height: spacing.space1),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: HiveSegmentedControl<bool?>(
+                      key: const Key('workspace_settings_full_permissions'),
+                      semanticLabel: l10n.workspaceSettingsFullPermissionsLabel,
+                      selected: _fullPermissions,
+                      onChanged: isSaving
+                          ? null
+                          : (value) => setState(() => _fullPermissions = value),
+                      segments: <HiveSegment<bool?>>[
+                        HiveSegment<bool?>(
+                          value: null,
+                          label: l10n.workspaceSettingsFullPermissionsInherit(
+                            value.response.global.fullPermissions
+                                ? l10n.workspaceSettingsFullPermissionsOn
+                                : l10n.workspaceSettingsFullPermissionsOff,
+                          ),
+                        ),
+                        HiveSegment<bool?>(
+                          value: true,
+                          label: l10n.workspaceSettingsFullPermissionsOn,
+                        ),
+                        HiveSegment<bool?>(
+                          value: false,
+                          label: l10n.workspaceSettingsFullPermissionsOff,
+                        ),
+                      ],
                     ),
                   ),
                   SizedBox(height: spacing.space3),

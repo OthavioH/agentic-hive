@@ -65,6 +65,12 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE runs DROP COLUMN worktree_base_commit',
     );
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN full_permissions',
+    );
+    await fresh.customStatement(
+      'ALTER TABLE pauses DROP COLUMN permission_request_json',
+    );
     await fresh.customStatement('PRAGMA user_version = 13');
     await fresh.close();
 
@@ -112,6 +118,6 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 14);
+    expect(await readUserVersion(dbFile), 16);
   });
 }

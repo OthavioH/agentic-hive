@@ -177,6 +177,12 @@ final class _FakeResultContractSession implements ResultContractSession {
   String? get mcpConfigPath => '/tmp/fake-mcp.json';
 
   @override
+  String get command => 'hive-mcp';
+
+  @override
+  List<String> get arguments => const <String>[];
+
+  @override
   Map<String, String> get env => <String, String>{
     'HIVE_RUN_ID': runId,
     'HIVE_NODE_ID': nodeId,

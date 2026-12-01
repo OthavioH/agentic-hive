@@ -1,3 +1,5 @@
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Callback receiving streamed stdout/stderr lines from a running node.
@@ -44,13 +46,15 @@ final class NodeExecutionContext {
     ],
     this.config = const <String, Object?>{},
     this.inputs = const <String, Object?>{},
-    this.isolationMode = WorkspaceIsolationMode.direct,
+    this.fullPermissions = false,
     this.resultJsonPath,
     this.humanAnswer,
     this.runInput,
     this.stoppedAttempt,
     this.runAttachments = const <RunAttachmentFile>[],
     this.onOutput,
+    this.cancelSignal,
+    this.requestPermission,
   });
 
   /// Identifier of the active workflow run.
@@ -87,8 +91,8 @@ final class NodeExecutionContext {
   /// Structured outputs passed from upstream nodes.
   final Map<String, Object?> inputs;
 
-  /// Workspace isolation mode for the active run (`worktree` or `direct`).
-  final WorkspaceIsolationMode isolationMode;
+  /// Full permissions copied by the run at start (ADR 0034).
+  final bool fullPermissions;
 
   /// Optional path to `result.json` for harnesses without MCP.
   final String? resultJsonPath;
@@ -108,4 +112,13 @@ final class NodeExecutionContext {
 
   /// Optional callback for streamed output lines.
   final NodeOutputCallback? onOutput;
+
+  /// Asked for by the engine before it kills this node's process tree.
+  final CancelSignal? cancelSignal;
+
+  /// Asks the human to decide a harness's permission request (ADR 0034):
+  /// the chosen option id, or a failure when the pause was cancelled. Null
+  /// when nobody can answer, so the request is refused.
+  final Future<Result<String>> Function(PermissionRequest request)?
+  requestPermission;
 }

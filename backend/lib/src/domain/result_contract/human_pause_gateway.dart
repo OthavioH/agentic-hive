@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// Metadata describing an active `ask_human` pause request.
+/// Metadata describing an active live pause request: an `ask_human` question
+/// or a permission request.
 final class HumanPauseRequest {
   /// Creates a human pause request.
   const new({
@@ -15,6 +17,7 @@ final class HumanPauseRequest {
     required this.question,
     required this.createdAt,
     this.options = const <String>[],
+    this.permissionRequest,
   });
 
   /// Unique identifier for this pause request.
@@ -35,12 +38,17 @@ final class HumanPauseRequest {
   /// Optional suggested answers.
   final List<String> options;
 
+  /// What the harness asked to do; null for an `ask_human` question. The
+  /// answer of such a request is the chosen option id (ADR 0034).
+  final PermissionRequest? permissionRequest;
+
   /// Timestamp when the request was opened.
   final DateTime createdAt;
 }
 
-/// Port coordinating blocking `ask_human` pauses between `hive-mcp` HTTP
-/// requests and human responses or run cancellation (ADR 0019).
+/// Port coordinating live pauses, `ask_human` calls and ACP permission
+/// requests, between the waiting harness and human responses or run
+/// cancellation (ADR 0019, ADR 0034).
 abstract interface class HumanPauseGateway {
   /// Emits every new pending request, so the graph engine can pause the run
   /// (ADR 0019) while the harness waits.
@@ -59,6 +67,15 @@ abstract interface class HumanPauseGateway {
     required int attempt,
     required String question,
     List<String> options = const <String>[],
+  });
+
+  /// Suspends until a human chooses one of the options of [request] via
+  /// [submitAnswer]; fails when the request is cancelled.
+  Future<Result<String>> requestPermission({
+    required String runId,
+    required String nodeId,
+    required int attempt,
+    required PermissionRequest request,
   });
 
   /// Delivers [answer] to the pending request identified by [pauseId].
@@ -147,18 +164,43 @@ final class InMemoryHumanPauseGateway implements HumanPauseGateway {
       );
     }
 
-    final pauseId = 'pause-${_generateId()}';
-    final request = HumanPauseRequest(
-      pauseId: pauseId,
+    return _open(
+      HumanPauseRequest(
+        pauseId: 'pause-${_generateId()}',
+        runId: runId,
+        nodeId: nodeId,
+        attempt: attempt,
+        question: trimmedQuestion,
+        options: List<String>.unmodifiable(options),
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<String>> requestPermission({
+    required String runId,
+    required String nodeId,
+    required int attempt,
+    required PermissionRequest request,
+  }) => _open(
+    HumanPauseRequest(
+      pauseId: 'pause-${_generateId()}',
       runId: runId,
       nodeId: nodeId,
       attempt: attempt,
-      question: trimmedQuestion,
-      options: List<String>.unmodifiable(options),
+      question: request.toolTitle,
+      permissionRequest: request,
       createdAt: DateTime.now().toUtc(),
-    );
+    ),
+  );
+
+  Future<Result<String>> _open(HumanPauseRequest request) {
     final completer = Completer<Result<String>>();
-    _pending[pauseId] = _PendingPause(request: request, completer: completer);
+    _pending[request.pauseId] = _PendingPause(
+      request: request,
+      completer: completer,
+    );
     _requests.add(request);
     return completer.future;
   }

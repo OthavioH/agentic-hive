@@ -48,7 +48,9 @@ NodeExecutionContext _context({
   String? workspaceId = 'ws-1',
   String? nodeLabel = 'Fan',
   String? runInput,
+  bool fullPermissions = false,
 }) => NodeExecutionContext(
+  fullPermissions: fullPermissions,
   runId: 'parent',
   nodeId: 'fan',
   nodeLabel: nodeLabel,
@@ -219,6 +221,12 @@ void main() {
 
     expect(res.failureOrNull, isA<ValidationFailure>());
     expect(port.pinCalls, 0);
+  });
+
+  test('every child run request carries the parent fullPermissions', () async {
+    await node.execute(_context(fullPermissions: true));
+
+    expect(port.started.map((r) => r.fullPermissions), [true, true]);
   });
 
   test('fails when the items node has not produced an output', () async {

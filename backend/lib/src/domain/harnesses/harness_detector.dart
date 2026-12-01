@@ -1,4 +1,5 @@
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_version.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -208,9 +209,7 @@ abstract base class CliHarnessDetector implements HarnessDetector {
 
   /// Extracts a semantic version string from [stdout] or [stderr], or `null`.
   String? parseVersion(String stdout, String stderr) {
-    final combined = '$stdout\n$stderr';
-    final match = _semverPattern.firstMatch(combined);
-    return match?.group(1);
+    return parseSemver('$stdout\n$stderr');
   }
 
   /// Returns a safe user-facing message if the output indicates an outdated
@@ -250,10 +249,6 @@ abstract base class CliHarnessDetector implements HarnessDetector {
     executablePath: executablePath,
     errorMessage: errorMessage,
     checkedAt: _now(),
-  );
-
-  static final _semverPattern = RegExp(
-    r'\bv?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b',
   );
 
   static final List<RegExp> _outdatedPatterns = [
@@ -345,9 +340,24 @@ final class AntigravityDetector extends CliHarnessDetector {
     super.now,
   });
 
+  /// Oldest `agy` release that Agentic Hive supports (ADR 0033).
+  static const minimumVersion = '1.5.0';
+
   @override
   HarnessId get id => HarnessId.antigravity;
 
   @override
   String get executableName => 'agy';
+
+  @override
+  String? detectOutdated(int exitCode, String stdout, String stderr) {
+    final generic = super.detectOutdated(exitCode, stdout, stderr);
+    if (generic != null) return generic;
+    final version = parseVersion(stdout, stderr);
+    if (version == null || isVersionAtLeast(version, minimumVersion)) {
+      return null;
+    }
+    return 'Antigravity CLI $version is older than $minimumVersion. '
+        'Update agy and re-check.';
+  }
 }
