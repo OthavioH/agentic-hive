@@ -112,6 +112,7 @@ void main() {
         bool fullPermissions = false,
         List<RunAttachmentFile> attachments = const [],
         CancelSignal? cancelSignal,
+        Future<Result<String>> Function(PermissionRequest)? requestPermission,
       }) {
         launcher = RedirectingDuplexLauncher(
           writeScenario(side, {...scenario, 'steps': steps}),
@@ -130,6 +131,7 @@ void main() {
             fullPermissions: fullPermissions,
             runAttachments: attachments,
             cancelSignal: cancelSignal,
+            requestPermission: requestPermission,
             onOutput: (stream, line) => output.add(line),
             config: {
               'agentId': 'dev',
@@ -213,6 +215,25 @@ void main() {
         expect(
           recordedLines('set_config.jsonl').single['value'],
           adapter.bypass,
+        );
+      });
+
+      test('names its harness in the permission request', () async {
+        final asked = <PermissionRequest>[];
+
+        await run(
+          [_permission('shell', 'execute'), _report, _respond],
+          requestPermission: (request) async {
+            asked.add(request);
+            return const Success('once');
+          },
+        );
+
+        expect('harness.${asked.single.harness.wireName}', adapter.typeId);
+        expect(
+          ((recordedLines('replies.jsonl').single['result']! as Map)['outcome']
+              as Map)['optionId'],
+          'once',
         );
       });
 

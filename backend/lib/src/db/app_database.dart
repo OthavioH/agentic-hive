@@ -317,7 +317,8 @@ class Pauses extends Table {
   /// Node identifier that requested the pause.
   TextColumn get nodeId => text()();
 
-  /// Pause kind wire name (`humanApproval` or `askHuman`).
+  /// Pause kind wire name (`humanApproval`, `askHuman` or
+  /// `permissionRequest`).
   TextColumn get kind => text()();
 
   /// Pause status wire name (`pending`, `answered`, or `cancelled`).
@@ -371,6 +372,9 @@ class Pauses extends Table {
   /// Optional UTC ISO-8601 resolution timestamp.
   TextColumn get answeredAt => text().nullable()();
 
+  /// JSON-encoded `PermissionRequest` of a `permissionRequest` pause.
+  TextColumn get permissionRequestJson => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -405,7 +409,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -501,6 +505,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 15) {
         if (from >= 3) {
           await m.addColumn(runs, runs.fullPermissions);
+        }
+      }
+      if (from < 16) {
+        // Older databases create `pauses` with the column (version 6).
+        if (from >= 6) {
+          await m.addColumn(pauses, pauses.permissionRequestJson);
         }
       }
     },

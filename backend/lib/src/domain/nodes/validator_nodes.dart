@@ -280,6 +280,7 @@ final class ReviewValidatorNode extends ValidatorNode {
         runInput: context.runInput,
         cancelSignal: context.cancelSignal,
         onOutput: context.onOutput,
+        requestPermission: context.requestPermission,
       ),
     );
     if (executionResult case FailureResult<NodeOutcome>(:final failure)) {

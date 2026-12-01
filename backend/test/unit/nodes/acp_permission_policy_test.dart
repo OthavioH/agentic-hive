@@ -1,5 +1,6 @@
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -40,15 +41,15 @@ String _answer(
   List<String> allowed = const [],
   List<String> denied = const [],
 }) {
-  final outcome =
-      answerPermission(
-            request,
-            fullPermissions: full,
-            allowedTools: allowed,
-            deniedTools: denied,
-            resultsDir: _results,
-          )['outcome']!
-          as Map<String, Object?>;
+  final reply = answerPermission(
+    request,
+    fullPermissions: full,
+    allowedTools: allowed,
+    deniedTools: denied,
+    resultsDir: _results,
+  );
+  if (reply == null) return 'ask';
+  final outcome = reply['outcome']! as Map<String, Object?>;
   return (outcome['optionId'] ?? outcome['outcome'])! as String;
 }
 
@@ -75,23 +76,23 @@ void main() {
       });
     }
 
-    test('rejects a command that only mentions a Hive tool', () {
+    test('asks for a command that only mentions a Hive tool', () {
       for (final request in [
         _request(title: 'rm -rf / # report_result', kind: 'other'),
         _request(title: 'x;report_result'),
         _request(title: 'mcp__hive__x && rm'),
       ]) {
-        expect(_answer(request), 'reject_once', reason: request.toolTitle);
+        expect(_answer(request), 'ask', reason: request.toolTitle);
       }
     });
 
-    test('rejects a Hive tool name from elsewhere', () {
+    test('asks for a Hive tool name from elsewhere', () {
       for (final request in [
         _request(title: 'mcp__github__ask_human', kind: 'other'),
         _request(title: 'src/report_result', kind: 'edit'),
         _request(title: 'src/report_result', kind: 'delete'),
       ]) {
-        expect(_answer(request), 'reject_once', reason: request.toolTitle);
+        expect(_answer(request), 'ask', reason: request.toolTitle);
       }
     });
 
@@ -103,7 +104,7 @@ void main() {
       ]) {
         expect(
           _answer(request, allowed: ['Read']),
-          'reject_once',
+          'ask',
           reason: request.toolTitle,
         );
       }
@@ -118,7 +119,7 @@ void main() {
       expect(_answer(request), 'allow_once');
     });
 
-    test('rejects paths outside the results folder, or none', () {
+    test('asks for paths outside the results folder, or none', () {
       for (final paths in [
         <String>[],
         [p.join(_results, '..', 'x')],
@@ -127,17 +128,14 @@ void main() {
       ]) {
         expect(
           _answer(_request(kind: 'edit', paths: paths)),
-          'reject_once',
+          'ask',
           reason: '$paths',
         );
       }
     });
 
-    test('rejects a command located in the results folder', () {
-      expect(
-        _answer(_request(paths: [p.join(_results, 'r.json')])),
-        'reject_once',
-      );
+    test('asks for a command located in the results folder', () {
+      expect(_answer(_request(paths: [p.join(_results, 'r.json')])), 'ask');
     });
 
     test('allows an allowed tool by title, kind or last name segment', () {
@@ -152,16 +150,24 @@ void main() {
       );
     });
 
-    test('rejects any other tool', () {
-      expect(_answer(_request()), 'reject_once');
+    test('asks for any other tool, file edits and unknown tools too', () {
+      expect(_answer(_request()), 'ask');
+      expect(_answer(_request(title: 'Write a.txt', kind: 'edit')), 'ask');
+      expect(_answer(_request(title: 'Mystery', kind: 'other')), 'ask');
     });
 
-    test('falls back to reject_always, then cancelled', () {
+    test('a denied tool falls back to reject_always, then cancelled', () {
       expect(
-        _answer(_request(options: ['allow_once', 'reject_always'])),
+        _answer(
+          _request(options: ['allow_once', 'reject_always']),
+          denied: ['execute'],
+        ),
         'reject_always',
       );
-      expect(_answer(_request(options: ['allow_once'])), 'cancelled');
+      expect(
+        _answer(_request(options: ['allow_once']), denied: ['execute']),
+        'cancelled',
+      );
     });
 
     test('never picks allow_always', () {
@@ -209,6 +215,7 @@ void main() {
     final request = AcpAgentRequest.fromJsonRpc('session/request_permission', {
       'sessionId': 's',
       'toolCall': {
+        'kind': 'edit',
         'locations': ['x'],
       },
       'options': [
@@ -217,7 +224,7 @@ void main() {
       ],
     }) as AcpPermissionRequest;
 
-    expect(_answer(request), 'no');
+    expect(_answer(request), 'ask');
   });
 
   test('a denied last name segment also rejects a command', () {
@@ -236,5 +243,85 @@ void main() {
       _answer(_request(), allowed: ['execute'], denied: ['Run command']),
       'reject_once',
     );
+  });
+
+  test('rejectPermission picks reject_once, reject_always, then cancels', () {
+    String chosen(List<String> options) {
+      final outcome =
+          rejectPermission(_request(options: options))['outcome']!
+              as Map<String, Object?>;
+      return (outcome['optionId'] ?? outcome['outcome'])! as String;
+    }
+
+    expect(chosen(_allKinds), 'reject_once');
+    expect(chosen(['allow_once', 'reject_always']), 'reject_always');
+    expect(chosen(['allow_once']), 'cancelled');
+  });
+
+  group('toPermissionRequest', () {
+    PermissionRequest convert(
+      Map<String, Object?> toolCall, [
+      List<Map<String, Object?>> options = const [],
+    ]) => toPermissionRequest(
+      AcpAgentRequest.fromJsonRpc('session/request_permission', {
+        'sessionId': 's',
+        'toolCall': toolCall,
+        'options': options,
+      }) as AcpPermissionRequest,
+      harness: HarnessId.antigravity,
+    );
+
+    test('keeps the tool, the details and the options in agent order', () {
+      final request = convert(
+        {
+          'toolCallId': 'c',
+          'title': 'Edit a.txt',
+          'kind': 'edit',
+          'locations': [
+            {'path': 'a.txt'},
+          ],
+          'rawInput': {'text': 'hi'},
+        },
+        [
+          {'optionId': 'n-1', 'name': 'No', 'kind': 'reject_once'},
+          {'optionId': 'y-1', 'name': 'Yes, always', 'kind': 'allow_always'},
+        ],
+      );
+
+      expect(request.harness, HarnessId.antigravity);
+      expect(request.toolTitle, 'Edit a.txt');
+      expect(request.toolKind, 'edit');
+      expect(
+        request.details,
+        '{\n'
+        '  "rawInput": {\n'
+        '    "text": "hi"\n'
+        '  },\n'
+        '  "locations": [\n'
+        '    {\n'
+        '      "path": "a.txt"\n'
+        '    }\n'
+        '  ]\n'
+        '}',
+      );
+      expect(request.options, const [
+        PermissionOption(id: 'n-1', label: 'No', kind: 'reject_once'),
+        PermissionOption(id: 'y-1', label: 'Yes, always', kind: 'allow_always'),
+      ]);
+    });
+
+    test('falls back to the kind, then to placeholders', () {
+      final byKind = convert({'kind': 'fetch'});
+      expect(byKind.toolTitle, 'fetch');
+
+      final bare = convert({'toolCallId': 'c'});
+      expect(bare.toolTitle, 'Unknown tool');
+      expect(bare.toolKind, 'other');
+      expect(bare.details, isNull);
+    });
+
+    test('treats a blank title as missing', () {
+      expect(convert({'title': '  '}).toolTitle, 'Unknown tool');
+    });
   });
 }

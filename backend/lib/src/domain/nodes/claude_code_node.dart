@@ -159,6 +159,9 @@ final class ClaudeCodeAcpNode extends AcpHarnessNode {
   String get typeId => NodeTypeId.claudeCode;
 
   @override
+  HarnessId get harnessId => HarnessId.claudeCode;
+
+  @override
   String get executable => 'claude-agent-acp';
 
   @override

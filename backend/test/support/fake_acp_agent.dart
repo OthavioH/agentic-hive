@@ -103,6 +103,42 @@ Future<void> _runSteps(
         await _send(<String, Object?>{'id': requestId++, ...request});
         if (!await lines.moveNext()) exit(4);
         _append('replies.jsonl', jsonDecode(lines.current));
+      // Sends every request at once, then waits for all the replies and
+      // records a `session/cancel` seen meanwhile.
+      case 'requests':
+        final waiting = <Object?>{};
+        for (final request in value! as List<Object?>) {
+          waiting.add(requestId);
+          await _send(<String, Object?>{
+            'id': requestId++,
+            ...request! as Map<String, Object?>,
+          });
+        }
+        while (waiting.isNotEmpty) {
+          if (!await lines.moveNext()) exit(4);
+          final reply = jsonDecode(lines.current) as Map<String, Object?>;
+          if (reply['method'] == 'session/cancel') {
+            _record('cancel.json', reply['params']);
+          } else if (waiting.remove(reply['id'])) {
+            _append('replies.jsonl', reply);
+          }
+        }
+      // Asks only once the client has cancelled the turn.
+      case 'requestAfterCancel':
+        await _awaitCancel(lines);
+        await _send(<String, Object?>{
+          'id': requestId++,
+          ...value! as Map<String, Object?>,
+        });
+        if (!await lines.moveNext()) exit(4);
+        _append('replies.jsonl', jsonDecode(lines.current));
+      case 'unansweredRequest':
+        await _send(<String, Object?>{
+          'id': requestId++,
+          ...value! as Map<String, Object?>,
+        });
+      case 'sleep':
+        await Future<void>.delayed(Duration(milliseconds: value! as int));
       case 'report':
         _record('report.json', value);
       case 'stderr':

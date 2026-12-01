@@ -46,6 +46,17 @@ final class ApprovalDecisionInput extends ResumeInput {
   );
 }
 
+/// The backend restarted while [nodeIds] had pending permission requests. A
+/// permission belongs to one live process, so the engine fails those attempts
+/// as infrastructure failures and runs the nodes again (ADR 0034).
+final class PermissionRequestsExpiredInput extends ResumeInput {
+  /// Creates an expiry of the permission requests of [nodeIds].
+  const new({required this.nodeIds});
+
+  /// Nodes whose permission requests were closed.
+  final Set<String> nodeIds;
+}
+
 /// An answer to an `ask_human` question. The engine re-runs the paused node
 /// with the answer in `NodeExecutionContext.humanAnswer` (ADR 0019).
 final class HumanAnswerInput extends ResumeInput {

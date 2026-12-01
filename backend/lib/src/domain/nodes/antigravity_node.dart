@@ -46,6 +46,9 @@ final class AntigravityNode extends AcpHarnessNode {
   String get typeId => NodeTypeId.antigravity;
 
   @override
+  HarnessId get harnessId => HarnessId.antigravity;
+
+  @override
   String get executable => 'agy';
 
   @override

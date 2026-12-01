@@ -1,3 +1,4 @@
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -53,6 +54,7 @@ final class NodeExecutionContext {
     this.runAttachments = const <RunAttachmentFile>[],
     this.onOutput,
     this.cancelSignal,
+    this.requestPermission,
   });
 
   /// Identifier of the active workflow run.
@@ -113,4 +115,10 @@ final class NodeExecutionContext {
 
   /// Asked for by the engine before it kills this node's process tree.
   final CancelSignal? cancelSignal;
+
+  /// Asks the human to decide a harness's permission request (ADR 0034):
+  /// the chosen option id, or a failure when the pause was cancelled. Null
+  /// when nobody can answer, so the request is refused.
+  final Future<Result<String>> Function(PermissionRequest request)?
+  requestPermission;
 }
