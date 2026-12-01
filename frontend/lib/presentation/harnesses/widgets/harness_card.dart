@@ -5,6 +5,9 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Confirmed by owner via ask_human during planning (ADR 0033 records none).
+final Uri antigravityFaqUri = Uri.parse('https://antigravity.google/docs/faq/');
+
 /// Displays a single detected CLI harness, its status, version, executable
 /// path, copy/re-check actions, and actionable guidance.
 class HarnessCard extends StatelessWidget {
@@ -23,6 +26,7 @@ class HarnessCard extends StatelessWidget {
     this.onUpdateSkill,
     this.onRemoveSkill,
     this.onRetrySkill,
+    this.onOpenUrl,
     super.key,
   });
 
@@ -66,6 +70,9 @@ class HarnessCard extends StatelessWidget {
   /// Called when the user taps Retry on a failed skill banner.
   final VoidCallback? onRetrySkill;
 
+  /// Called when the user opens an external link (such as the FAQ).
+  final ValueChanged<Uri>? onOpenUrl;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -77,6 +84,8 @@ class HarnessCard extends StatelessWidget {
     final guidance = _guidanceText(harness, l10n);
     final executablePath = harness.executablePath;
     final version = harness.version;
+    final adapterStatus = harness.adapterStatus;
+    final acpInstallCommand = _acpInstallCommand(harness.id);
 
     return HiveCard(
       key: ValueKey<String>('harness_card_${harness.id.wireName}'),
@@ -155,6 +164,27 @@ class HarnessCard extends StatelessWidget {
               ),
             ],
           ),
+          if (harness.id == HarnessId.antigravity) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            HiveBanner(
+              key: const ValueKey<String>('harness_acp_risk_banner'),
+              tone: HiveFeedbackTone.warning,
+              density: HiveBannerDensity.compact,
+              title: l10n.harnessesAntigravityRiskTitle,
+              message: l10n.harnessesAntigravityRiskBody,
+              actions: <Widget>[
+                HiveButton(
+                  key: const ValueKey<String>('harness_acp_risk_faq'),
+                  label: l10n.harnessesAntigravityRiskFaq,
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: onOpenUrl == null
+                      ? null
+                      : () => onOpenUrl!(antigravityFaqUri),
+                ),
+              ],
+            ),
+          ],
           if (executablePath != null && executablePath.isNotEmpty) ...<Widget>[
             SizedBox(height: spacing.space2),
             HiveInsetPanel(
@@ -206,6 +236,14 @@ class HarnessCard extends StatelessWidget {
             isInstallingMcp: isInstallingMcp,
             onInstallMcp: onInstallMcp,
           ),
+          if (adapterStatus != null && acpInstallCommand != null) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            _AcpSection(
+              status: adapterStatus,
+              minVersion: harness.adapterMinVersion,
+              installCommand: acpInstallCommand,
+            ),
+          ],
           if (harness.skillStatus != null) ...<Widget>[
             SizedBox(height: spacing.space2),
             HarnessSkillRow(
@@ -255,6 +293,12 @@ class HarnessCard extends StatelessWidget {
     HarnessId.codex => HiveIcons.harnessCodex,
     HarnessId.geminiCli => HiveIcons.harnessGeminiCli,
     HarnessId.antigravity => HiveIcons.harnessAntigravity,
+  };
+
+  String? _acpInstallCommand(HarnessId id) => switch (id) {
+    HarnessId.claudeCode => 'npm i -g @agentclientprotocol/claude-agent-acp',
+    HarnessId.codex => 'npm i -g @agentclientprotocol/codex-acp',
+    HarnessId.geminiCli || HarnessId.antigravity => null,
   };
 
   ({
@@ -436,5 +480,80 @@ class _McpStatusSection extends StatelessWidget {
         icon: HiveIcons.info,
       ),
     };
+  }
+}
+
+class _AcpSection extends StatelessWidget {
+  const new({
+    required this.status,
+    required this.minVersion,
+    required this.installCommand,
+  });
+
+  final HarnessAdapterStatus status;
+  final String? minVersion;
+  final String installCommand;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+
+    final badgeSpec = switch (status) {
+      HarnessAdapterStatus.acpInUse => (
+        label: l10n.harnessesAcpInUse,
+        tone: HiveBadgeTone.success,
+        icon: HiveIcons.check,
+      ),
+      HarnessAdapterStatus.notInstalled => (
+        label: l10n.harnessesAcpAdapterNotInstalled,
+        tone: HiveBadgeTone.neutral,
+        icon: HiveIcons.close,
+      ),
+      HarnessAdapterStatus.outdated => (
+        label: l10n.harnessesAcpAdapterOutdated,
+        tone: HiveBadgeTone.warning,
+        icon: HiveIcons.alert,
+      ),
+    };
+
+    final guidance = switch (status) {
+      HarnessAdapterStatus.acpInUse => null,
+      HarnessAdapterStatus.notInstalled => l10n.harnessesAcpRecommended,
+      HarnessAdapterStatus.outdated =>
+        minVersion != null && minVersion!.isNotEmpty
+            ? l10n.harnessesAcpUpdateTo(minVersion!)
+            : l10n.harnessesAcpRecommended,
+    };
+
+    return HiveInsetPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          HiveBadge(
+            label: badgeSpec.label,
+            tone: badgeSpec.tone,
+            icon: badgeSpec.icon,
+          ),
+          if (guidance != null) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            Text(
+              guidance,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+            SizedBox(height: spacing.space2),
+            HiveCodeBlock(
+              code: installCommand,
+              copyLabel: l10n.harnessesAcpCopyInstallCommand,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

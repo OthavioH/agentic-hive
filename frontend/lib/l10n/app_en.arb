@@ -3653,6 +3653,47 @@
   "@harnessesSkillCancel": {
     "description": "Cancel button label in skill confirmation dialogs."
   },
+  "harnessesAcpInUse": "ACP in use",
+  "@harnessesAcpInUse": {
+    "description": "Badge label when the harness ACP adapter is installed and up to date."
+  },
+  "harnessesAcpAdapterNotInstalled": "Adapter not installed: headless",
+  "@harnessesAcpAdapterNotInstalled": {
+    "description": "Badge label when the harness ACP adapter is not installed."
+  },
+  "harnessesAcpAdapterOutdated": "Adapter outdated: headless",
+  "@harnessesAcpAdapterOutdated": {
+    "description": "Badge label when the harness ACP adapter is below the minimum version."
+  },
+  "harnessesAcpRecommended": "Recommended: install the ACP adapter so this harness can ask before using tools. Needs Node.",
+  "@harnessesAcpRecommended": {
+    "description": "Guidance text shown when the ACP adapter is not installed."
+  },
+  "harnessesAcpUpdateTo": "Update to {minVersion} or later.",
+  "@harnessesAcpUpdateTo": {
+    "description": "Guidance text shown when the ACP adapter is outdated.",
+    "placeholders": {
+      "minVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesAcpCopyInstallCommand": "Copy install command",
+  "@harnessesAcpCopyInstallCommand": {
+    "description": "Accessible label for the button that copies the ACP adapter install command."
+  },
+  "harnessesAntigravityRiskTitle": "Account risk",
+  "@harnessesAntigravityRiskTitle": {
+    "description": "Title of the permanent account-risk warning banner on the Antigravity harness card."
+  },
+  "harnessesAntigravityRiskBody": "Google has not explicitly authorized using a consumer plan from Agentic Hive. It may suspend the account's Antigravity access, reportedly also for its family group.",
+  "@harnessesAntigravityRiskBody": {
+    "description": "Body copy of the permanent account-risk warning banner on the Antigravity harness card."
+  },
+  "harnessesAntigravityRiskFaq": "Read the FAQ",
+  "@harnessesAntigravityRiskFaq": {
+    "description": "Button label on the Antigravity account-risk banner that opens the FAQ."
+  },
   "skillNoticeInstalledTitle": "Installed the Agentic Hive skill and MCP for {harnesses}.",
   "@skillNoticeInstalledTitle": {
     "description": "First-run banner title when automatic skill and MCP installs succeeded.",
