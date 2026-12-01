@@ -120,7 +120,7 @@ void main() {
         );
       });
 
-      test('R7 primary option button rest, hovered, disabled', () {
+      test('R7 primary option button rest, hovered, disabled / busy', () {
         final fg = HiveButtonVariant.primary.foreground(c);
         final restBg = HiveButtonVariant.primary.background(c);
         final hoverBg = layer(c, restBg, fg, const <WidgetState>{
@@ -156,7 +156,7 @@ void main() {
           reportRows,
           name,
           'R7',
-          'primary disabled',
+          'primary disabled / busy',
           disabledFg,
           disabledBg,
           HiveContrastLevel.text,
@@ -164,7 +164,7 @@ void main() {
         );
       });
 
-      test('R8 secondary option button rest, hovered, disabled', () {
+      test('R8 secondary option button rest, hovered, disabled / busy', () {
         final fg = HiveButtonVariant.secondary.foreground(c);
         final restBg = HiveButtonVariant.secondary.background(c);
         final hoverBg = layer(c, restBg, fg, const <WidgetState>{
@@ -200,7 +200,7 @@ void main() {
           reportRows,
           name,
           'R8',
-          'secondary disabled',
+          'secondary disabled / busy',
           disabledFg,
           disabledBg,
           HiveContrastLevel.text,
@@ -230,31 +230,6 @@ void main() {
           'copy icon hovered',
           fg,
           hoverBg,
-          HiveContrastLevel.ui,
-        );
-      });
-
-      test('R10 busy spinner foreground over background', () {
-        final primaryFg = HiveButtonVariant.primary.foreground(c);
-        final primaryBg = HiveButtonVariant.primary.background(c);
-        final secondaryFg = HiveButtonVariant.secondary.foreground(c);
-        final secondaryBg = HiveButtonVariant.secondary.background(c);
-        checkRatio(
-          reportRows,
-          name,
-          'R10',
-          'primary busy spinner',
-          primaryFg,
-          primaryBg,
-          HiveContrastLevel.ui,
-        );
-        checkRatio(
-          reportRows,
-          name,
-          'R10',
-          'secondary busy spinner',
-          secondaryFg,
-          secondaryBg,
           HiveContrastLevel.ui,
         );
       });
