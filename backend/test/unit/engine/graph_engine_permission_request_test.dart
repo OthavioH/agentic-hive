@@ -570,5 +570,196 @@ void main() {
         contains('a permission request choice'),
       );
     });
+
+    test('ignores an already-answered permission pause on a parallel node '
+        'when answering ask_human', () async {
+      build(_finish);
+      await createRun([_agent('a'), _agent('q')], status: RunStatus.paused);
+      await h.checkpoints.append(
+        id: 'cp-pause',
+        runId: runId,
+        pendingNodeIds: const ['a', 'q'],
+        attemptsByEdge: const {},
+        circuitBreakerCount: 0,
+        nodeOutputs: const {},
+        createdAt: h.tick(),
+      );
+      await h.events.append(
+        id: 'ev-pause',
+        runId: runId,
+        type: RunEventType.runPaused,
+        createdAt: h.tick(),
+        payload: const <String, Object?>{
+          'pausedNodes': <Object?>[
+            <String, Object?>{
+              'nodeId': 'q',
+              'kind': 'askHuman',
+              'question': 'Which way?',
+              'pauseId': 'ask',
+            },
+            <String, Object?>{
+              'nodeId': 'a',
+              'kind': 'permissionRequest',
+              'pauseId': 'perm',
+            },
+          ],
+        },
+      );
+      await h.pauses.create(
+        Pause(
+          id: 'perm',
+          runId: runId,
+          nodeId: 'a',
+          kind: PauseKind.permissionRequest,
+          status: PauseStatus.answered,
+          workflowName: 'Permission flow',
+          nodeLabel: 'a',
+          permissionRequest: _request,
+          answer: 'opt-yes',
+          createdAt: h.tick(),
+          answeredAt: h.tick(),
+        ),
+      );
+      await h.pauses.create(
+        Pause(
+          id: 'ask',
+          runId: runId,
+          nodeId: 'q',
+          kind: PauseKind.askHuman,
+          status: PauseStatus.pending,
+          workflowName: 'Permission flow',
+          nodeLabel: 'q',
+          question: 'Which way?',
+          createdAt: h.tick(),
+        ),
+      );
+
+      expect((await service.expirePermissionRequests()).valueOrNull, 0);
+      final answered = await service.answerPause(
+        'ask',
+        const AnswerPauseRequest(answer: 'left'),
+      );
+      expect(answered.isSuccess, isTrue);
+
+      final run = (await resumed.single).valueOrNull!;
+      expect(run.status, RunStatus.succeeded);
+      expect(launcher.invocations, hasLength(2));
+      expect(h.pauses.pauses['ask']!.status, PauseStatus.answered);
+    });
+
+    test('answers a pending ask_human pause on a node whose earlier permission '
+        'pause was answered', () async {
+      build(_finish);
+      await createRun([_agent('a')], status: RunStatus.paused);
+      await h.checkpoints.append(
+        id: 'cp-pause',
+        runId: runId,
+        pendingNodeIds: const ['a'],
+        attemptsByEdge: const {},
+        circuitBreakerCount: 0,
+        nodeOutputs: const {},
+        createdAt: h.tick(),
+      );
+      await h.events.append(
+        id: 'ev-pause',
+        runId: runId,
+        type: RunEventType.runPaused,
+        createdAt: h.tick(),
+        payload: const <String, Object?>{
+          'pausedNodes': <Object?>[
+            <String, Object?>{
+              'nodeId': 'a',
+              'kind': 'permissionRequest',
+              'pauseId': 'perm',
+            },
+            <String, Object?>{
+              'nodeId': 'a',
+              'kind': 'askHuman',
+              'question': 'Which way?',
+              'pauseId': 'ask',
+            },
+          ],
+        },
+      );
+      await h.pauses.create(
+        Pause(
+          id: 'perm',
+          runId: runId,
+          nodeId: 'a',
+          kind: PauseKind.permissionRequest,
+          status: PauseStatus.answered,
+          workflowName: 'Permission flow',
+          nodeLabel: 'a',
+          permissionRequest: _request,
+          answer: 'opt-yes',
+          createdAt: h.tick(),
+          answeredAt: h.tick(),
+        ),
+      );
+      await h.pauses.create(
+        Pause(
+          id: 'ask',
+          runId: runId,
+          nodeId: 'a',
+          kind: PauseKind.askHuman,
+          status: PauseStatus.pending,
+          workflowName: 'Permission flow',
+          nodeLabel: 'a',
+          question: 'Which way?',
+          createdAt: h.tick(),
+        ),
+      );
+
+      final answered = await service.answerPause(
+        'ask',
+        const AnswerPauseRequest(answer: 'left'),
+      );
+      expect(answered.isSuccess, isTrue);
+
+      final run = (await resumed.single).valueOrNull!;
+      expect(run.status, RunStatus.succeeded);
+      expect(launcher.invocations, hasLength(1));
+      expect(h.pauses.pauses['ask']!.status, PauseStatus.answered);
+    });
+
+    test('fails resume when pending pauses cannot be read while filtering '
+        'paused event entries', () async {
+      build(const []);
+      await createRun([_agent('a')], status: RunStatus.paused);
+      await h.checkpoints.append(
+        id: 'cp-pause',
+        runId: runId,
+        pendingNodeIds: const ['a'],
+        attemptsByEdge: const {},
+        circuitBreakerCount: 0,
+        nodeOutputs: const {},
+        createdAt: h.tick(),
+      );
+      await h.events.append(
+        id: 'ev-pause',
+        runId: runId,
+        type: RunEventType.runPaused,
+        createdAt: h.tick(),
+        payload: const <String, Object?>{
+          'pausedNodes': <Object?>[
+            <String, Object?>{
+              'nodeId': 'a',
+              'kind': 'askHuman',
+              'question': 'Which way?',
+              'pauseId': 'ask',
+            },
+          ],
+        },
+      );
+      h.pauses.listPendingFailure = const PersistenceFailure('broken');
+
+      final result = await h.engine.resume(
+        runId,
+        input: const HumanAnswerInput(nodeId: 'a', answer: 'left'),
+      );
+
+      expect(result.failureOrNull, isA<PersistenceFailure>());
+      expect(h.run.status, RunStatus.paused);
+    });
   });
 }

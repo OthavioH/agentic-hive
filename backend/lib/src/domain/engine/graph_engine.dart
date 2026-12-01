@@ -983,7 +983,23 @@ final class GraphEngine implements RunCanceller {
     }
     final raw = lastPaused?.payload['pausedNodes'];
     if (raw is List<Object?>) {
-      return Success(raw.map(_PausedNode.fromJson).toList(growable: false));
+      final nodes = raw.map(_PausedNode.fromJson).toList(growable: false);
+      final pausesRepo = _pauses;
+      if (pausesRepo == null || !nodes.any((n) => n.pauseId != null)) {
+        return Success(nodes);
+      }
+      // The `run.paused` event can still list live pauses answered before a
+      // restart; drop entries whose pause is no longer pending.
+      final pending = await pausesRepo.listPendingForRun(runId);
+      if (pending case FailureResult<List<Pause>>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final pendingIds = pending.valueOrNull!.map((p) => p.id).toSet();
+      return Success(
+        nodes
+            .where((n) => n.pauseId == null || pendingIds.contains(n.pauseId))
+            .toList(growable: false),
+      );
     }
     return await _pendingPausedNodes(runId);
   }
