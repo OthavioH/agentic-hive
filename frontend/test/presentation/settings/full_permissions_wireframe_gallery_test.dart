@@ -13,6 +13,7 @@ import 'package:agentic_hive_frontend/presentation/settings/pages/settings_page.
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/workspace_settings_dialog.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,11 +28,13 @@ const String _captureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
 
 const _switchKey = ValueKey<String>('settings_full_permissions_switch');
 const _saveKey = ValueKey<String>('settings_save_button');
+const _dialogPermKey = Key('workspace_settings_full_permissions');
+const _dialogSaveKey = Key('workspace_settings_save_button');
 const _boundaryKey = ValueKey<String>('gallery_boundary');
 
-enum _Settings { off, on, saving, loading, error }
+enum _Settings { off, on, saving, loading, error, focus, hover }
 
-enum _Dialog { inherit, on, off, loading, error }
+enum _Dialog { inherit, on, off, loading, error, focus, hover, saving }
 
 final class _SettingsRepo implements SettingsRepository {
   new(this.cell);
@@ -129,6 +132,46 @@ Widget _app({
   ),
 );
 
+Future<void> _tabUntilFocused(WidgetTester tester, Finder target) async {
+  final prev = FocusManager.instance.highlightStrategy;
+  FocusManager.instance.highlightStrategy =
+      FocusHighlightStrategy.alwaysTraditional;
+  addTearDown(() => FocusManager.instance.highlightStrategy = prev);
+
+  bool isFocusedInside() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return find
+        .ancestor(
+          of: find.byElementPredicate((e) => e == ctx),
+          matching: target,
+        )
+        .evaluate()
+        .isNotEmpty;
+  }
+
+  for (var i = 0; i < 60 && !isFocusedInside(); i++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+  expect(isFocusedInside(), isTrue);
+}
+
+Future<void> _hoverOver(WidgetTester tester, Finder target) async {
+  final prev = FocusManager.instance.highlightStrategy;
+  FocusManager.instance.highlightStrategy =
+      FocusHighlightStrategy.alwaysTraditional;
+  addTearDown(() => FocusManager.instance.highlightStrategy = prev);
+
+  final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await gesture.addPointer(location: Offset.zero);
+  addTearDown(gesture.removePointer);
+  await tester.pump();
+  await gesture.moveTo(tester.getCenter(target));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(_loadFonts);
 
@@ -202,6 +245,18 @@ void main() {
               tester.widget<HiveButton>(find.byKey(_saveKey)).loading,
               isTrue,
             );
+          } else if (cell == _Settings.focus) {
+            await _tabUntilFocused(tester, find.byKey(_switchKey));
+            await tester.ensureVisible(find.byKey(_switchKey));
+            await tester.pumpAndSettle();
+          } else if (cell == _Settings.hover) {
+            await _hoverOver(
+              tester,
+              find.descendant(
+                of: find.byKey(_switchKey),
+                matching: find.byType(HiveInteraction),
+              ),
+            );
           }
 
           expect(tester.takeException(), isNull);
@@ -224,6 +279,7 @@ void main() {
             ),
           );
           if (cell == _Dialog.loading) repo.getGate = Completer<void>();
+          if (cell == _Dialog.saving) repo.updateGate = Completer<void>();
           if (cell == _Dialog.error) {
             repo.getFailure = const NetworkFailure('offline');
           }
@@ -248,6 +304,46 @@ void main() {
             await tester.pump();
           } else {
             await tester.pumpAndSettle();
+          }
+          if (cell == _Dialog.focus) {
+            await _tabUntilFocused(tester, find.byKey(_dialogPermKey));
+          } else if (cell == _Dialog.hover) {
+            final seg = find
+                .descendant(
+                  of: find.byKey(_dialogPermKey),
+                  matching: find.byType(HiveInteraction),
+                )
+                .at(1);
+            await _hoverOver(tester, seg);
+            final container = tester.widget<AnimatedContainer>(
+              find.descendant(
+                of: seg,
+                matching: find.byType(AnimatedContainer),
+              ),
+            );
+            final deco = container.decoration! as ShapeDecoration;
+            expect(deco.color!.a, greaterThan(0));
+          } else if (cell == _Dialog.saving) {
+            await tester.tap(
+              find
+                  .descendant(
+                    of: find.byKey(_dialogPermKey),
+                    matching: find.byType(HiveInteraction),
+                  )
+                  .at(1),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(_dialogSaveKey));
+            // The busy spinner never settles.
+            await tester.pump();
+            expect(
+              tester
+                  .widget<HiveSegmentedControl<bool?>>(
+                    find.byKey(_dialogPermKey),
+                  )
+                  .onChanged,
+              isNull,
+            );
           }
 
           expect(tester.takeException(), isNull);
