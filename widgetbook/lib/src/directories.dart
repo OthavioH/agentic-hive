@@ -83,6 +83,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           forms.selectComponent(),
           forms.switchComponent(),
           forms.filterChipComponent(),
+          forms.suggestionButtonComponent(),
           forms.keyValueEditorComponent(),
           forms.stringListFieldComponent(),
         ],

@@ -814,3 +814,86 @@ class _LiveStringListFieldState extends State<_LiveStringListField> {
     );
   }
 }
+
+const String _longSuggestion =
+    'Keep the legacy question/options shape as a one-question call so '
+    'existing prompts and skills keep working, and reject calls that send '
+    'both shapes.';
+
+/// `HiveSuggestionButton`: short states, long multi-line, disabled, and row.
+WidgetbookComponent suggestionButtonComponent() {
+  return WidgetbookComponent(
+    name: 'HiveSuggestionButton',
+    useCases: <WidgetbookUseCase>[
+      for (final state in PreviewState.values)
+        WidgetbookUseCase(
+          name: 'Short · ${state.label}',
+          builder: (context) => UseCaseFrame(
+            child: StatesPreview(
+              states: state.states,
+              builder: (controller) => HiveSuggestionButton(
+                label: 'Yes, ship it',
+                statesController: controller,
+                onPressed: state.isDisabled ? null : _noop,
+              ),
+            ),
+          ),
+        ),
+      WidgetbookUseCase(
+        name: 'Long · Multi-line',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 5,
+            child: const HiveSuggestionButton(
+              label: _longSuggestion,
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Long · Disabled',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 5,
+            child: const HiveSuggestionButton(
+              label: _longSuggestion,
+              onPressed: null,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Suggestion row',
+        builder: (context) {
+          final spacing = context.hiveSpacing;
+          return UseCaseFrame(
+            child: SizedBox(
+              width: spacing.space8 * 7 + spacing.space4,
+              child: Wrap(
+                spacing: spacing.space1,
+                runSpacing: spacing.space1,
+                children: const <Widget>[
+                  HiveSuggestionButton(
+                    label: 'Keep legacy single-question shape',
+                    onPressed: _noop,
+                  ),
+                  HiveSuggestionButton(
+                    label: _longSuggestion,
+                    onPressed: _noop,
+                  ),
+                  HiveSuggestionButton(
+                    label:
+                        'Add a new optional questions array without '
+                        'breaking existing callers',
+                    onPressed: _noop,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ],
+  );
+}

@@ -33,6 +33,7 @@ export 'src/components/hive_side_rail.dart';
 export 'src/components/hive_splitter.dart';
 export 'src/components/hive_status_dot.dart';
 export 'src/components/hive_string_list_field.dart';
+export 'src/components/hive_suggestion_button.dart';
 export 'src/components/hive_switch.dart';
 export 'src/components/hive_terminal_view.dart';
 export 'src/components/hive_text_area.dart';
