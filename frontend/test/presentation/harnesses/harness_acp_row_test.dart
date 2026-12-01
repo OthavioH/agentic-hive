@@ -572,4 +572,166 @@ void main() {
       );
     });
   });
+
+  group('ACP styling states', () {
+    testWidgets('keyboard Enter activates FAQ button and copy install button', (
+      tester,
+    ) async {
+      final previousStrategy = FocusManager.instance.highlightStrategy;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy = previousStrategy,
+      );
+
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText =
+                (call.arguments as Map<dynamic, dynamic>)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      Uri? openedUri;
+      await tester.pumpWidget(
+        _wrap(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              HarnessCard(
+                harness: _harness(
+                  id: HarnessId.antigravity,
+                  displayName: 'Antigravity',
+                ),
+                isRefreshing: false,
+                isGlobalRefreshing: false,
+                onRecheck: () {},
+                onCopyPath: (_) {},
+                onOpenUrl: (uri) => openedUri = uri,
+              ),
+              HarnessCard(
+                harness: _harness(
+                  adapterStatus: HarnessAdapterStatus.notInstalled,
+                ),
+                isRefreshing: false,
+                isGlobalRefreshing: false,
+                onRecheck: () {},
+                onCopyPath: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+
+      Future<void> tab() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+
+      // Antigravity card: recheck -> Read the FAQ
+      await tab();
+      await tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(openedUri, antigravityFaqUri);
+
+      // Antigravity copy path -> Claude Code recheck -> copy path -> copy cmd
+      await tab();
+      await tab();
+      await tab();
+      await tab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(copiedText, 'npm i -g @agentclientprotocol/claude-agent-acp');
+    });
+
+    testWidgets('ACP guidance and install command use expected token roles', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          HarnessCard(
+            harness: _harness(adapterStatus: HarnessAdapterStatus.notInstalled),
+            isRefreshing: false,
+            isGlobalRefreshing: false,
+            onRecheck: () {},
+            onCopyPath: (_) {},
+          ),
+        ),
+      );
+
+      final context = tester.element(find.byType(HarnessCard));
+      final colors = context.hiveColors;
+      final typography = context.hiveTypography;
+
+      final guidanceWidget = tester.widget<Text>(
+        find.textContaining('Needs Node'),
+      );
+      expect(guidanceWidget.style?.color, colors.onSurfaceMuted);
+
+      final commandWidget = tester.widget<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(commandWidget.style?.color, colors.onSurface);
+      expect(commandWidget.style?.fontFamily, typography.mono.fontFamily);
+      expect(commandWidget.style?.fontSize, typography.mono.fontSize);
+    });
+
+    testWidgets('FAQ and copy install buttons stay enabled while refreshing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              HarnessCard(
+                harness: _harness(
+                  id: HarnessId.antigravity,
+                  displayName: 'Antigravity',
+                ),
+                isRefreshing: true,
+                isGlobalRefreshing: true,
+                onRecheck: () {},
+                onCopyPath: (_) {},
+                onOpenUrl: (_) {},
+              ),
+              HarnessCard(
+                harness: _harness(
+                  adapterStatus: HarnessAdapterStatus.notInstalled,
+                ),
+                isRefreshing: true,
+                isGlobalRefreshing: true,
+                onRecheck: () {},
+                onCopyPath: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final faqButton = tester.widget<HiveButton>(
+        find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
+      );
+      expect(faqButton.onPressed, isNotNull);
+
+      final copyButton = tester.widget<HiveIconButton>(
+        find.ancestor(
+          of: find.bySemanticsLabel('Copy install command'),
+          matching: find.byType(HiveIconButton),
+        ),
+      );
+      expect(copyButton.onPressed, isNotNull);
+    });
+  });
 }
