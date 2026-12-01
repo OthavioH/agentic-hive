@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -163,11 +164,13 @@ void main() {
     List<String> allowed = const [],
     List<String> denied = const [],
     CancelSignal? cancelSignal,
+    AcpSessionGate? gate,
   }) {
     launcher = RedirectingDuplexLauncher(
       writeScenario(side, {...scenario, 'steps': steps}),
     );
     final node = AntigravityNode(
+      sessionGate: gate ?? AcpSessionGate(),
       processLauncher: launcher,
       resultContract: const FileResultContract(),
       agentPromptResolver: ToolAgentResolver(allowed: allowed, denied: denied),
@@ -478,12 +481,15 @@ void main() {
     );
   });
 
-  AntigravityNode nodeWith(DuplexProcessLauncher processLauncher) =>
-      AntigravityNode(
-        processLauncher: processLauncher,
-        resultContract: const FileResultContract(),
-        agentPromptResolver: const ToolAgentResolver(),
-      );
+  AntigravityNode nodeWith(
+    DuplexProcessLauncher processLauncher, {
+    AcpSessionGate? gate,
+  }) => AntigravityNode(
+    sessionGate: gate ?? AcpSessionGate(),
+    processLauncher: processLauncher,
+    resultContract: const FileResultContract(),
+    agentPromptResolver: const ToolAgentResolver(),
+  );
 
   NodeExecutionContext plainContext() => NodeExecutionContext(
     runId: 'acp-plain',
@@ -870,6 +876,209 @@ void main() {
       );
 
       expect(sent(), ['model=yolo', 'mode=yolo']);
+    });
+  });
+
+  group('session gate', () {
+    Future<void> waitUntil(bool Function() condition) async {
+      for (var i = 0; !condition() && i < 200; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    test('queued attempt waits without spawning and logs to stderr', () async {
+      final gate = AcpSessionGate();
+      final release = (await gate.acquire())!;
+
+      final future = run([_report, _respond], gate: gate);
+      await waitUntil(
+        () => output.any(
+          (e) =>
+              e.$1 == 'stderr' &&
+              e.$2 == 'Waiting for Antigravity: another session is active.',
+        ),
+      );
+      expect(
+        output,
+        contains((
+          'stderr',
+          'Waiting for Antigravity: another session is active.',
+        )),
+      );
+      expect(launcher.invocations, isEmpty);
+
+      release();
+      final result = await future;
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(launcher.invocations, hasLength(1));
+    });
+
+    test('queue time is excluded from the node timeout', () async {
+      final gate = AcpSessionGate();
+      final release = (await gate.acquire())!;
+
+      final future = run(
+        [_report, _respond],
+        config: const {'timeoutSeconds': 5},
+        gate: gate,
+      );
+      await Future<void>.delayed(const Duration(seconds: 6));
+      release();
+
+      final result = await future;
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+    });
+
+    test('cancel while queued removes waiter without spawning', () async {
+      final gate = AcpSessionGate();
+      final release = (await gate.acquire())!;
+      final signal = CancelSignal();
+
+      final future = run([_report, _respond], cancelSignal: signal, gate: gate);
+      await waitUntil(
+        () => output.any(
+          (e) =>
+              e.$1 == 'stderr' &&
+              e.$2 == 'Waiting for Antigravity: another session is active.',
+        ),
+      );
+
+      await signal.request();
+      final result = await future;
+      expect(result.failureOrNull?.message, contains('cancelled before'));
+      expect(launcher.invocations, isEmpty);
+
+      release();
+      var acquiredImmediately = false;
+      final next = gate.acquire().then((r) {
+        acquiredImmediately = true;
+        return r;
+      });
+      await pumpEventQueue();
+      expect(acquiredImmediately, isTrue);
+      (await next)!();
+    });
+
+    test('slot stays held during a long turn until cancel finishes', () async {
+      final gate = AcpSessionGate();
+      final signal = CancelSignal();
+
+      final future = run(
+        [
+          {'hangUntilCancel': true},
+        ],
+        cancelSignal: signal,
+        gate: gate,
+      );
+      final promptFile = File(p.join(workspace.path, 'prompt.json'));
+      await waitUntil(promptFile.existsSync);
+      expect(promptFile.existsSync(), isTrue);
+
+      var secondAcquired = false;
+      final second = gate.acquire().then((r) {
+        secondAcquired = true;
+        return r;
+      });
+      await pumpEventQueue();
+      expect(secondAcquired, isFalse);
+
+      await signal.request();
+      await future;
+      (await second)!();
+      expect(secondAcquired, isTrue);
+    });
+
+    final outcomes = <String, List<Map<String, Object?>>>{
+      'success': [_report, _respond],
+      'failure without report': [_respond],
+      'acp error': [
+        {
+          'errorResponse': {'code': -32603, 'message': 'boom'},
+        },
+      ],
+      'timeout': [
+        {'spawnChild': true},
+        {'ignoreCancel': true},
+      ],
+      'crash': [
+        _report,
+        {'crash': true},
+      ],
+    };
+
+    for (final entry in outcomes.entries) {
+      test('releases gate after ${entry.key} and tree exit', () async {
+        final gate = AcpSessionGate();
+        final childFile = File(p.join(workspace.path, 'child.pid'));
+        if (childFile.existsSync()) childFile.deleteSync();
+
+        await run(
+          entry.value,
+          config: entry.key == 'timeout'
+              ? const {'timeoutSeconds': 5}
+              : const {},
+          gate: gate,
+        );
+
+        if (childFile.existsSync()) {
+          expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
+        }
+        final release = await gate.acquire().timeout(
+          const Duration(seconds: 1),
+        );
+        expect(release, isNotNull);
+        release!();
+      });
+    }
+
+    test('releases gate after cancel and tree exit', () async {
+      final gate = AcpSessionGate();
+      final signal = CancelSignal();
+      final future = run(
+        [
+          {'spawnChild': true},
+          {'ignoreCancel': true},
+        ],
+        cancelSignal: signal,
+        gate: gate,
+      );
+      final promptFile = File(p.join(workspace.path, 'prompt.json'));
+      final childFile = File(p.join(workspace.path, 'child.pid'));
+      await waitUntil(() => promptFile.existsSync() && childFile.existsSync());
+
+      await signal.request();
+      await future;
+
+      expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
+      final release = await gate.acquire().timeout(const Duration(seconds: 1));
+      expect(release, isNotNull);
+      release!();
+    });
+
+    test('releases gate on launch failure and unconfirmed kill', () async {
+      final gate = AcpSessionGate();
+
+      final launchFail = await nodeWith(
+        const _FailingLauncher(),
+        gate: gate,
+      ).execute(plainContext());
+      expect(launchFail.failureOrNull?.message, 'no launch');
+      final r1 = await gate.acquire().timeout(const Duration(seconds: 1));
+      r1!();
+
+      final unconfirmed = await nodeWith(
+        _UnconfirmedLauncher(
+          RedirectingDuplexLauncher(
+            writeScenario(side, {
+              'steps': [_report, _respond],
+            }),
+          ),
+        ),
+        gate: gate,
+      ).execute(plainContext());
+      expect(unconfirmed.failureOrNull?.message, 'not confirmed');
+      final r2 = await gate.acquire().timeout(const Duration(seconds: 1));
+      r2!();
     });
   });
 }

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -59,6 +60,7 @@ void main() {
         ..register(
           NodeDescriptors.antigravity,
           () => AntigravityNode(
+            sessionGate: AcpSessionGate(),
             processLauncher: launcher,
             resultContract: const FileResultContract(),
             agentPromptResolver: const ToolAgentResolver(),
