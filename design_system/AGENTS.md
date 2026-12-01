@@ -102,6 +102,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #260 addition:
 - `HiveTranscriptView` + `HiveTranscriptController` + sealed `HiveTranscriptBlock` (`HiveTranscriptMessage`, `HiveTranscriptThinking`, `HiveTranscriptToolCall`, `HiveTranscriptToolResult`, `HiveTranscriptError`, `HiveTranscriptFinalResult`, `HiveTranscriptPlainText`): lazy `ListView.builder` transcript on `surface1` with `radiusCard`, polymorphic block rendering, in-place `upsert` by id preserving expanded and show-all state, 200-line `hiveTranscriptCutLines` cut with `Show all` / `Show less`, shared internal `HiveFollowBottomMixin` and `HiveLogLineRow` (reused with `HiveLogStreamViewer`), and `HiveIcons.tool` / `HiveIcons.thinking`.
 
+#381 addition:
+- `HiveSuggestionButton`: stateless action button showing a suggested answer in full (`softWrap: true`, no `maxLines`, no ellipsis/clipping) on `surface2` with a `borderSubtle` hairline and `radiusCard` corners so multi-line labels are not clipped, hover/pressed state layer via `hiveStateLayer`, `HiveFocusRing`, `disabledOpacity` when `onPressed` is null, no selected/toggle state, and optional `semanticHint`. `HiveFilterChip` stays single-line.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't
