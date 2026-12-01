@@ -12,7 +12,6 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dar
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
-import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -59,6 +58,35 @@ const List<Map<String, Object?>> _modeOptions = [
     ],
   },
 ];
+
+Map<String, Object?> _option(String category, List<String> values) => {
+  'id': category,
+  'name': category,
+  'category': category,
+  'options': [
+    for (final value in values) {'value': value, 'name': value},
+  ],
+};
+
+final Map<String, Object?> _modelOption = _option('model', [
+  'model-a',
+  'model-b',
+]);
+
+/// `model-b` offers no reasoning levels and `model-c` only two.
+final Map<String, Object?> _modelScenario = {
+  'configOptions': [
+    _modelOption,
+    _option('thought_level', ['low', 'medium', 'high']),
+  ],
+  'configOptionsAfter': {
+    'model-b': [_modelOption],
+    'model-c': [
+      _modelOption,
+      _option('thought_level', ['low', 'high']),
+    ],
+  },
+};
 
 /// A launcher that cannot start anything.
 final class _FailingLauncher implements DuplexProcessLauncher {
@@ -554,20 +582,232 @@ void main() {
     expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
   });
 
-  test('logs that model and effort are not applied yet', () async {
-    for (final config in [
-      {'model': 'm'},
-      {'effort': 'high'},
-    ]) {
-      final records = <String>[];
-      final subscription = Logger.root.onRecord.listen(
-        (r) => records.add(r.message),
+  group('model and effort', () {
+    Future<Result<NodeOutcome>> apply(
+      JsonMap config, {
+      Map<String, Object?>? scenario,
+      bool fullPermissions = false,
+    }) => run(
+      [_report, _respond],
+      scenario: scenario ?? _modelScenario,
+      config: config,
+      fullPermissions: fullPermissions,
+    );
+
+    List<String> sent() => [
+      for (final line in recordedLines('set_config.jsonl'))
+        '${line['configId']}=${line['value']}',
+    ];
+
+    bool exists(String name) => File(p.join(workspace.path, name)).existsSync();
+
+    test('sets the model first, then the effort', () async {
+      final result = await apply({'model': ' model-a ', 'effort': 'high'});
+
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(sent(), ['model=model-a', 'thought_level=high']);
+      expect(stored('stderr'), isNot(contains('Warning')));
+    });
+
+    test('an unknown model fails with the harness message and the offered '
+        'values, before the prompt', () async {
+      final result = await apply(
+        {'model': 'nope', 'effort': 'high'},
+        scenario: {
+          ..._modelScenario,
+          'setConfigErrors': {
+            'nope': {'code': -32602, 'message': 'Unknown model nope'},
+          },
+        },
       );
 
-      await run([_report, _respond], config: config);
-      await subscription.cancel();
+      expect(result.failureOrNull, isA<NodeExecutionFailure>());
+      expect(
+        result.failureOrNull?.message,
+        allOf(
+          contains('Unknown model nope'),
+          contains('Offered models: model-a, model-b.'),
+        ),
+      );
+      expect(sent(), ['model=nope']);
+      expect(exists('prompt.json'), isFalse);
+      expect(stored('stderr'), contains('Unknown model nope'));
+    });
 
-      expect(records, contains(contains('#343')), reason: '$config');
+    test('a rejected model lists none when none are offered', () async {
+      final result = await apply(
+        {'model': 'nope'},
+        scenario: {
+          'configOptions': [_option('model', [])],
+          'setConfigErrors': {
+            'nope': {'code': -32602, 'message': 'bad'},
+          },
+        },
+      );
+
+      expect(result.failureOrNull?.message, contains('Offered models: none.'));
+    });
+
+    test('max not offered uses the highest level and warns', () async {
+      final result = await apply({'effort': 'max'});
+
+      expect(result.isSuccess, isTrue);
+      expect(sent(), ['thought_level=high']);
+      expect(
+        stored('stderr'),
+        contains(
+          'Warning: Effort "max" is not offered; using the highest offered '
+          'level "high".',
+        ),
+      );
+    });
+
+    test('max offered is sent without a warning', () async {
+      await apply(
+        {'effort': 'max'},
+        scenario: {
+          'configOptions': [
+            _option('thought_level', ['low', 'max', 'high']),
+          ],
+        },
+      );
+
+      expect(sent(), ['thought_level=max']);
+      expect(stored('stderr'), isNot(contains('Warning')));
+    });
+
+    test('a model without levels ignores the effort with a warning', () async {
+      final result = await apply({'model': 'model-b', 'effort': 'low'});
+
+      expect(result.isSuccess, isTrue);
+      expect(sent(), ['model=model-b']);
+      expect(
+        stored('stderr'),
+        contains(
+          'Warning: Effort "low" ignored: the model offers no reasoning '
+          'levels.',
+        ),
+      );
+    });
+
+    test('an empty level list counts as no levels', () async {
+      final result = await apply(
+        {'effort': 'max'},
+        scenario: {
+          'configOptions': [_option('thought_level', [])],
+        },
+      );
+
+      expect(result.isSuccess, isTrue);
+      expect(exists('set_config.jsonl'), isFalse);
+      expect(stored('stderr'), contains('no reasoning levels'));
+    });
+
+    test('reads the levels again after setting the model', () async {
+      await apply(
+        {'model': 'model-c', 'effort': 'max'},
+        scenario: {
+          ..._modelScenario,
+          'configOptions': [
+            _modelOption,
+            _option('thought_level', ['low', 'medium']),
+          ],
+        },
+      );
+
+      expect(sent(), ['model=model-c', 'thought_level=high']);
+    });
+
+    test('an unoffered effort below max is ignored with a warning', () async {
+      final result = await apply({'model': 'model-c', 'effort': 'medium'});
+
+      expect(result.isSuccess, isTrue);
+      expect(sent(), ['model=model-c']);
+      expect(
+        stored('stderr'),
+        contains(
+          'Warning: Effort "medium" is not offered (offered: low, high); '
+          'Effort ignored.',
+        ),
+      );
+    });
+
+    test('sets the effort without a model', () async {
+      await apply({'effort': 'low'});
+
+      expect(sent(), ['thought_level=low']);
+    });
+
+    for (final config in <JsonMap>[
+      {},
+      {'model': '  '},
+      {'effort': ''},
+      {'effort': '  '},
+    ]) {
+      test('sets nothing for $config', () async {
+        final result = await apply(config);
+
+        expect(result.isSuccess, isTrue);
+        expect(exists('set_config.jsonl'), isFalse);
+      });
     }
+
+    test('warns when the harness offers no model option', () async {
+      final result = await apply({'model': 'x'}, scenario: {});
+
+      expect(result.isSuccess, isTrue);
+      expect(exists('set_config.jsonl'), isFalse);
+      expect(
+        stored('stderr'),
+        contains(
+          'Warning: Model "x" ignored: the harness offers no model option.',
+        ),
+      );
+    });
+
+    for (final (code, message, matcher) in [
+      (-32000, 'login needed', isA<HarnessAuthenticationFailure>()),
+      (-32603, 'Not authenticated', isA<HarnessAuthenticationFailure>()),
+      (-32603, 'rate limit', isA<HarnessRateLimitFailure>()),
+    ]) {
+      test('keeps the classification of "$message" on the model set', () async {
+        final result = await apply(
+          {'model': 'm'},
+          scenario: {
+            'configOptions': [_modelOption],
+            'setConfigErrors': {
+              'm': {'code': code, 'message': message},
+            },
+          },
+        );
+
+        expect(result.failureOrNull, matcher);
+      });
+    }
+
+    test('an error on the effort set is an infrastructure failure', () async {
+      final result = await apply(
+        {'effort': 'low'},
+        scenario: {
+          ..._modelScenario,
+          'setConfigErrors': {
+            'low': {'code': -32603, 'message': 'boom'},
+          },
+        },
+      );
+
+      expect(result.failureOrNull, isA<NodeExecutionFailure>());
+      expect(stored('stderr'), contains('ACP error -32603: boom'));
+    });
+
+    test('sets the model before the bypass mode', () async {
+      await apply(
+        {'model': 'yolo'},
+        scenario: {'configOptions': _modeOptions},
+        fullPermissions: true,
+      );
+
+      expect(sent(), ['model=yolo', 'mode=yolo']);
+    });
   });
 }

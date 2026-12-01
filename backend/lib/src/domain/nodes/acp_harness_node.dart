@@ -21,6 +21,13 @@ const String _askHumanNote =
 /// `HarnessNode` template understands, with an optional `note` for its stderr.
 typedef _Turn = ({Failure? failure, int exitCode, bool timedOut, String? note});
 
+/// The agent refused the configured Model.
+final class _ModelRejected implements Exception {
+  const new(this.message);
+
+  final String message;
+}
+
 /// Template Method base for harnesses driven over the Agent Client Protocol
 /// (ADR 0033).
 ///
@@ -61,8 +68,9 @@ abstract base class AcpHarnessNode extends HarnessNode {
   /// Matches messages that mean a rate limit or an exhausted quota.
   RegExp get rateLimitPattern;
 
-  /// Reports settings in [config] this harness cannot apply.
-  void reportUnsupportedConfig(HarnessNodeConfig config, String runId) {}
+  /// Category of the config option that sets the reasoning level (ADR 0033),
+  /// one of [AcpConfigOption.knownCategories].
+  String get reasoningLevelCategory;
 
   @override
   HarnessOutputAnalysis parseOutput(ProcessExecutionResult result) =>
@@ -88,7 +96,6 @@ abstract base class AcpHarnessNode extends HarnessNode {
     List<String> deniedTools = const <String>[],
   }) async {
     final config = HarnessNodeConfig.fromJson(context.config);
-    reportUnsupportedConfig(config, context.runId);
     final directories = accessDirectories(context, resultFilePath);
     final started = await processLauncher.start(
       ProcessInvocation(
@@ -156,6 +163,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
       final timeoutSeconds = config.timeoutSeconds;
       final turn = await _driveSession(
         context,
+        config: config,
         client: client,
         process: process,
         workingDirectory: workingDirectory,
@@ -203,6 +211,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
   Future<_Turn> _driveSession(
     NodeExecutionContext context, {
+    required HarnessNodeConfig config,
     required AcpClient client,
     required DuplexProcess process,
     required String workingDirectory,
@@ -219,6 +228,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
         cwd: workingDirectory,
         mcpServers: mcpServers,
       );
+      await _applyModelAndEffort(context, client, session, config);
       if (context.fullPermissions) {
         await _selectBypassMode(client, session);
       }
@@ -253,7 +263,88 @@ abstract base class AcpHarnessNode extends HarnessNode {
       );
     } on AcpRpcError catch (error) {
       return await _mapError(context, error);
+    } on _ModelRejected catch (rejected) {
+      return (
+        failure: NodeExecutionFailure(rejected.message),
+        exitCode: 1,
+        timedOut: false,
+        note: rejected.message,
+      );
     }
+  }
+
+  /// Sets the Model, then the Effort, so an explicit Effort wins over a level
+  /// carried by the model id.
+  Future<void> _applyModelAndEffort(
+    NodeExecutionContext context,
+    AcpClient client,
+    AcpNewSessionResult session,
+    HarnessNodeConfig config,
+  ) async {
+    void warn(String message) =>
+        context.onOutput?.call('stderr', 'Warning: $message');
+    var options = session.configOptions;
+
+    final model = config.model?.trim() ?? '';
+    if (model.isNotEmpty) {
+      final option = options.where((o) => o.category == 'model').firstOrNull;
+      if (option == null) {
+        warn('Model "$model" ignored: the harness offers no model option.');
+      } else {
+        // Not checked against the offered values: the agent may accept aliases.
+        try {
+          options = await client.setConfigOption(
+            sessionId: session.sessionId,
+            configId: option.id,
+            value: model,
+          );
+        } on AcpRpcError catch (error) {
+          final text = _errorText(error);
+          if (_isAuthError(error, text) || rateLimitPattern.hasMatch(text)) {
+            rethrow;
+          }
+          final offered = option.values.map((v) => v.value).join(', ');
+          throw _ModelRejected(
+            'Model "$model" was rejected by the harness: ${error.message}. '
+            'Offered models: ${offered.isEmpty ? 'none' : offered}.',
+          );
+        }
+      }
+    }
+
+    final effort = HarnessEffort.tryParse(config.effort)?.name;
+    if (effort == null) return;
+    // The levels depend on the model, so they come from the latest options.
+    final levels = options
+        .where((o) => o.category == reasoningLevelCategory)
+        .firstOrNull;
+    if (levels == null || levels.values.isEmpty) {
+      warn('Effort "$effort" ignored: the model offers no reasoning levels.');
+      return;
+    }
+    final offered = <String>[for (final v in levels.values) v.value];
+    var chosen = effort;
+    if (!offered.contains(effort)) {
+      if (effort != HarnessEffort.max.name) {
+        warn(
+          'Effort "$effort" is not offered (offered: ${offered.join(', ')}); '
+          'Effort ignored.',
+        );
+        return;
+      }
+      // shortcut: assumes the agent lists levels lowest to highest, revisit
+      // with real captures (#339).
+      chosen = offered.last;
+      warn(
+        'Effort "$effort" is not offered; using the highest offered level '
+        '"$chosen".',
+      );
+    }
+    await client.setConfigOption(
+      sessionId: session.sessionId,
+      configId: levels.id,
+      value: chosen,
+    );
   }
 
   Future<void> _selectBypassMode(
@@ -274,15 +365,20 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
+  static String _errorText(AcpRpcError error) =>
+      'ACP error ${error.code}: ${error.message} ${jsonEncode(error.data)}';
+
+  bool _isAuthError(AcpRpcError error, String text) =>
+      error.code == _authRequiredCode || authPattern.hasMatch(text);
+
   Future<_Turn> _mapError(
     NodeExecutionContext context,
     AcpRpcError error,
   ) async {
-    final text =
-        'ACP error ${error.code}: ${error.message} ${jsonEncode(error.data)}';
+    final text = _errorText(error);
     Failure? failure;
     var exitCode = 1;
-    if (error.code == _authRequiredCode || authPattern.hasMatch(text)) {
+    if (_isAuthError(error, text)) {
       failure = HarnessAuthenticationFailure(text, harnessType: typeId);
     } else if (rateLimitPattern.hasMatch(text)) {
       // An accepted report wins over a rate limit: the turn counts as ended.

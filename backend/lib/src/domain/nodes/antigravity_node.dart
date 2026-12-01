@@ -62,16 +62,9 @@ final class AntigravityNode extends AcpHarnessNode {
   @override
   RegExp get rateLimitPattern => _rateLimitPattern;
 
+  // shortcut: unverified category, update from the #339 findings.
   @override
-  void reportUnsupportedConfig(HarnessNodeConfig config, String runId) {
-    final model = config.model?.trim() ?? '';
-    if (model.isEmpty && HarnessEffort.tryParse(config.effort) == null) return;
-    logPolicyGapOnce(
-      runId: runId,
-      gapKey: 'model_effort',
-      message: 'Model/Effort are not applied in ACP mode yet (#343).',
-    );
-  }
+  String get reasoningLevelCategory => 'thought_level';
 
   @override
   TranscriptInterpreter createTranscriptInterpreter() =>
