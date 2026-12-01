@@ -455,6 +455,7 @@ final class FanOutNode extends Node {
           workflow: workflow,
           workspaceId: context.workspaceId!,
           placement: placement,
+          fullPermissions: context.fullPermissions,
           worktreeName: plan.worktreeName,
           baseCommit: baseCommit,
           input: plan.input,

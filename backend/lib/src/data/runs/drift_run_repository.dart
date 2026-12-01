@@ -54,6 +54,7 @@ final class DriftRunRepository implements RunRepository {
               parentNodeId: Value(run.parentNodeId),
               childIndex: Value(run.childIndex),
               childName: Value(run.childName),
+              fullPermissions: Value(run.fullPermissions),
             ),
           );
       return Success(run);
@@ -598,6 +599,7 @@ final class DriftRunRepository implements RunRepository {
       isolationMode: WorkspaceIsolationMode.fromName(row.isolationMode),
       worktreePath: row.worktreePath,
       worktreeBranch: row.worktreeBranch,
+      fullPermissions: row.fullPermissions,
       input: row.input,
       attachments: row.attachmentsJson == null
           ? null

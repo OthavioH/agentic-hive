@@ -258,4 +258,22 @@ Future<void> main(List<String> args) async {
     process.kill(io.ProcessSignal.sigkill);
     await process.exitCode.timeout(ioTimeout);
   }
+  await _waitUntilRefused(socketPath).timeout(ioTimeout);
+}
+
+/// Windows keeps accepting connections on a killed process's socket for some
+/// milliseconds after the process has exited.
+Future<void> _waitUntilRefused(String socketPath) async {
+  final address = io.InternetAddress(
+    socketPath,
+    type: io.InternetAddressType.unix,
+  );
+  while (true) {
+    try {
+      (await io.Socket.connect(address, 0, timeout: ioTimeout)).destroy();
+    } on io.SocketException {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
 }

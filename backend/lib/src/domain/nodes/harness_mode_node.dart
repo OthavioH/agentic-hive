@@ -1,0 +1,67 @@
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Picks the harness mode of each attempt (ADR 0033): ACP when the harness
+/// adapter is usable, headless otherwise. Never falls back after a failure.
+final class HarnessModeNode extends Node {
+  /// Creates a node that delegates to [acp] or [headless] per attempt.
+  const new({
+    required this.acp,
+    required this.headless,
+    required this.adapterDetector,
+  });
+
+  /// Runs the attempt when the adapter is usable.
+  final Node acp;
+
+  /// Runs the attempt otherwise.
+  final Node headless;
+
+  /// Probes the adapter at the start of every attempt.
+  final HarnessAdapterDetector adapterDetector;
+
+  @override
+  String get typeId => headless.typeId;
+
+  // Both interpreters read ACP and headless lines; stored runs do not record
+  // the mode.
+  @override
+  TranscriptInterpreter createTranscriptInterpreter() =>
+      headless.createTranscriptInterpreter();
+
+  @override
+  Future<Result<NodeOutcome>> execute(NodeExecutionContext context) async {
+    final detection = await adapterDetector.detect();
+    if (context.cancelSignal?.isRequested ?? false) {
+      return const FailureResult(
+        NodeExecutionFailure(
+          'The run was cancelled before the harness started.',
+        ),
+      );
+    }
+    final name = adapterDetector.executableName;
+    final (useAcp, line) = switch (detection.status) {
+      HarnessAdapterStatus.acpInUse => (
+        true,
+        'Harness mode: ACP ($name ${detection.version})',
+      ),
+      HarnessAdapterStatus.notInstalled => (
+        false,
+        'Harness mode: headless ($name not installed)',
+      ),
+      HarnessAdapterStatus.outdated => (
+        false,
+        'Harness mode: headless ($name outdated; needs '
+            '${adapterDetector.minimumVersion} or later)',
+      ),
+    };
+    context.onOutput?.call('stderr', line);
+    return await (useAcp ? acp : headless).execute(context);
+  }
+}

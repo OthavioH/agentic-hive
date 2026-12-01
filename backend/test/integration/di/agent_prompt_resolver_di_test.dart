@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:agentic_hive_backend/src/config/app_config.dart';
 import 'package:agentic_hive_backend/src/config/platform_paths.dart';
 import 'package:agentic_hive_backend/src/di/dependencies.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_backend/src/runtime/runtime_mode.dart';
@@ -51,6 +52,6 @@ void main() {
 
     // NodeRegistry must also be wired with the working resolver.
     final node = di<NodeRegistry>().create(NodeTypeId.claudeCode);
-    expect(node.isSuccess, isTrue);
+    expect(node.valueOrNull, isA<HarnessModeNode>());
   });
 }

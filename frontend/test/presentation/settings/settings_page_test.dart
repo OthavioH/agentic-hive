@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/settings/pages/settings_page.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,11 +35,31 @@ final class _FakeSettingsRepository implements SettingsRepository {
     ),
   );
   UpdateSettingsRequest? lastRequest;
+  Completer<void>? getGate;
+  Completer<void>? executionUpdateGate;
+  FailureResult<ExecutionSettings>? executionUpdateFailure;
+  ExecutionSettings? lastExecution;
   final StreamController<AppSettings> updates =
       StreamController<AppSettings>.broadcast();
 
   @override
-  Future<Result<AppSettings>> getSettings() async => getResult;
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      const Success(ExecutionSettings());
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) async {
+    lastExecution = settings;
+    await executionUpdateGate?.future;
+    return executionUpdateFailure ?? Success(settings);
+  }
+
+  @override
+  Future<Result<AppSettings>> getSettings() async {
+    await getGate?.future;
+    return getResult;
+  }
 
   @override
   Future<Result<AppSettings>> updateSettings(
@@ -95,6 +116,158 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
   }
+
+  group('SettingsPage full permissions', () {
+    const switchKey = ValueKey<String>('settings_full_permissions_switch');
+    const saveKey = ValueKey<String>('settings_save_button');
+
+    Future<_FakeSettingsRepository> pumpPage(
+      WidgetTester tester, {
+      Completer<void>? getGate,
+      Result<AppSettings>? getResult,
+    }) async {
+      configureDesktopWindow(tester);
+      final repo = _FakeSettingsRepository()..getGate = getGate;
+      if (getResult != null) repo.getResult = getResult;
+      addTearDown(repo.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            themePreferenceStoreProvider.overrideWithValue(
+              _FakeThemePreferenceStore(),
+            ),
+          ],
+          child: _buildTestApp(),
+        ),
+      );
+      // The loading indicator never settles.
+      if (getGate == null) {
+        await tester.pumpAndSettle();
+      } else {
+        await tester.pump();
+      }
+      return repo;
+    }
+
+    Future<void> toggle(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(switchKey));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(switchKey),
+          matching: find.byType(HiveInteraction),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('renders the section, the switch and the help text', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+
+      expect(find.text('Permissions'), findsOneWidget);
+      final hiveSwitch = tester.widget<HiveSwitch>(find.byKey(switchKey));
+      expect(hiveSwitch.label, 'Full permissions');
+      expect(hiveSwitch.value, isFalse);
+      expect(
+        find.textContaining('stricter than before for worktree runs'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Save shows a busy button, then the success toast', (
+      tester,
+    ) async {
+      final repo = await pumpPage(tester);
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+
+      await toggle(tester);
+      await tester.tap(find.byKey(saveKey));
+      await tester.pump();
+
+      expect(tester.widget<HiveButton>(find.byKey(saveKey)).loading, isTrue);
+      expect(
+        tester.widget<HiveSwitch>(find.byKey(switchKey)).onChanged,
+        isNull,
+      );
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(repo.lastExecution?.fullPermissions, isTrue);
+      expect(find.text('Settings saved'), findsOneWidget);
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+    });
+
+    testWidgets('a failed save shows the error toast and keeps the draft', (
+      tester,
+    ) async {
+      final repo = await pumpPage(tester);
+      repo.executionUpdateFailure = const FailureResult(NetworkFailure('down'));
+
+      await toggle(tester);
+      await tester.tap(find.byKey(saveKey));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HiveToast>(find.byType(HiveToast)).tone,
+        HiveToastTone.danger,
+      );
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+    });
+
+    testWidgets('shows the loading state', (tester) async {
+      await pumpPage(tester, getGate: Completer<void>());
+
+      expect(find.byType(HiveConnectionIndicator), findsOneWidget);
+      expect(find.byKey(switchKey), findsNothing);
+    });
+
+    testWidgets('shows the error state with retry', (tester) async {
+      await pumpPage(
+        tester,
+        getResult: const FailureResult(NetworkFailure('down')),
+      );
+
+      expect(
+        find.byKey(const ValueKey<String>('settings_retry_button')),
+        findsOneWidget,
+      );
+      expect(find.byKey(switchKey), findsNothing);
+    });
+
+    testWidgets('the switch is labelled and reachable by keyboard', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpPage(tester);
+
+      expect(find.bySemanticsLabel('Full permissions'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      bool focused() => Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(switchKey),
+            matching: find.byType(HiveFocusRing),
+          ),
+        ),
+      ).hasPrimaryFocus;
+      for (var i = 0; i < 40 && !focused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focused(), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+      semantics.dispose();
+    });
+  });
 
   group('SettingsPage', () {
     testWidgets('switches theme immediately and persists locally', (

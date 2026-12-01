@@ -122,6 +122,7 @@ void main() {
           workflow: pinnedWorkflow,
           workspaceId: 'ws-1',
           placement: ChildRunPlacement.lentFolder,
+          fullPermissions: false,
           input: 'child-input',
         ),
       );
@@ -149,6 +150,7 @@ void main() {
           workflow: pinnedWorkflow,
           workspaceId: 'ws-1',
           placement: ChildRunPlacement.lentFolder,
+          fullPermissions: false,
           nodeOverrides: const {'missing-node': NodeOverride(model: 'm1')},
         ),
       );
@@ -183,6 +185,7 @@ void main() {
           workflow: pinnedWorkflow,
           workspaceId: 'ws-1',
           placement: ChildRunPlacement.lentFolder,
+          fullPermissions: false,
         ),
       );
       expect(childRes.isSuccess, isTrue);

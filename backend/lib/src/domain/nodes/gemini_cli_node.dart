@@ -38,14 +38,14 @@ final class GeminiCliNode extends HeadlessHarnessNode {
 
   @override
   List<String> buildPermissionArgs({
-    required WorkspaceIsolationMode isolationMode,
+    required bool fullPermissions,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
     String? runId,
   }) {
-    final resolved = HeadlessHarnessNode.resolveToolLists(
+    final resolved = HarnessNode.resolveToolLists(
       allowedTools: allowedTools,
       deniedTools: deniedTools,
     );
@@ -62,10 +62,7 @@ final class GeminiCliNode extends HeadlessHarnessNode {
 
     return <String>[
       '--approval-mode',
-      if (isolationMode == WorkspaceIsolationMode.worktree)
-        'yolo'
-      else
-        'auto_edit',
+      if (fullPermissions) 'yolo' else 'auto_edit',
       '--allowed-mcp-server-names',
       'hive',
       if (resultsDir != null && resultsDir.isNotEmpty) ...<String>[
@@ -93,7 +90,7 @@ final class GeminiCliNode extends HeadlessHarnessNode {
     required String prompt,
     String? mcpConfigPath,
     Map<String, String> environment = const <String, String>{},
-    WorkspaceIsolationMode isolationMode = WorkspaceIsolationMode.direct,
+    bool fullPermissions = false,
     String? resultsDir,
     String? attachmentsDir,
     List<String> allowedTools = const <String>[],
@@ -107,7 +104,7 @@ final class GeminiCliNode extends HeadlessHarnessNode {
       '--output-format',
       'stream-json',
       ...buildPermissionArgs(
-        isolationMode: isolationMode,
+        fullPermissions: fullPermissions,
         resultsDir: resultsDir,
         attachmentsDir: attachmentsDir,
         allowedTools: allowedTools,

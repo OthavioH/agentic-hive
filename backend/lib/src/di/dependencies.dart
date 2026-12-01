@@ -33,6 +33,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/shared_agents_skill_installer.dart';
+import 'package:agentic_hive_backend/src/data/nodes/dart_duplex_process_launcher.dart';
 import 'package:agentic_hive_backend/src/data/nodes/dart_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_process_platform.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
@@ -67,6 +68,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
@@ -264,12 +266,23 @@ Future<void> registerDependencies(
         ),
       ]),
     )
+    ..registerSingleton<List<HarnessAdapterDetector>>([
+      ClaudeAgentAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
+      CodexAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
+    ])
     ..registerSingleton<HarnessService>(
       DefaultHarnessService(
         detectors: di<List<HarnessDetector>>(),
         mcpInstallers: di<HarnessMcpInstallerRegistry>(),
         mcpLocator: di<HiveMcpLocator>(),
         skillInstallers: di<HarnessSkillInstallerRegistry>(),
+        adapterDetectors: di<List<HarnessAdapterDetector>>(),
       ),
       dispose: (service) => service.dispose(),
     )
@@ -291,6 +304,12 @@ Future<void> registerDependencies(
     )
     ..registerSingleton<NodeProcessRunner>(
       DartProcessRunner(
+        platform: di<OsProcessPlatform>(),
+        processTracker: di<ProcessTreeTracker>(),
+      ),
+    )
+    ..registerSingleton<DuplexProcessLauncher>(
+      DartDuplexProcessLauncher(
         platform: di<OsProcessPlatform>(),
         processTracker: di<ProcessTreeTracker>(),
       ),
@@ -362,7 +381,9 @@ Future<void> registerDependencies(
     )
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
+        adapterDetectors: di<List<HarnessAdapterDetector>>(),
         processRunner: di<NodeProcessRunner>(),
+        acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),
         defaultShellProvider: di<DefaultShellProvider>(),
         resultContract: di<ResultContract>(),

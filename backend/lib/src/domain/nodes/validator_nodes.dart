@@ -275,10 +275,12 @@ final class ReviewValidatorNode extends ValidatorNode {
         availableOutputs: availableOutputs,
         config: delegatedConfig,
         inputs: context.inputs,
-        isolationMode: context.isolationMode,
+        fullPermissions: context.fullPermissions,
         resultJsonPath: context.resultJsonPath,
         runInput: context.runInput,
+        cancelSignal: context.cancelSignal,
         onOutput: context.onOutput,
+        requestPermission: context.requestPermission,
       ),
     );
     if (executionResult case FailureResult<NodeOutcome>(:final failure)) {

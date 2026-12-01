@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -52,7 +53,80 @@ RunLogEntry _entry({
   offset: offset,
 );
 
+final class _StubProcessLauncher implements DuplexProcessLauncher {
+  const new();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The incoming lines of the ACP fixture, as stored stdout entries.
+List<RunLogEntry> _loadAcpFixture() {
+  final messages = File(p.join('test', 'fixtures', 'acp', 'claude_code.jsonl'))
+      .readAsLinesSync()
+      .map((line) => jsonDecode(line) as JsonMap)
+      .where((line) => line['direction'] == 'incoming')
+      .toList();
+  return [
+    for (final (index, line) in messages.indexed)
+      _entry(offset: index + 1, chunk: jsonEncode(line['message'])),
+  ];
+}
+
 void main() {
+  group('ACP transcript', () {
+    for (final (label, node) in <(String, HarnessNode)>[
+      ('headless', _buildNode()),
+      (
+        'ACP',
+        const ClaudeCodeAcpNode(
+          processLauncher: _StubProcessLauncher(),
+          resultContract: _StubResultContract(),
+          agentPromptResolver: _StubAgentPromptResolver(),
+        ),
+      ),
+    ]) {
+      test('the $label interpreter renders the ACP fixture', () {
+        final transcript = buildTranscript(
+          node.createTranscriptInterpreter(),
+          _loadAcpFixture(),
+        );
+
+        expect(
+          transcript.whereType<TranscriptThinking>().single.text,
+          'Plan the smoke file.',
+        );
+        expect(
+          transcript.whereType<TranscriptPlainText>().map((e) => e.text),
+          contains(
+            'Plan:\n- [pending] Create smoke.txt\n'
+            '- [pending] Report the result through hive',
+          ),
+        );
+        final calls = transcript.whereType<TranscriptToolCall>().toList();
+        expect(calls.map((c) => (c.name, c.callId)), [
+          ('Write smoke.txt', 'call-1'),
+          ('mcp__hive__report_result', 'call-2'),
+        ]);
+        expect(calls.first.input['content'], 'ok');
+        expect(
+          transcript.whereType<TranscriptToolResult>().map(
+            (r) => (r.callId, r.isError),
+          ),
+          [('call-1', false), ('call-2', false)],
+        );
+        expect(
+          transcript.whereType<TranscriptAgentMessage>().single.text,
+          'Done. smoke.txt contains ok.',
+        );
+        final done = transcript.last as TranscriptFinalResult;
+        expect(
+          (done.status, done.inputTokens, done.outputTokens),
+          ('end_turn', 1200, 180),
+        );
+      });
+    }
+  });
   group('ClaudeCodeNode.createTranscriptInterpreter', () {
     test('returns a distinct non-PlainTextTranscriptInterpreter each call', () {
       final node = _buildNode();

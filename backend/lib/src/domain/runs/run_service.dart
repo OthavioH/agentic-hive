@@ -259,15 +259,21 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         : request.target ?? const RunTarget.primary();
     final lend = child?.placement == ChildRunPlacement.lentFolder;
     var ignorePatterns = request.ignorePatterns;
+    // A child follows its parent run, never the current setting (ADR 0034).
+    var fullPermissions = child?.fullPermissions ?? false;
     final executionSettings = _executionSettings;
-    if (executionSettings != null && ignorePatterns == null) {
+    if (executionSettings != null &&
+        (child == null || ignorePatterns == null)) {
       final effective = await executionSettings.effectiveFor(workspace.id);
       if (effective case FailureResult<EffectiveExecutionSettings>(
         :final failure,
       )) {
         return FailureResult(failure);
       }
-      ignorePatterns = effective.valueOrNull!.ignorePatterns;
+      ignorePatterns ??= effective.valueOrNull!.ignorePatterns;
+      if (child == null) {
+        fullPermissions = effective.valueOrNull!.fullPermissions;
+      }
     }
 
     String? reservedFolder;
@@ -406,6 +412,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
           parentNodeId: child?.parentNodeId,
           childIndex: child?.index,
           childName: child?.name,
+          fullPermissions: fullPermissions,
         );
 
         if (_deletingFailureFor(workflowId, workspace.id)

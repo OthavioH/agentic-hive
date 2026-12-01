@@ -139,6 +139,12 @@ class PausesPage extends ConsumerWidget {
                               answer: answer,
                             ),
                           ),
+                          onSelectPermissionOption: (optionId) => unawaited(
+                            controller.submitPermissionOption(
+                              pauseId: selected.id,
+                              optionId: optionId,
+                            ),
+                          ),
                           onFeedbackDraftChanged: (text) =>
                               controller.updateFeedbackDraft(selected.id, text),
                           onAnswerDraftChanged: (text) =>

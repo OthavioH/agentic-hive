@@ -53,6 +53,15 @@ Widget _appWrap(
 
 final class _FakeSettingsRepo implements SettingsRepository {
   @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      const Success(ExecutionSettings());
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) async => Success(settings);
+
+  @override
   Future<Result<AppSettings>> getSettings() async => const Success(
     AppSettings(
       effectiveAgentsDir: '/home/user/.agents/agents',

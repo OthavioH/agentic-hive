@@ -80,6 +80,8 @@ final class TerminalHarnessNode extends HarnessNode {
     required String prompt,
     String? mcpConfigPath,
     String? resultFilePath,
+    String? mcpCommand,
+    List<String> mcpArguments = const <String>[],
     Future<ResultContractReport>? onMcpReportAccepted,
     Map<String, String> environment = const <String, String>{},
     List<String> allowedTools = const <String>[],

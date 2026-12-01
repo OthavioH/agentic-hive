@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
@@ -521,10 +523,190 @@ void main() {
       });
     });
   });
+
+  group('permission request pauses (ADR 0034)', () {
+    Pause pause(
+      String id, {
+      String runId = 'r-1',
+      String nodeId = 'agent',
+      PauseKind kind = PauseKind.permissionRequest,
+    }) => Pause(
+      id: id,
+      runId: runId,
+      nodeId: nodeId,
+      kind: kind,
+      status: PauseStatus.pending,
+      workflowName: 'Flow',
+      nodeLabel: 'Agent',
+      permissionRequest: kind == PauseKind.permissionRequest
+          ? const PermissionRequest(
+              harness: HarnessId.antigravity,
+              toolTitle: 'Edit a.txt',
+              toolKind: 'edit',
+              options: [
+                PermissionOption(id: 'opt-y', label: 'Yes', kind: 'allow_once'),
+              ],
+            )
+          : null,
+      createdAt: DateTime.utc(2026, 11, 21, 11),
+    );
+
+    /// Opens a live gateway waiter and stores its pause.
+    Future<(String, Future<Result<String>>)> openLive() async {
+      final seen = gateway.requests.first;
+      final request = pause('x').permissionRequest!;
+      Future<Result<String>>? reply;
+      scheduleMicrotask(() {
+        reply = gateway.requestPermission(
+          runId: 'r-1',
+          nodeId: 'agent',
+          attempt: 1,
+          request: request,
+        );
+      });
+      final id = (await seen).pauseId;
+      await repo.create(pause(id));
+      await pumpEventQueue();
+      return (id, reply!);
+    }
+
+    test('delivers the chosen option to the live process', () async {
+      final (id, reply) = await openLive();
+
+      final result = await service.answerPause(
+        id,
+        const AnswerPauseRequest(optionId: 'opt-y'),
+      );
+
+      expect(result.valueOrNull?.status, PauseStatus.answered);
+      expect(result.valueOrNull?.answer, 'opt-y');
+      expect((await reply).valueOrNull, 'opt-y');
+      expect(resumedCalls, isEmpty);
+
+      final again = await service.answerPause(
+        id,
+        const AnswerPauseRequest(optionId: 'opt-y'),
+      );
+      expect(again.failureOrNull, isA<ConflictFailure>());
+    });
+
+    for (final optionId in <String?>[null, ' ', 'opt-other']) {
+      test('rejects the option id "$optionId" and delivers nothing', () async {
+        final (id, _) = await openLive();
+
+        final result = await service.answerPause(
+          id,
+          AnswerPauseRequest(optionId: optionId),
+        );
+
+        expect(result.failureOrNull, isA<ValidationFailure>());
+        expect(gateway.allPending, hasLength(1));
+        expect(
+          (await repo.getById(id)).valueOrNull!.status,
+          PauseStatus.pending,
+        );
+      });
+    }
+
+    test('never resumes a run when the process is gone', () async {
+      await repo.create(pause('p-gone'));
+
+      final result = await service.answerPause(
+        'p-gone',
+        const AnswerPauseRequest(optionId: 'opt-y'),
+      );
+
+      expect(result.failureOrNull, isA<ConflictFailure>());
+      expect(resumedCalls, isEmpty);
+    });
+
+    test('expiry closes the requests and retries their nodes by run', () async {
+      await repo.create(pause('p-1'));
+      await repo.create(pause('p-2', nodeId: 'other'));
+      await repo.create(pause('p-3', runId: 'r-2'));
+      await repo.create(
+        pause('p-ask', nodeId: 'asker', kind: PauseKind.askHuman),
+      );
+
+      final result = await service.expirePermissionRequests();
+
+      expect(result.valueOrNull, 2);
+      for (final id in ['p-1', 'p-2', 'p-3']) {
+        expect(
+          (await repo.getById(id)).valueOrNull!.status,
+          PauseStatus.cancelled,
+        );
+      }
+      expect(
+        (await repo.getById('p-ask')).valueOrNull!.status,
+        PauseStatus.pending,
+      );
+      expect(
+        {
+          for (final (runId, input) in resumedCalls)
+            runId: (input as PermissionRequestsExpiredInput).nodeIds,
+        },
+        {
+          'r-1': {'agent', 'other'},
+          'r-2': {'agent'},
+        },
+      );
+    });
+
+    test('expiry pages through every pending pause', () async {
+      for (var i = 0; i < 201; i++) {
+        await repo.create(pause('p-$i', runId: 'r-$i'));
+      }
+
+      // Cancelling while paging would skip rows, so it reads everything first.
+      final result = await service.expirePermissionRequests();
+
+      expect(result.valueOrNull, 201);
+    });
+
+    test('expiry skips a run that cannot be resumed', () async {
+      await repo.create(pause('p-1', runId: 'bad'));
+      await repo.create(pause('p-2', runId: 'good'));
+      final failing = PauseService(
+        pauses: repo,
+        pauseGateway: gateway,
+        resumePausedRun: (runId, {required input}) async {
+          resumedCalls.add((runId, input));
+          return const FailureResult(ConflictFailure('busy'));
+        },
+      );
+
+      final result = await failing.expirePermissionRequests();
+
+      expect(result.valueOrNull, 0);
+      expect(resumedCalls.map((c) => c.$1), ['bad', 'good']);
+    });
+
+    test('expiry does not resume a run whose pause cannot be closed', () async {
+      await repo.create(pause('p-1'));
+      repo.cancelFailure = const PersistenceFailure('locked');
+
+      final result = await service.expirePermissionRequests();
+
+      expect(result.valueOrNull, 0);
+      expect(resumedCalls, isEmpty);
+    });
+
+    test('expiry returns the listing failure', () async {
+      repo.listFailure = const PersistenceFailure('no db');
+
+      final result = await service.expirePermissionRequests();
+
+      expect(result.failureOrNull?.message, 'no db');
+    });
+  });
 }
 
 final class _FakePauseRepository implements PauseRepository {
   final Map<String, Pause> _items = <String, Pause>{};
+
+  Failure? listFailure;
+  Failure? cancelFailure;
 
   @override
   Future<Result<Pause>> create(Pause pause) async {
@@ -546,6 +728,7 @@ final class _FakePauseRepository implements PauseRepository {
     int limit = 50,
     int offset = 0,
   }) async {
+    if (listFailure != null) return FailureResult(listFailure!);
     final filtered =
         _items.values
             .where((p) => status == null || p.status == status)
@@ -602,5 +785,23 @@ final class _FakePauseRepository implements PauseRepository {
     String runId,
     String nodeId, {
     required DateTime cancelledAt,
-  }) async => const Success(<Pause>[]);
+    Set<String> except = const <String>{},
+  }) async {
+    if (cancelFailure != null) return FailureResult(cancelFailure!);
+    final cancelled = <Pause>[
+      for (final pause in _items.values)
+        if (pause.runId == runId &&
+            pause.nodeId == nodeId &&
+            !except.contains(pause.id) &&
+            pause.status == PauseStatus.pending)
+          pause.copyWith(
+            status: PauseStatus.cancelled,
+            answeredAt: cancelledAt,
+          ),
+    ];
+    for (final pause in cancelled) {
+      _items[pause.id] = pause;
+    }
+    return Success(cancelled);
+  }
 }

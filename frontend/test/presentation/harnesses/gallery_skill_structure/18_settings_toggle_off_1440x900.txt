@@ -28,7 +28,7 @@ SemanticsNode#
          │ actions: scrollDown, scrollToOffset
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
-         │ scrollPosition: 174.0
+         │ scrollPosition: 352.0
          │
          ├─SemanticsNode#
          │   flags: isHidden
@@ -73,14 +73,20 @@ SemanticsNode#
          │     label: "System"
          │
          ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Paths"
          │
          ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Configure where agents are loaded from and the default
          │     workspace for new runs."
          │
          ├─SemanticsNode#
          │ │ merge boundary ⛔️
+         │ │ flags: isHidden
+         │ │ HIDDEN
          │ │ label: "Agents folder"
          │ │
          │ ├─SemanticsNode#
@@ -209,10 +215,24 @@ SemanticsNode#
          │   flags: hasEnabledState, isEnabled, hasToggledState
          │   label: "Install the skill automatically for new harnesses"
          │
+         ├─SemanticsNode#
+         │   label: "The first time Agentic Hive finds a harness, it installs
+         │     the agentic-hive skill and the Hive MCP server for it. It never
+         │     updates them by itself."
+         │
+         ├─SemanticsNode#
+         │   label: "Permissions"
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState
+         │   label: "Full permissions"
+         │
          └─SemanticsNode#
-             label: "The first time Agentic Hive finds a harness, it installs
-               the agentic-hive skill and the Hive MCP server for it. It never
-               updates them by itself."
+             label: "Agents use any tool their agent does not deny, without
+               asking. When off, ACP harnesses ask you and headless harnesses
+               only edit files and use allowed tools (stricter than before for
+               worktree runs)."
 
 --- texts ---
 Settings
@@ -252,3 +272,6 @@ Browse
 Clear
 Install the skill automatically for new harnesses
 The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.
+Permissions
+Full permissions
+Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).

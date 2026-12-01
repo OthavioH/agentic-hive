@@ -1,11 +1,11 @@
 {
   "hive:heavy": {
     "implement": {
-      "model": "gemini-4-neon-medium",
+      "model": "claude-sonnet-5-5",
       "effort": "medium"
     },
     "fix_ci": {
-      "model": "gemini-4-neon-medium",
+      "model": "claude-sonnet-5-5",
       "effort": "medium"
     }
   }

@@ -7,10 +7,9 @@ import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
+import 'package:agentic_hive_backend/src/data/nodes/pty_session_runner.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
-import 'package:agentic_hive_backend/src/domain/runs/process_tree_killer.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
@@ -383,6 +382,7 @@ void _posixReaderIsolate(
   const bufSize = 4096;
   final buf = calloc<Uint8>(bufSize);
   final fds = calloc<_PollFd>(2);
+  args.port.send(true);
   try {
     while (true) {
       fds[0]
@@ -521,60 +521,139 @@ int _waitpidIsolate(({int pid, int exitReadFd, String errnoSymbol}) args) {
   }
 }
 
-Future<int> _waitpidAsync(int pid, int exitReadFd, String errnoSymbol) =>
-    Isolate.run(
-      () => _waitpidIsolate((
-        pid: pid,
-        exitReadFd: exitReadFd,
-        errnoSymbol: errnoSymbol,
-      )),
-    );
-
-final class _PosixPtySessionHandle implements PtySessionHandle {
+final class _PosixPtyChild extends PtyChildSession {
   new({
-    required this.key,
-    required this._masterFd,
+    required super.key,
+    required this.pid,
     required this.libc,
     required this.tiocswinsz,
-    required this._onTerminate,
+    required this.errnoSymbol,
+    required this._masterFd,
+    required this._stopReadFd,
+    required this._stopWriteFd,
+    required this._exitReadFd,
   });
 
   @override
-  final PtySessionKey key;
-
-  int _masterFd;
+  final int pid;
   final _PosixLibc libc;
   final int tiocswinsz;
-  final Future<void> Function() _onTerminate;
-  bool _active = true;
-  SendPort? _writerSendPort;
-  Completer<void>? _writerDone;
+  final String errnoSymbol;
+  int _masterFd;
+  int _stopReadFd;
+  int _stopWriteFd;
+  int _exitReadFd;
 
   @override
-  bool get isActive => _active;
+  bool get canWriteInput => _masterFd >= 0;
 
-  void attachWriter(SendPort sendPort, Completer<void> done) {
-    _writerSendPort = sendPort;
-    _writerDone = done;
+  @override
+  Future<int> runExitWaiter(PtyIsolateSpawner spawner) {
+    final childPid = pid;
+    final readFd = _exitReadFd;
+    final symbol = errnoSymbol;
+    return spawner.run(
+      () => _waitpidIsolate((
+        pid: childPid,
+        exitReadFd: readFd,
+        errnoSymbol: symbol,
+      )),
+      role: PtyIsolateSpawner.waiter,
+    );
   }
 
-  void markClosed() {
-    _active = false;
-  }
-
-  Future<void> closeWriter() async {
-    final writerPort = _writerSendPort;
-    if (writerPort != null) {
-      _writerSendPort = null;
-      writerPort.send(null);
-      await _writerDone?.future.timeout(
-        const Duration(milliseconds: 500),
-        onTimeout: () {},
-      );
+  @override
+  Future<int?> reapWithoutWaiter(Duration timeout) async {
+    final statusPtr = calloc<Int32>();
+    final deadline = DateTime.now().add(timeout);
+    try {
+      while (true) {
+        final waited = libc.waitpid(pid, statusPtr, 1 /* WNOHANG */);
+        if (waited > 0) {
+          final status = statusPtr.value;
+          final termSig = status & 0x7F;
+          return termSig == 0 ? (status >> 8) & 0xFF : 128 + termSig;
+        }
+        if (waited == -1) {
+          final err = libc.errno;
+          if (err == _eintr) continue;
+          if (err == _echild) return -1;
+          return null;
+        }
+        if (DateTime.now().isAfter(deadline)) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    } finally {
+      calloc.free(statusPtr);
+      if (_exitReadFd >= 0) {
+        libc.close(_exitReadFd);
+        _exitReadFd = -1;
+      }
     }
   }
 
-  void closeMasterFd() {
+  @override
+  Future<Isolate> spawnReader(
+    PtyIsolateSpawner spawner,
+    SendPort dataPort, {
+    required SendPort onError,
+    required SendPort onExit,
+  }) => spawner.spawn(
+    _posixReaderIsolate,
+    (
+      fd: _masterFd,
+      stopFd: _stopReadFd,
+      errnoSymbol: errnoSymbol,
+      port: dataPort,
+    ),
+    role: PtyIsolateSpawner.reader,
+    onError: onError,
+    onExit: onExit,
+  );
+
+  @override
+  Future<Isolate> spawnWriter(
+    PtyIsolateSpawner spawner,
+    SendPort dataPort, {
+    required SendPort onError,
+    required SendPort onExit,
+  }) => spawner.spawn(
+    _posixWriterIsolate,
+    (fd: _masterFd, errnoSymbol: errnoSymbol, port: dataPort),
+    role: PtyIsolateSpawner.writer,
+    onError: onError,
+    onExit: onExit,
+  );
+
+  @override
+  void forceKill() {
+    libc.kill(-pid, _sigKill);
+  }
+
+  @override
+  void resumeChild() {}
+
+  @override
+  Future<void> closeInput() => closeWriter();
+
+  @override
+  void interruptReader() {
+    if (_stopWriteFd >= 0) {
+      libc.close(_stopWriteFd);
+      _stopWriteFd = -1;
+    }
+  }
+
+  @override
+  void closeHandles({Future<Object?>? pendingWaiter}) {
+    if (_stopWriteFd >= 0) {
+      libc.close(_stopWriteFd);
+      _stopWriteFd = -1;
+    }
+    if (_stopReadFd >= 0) {
+      libc.close(_stopReadFd);
+      _stopReadFd = -1;
+    }
     if (_masterFd >= 0) {
       libc.close(_masterFd);
       _masterFd = -1;
@@ -582,17 +661,8 @@ final class _PosixPtySessionHandle implements PtySessionHandle {
   }
 
   @override
-  Future<void> writeInput(List<int> bytes) async {
-    if (!_active || bytes.isEmpty || _masterFd < 0) return;
-    final writerPort = _writerSendPort;
-    if (writerPort != null) {
-      writerPort.send(Uint8List.fromList(bytes));
-    }
-  }
-
-  @override
   Future<void> resize(int cols, int rows) async {
-    if (!_active || _masterFd < 0 || cols <= 0 || rows <= 0) return;
+    if (!isActive || _masterFd < 0 || cols <= 0 || rows <= 0) return;
     final winSize = calloc<_WinSize>();
     try {
       winSize.ref
@@ -605,77 +675,49 @@ final class _PosixPtySessionHandle implements PtySessionHandle {
       calloc.free(winSize);
     }
   }
-
-  @override
-  Future<void> terminate() async {
-    if (!_active) return;
-    await _onTerminate();
-  }
 }
 
 /// POSIX (`posix_openpt` + `posix_spawn`) implementation of [PtyRunner] for
 /// Linux and macOS using `dart:ffi`.
-final class PosixPtyRunner implements PtyRunner {
+final class PosixPtyRunner extends PtySessionRunner {
   /// Creates a POSIX PTY runner.
   const new({
     required this.config,
-    this.processTracker,
-    this.processTreeKiller,
-    this.sessionRegistry,
-    this.maxOutputLength = defaultMaxOutputLength,
-    this.drainTimeout = defaultDrainTimeout,
-    this.initialInputDelay = defaultInitialInputDelay,
+    super.processTracker,
+    super.processTreeKiller,
+    super.sessionRegistry,
+    super.maxOutputLength,
+    super.drainTimeout,
+    super.initialInputDelay,
+    super.isolateStartupTimeout,
+    super.isolateSpawner,
   });
 
   /// Default retained stdout cap (1 MiB of characters).
-  static const int defaultMaxOutputLength = 1024 * 1024;
+  static const int defaultMaxOutputLength =
+      PtySessionRunner.defaultMaxOutputLength;
 
   /// Default maximum time to wait for PTY output drain after exit.
-  static const Duration defaultDrainTimeout = Duration(seconds: 2);
+  static const Duration defaultDrainTimeout =
+      PtySessionRunner.defaultDrainTimeout;
 
   /// Default brief startup delay before writing [PtyInvocation.initialInput]
   /// so the child terminal/TUI has initialized its input mode.
-  static const Duration defaultInitialInputDelay = Duration(milliseconds: 150);
+  static const Duration defaultInitialInputDelay =
+      PtySessionRunner.defaultInitialInputDelay;
+
+  /// Default maximum time to wait for reader/writer isolate startup readiness.
+  static const Duration defaultIsolateStartupTimeout =
+      PtySessionRunner.defaultIsolateStartupTimeout;
 
   /// Platform-specific POSIX PTY constants.
   final PosixPtyConfig config;
 
-  /// Optional tracker registering spawned processes for cancellation.
-  final ProcessTreeTracker? processTracker;
-
-  /// Optional process-tree killer used on timeout or explicit termination.
-  final ProcessTreeKiller? processTreeKiller;
-
-  /// Optional session registry for WebSocket streaming and scrollback.
-  final PtySessionRegistry? sessionRegistry;
-
-  /// Maximum number of characters retained in [ProcessExecutionResult.stdout].
-  final int maxOutputLength;
-
-  /// Maximum time to wait for reader drain after process exit.
-  final Duration drainTimeout;
-
-  /// Delay before sending [PtyInvocation.initialInput] after process spawn.
-  final Duration initialInputDelay;
-
   @override
-  Future<Result<ProcessExecutionResult>> run(
-    PtyInvocation invocation, {
-    NodeOutputCallback? onOutput,
-  }) async {
-    final tracker = processTracker;
-    final trackedRunId = invocation.runId;
-    if (tracker != null &&
-        trackedRunId != null &&
-        tracker.isRunCancelling(trackedRunId)) {
-      return FailureResult(
-        NodeExecutionFailure(
-          'Refusing to start "${invocation.executable}": run "$trackedRunId" '
-          'is cancelling.',
-        ),
-      );
-    }
-
+  Future<Result<PtyChildSession>> spawnChild(
+    PtyInvocation invocation,
+    PtySessionKey key,
+  ) async {
     final resolvedExecutable = _resolveExecutable(
       invocation.executable,
       invocation.environment,
@@ -897,240 +939,19 @@ final class PosixPtyRunner implements PtyRunner {
       }
     }
 
-    final exitCompleter = Completer<int>();
-    final sessionKey = (
-      runId: invocation.runId ?? '',
-      nodeId: invocation.nodeId ?? '',
-      attempt: invocation.attempt,
-    );
-
-    Future<void> terminateProcessTree() async {
-      if (processTreeKiller != null && trackedRunId != null) {
-        await processTreeKiller!.killTree(
-          runId: trackedRunId,
-          nodeId: invocation.nodeId,
-        );
-      } else {
-        libc.kill(-pid, _sigKill);
-      }
-    }
-
-    final handle = _PosixPtySessionHandle(
-      key: sessionKey,
-      masterFd: masterFd,
-      libc: libc,
-      tiocswinsz: config.tiocswinsz,
-      onTerminate: terminateProcessTree,
-    );
-
-    if (tracker != null && trackedRunId != null) {
-      tracker.trackPid(
-        runId: trackedRunId,
-        nodeId: invocation.nodeId ?? '',
-        pid: pid,
-        exitCode: exitCompleter.future,
-      );
-      if (tracker.isRunCancelling(trackedRunId)) {
-        await terminateProcessTree();
-      }
-    }
-
-    if (invocation.runId != null) {
-      sessionRegistry?.registerSession(handle);
-    }
-
-    final receivePort = ReceivePort();
-    final writerPort = ReceivePort();
-    final readerDone = Completer<void>();
-    final writerReady = Completer<SendPort>();
-    final writerDone = Completer<void>();
-    final stdoutBuffer = StringBuffer();
-    final lineBuffer = StringBuffer();
-    var truncated = false;
-    final utf8InputSink = const Utf8Decoder(allowMalformed: true)
-        .startChunkedConversion(
-          _CallbackStringSink((text) {
-            _emitLines(text, lineBuffer, onOutput);
-            if (!truncated && text.isNotEmpty) {
-              final remaining = maxOutputLength - stdoutBuffer.length;
-              if (remaining <= 0) {
-                truncated = true;
-              } else if (text.length <= remaining) {
-                stdoutBuffer.write(text);
-              } else {
-                stdoutBuffer.write(text.substring(0, remaining));
-                truncated = true;
-              }
-            }
-          }),
-        );
-
-    receivePort.listen((message) {
-      if (message == null) {
-        if (!readerDone.isCompleted) readerDone.complete();
-        return;
-      }
-      final bytes = message as Uint8List;
-      if (invocation.runId != null) {
-        sessionRegistry?.appendOutput(sessionKey, bytes);
-      }
-      utf8InputSink.add(bytes);
-    });
-
-    writerPort.listen((message) {
-      if (message is SendPort && !writerReady.isCompleted) {
-        writerReady.complete(message);
-      } else if (message == null && !writerDone.isCompleted) {
-        writerDone.complete();
-      }
-    });
-
-    var readerSpawned = false;
-    var writerAttached = false;
-    var timedOut = false;
-    var waitTimedOutAfterKill = false;
-    var exitCode = -1;
-    var exitReadFdOwnedByWaiter = false;
-
-    try {
-      await Isolate.spawn(_posixReaderIsolate, (
-        fd: masterFd,
-        stopFd: stopReadFd,
-        errnoSymbol: config.errnoSymbol,
-        port: receivePort.sendPort,
-      ), errorsAreFatal: false);
-      readerSpawned = true;
-
-      await Isolate.spawn(_posixWriterIsolate, (
-        fd: masterFd,
-        errnoSymbol: config.errnoSymbol,
-        port: writerPort.sendPort,
-      ), errorsAreFatal: false);
-      final writerSendPort = await writerReady.future;
-      handle.attachWriter(writerSendPort, writerDone);
-      writerAttached = true;
-
-      if (invocation.initialInput case final input? when input.isNotEmpty) {
-        if (initialInputDelay > Duration.zero) {
-          await Future<void>.delayed(initialInputDelay);
-        }
-        if (handle.isActive) {
-          await handle.writeInput(utf8.encode(input));
-        }
-      }
-
-      exitReadFdOwnedByWaiter = true;
-      final waitFuture = _waitpidAsync(pid, exitReadFd, config.errnoSymbol);
-      final timeout = invocation.timeout;
-      if (timeout != null) {
-        exitCode = await waitFuture.timeout(
-          timeout,
-          onTimeout: () async {
-            timedOut = true;
-            await terminateProcessTree();
-            final drained = await waitFuture
-                .then<int?>((code) => code)
-                .timeout(drainTimeout, onTimeout: () => null);
-            if (drained == null) {
-              waitTimedOutAfterKill = true;
-              return -1;
-            }
-            return drained;
-          },
-        );
-      } else {
-        exitCode = await waitFuture;
-      }
-    } finally {
-      if (!exitReadFdOwnedByWaiter && exitReadFd >= 0) {
-        libc.close(exitReadFd);
-      }
-      if (!writerAttached) {
-        await terminateProcessTree();
-      }
-      if (!exitCompleter.isCompleted) {
-        exitCompleter.complete(exitCode);
-      }
-      handle.markClosed();
-      await handle.closeWriter();
-      if (tracker != null && trackedRunId != null) {
-        tracker.untrackPid(pid);
-      }
-      if (readerSpawned) {
-        await readerDone.future.timeout(drainTimeout, onTimeout: () {});
-        if (!readerDone.isCompleted && stopWriteFd >= 0) {
-          libc.close(stopWriteFd);
-          stopWriteFd = -1;
-          await readerDone.future.timeout(
-            const Duration(milliseconds: 200),
-            onTimeout: () {},
-          );
-        }
-      }
-      if (stopWriteFd >= 0) libc.close(stopWriteFd);
-      if (stopReadFd >= 0) libc.close(stopReadFd);
-      handle.closeMasterFd();
-      receivePort.close();
-      writerPort.close();
-      utf8InputSink.close();
-      if (invocation.runId != null) {
-        await sessionRegistry?.unregisterSession(sessionKey);
-      }
-    }
-
-    if (lineBuffer.isNotEmpty) {
-      onOutput?.call('stdout', lineBuffer.toString());
-    }
-
-    if (waitTimedOutAfterKill) {
-      return FailureResult(
-        NodeExecutionFailure(
-          'Process "${invocation.executable}" did not exit within '
-          '$drainTimeout after timeout and termination.',
-        ),
-      );
-    }
-
     return Success(
-      ProcessExecutionResult(
-        exitCode: exitCode,
-        stdout: stdoutBuffer.toString(),
-        timedOut: timedOut,
+      _PosixPtyChild(
+        key: key,
+        pid: pid,
+        libc: libc,
+        tiocswinsz: config.tiocswinsz,
+        errnoSymbol: config.errnoSymbol,
+        masterFd: masterFd,
+        stopReadFd: stopReadFd,
+        stopWriteFd: stopWriteFd,
+        exitReadFd: exitReadFd,
       ),
     );
-  }
-}
-
-final class _CallbackStringSink implements Sink<String> {
-  const new(this._onData);
-
-  final void Function(String) _onData;
-
-  @override
-  void add(String data) => _onData(data);
-
-  @override
-  void close() {}
-}
-
-void _emitLines(
-  String text,
-  StringBuffer lineBuffer,
-  NodeOutputCallback? onOutput,
-) {
-  if (onOutput == null || text.isEmpty) return;
-  for (var i = 0; i < text.length; i++) {
-    final ch = text[i];
-    if (ch == '\n') {
-      var line = lineBuffer.toString();
-      if (line.endsWith('\r')) {
-        line = line.substring(0, line.length - 1);
-      }
-      onOutput('stdout', line);
-      lineBuffer.clear();
-    } else {
-      lineBuffer.write(ch);
-    }
   }
 }
 

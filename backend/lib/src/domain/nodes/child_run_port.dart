@@ -40,6 +40,7 @@ final class ChildRunRequest {
     required this.workflow,
     required this.workspaceId,
     required this.placement,
+    required this.fullPermissions,
     this.worktreeName,
     this.baseCommit,
     this.input,
@@ -66,6 +67,9 @@ final class ChildRunRequest {
 
   /// Where this child executes.
   final ChildRunPlacement placement;
+
+  /// The parent run's stored full permissions value (ADR 0034).
+  final bool fullPermissions;
 
   /// Sanitized worktree folder name for [ChildRunPlacement.worktree].
   final String? worktreeName;

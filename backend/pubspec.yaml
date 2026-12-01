@@ -1,6 +1,6 @@
 name: agentic_hive_backend
 description: Local Agentic Hive backend server.
-version: 0.4.4
+version: 0.5.0
 publish_to: none
 resolution: workspace
 
@@ -12,6 +12,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  acp_client:
+    path: ../packages/acp_client
   agentic_hive_shared:
     path: ../shared
   args: ^2.7.0

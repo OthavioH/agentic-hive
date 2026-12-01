@@ -32,6 +32,13 @@ void main() {
     expect(affectedPackages(['tools/other/a.dart']), isEmpty);
   });
 
+  test('acp_client maps to its package; other packages folders do not', () {
+    expect(affectedPackages(['packages/acp_client/lib/a.dart']), {
+      WorkspacePackage.acpClient,
+    });
+    expect(affectedPackages(['packages/other/a.dart']), isEmpty);
+  });
+
   test('docs, agents and CI files need no tests', () {
     expect(
       affectedPackages([

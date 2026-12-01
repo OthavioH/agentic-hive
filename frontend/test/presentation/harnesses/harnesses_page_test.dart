@@ -193,6 +193,11 @@ void main() {
       expect(find.text(l10n.harnessesLoadErrorTitle), findsOneWidget);
       expect(find.text(l10n.harnessesErrorNetwork), findsOneWidget);
       expect(find.text('Socket offline'), findsNothing);
+      expect(find.textContaining('ACP'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('harness_acp_risk_banner')),
+        findsNothing,
+      );
 
       repo.getResult = const Success(<HarnessInfo>[]);
       await tester.tap(
@@ -201,6 +206,86 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.harnessesEmptyTitle), findsOneWidget);
+    });
+
+    testWidgets('loading state shows no ACP text and no banner', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final pending = Completer<Result<List<HarnessInfo>>>();
+      final repo = _FakeHarnessRepository()..pendingGet = pending;
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [harnessRepositoryProvider.overrideWithValue(repo)],
+          child: _buildTestApp(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('ACP'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('harness_acp_risk_banner')),
+        findsNothing,
+      );
+
+      pending.complete(const Success(<HarnessInfo>[]));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Antigravity FAQ button launches the FAQ URL externally', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final repo = _FakeHarnessRepository()
+        ..getResult = Success(<HarnessInfo>[
+          HarnessInfo(
+            id: HarnessId.antigravity,
+            displayName: 'Antigravity',
+            status: HarnessStatus.ready,
+            checkedAt: now,
+          ),
+        ]);
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [harnessRepositoryProvider.overrideWithValue(repo)],
+          child: _buildTestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final launches = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        launches.add(call);
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
+      );
+      await tester.pump();
+
+      expect(launches.single.method, 'launch');
+      expect(
+        launches.single.arguments,
+        containsPair('url', 'https://antigravity.google/docs/faq/'),
+      );
     });
 
     testWidgets(

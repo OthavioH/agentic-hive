@@ -25,6 +25,9 @@ final class FakeWorkspaceSettingsRepository
   /// When set, `getSettings` waits for it, keeping the dialog loading.
   Completer<void>? getGate;
 
+  /// When set, `updateSettings` waits for it, keeping the dialog saving.
+  Completer<void>? updateGate;
+
   final List<String> getCalls = <String>[];
   final List<({String workspaceId, ExecutionSettings overrides})> updateCalls =
       <({String workspaceId, ExecutionSettings overrides})>[];
@@ -37,6 +40,7 @@ final class FakeWorkspaceSettingsRepository
           overrides.defaultIsolationMode ?? global.defaultIsolationMode,
       ignorePatterns: overrides.ignorePatterns ?? global.ignorePatterns,
       defaultShell: overrides.defaultShell ?? global.defaultShell,
+      fullPermissions: overrides.fullPermissions ?? global.fullPermissions,
     ),
   );
 
@@ -59,6 +63,7 @@ final class FakeWorkspaceSettingsRepository
     ExecutionSettings overrides,
   ) async {
     updateCalls.add((workspaceId: workspaceId, overrides: overrides));
+    await updateGate?.future;
     final failure = updateFailure;
     if (failure != null) {
       return FailureResult<WorkspaceSettingsResponse>(failure);

@@ -1,6 +1,7 @@
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/pause_kind.dart';
 import 'package:agentic_hive_shared/src/pauses/pause_status.dart';
+import 'package:agentic_hive_shared/src/pauses/permission_request.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'pause.freezed.dart';
@@ -46,6 +47,9 @@ sealed class Pause with _$Pause {
     /// Id of the parent run when this pause belongs to a child run started by
     /// a fan-out node; null for ordinary runs.
     String? parentRunId,
+
+    /// What the harness asked, for a `PauseKind.permissionRequest` pause.
+    PermissionRequest? permissionRequest,
   }) = _Pause;
 
   /// Decodes a pause; throws a [FormatException] on a bad shape.

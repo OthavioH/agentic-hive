@@ -11,6 +11,15 @@ abstract interface class SettingsRepository {
   /// [AppSettings].
   Future<Result<AppSettings>> updateSettings(UpdateSettingsRequest request);
 
+  /// Fetches the global [ExecutionSettings].
+  Future<Result<ExecutionSettings>> getExecutionSettings();
+
+  /// Replaces all global execution settings with [settings]; a null field is
+  /// deleted on the backend.
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  );
+
   /// Emits live [AppSettings] updates broadcast by the backend over WebSocket.
   Stream<AppSettings> watchSettingsUpdates();
 }

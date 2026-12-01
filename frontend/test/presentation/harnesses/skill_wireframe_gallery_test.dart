@@ -206,6 +206,15 @@ final class _FakeSettingsRepository implements SettingsRepository {
       StreamController<AppSettings>.broadcast();
 
   @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      const Success(ExecutionSettings());
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings value,
+  ) async => Success(value);
+
+  @override
   Future<Result<AppSettings>> getSettings() async => Success(settings);
 
   @override

@@ -4,7 +4,11 @@ enum PauseKind {
   humanApproval,
 
   /// A harness that called `ask_human` and is waiting for a free-form answer.
-  askHuman;
+  askHuman,
+
+  /// An ACP harness asking whether it may use a tool; the human picks one of
+  /// the options the harness offered (ADR 0034).
+  permissionRequest;
 
   /// Parses a [PauseKind] by its enum [name], throwing a [FormatException]
   /// when unknown.

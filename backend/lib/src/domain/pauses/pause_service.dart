@@ -1,20 +1,24 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_answer_handler.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/human_pause_gateway.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 export 'package:agentic_hive_backend/src/domain/pauses/pause_answer_handler.dart'
     show
         AskHumanPauseAnswerHandler,
         HumanApprovalPauseAnswerHandler,
         PauseAnswerHandler,
+        PermissionRequestPauseAnswerHandler,
         ResumePausedRunCallback;
 
 /// Domain service coordinating listing, querying, and answering [Pause]s,
-/// bridging live `ask_human` sessions and post-restart checkpoint recovery
-/// (ADR 0019).
+/// bridging live `ask_human` sessions and permission requests, and
+/// post-restart checkpoint recovery (ADR 0019, ADR 0034).
 final class PauseService {
   /// Creates a pause service.
   new({
@@ -24,6 +28,7 @@ final class PauseService {
     List<PauseAnswerHandler> handlers = const <PauseAnswerHandler>[
       HumanApprovalPauseAnswerHandler(),
       AskHumanPauseAnswerHandler(),
+      PermissionRequestPauseAnswerHandler(),
     ],
     DateTime Function()? now,
   }) : _handlers = <PauseKind, PauseAnswerHandler>{
@@ -32,6 +37,8 @@ final class PauseService {
        _now = now ?? _utcNow;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
+
+  static final Logger _log = Logger('pauses');
 
   final PauseRepository _pauses;
   final HumanPauseGateway _pauseGateway;
@@ -68,6 +75,67 @@ final class PauseService {
     return result.map(
       (page) => PausesListResponse(items: page.items, total: page.total),
     );
+  }
+
+  /// Closes every pending permission request and retries the nodes that
+  /// asked, for use at startup: a permission belongs to one live process
+  /// (ADR 0034). Returns the number of runs resumed; a run that fails is
+  /// logged and skipped.
+  Future<Result<int>> expirePermissionRequests() async {
+    const pageSize = 200;
+    final nodesByRun = <String, Set<String>>{};
+    var offset = 0;
+    while (true) {
+      final page = await _pauses.list(
+        status: PauseStatus.pending,
+        limit: pageSize,
+        offset: offset,
+      );
+      if (page case FailureResult<({List<Pause> items, int total})>(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final items = page.valueOrNull!.items;
+      for (final pause in items) {
+        if (pause.kind != PauseKind.permissionRequest) continue;
+        (nodesByRun[pause.runId] ??= <String>{}).add(pause.nodeId);
+      }
+      if (items.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    var resumed = 0;
+    for (final MapEntry(key: runId, value: nodeIds) in nodesByRun.entries) {
+      final failure = await _expireRun(runId, nodeIds);
+      if (failure == null) {
+        resumed++;
+      } else {
+        _log.warning(
+          LogEvent(
+            'pauses.permission_expiry_failed',
+            fields: {'runId': runId, 'error': failure.message},
+          ),
+        );
+      }
+    }
+    return Success(resumed);
+  }
+
+  Future<Failure?> _expireRun(String runId, Set<String> nodeIds) async {
+    for (final nodeId in nodeIds) {
+      final cancelled = await _pauses.cancelPendingForNode(
+        runId,
+        nodeId,
+        cancelledAt: _now().toUtc(),
+      );
+      if (cancelled.isFailure) return cancelled.failureOrNull;
+    }
+    final run = await _resumePausedRun(
+      runId,
+      input: PermissionRequestsExpiredInput(nodeIds: nodeIds),
+    );
+    return run.failureOrNull;
   }
 
   /// Loads a single pause by [id], or returns `NotFoundFailure`.

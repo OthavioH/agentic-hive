@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded in part by ADR 0033 (Antigravity, Claude Code and Codex)
 ---
 
 # Harnesses run headless; a PTY is the generic fallback

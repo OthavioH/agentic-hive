@@ -6,12 +6,15 @@ import 'package:agentic_hive_backend/src/config/platform_paths.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/agents_directory_migration.dart';
 import 'package:agentic_hive_backend/src/di/dependencies.dart';
+import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_service.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/server/backend_server.dart';
 import 'package:agentic_hive_backend/src/server/local_socket.dart';
 import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
 
 /// A running backend: the entry point for `bin/server.dart` and for
 /// integration tests.
@@ -80,6 +83,18 @@ final class Backend {
           .recoverOrphanedRuns();
       if (recovery case FailureResult<int>(:final failure)) {
         throw StateError('Orphaned run recovery failed: ${failure.message}');
+      }
+      // A permission belongs to one live process, which ended with the
+      // previous backend (ADR 0034).
+      final expired = await container<PauseService>()
+          .expirePermissionRequests();
+      if (expired case FailureResult<int>(:final failure)) {
+        Logger('backend').warning(
+          LogEvent(
+            'backend.permission_expiry_failed',
+            fields: {'error': failure.message},
+          ),
+        );
       }
       await container<BackendServer>().start(startedAt: startedAt);
       if (enableSkillAutoInstall) {

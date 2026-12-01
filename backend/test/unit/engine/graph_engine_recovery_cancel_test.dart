@@ -302,6 +302,34 @@ void main() {
       },
     );
 
+    test('a node that never stops gracefully cannot block the kill', () async {
+      final order = <String>[];
+      final hung = Completer<void>();
+      h.killer.onKill = (runId, nodeId) {
+        order.add('kill');
+        hung.complete();
+      };
+      h.script.on('a', [
+        (context) async {
+          context.cancelSignal!.onCancel(() {
+            order.add('signal');
+            return Completer<void>().future;
+          });
+          await hung.future;
+          return const FailureResult(NodeExecutionFailure('killed'));
+        },
+      ]);
+      await h.createRun(buildWorkflow(nodeIds: ['a'], edges: const []));
+
+      final started = h.engine.start(runId);
+      await h.settle();
+      final result = await h.engine.cancel(runId);
+      await started;
+
+      expect(result.valueOrNull?.status, RunStatus.cancelled);
+      expect(order, ['signal', 'kill']);
+    });
+
     test('aborts every parallel branch', () async {
       final hung = Completer<void>();
       h.killer.onKill = (runId, nodeId) => hung.complete();

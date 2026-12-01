@@ -184,6 +184,15 @@ final class _FakeWorkflowRepo implements WorkflowRepository {
 
 final class _FakeSettingsRepo implements SettingsRepository {
   @override
+  Future<Result<ExecutionSettings>> getExecutionSettings() async =>
+      const Success(ExecutionSettings());
+
+  @override
+  Future<Result<ExecutionSettings>> updateExecutionSettings(
+    ExecutionSettings settings,
+  ) async => Success(settings);
+
+  @override
   Future<Result<AppSettings>> getSettings() async => const Success<AppSettings>(
     AppSettings(
       defaultAgentsDir: '/tmp/agents',
