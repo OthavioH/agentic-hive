@@ -1,3 +1,4 @@
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Callback receiving streamed stdout/stderr lines from a running node.
@@ -51,6 +52,7 @@ final class NodeExecutionContext {
     this.stoppedAttempt,
     this.runAttachments = const <RunAttachmentFile>[],
     this.onOutput,
+    this.cancelSignal,
   });
 
   /// Identifier of the active workflow run.
@@ -108,4 +110,7 @@ final class NodeExecutionContext {
 
   /// Optional callback for streamed output lines.
   final NodeOutputCallback? onOutput;
+
+  /// Asked for by the engine before it kills this node's process tree.
+  final CancelSignal? cancelSignal;
 }

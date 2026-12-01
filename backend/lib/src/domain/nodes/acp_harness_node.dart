@@ -47,6 +47,9 @@ abstract base class AcpHarnessNode extends HarnessNode {
   static const Duration _drainTimeout = Duration(seconds: 2);
   static const int _authRequiredCode = -32000;
 
+  /// How long a cancelled turn may take to end before the tree kill.
+  static const Duration _cancelGrace = Duration(seconds: 3);
+
   /// Starts the agent process of each attempt.
   final DuplexProcessLauncher processLauncher;
 
@@ -95,6 +98,13 @@ abstract base class AcpHarnessNode extends HarnessNode {
     List<String> allowedTools = const <String>[],
     List<String> deniedTools = const <String>[],
   }) async {
+    if (context.cancelSignal?.isRequested ?? false) {
+      return const FailureResult(
+        NodeExecutionFailure(
+          'The run was cancelled before the ACP session started.',
+        ),
+      );
+    }
     final config = HarnessNodeConfig.fromJson(context.config);
     final directories = accessDirectories(context, resultFilePath);
     final started = await processLauncher.start(
@@ -158,6 +168,13 @@ abstract base class AcpHarnessNode extends HarnessNode {
           onError: (Object _) {},
           onDone: stderrDone.complete,
         );
+    // `settled` lets the engine go on to its own kill once the turn is over.
+    final stop = Completer<void>();
+    final settled = Completer<void>();
+    final unregister = context.cancelSignal?.onCancel(() {
+      stop.complete();
+      return settled.future;
+    });
 
     try {
       final timeoutSeconds = config.timeoutSeconds;
@@ -180,7 +197,8 @@ abstract base class AcpHarnessNode extends HarnessNode {
         timeout: timeoutSeconds != null
             ? Duration(seconds: timeoutSeconds)
             : null,
-      );
+        stop: stop.future,
+      ).whenComplete(settled.complete);
 
       // Never by closing stdin: only the confirmed tree kill ends an attempt.
       final killed = await process.killTree();
@@ -201,6 +219,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
         ),
       );
     } finally {
+      unregister?.call();
       // A no-op unless something above threw.
       await process.killTree();
       await client.close();
@@ -218,7 +237,11 @@ abstract base class AcpHarnessNode extends HarnessNode {
     required String prompt,
     required List<AcpStdioMcpServer> mcpServers,
     required Duration? timeout,
+    required Future<void> stop,
   }) async {
+    String? sessionId;
+    var stopping = false;
+
     Future<void> converse() async {
       await client.initialize(
         clientName: 'agentic-hive',
@@ -228,10 +251,12 @@ abstract base class AcpHarnessNode extends HarnessNode {
         cwd: workingDirectory,
         mcpServers: mcpServers,
       );
+      sessionId = session.sessionId;
       await _applyModelAndEffort(context, client, session, config);
       if (context.fullPermissions) {
         await _selectBypassMode(client, session);
       }
+      if (stopping) return;
       await client.prompt(sessionId: session.sessionId, text: prompt);
     }
 
@@ -244,11 +269,40 @@ abstract base class AcpHarnessNode extends HarnessNode {
       }),
     );
 
+    final conversation = converse();
+
+    // The caller kills the tree afterwards, whether the agent obeyed or not.
+    Future<void> cancelTurn() async {
+      stopping = true;
+      final id = sessionId;
+      if (id == null) return;
+      client.cancel(id);
+      try {
+        await conversation.timeout(_cancelGrace);
+      } on Exception {
+        // The turn did not end cleanly; the tree kill ends it.
+      }
+    }
+
     try {
-      final conversation = converse();
-      await (timeout == null ? conversation : conversation.timeout(timeout));
-      return (failure: null, exitCode: 0, timedOut: false, note: null);
+      final cancelled = await Future.any(<Future<bool>>[
+        (timeout == null ? conversation : conversation.timeout(timeout)).then(
+          (_) => false,
+        ),
+        stop.then((_) => true),
+      ]);
+      if (!cancelled) {
+        return (failure: null, exitCode: 0, timedOut: false, note: null);
+      }
+      await cancelTurn();
+      return (
+        failure: const NodeExecutionFailure('ACP session cancelled.'),
+        exitCode: 1,
+        timedOut: false,
+        note: null,
+      );
     } on TimeoutException {
+      await cancelTurn();
       return (failure: null, exitCode: -1, timedOut: true, note: null);
     } on AcpConnectionClosed {
       final code = await process.exitCode.timeout(

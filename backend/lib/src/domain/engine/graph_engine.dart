@@ -5,6 +5,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/engine/fallback_config.dart';
 import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
 import 'package:agentic_hive_backend/src/domain/engine/workflow_graph.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
@@ -92,6 +93,8 @@ final class _ActiveNode {
 
   final String nodeId;
   final int attempt;
+
+  final CancelSignal cancelSignal = CancelSignal();
 
   /// Assigned right after the node is registered as running, because a node
   /// can raise an `ask_human` request synchronously while it starts.
@@ -1340,6 +1343,7 @@ final class GraphEngine implements RunCanceller {
               : null,
           stoppedAttempt: x.stoppedAttempts.remove(id),
           runAttachments: _attachmentFilesOf(x.run),
+          cancelSignal: active.cancelSignal,
           onOutput: _logStore == null
               ? null
               : (stream, line) => _recordNodeOutput(
@@ -2128,15 +2132,22 @@ final class GraphEngine implements RunCanceller {
     return null;
   }
 
-  /// Kills the process trees of every running node, waits for the kill to be
-  /// confirmed, then requires all active node futures to settle within
-  /// [cancelGracePeriod]. If node futures do not settle in time, treats the
-  /// termination as unconfirmed so the run enters `cancellationUncertain`.
+  /// Asks every running node to stop gracefully, kills their process trees,
+  /// waits for the kill to be confirmed, then requires all active node futures
+  /// to settle within [cancelGracePeriod]. If node futures do not settle in
+  /// time, treats the termination as unconfirmed so the run enters
+  /// `cancellationUncertain`.
   Future<Result<void>> _stopRunningNodes(_RunExecution x) async {
     if (x.running.isEmpty) return const Success(null);
     final futures = x.running.values
         .map((active) => active.future)
         .toList(growable: false);
+
+    // Graceful stop first (ACP `session/cancel`), bounded so that a stuck
+    // handler cannot block the kill.
+    await Future.wait(<Future<void>>[
+      for (final active in x.running.values) active.cancelSignal.request(),
+    ]).timeout(cancelGracePeriod, onTimeout: () => const <void>[]);
 
     final killed = await _processTreeKiller.killTree(runId: x.run.id);
     if (killed.isFailure) return killed;

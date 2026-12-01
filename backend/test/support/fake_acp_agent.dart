@@ -42,6 +42,11 @@ Future<void> main(List<String> args) async {
         });
       case 'session/new':
         _record('session_new.json', params);
+        // Never answers, but records a `session/cancel` sent meanwhile.
+        if (scenario['hangOnSessionNew'] == true) {
+          await _awaitCancel(lines);
+          await Future<void>.delayed(const Duration(minutes: 10));
+        }
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
@@ -51,6 +56,10 @@ Future<void> main(List<String> args) async {
         });
       case 'session/set_config_option':
         _append('set_config.jsonl', params);
+        // Answers only once the client has sent `session/cancel`.
+        if (scenario['answerConfigAfterCancel'] == true) {
+          await _awaitCancel(lines);
+        }
         final value = (params! as Map<String, Object?>)['value'];
         final error = (scenario['setConfigErrors'] as Map?)?[value];
         if (error != null) {
@@ -117,6 +126,16 @@ Future<void> _runSteps(
         await stdout.close();
       case 'hang':
         await Future<void>.delayed(const Duration(minutes: 10));
+      case 'hangUntilCancel':
+        await _awaitCancel(lines);
+        await _send(<String, Object?>{
+          'id': promptId,
+          'result': <String, Object?>{'stopReason': 'cancelled'},
+        });
+        return;
+      case 'ignoreCancel':
+        await _awaitCancel(lines);
+        await Future<void>.delayed(const Duration(minutes: 10));
       case 'crash':
         exit(3);
       case 'exitZeroNoResponse':
@@ -133,6 +152,17 @@ Future<void> _runSteps(
   if (hangAfterResponse) {
     await Future<void>.delayed(const Duration(minutes: 10));
   }
+}
+
+/// Reads until `session/cancel` and records its params.
+Future<void> _awaitCancel(StreamIterator<String> lines) async {
+  while (await lines.moveNext()) {
+    final message = jsonDecode(lines.current) as Map<String, Object?>;
+    if (message['method'] != 'session/cancel') continue;
+    _record('cancel.json', message['params']);
+    return;
+  }
+  exit(4);
 }
 
 Future<void> _send(Map<String, Object?> message) async {

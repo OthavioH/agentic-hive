@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -161,6 +162,7 @@ void main() {
     List<RunAttachmentFile> attachments = const [],
     List<String> allowed = const [],
     List<String> denied = const [],
+    CancelSignal? cancelSignal,
   }) {
     launcher = RedirectingDuplexLauncher(
       writeScenario(side, {...scenario, 'steps': steps}),
@@ -179,6 +181,7 @@ void main() {
         resultJsonPath: p.join(side.path, 'results', 'r.json'),
         fullPermissions: fullPermissions,
         runAttachments: attachments,
+        cancelSignal: cancelSignal,
         config: {
           'agentId': 'dev',
           'additionalInstructions': 'PROMPT MARKER',
@@ -205,6 +208,8 @@ void main() {
 
   String stored(String stream) =>
       output.where((o) => o.$1 == stream).map((o) => o.$2).join('\n');
+
+  bool exists(String name) => File(p.join(workspace.path, name)).existsSync();
 
   test('handshake, updates and a report succeed over agy acp', () async {
     final attachment = p.join(side.path, 'attachments', 'a.txt');
@@ -573,13 +578,66 @@ void main() {
     final result = await run(
       [
         {'spawnChild': true},
-        {'hang': true},
+        {'ignoreCancel': true},
       ],
       config: {'timeoutSeconds': 5},
     );
 
     expect(result.failureOrNull?.message, contains('timed out after 5s'));
+    expect(recorded('cancel.json'), {'sessionId': 'sess-1'});
     expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
+  });
+
+  test('a timeout ends a turn that honors session/cancel', () async {
+    final result = await run(
+      [
+        {'hangUntilCancel': true},
+      ],
+      config: {'timeoutSeconds': 5},
+    );
+
+    expect(result.failureOrNull?.message, contains('timed out after 5s'));
+    expect(recorded('cancel.json'), {'sessionId': 'sess-1'});
+  });
+
+  test('a timeout during the handshake sends no cancel', () async {
+    final result = await run(
+      [],
+      scenario: {'hangOnSessionNew': true},
+      config: {'timeoutSeconds': 5},
+    );
+
+    expect(result.failureOrNull?.message, contains('timed out after 5s'));
+    expect(exists('cancel.json'), isFalse);
+  });
+
+  test('an already cancelled attempt launches nothing', () async {
+    final signal = CancelSignal();
+    await signal.request();
+
+    final result = await run([_respond], cancelSignal: signal);
+
+    expect(result.failureOrNull?.message, contains('cancelled before'));
+    expect(launcher.invocations, isEmpty);
+  });
+
+  test('a cancel before the prompt never starts a turn', () async {
+    final signal = CancelSignal();
+    final result = run(
+      [_report, _respond],
+      scenario: {..._modelScenario, 'answerConfigAfterCancel': true},
+      config: {'model': 'model-a'},
+      cancelSignal: signal,
+    );
+    for (var i = 0; !exists('set_config.jsonl') && i < 200; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    await signal.request();
+
+    expect((await result).failureOrNull?.message, 'ACP session cancelled.');
+    expect(recorded('cancel.json'), {'sessionId': 'sess-1'});
+    expect(exists('prompt.json'), isFalse);
   });
 
   group('model and effort', () {
@@ -598,8 +656,6 @@ void main() {
       for (final line in recordedLines('set_config.jsonl'))
         '${line['configId']}=${line['value']}',
     ];
-
-    bool exists(String name) => File(p.join(workspace.path, name)).existsSync();
 
     test('sets the model first, then the effort', () async {
       final result = await apply({'model': ' model-a ', 'effort': 'high'});
