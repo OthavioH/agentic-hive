@@ -167,6 +167,13 @@ void main() {
   }
 
   setUpAll(_loadFonts);
+  setUp(() {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+  });
+  tearDown(() {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
+  });
 
   final themes = <String, ThemeData>{
     'dark': HiveTheme.dark(),
@@ -336,6 +343,58 @@ void main() {
           theme: themeEntry.value,
           size: size,
           pauses: const <Pause>[],
+        );
+      });
+
+      testWidgets('option_focused_${themeEntry.key}_$dims', (tester) async {
+        await _capture(
+          tester,
+          id: 'option_focused',
+          themeName: themeEntry.key,
+          theme: themeEntry.value,
+          size: size,
+          pauses: <Pause>[_permissionPause()],
+          drive: (tester, _) async {
+            final labelFinder = find.descendant(
+              of: find.byKey(const Key('pauses_permission_option_allow-1')),
+              matching: find.text('Allow once'),
+            );
+            for (var i = 0; i < 20; i++) {
+              if (Focus.of(tester.element(labelFinder)).hasPrimaryFocus) {
+                break;
+              }
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+              await tester.pumpAndSettle();
+            }
+            expect(
+              Focus.of(tester.element(labelFinder)).hasPrimaryFocus,
+              isTrue,
+            );
+          },
+        );
+      });
+
+      testWidgets('option_hovered_${themeEntry.key}_$dims', (tester) async {
+        await _capture(
+          tester,
+          id: 'option_hovered',
+          themeName: themeEntry.key,
+          theme: themeEntry.value,
+          size: size,
+          pauses: <Pause>[_permissionPause()],
+          drive: (tester, _) async {
+            final gesture = await tester.createGesture(
+              kind: ui.PointerDeviceKind.mouse,
+            );
+            await gesture.addPointer(location: Offset.zero);
+            addTearDown(gesture.removePointer);
+            await gesture.moveTo(
+              tester.getCenter(
+                find.byKey(const Key('pauses_permission_option_reject-1')),
+              ),
+            );
+            await tester.pumpAndSettle();
+          },
         );
       });
     }
