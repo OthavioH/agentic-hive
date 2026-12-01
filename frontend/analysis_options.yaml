@@ -12,7 +12,7 @@ analyzer:
 
 plugins:
   hive_lints:
-    path: ../tools/hive_lints
+    path: ../packages/hive_lints
     diagnostics:
       no_literal_color: true
       no_literal_spacing: true

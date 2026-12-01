@@ -97,7 +97,7 @@ Adding an ACP harness means one `AcpHarnessNode` subclass plus registration (lau
 | `design_system/` | Flutter package: tokens, themes, `Hive*` components, icons |
 | `widgetbook/` | Visual catalog of the design system |
 | `packages/acp_client/` | Agent Client Protocol client used by the ACP harness mode |
-| `tools/hive_lints/` | Analyzer plugin enforcing design-system and import rules |
+| `packages/hive_lints/` | Analyzer plugin enforcing design-system and import rules |
 | `tool/` | Codegen, backend bundle, release and spec-workflow scripts |
 | `docs/adrs/` | Architecture decision records |
 
