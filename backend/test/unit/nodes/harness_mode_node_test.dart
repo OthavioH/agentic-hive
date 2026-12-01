@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -19,12 +20,16 @@ final class _FakeDetector implements HarnessAdapterDetector {
   final String executableName;
 
   HarnessAdapterDetection next;
+  Future<void> Function()? onDetect;
 
   @override
   String get minimumVersion => '0.113.0';
 
   @override
-  Future<HarnessAdapterDetection> detect() async => next;
+  Future<HarnessAdapterDetection> detect() async {
+    await onDetect?.call();
+    return next;
+  }
 }
 
 final class _FakeNode extends Node {
@@ -178,6 +183,47 @@ void main() {
         expect(node.typeId, setup.type);
         expect(node.createTranscriptInterpreter(), same(headless.interpreter));
       });
+
+      test(
+        'stops without running either delegate when cancelled during detect',
+        () async {
+          for (final detection in const <HarnessAdapterDetection>[
+            HarnessAdapterDetection(
+              status: HarnessAdapterStatus.acpInUse,
+              version: '0.113.0',
+            ),
+            HarnessAdapterDetection(status: HarnessAdapterStatus.notInstalled),
+          ]) {
+            final cancel = CancelSignal();
+            detector
+              ..next = detection
+              ..onDetect = cancel.request;
+
+            final result = await node.execute(
+              NodeExecutionContext(
+                runId: 'r',
+                nodeId: 'n',
+                targetFolder: '.',
+                cancelSignal: cancel,
+                onOutput: (stream, line) => log.add('$stream: $line'),
+              ),
+            );
+
+            expect(
+              result.failureOrNull,
+              isA<NodeExecutionFailure>().having(
+                (f) => f.message,
+                'message',
+                'The run was cancelled before the harness started.',
+              ),
+            );
+          }
+
+          expect(acp.calls, 0);
+          expect(headless.calls, 0);
+          expect(log, isEmpty);
+        },
+      );
     });
   }
 }

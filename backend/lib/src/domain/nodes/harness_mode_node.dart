@@ -1,3 +1,4 @@
+import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
@@ -37,6 +38,13 @@ final class HarnessModeNode extends Node {
   @override
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context) async {
     final detection = await adapterDetector.detect();
+    if (context.cancelSignal?.isRequested ?? false) {
+      return const FailureResult(
+        NodeExecutionFailure(
+          'The run was cancelled before the harness started.',
+        ),
+      );
+    }
     final name = adapterDetector.executableName;
     final (useAcp, line) = switch (detection.status) {
       HarnessAdapterStatus.acpInUse => (

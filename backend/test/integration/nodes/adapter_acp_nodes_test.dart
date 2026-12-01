@@ -99,7 +99,7 @@ void main() {
       name: 'codex-acp',
       build: CodexAcpNode.new,
       typeId: NodeTypeId.codex,
-      bypass: 'full-access',
+      bypass: 'agent-full-access',
     ),
   ];
 

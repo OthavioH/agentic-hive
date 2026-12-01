@@ -182,7 +182,7 @@ final class CodexAcpNode extends AcpHarnessNode {
 
   // shortcut: unverified mode ids, update from the #339 findings.
   @override
-  Set<String> get bypassModeIds => const <String>{'full-access'};
+  Set<String> get bypassModeIds => const <String>{'agent-full-access'};
 
   @override
   RegExp get authPattern => CodexNode._authPattern;
