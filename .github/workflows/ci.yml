@@ -71,7 +71,7 @@ jobs:
         run: dart test
 
       - name: Test hive_lints
-        working-directory: tools/hive_lints
+        working-directory: packages/hive_lints
         run: dart test
 
       - name: Test design_system (non-golden)
