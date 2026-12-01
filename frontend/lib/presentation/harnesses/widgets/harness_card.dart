@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/skill_row_models.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skill_row.dart';
@@ -166,23 +168,31 @@ class HarnessCard extends StatelessWidget {
           ),
           if (harness.id == HarnessId.antigravity) ...<Widget>[
             SizedBox(height: spacing.space2),
-            HiveBanner(
-              key: const ValueKey<String>('harness_acp_risk_banner'),
-              tone: HiveFeedbackTone.warning,
-              density: HiveBannerDensity.compact,
-              title: l10n.harnessesAntigravityRiskTitle,
-              message: l10n.harnessesAntigravityRiskBody,
-              actions: <Widget>[
-                HiveButton(
-                  key: const ValueKey<String>('harness_acp_risk_faq'),
-                  label: l10n.harnessesAntigravityRiskFaq,
-                  variant: HiveButtonVariant.ghost,
-                  size: HiveButtonSize.small,
-                  onPressed: onOpenUrl == null
-                      ? null
-                      : () => onOpenUrl!(antigravityFaqUri),
-                ),
-              ],
+            // HiveBanner has no warning cue for screen readers, so name the
+            // region here.
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              role: SemanticsRole.region,
+              label: l10n.harnessesWarningRegionLabel,
+              child: HiveBanner(
+                key: const ValueKey<String>('harness_acp_risk_banner'),
+                tone: HiveFeedbackTone.warning,
+                density: HiveBannerDensity.compact,
+                title: l10n.harnessesAntigravityRiskTitle,
+                message: l10n.harnessesAntigravityRiskBody,
+                actions: <Widget>[
+                  HiveButton(
+                    key: const ValueKey<String>('harness_acp_risk_faq'),
+                    label: l10n.harnessesAntigravityRiskFaq,
+                    variant: HiveButtonVariant.ghost,
+                    size: HiveButtonSize.small,
+                    onPressed: onOpenUrl == null
+                        ? null
+                        : () => onOpenUrl!(antigravityFaqUri),
+                  ),
+                ],
+              ),
             ),
           ],
           if (executablePath != null && executablePath.isNotEmpty) ...<Widget>[

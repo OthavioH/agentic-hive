@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_card.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -386,8 +388,8 @@ void main() {
     });
 
     testWidgets(
-      'semantics: banner is a non-live container with Account risk and FAQ '
-      'button has accessible name',
+      'semantics: banner is a non-live warning region with Account risk and '
+      'FAQ button has accessible name',
       (tester) async {
         final handle = tester.ensureSemantics();
 
@@ -418,27 +420,16 @@ void main() {
         );
         expect(find.bySemanticsLabel('Account risk'), findsOneWidget);
 
-        final bannerFinder = find.byKey(
-          const ValueKey<String>('harness_acp_risk_banner'),
-        );
-        final bannerSemantics = find.descendant(
-          of: bannerFinder,
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is Semantics &&
-                w.container &&
-                w.properties.liveRegion != true,
-          ),
-        );
-        expect(bannerSemantics, findsAtLeastNWidgets(1));
+        final region = find.semantics.byLabel('Warning');
+        final data = region.evaluate().single.getSemanticsData();
+        expect(data.role, SemanticsRole.region);
+        expect(data.flagsCollection.isLiveRegion, isFalse);
         expect(
-          find.descendant(
-            of: bannerFinder,
-            matching: find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.liveRegion == true,
-            ),
+          find.semantics.descendant(
+            of: region,
+            matching: find.semantics.byLabel(RegExp('Account risk')),
           ),
-          findsNothing,
+          findsOne,
         );
 
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

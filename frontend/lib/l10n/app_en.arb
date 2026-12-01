@@ -3682,6 +3682,10 @@
   "@harnessesAcpCopyInstallCommand": {
     "description": "Accessible label for the button that copies the ACP adapter install command."
   },
+  "harnessesWarningRegionLabel": "Warning",
+  "@harnessesWarningRegionLabel": {
+    "description": "Screen reader label of the region around the Antigravity account-risk warning banner."
+  },
   "harnessesAntigravityRiskTitle": "Account risk",
   "@harnessesAntigravityRiskTitle": {
     "description": "Title of the permanent account-risk warning banner on the Antigravity harness card."
