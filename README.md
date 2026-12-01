@@ -21,9 +21,11 @@ The product is not limited to software development. A workflow can research, wri
                                                               │ Process / PTY
                                           ┌───────────────────┼───────────────────┐
                                           ▼                   ▼                   ▼
-                                     claude -p           codex exec            agy -p   ...
+                                    claude-agent-acp    codex-acp             agy acp  ...
                                           └────────── run workspace ──────────────┘
 ```
+
+*(or `claude -p` / `codex exec` in headless mode)*
 
 1. **Agents** are `.md` files (frontmatter + prompt) in the user's agents folder.
 2. **Workflows** are graphs: nodes linked by `onSuccess` / `onFailure` edges, which can form cycles with a retry limit.
@@ -39,11 +41,16 @@ The code follows a hierarchy of abstractions. Each harness is a subclass of `Har
 ```
 Node
 ├── HarnessNode (abstract)
-│   ├── ClaudeCodeNode       claude -p --output-format stream-json
-│   ├── CodexNode            codex exec
-│   ├── GeminiCliNode        gemini -p
-│   ├── AntigravityNode      agy -p --output-format stream-json
+│   ├── HeadlessHarnessNode (abstract)   one-shot command, structured output
+│   │   ├── ClaudeCodeNode       claude -p --output-format stream-json
+│   │   ├── CodexNode            codex exec
+│   │   └── GeminiCliNode        gemini -p
+│   ├── AcpHarnessNode (abstract)        long-lived ACP session over stdio
+│   │   ├── AntigravityNode      agy acp
+│   │   ├── ClaudeCodeAcpNode    claude-agent-acp
+│   │   └── CodexAcpNode         codex-acp
 │   └── TerminalHarnessNode  any CLI, through a pseudo-terminal (PTY)
+├── HarnessModeNode          picks ACP or headless per attempt (Claude Code, Codex)
 ├── CommandNode              runs a command or script
 ├── ValidatorNode (abstract)
 │   ├── CommandValidatorNode
@@ -52,7 +59,19 @@ Node
 └── HumanApprovalNode
 ```
 
-The exact flags of each CLI must be confirmed when each adapter is implemented. They change between versions.
+Option ids, values and adapter versions are controlled by the vendors; options are matched by category.
+
+### Harness modes
+
+| Harness | Harness mode | Requirement |
+|---|---|---|
+| Antigravity | ACP only (`agy acp`) | `agy` >= 1.5.0 |
+| Claude Code | ACP with the adapter, else headless | `claude-agent-acp` >= 0.113.0 (`npm i -g @agentclientprotocol/claude-agent-acp`, needs Node) |
+| Codex | ACP with the adapter, else headless | `codex-acp` >= 2.12.1 (`npm i -g @agentclientprotocol/codex-acp`, needs Node) |
+| Gemini CLI | headless | none |
+| Terminal harness | terminal (PTY) | none |
+
+Adding an ACP harness means one `AcpHarnessNode` subclass plus registration (launch command, reasoning-level category, bypass mode ids); see [ADR 0033](docs/adrs/0033-acp-harness-mode.md).
 
 ## Repository layout
 
@@ -68,7 +87,23 @@ The exact flags of each CLI must be confirmed when each adapter is implemented. 
 - Windows 10/11 or Linux (macOS is planned)
 - At least one harness installed and signed in by the user (Agentic Hive does not manage sign-in)
 - Git, used internally for workspace snapshots
+- For ACP with Claude Code or Codex: Node and the adapter installed with `npm i -g` (optional; without it these harnesses run headless). Antigravity needs `agy` 1.5.0 or later.
 - For development: the latest stable Flutter/Dart SDK (Dart ^3.14)
+
+## Upgrading
+
+### ACP harness mode and Full permissions
+
+See [ADR 0033](docs/adrs/0033-acp-harness-mode.md) and [ADR 0034](docs/adrs/0034-full-permissions-and-permission-requests.md) for the underlying decisions.
+
+- **Full permissions is off by default and headless runs are stricter.** Isolation mode no longer decides permissions. With Full permissions off, headless harnesses (Gemini CLI; Claude Code and Codex without an adapter) can only edit files and use `allowed_tools`; worktree runs no longer bypass every check. Turn it on in Settings or per workspace (inherit/on/off). A run keeps the value it started with.
+- **Permission requests.** With Full permissions off, an ACP harness that wants a tool outside `allowed_tools` pauses the run; answer on the Pauses page with one of the options the harness offered. `denied_tools` are always rejected.
+- **With Full permissions on, a bypass mode may skip asking.** The session starts in the harness's own bypass mode when it offers one, and that mode may use tools without asking at all, so the hive cannot check them (including `denied_tools`).
+- **`extraArgs` break.** Flags that only work in headless mode (for example print-mode or output-format flags) now fail with the CLI's own error on ACP attempts. Remove them from those nodes.
+- **Adapters (optional, recommended).** `npm i -g @agentclientprotocol/claude-agent-acp` (>= 0.113.0) and `npm i -g @agentclientprotocol/codex-acp` (>= 2.12.1). They need Node. The hive never installs them and never runs them through `npx`. Missing or outdated → headless, shown on the Harnesses page.
+- **Antigravity needs `agy` 1.5.0 or later** and now always runs through `agy acp`; there is no stream-json fallback. Old run transcripts still render.
+- **Antigravity account risk.** ACP lowers but does not remove the risk that Google suspends the account's Antigravity access (reportedly also for its family group). See the FAQ: https://antigravity.google/docs/faq/.
+- **One Antigravity session at a time** across the backend; other attempts wait in a FIFO queue ("Waiting for Antigravity" in the node log), and waiting is not counted toward the node timeout. Each Antigravity attempt takes about 8-9 s to start.
 
 ## Development
 
