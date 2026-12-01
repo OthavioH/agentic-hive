@@ -278,6 +278,7 @@ final class ReviewValidatorNode extends ValidatorNode {
         fullPermissions: context.fullPermissions,
         resultJsonPath: context.resultJsonPath,
         runInput: context.runInput,
+        cancelSignal: context.cancelSignal,
         onOutput: context.onOutput,
       ),
     );

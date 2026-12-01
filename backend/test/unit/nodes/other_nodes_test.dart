@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/human_approval_node.dart';
@@ -42,6 +44,16 @@ final class _FakeProcessRunner implements NodeProcessRunner {
   }) async {
     lastInvocation = invocation;
     return Success(onRun(invocation));
+  }
+}
+
+final class _RecordingDuplexLauncher implements DuplexProcessLauncher {
+  final List<ProcessInvocation> invocations = <ProcessInvocation>[];
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async {
+    invocations.add(invocation);
+    return const FailureResult(NodeExecutionFailure('unused'));
   }
 }
 
@@ -543,6 +555,65 @@ void main() {
         processRunner.lastInvocation!.stdinContent,
         isNot(contains('## Run attachments')),
       );
+    });
+
+    test('forwards cancelSignal to queued Antigravity session', () async {
+      final gate = AcpSessionGate();
+      final release = (await gate.acquire())!;
+      final launcher = _RecordingDuplexLauncher();
+      final contract = _FakeResultContract(
+        const ResultContractReport(status: ResultContractStatus.approved),
+      );
+      final registry = NodeRegistry()
+        ..register(
+          NodeDescriptors.antigravity,
+          () => AntigravityNode(
+            sessionGate: gate,
+            processLauncher: launcher,
+            resultContract: contract,
+            agentPromptResolver: const _FakeAgentPromptResolver(),
+          ),
+        );
+
+      final signal = CancelSignal();
+      final output = <(String, String)>[];
+      final reviewNode = ReviewValidatorNode(resolveNode: registry.create);
+      final future = reviewNode.execute(
+        NodeExecutionContext(
+          runId: 'run-1',
+          nodeId: 'review-1',
+          targetFolder: '/tmp/workspace',
+          config: const {
+            'harnessType': NodeTypeId.antigravity,
+            'reviewCriteria': 'Check tests.',
+          },
+          cancelSignal: signal,
+          onOutput: (stream, line) => output.add((stream, line)),
+        ),
+      );
+      await pumpEventQueue();
+      expect(
+        output,
+        contains((
+          'stderr',
+          'Waiting for Antigravity: another session is active.',
+        )),
+      );
+
+      await signal.request();
+      final result = await future.timeout(const Duration(seconds: 1));
+      expect(result.failureOrNull?.message, contains('cancelled before'));
+      expect(launcher.invocations, isEmpty);
+
+      release();
+      var acquiredImmediately = false;
+      final next = gate.acquire().then((r) {
+        acquiredImmediately = true;
+        return r;
+      });
+      await pumpEventQueue();
+      expect(acquiredImmediately, isTrue);
+      (await next)!();
     });
   });
 

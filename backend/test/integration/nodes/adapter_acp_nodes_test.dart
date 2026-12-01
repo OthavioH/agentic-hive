@@ -343,6 +343,48 @@ void main() {
 
         expect(result.failureOrNull?.message, contains('without submitting'));
       });
+
+      test('allows concurrent sessions without queueing', () async {
+        final sharedLauncher = RedirectingDuplexLauncher(
+          writeScenario(side, {
+            'steps': [
+              {'hangUntilCancel': true},
+            ],
+          }),
+        );
+        final signal = CancelSignal();
+        NodeExecutionContext makeContext(String id) => NodeExecutionContext(
+          runId: 'adapter-conc-$id',
+          nodeId: 'node-$id',
+          targetFolder: workspace.path,
+          resultJsonPath: p.join(side.path, 'results', '$id.json'),
+          cancelSignal: signal,
+          config: const {'additionalInstructions': 'x'},
+          onOutput: (_, line) => output.add(line),
+        );
+        final nodeA = adapter.build(
+          processLauncher: sharedLauncher,
+          resultContract: const FileResultContract(),
+          agentPromptResolver: const ToolAgentResolver(),
+        );
+        final nodeB = adapter.build(
+          processLauncher: sharedLauncher,
+          resultContract: const FileResultContract(),
+          agentPromptResolver: const ToolAgentResolver(),
+        );
+
+        final futureA = nodeA.execute(makeContext('a'));
+        final futureB = nodeB.execute(makeContext('b'));
+        for (var i = 0; sharedLauncher.invocations.length < 2 && i < 200; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+
+        expect(sharedLauncher.invocations, hasLength(2));
+        expect(output.where((line) => line.contains('Waiting for')), isEmpty);
+
+        await signal.request();
+        await Future.wait([futureA, futureB]);
+      });
     });
   }
 }

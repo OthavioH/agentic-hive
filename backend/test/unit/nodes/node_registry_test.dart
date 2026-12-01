@@ -221,5 +221,31 @@ void main() {
       expect(registry.createOrNull('unknown.node'), isNull);
       expect(registry.descriptorFor('unknown.node'), isNull);
     });
+
+    test('shares one sessionGate across AntigravityNode instances, '
+        'isolated per registry', () {
+      final first =
+          registry.create(NodeTypeId.antigravity).valueOrNull!
+              as AntigravityNode;
+      final second =
+          registry.create(NodeTypeId.antigravity).valueOrNull!
+              as AntigravityNode;
+      expect(identical(first.sessionGate, second.sessionGate), isTrue);
+
+      final otherRegistry = NodeRegistry.withDefaults(
+        processRunner: const _NoopProcessRunner(),
+        acpProcessLauncher: const _FakeProcessLauncher(),
+        ptyRunner: const _FakePtyRunner(),
+        defaultShellProvider: const PosixShellProvider(),
+        resultContract: const _FakeResultContract(),
+        approvalPort: const _FakeHumanApprovalPort(),
+        agentPromptResolver: const _FakeAgentPromptResolver(),
+        childRuns: _FakeChildRunPort.new,
+      );
+      final fromOther =
+          otherRegistry.create(NodeTypeId.antigravity).valueOrNull!
+              as AntigravityNode;
+      expect(identical(first.sessionGate, fromOther.sessionGate), isFalse);
+    });
   });
 }

@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
 import 'package:agentic_hive_backend/src/data/result_contract/hive_result_contract.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -1620,6 +1621,7 @@ void main() {
 
       test('AntigravityNode detects quota, capacity, and rate-limit codes', () {
         final node = AntigravityNode(
+          sessionGate: AcpSessionGate(),
           processLauncher: const _UnusedProcessLauncher(),
           resultContract: resultContract,
           agentPromptResolver: agentResolver,
