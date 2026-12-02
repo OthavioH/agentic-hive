@@ -73,53 +73,151 @@ final class ResultContractHandler {
 
     final decoded = await _decodeJsonObject(request);
     if (decoded.error != null) return decoded.error!;
-    final json = decoded.json!;
 
-    final question = json['question'];
-    if (question is! String || question.trim().isEmpty) {
+    final parsedQuestions = _parseQuestions(decoded.json!);
+    if (parsedQuestions.error != null) {
       return errorResponse(
         request,
         400,
         code: ApiErrorCode.badRequest,
-        message: 'question is required and must be a non-blank string.',
+        message: parsedQuestions.error!,
       );
-    }
-
-    final rawOptions = json['options'];
-    final options = <String>[];
-    if (rawOptions != null) {
-      if (rawOptions is! List) {
-        return errorResponse(
-          request,
-          400,
-          code: ApiErrorCode.badRequest,
-          message: 'options must be a list of strings when provided.',
-        );
-      }
-      for (final item in rawOptions) {
-        if (item is! String) {
-          return errorResponse(
-            request,
-            400,
-            code: ApiErrorCode.badRequest,
-            message: 'options must contain only strings.',
-          );
-        }
-        options.add(item);
-      }
     }
 
     final result = await _humanPauseGateway.requestHumanAnswer(
       runId: ctx.runId,
       nodeId: ctx.nodeId,
       attempt: ctx.attempt,
-      questions: [Question(question: question, suggestions: options)],
+      questions: parsedQuestions.questions!,
     );
     return result.fold<Response>(
       onSuccess: (answer) =>
           jsonResponse(200, <String, Object?>{'answer': answer}),
       onFailure: (failure) => failureResponse(request, failure),
     );
+  }
+
+  static ({List<Question>? questions, String? error}) _parseQuestions(
+    Map<String, Object?> json,
+  ) {
+    final hasNew = json['questions'] != null;
+    final hasLegacy = json['question'] != null || json['options'] != null;
+    if (hasNew && hasLegacy) {
+      return (
+        questions: null,
+        error:
+            'Send either "questions" or the legacy "question"/"options", '
+            'not both.',
+      );
+    }
+    if (!hasNew && !hasLegacy) {
+      return (
+        questions: null,
+        error:
+            '"questions" is required: a list of 1 to 10 '
+            '{question, suggestions?} objects (or the legacy "question" '
+            'string).',
+      );
+    }
+
+    if (hasNew) {
+      final rawQuestions = json['questions'];
+      if (rawQuestions is! List) {
+        return (
+          questions: null,
+          error:
+              '"questions" must be a list of 1 to 10 '
+              '{question, suggestions?} objects.',
+        );
+      }
+      if (rawQuestions.isEmpty || rawQuestions.length > 10) {
+        return (
+          questions: null,
+          error:
+              '"questions" must contain 1 to 10 items '
+              '(got ${rawQuestions.length}).',
+        );
+      }
+
+      final questions = <Question>[];
+      for (var i = 0; i < rawQuestions.length; i++) {
+        final item = rawQuestions[i];
+        final prefix = 'questions[${i + 1}]';
+        if (item is! Map) {
+          return (
+            questions: null,
+            error: '$prefix must be an object with a "question" string.',
+          );
+        }
+        final q = item['question'];
+        if (q is! String || q.trim().isEmpty) {
+          return (
+            questions: null,
+            error: '$prefix.question must be a non-blank string.',
+          );
+        }
+        final suggestions = _parseStringList(
+          item['suggestions'],
+          '$prefix.suggestions',
+        );
+        if (suggestions.error != null) {
+          return (questions: null, error: suggestions.error);
+        }
+        questions.add(Question(question: q, suggestions: suggestions.items!));
+      }
+      return (questions: questions, error: null);
+    }
+
+    final question = json['question'];
+    if (question is! String || question.trim().isEmpty) {
+      return (
+        questions: null,
+        error: 'question is required and must be a non-blank string.',
+      );
+    }
+    final options = _parseStringList(json['options'], 'options');
+    if (options.error != null) {
+      return (questions: null, error: options.error);
+    }
+    return (
+      questions: <Question>[
+        Question(question: question, suggestions: options.items!),
+      ],
+      error: null,
+    );
+  }
+
+  static ({List<String>? items, String? error}) _parseStringList(
+    Object? raw,
+    String fieldName,
+  ) {
+    if (raw == null) {
+      return (items: const <String>[], error: null);
+    }
+    if (raw is! List) {
+      return (
+        items: null,
+        error: '$fieldName must be a list of up to 10 strings.',
+      );
+    }
+    if (raw.length > 10) {
+      return (
+        items: null,
+        error: '$fieldName must have at most 10 items (got ${raw.length}).',
+      );
+    }
+    final items = <String>[];
+    for (var j = 0; j < raw.length; j++) {
+      final entry = raw[j];
+      if (entry is! String || entry.trim().isEmpty) {
+        return (
+          items: null,
+          error: '$fieldName[${j + 1}] must be a non-blank string.',
+        );
+      }
+      items.add(entry);
+    }
+    return (items: items, error: null);
   }
 
   ({({String runId, String nodeId, int attempt})? context, Response? error})

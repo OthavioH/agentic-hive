@@ -73,19 +73,49 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
       Tool(
         name: 'ask_human',
         description:
-            'Pause execution and ask the human user a question, blocking '
-            'until the user answers or the run is cancelled.',
+            'Pause execution and ask the human one or more questions in a '
+            'single round, blocking until the user answers or the run is '
+            'cancelled. Returns Markdown pairing each question with its '
+            'answer; skipped questions read _(skipped)_.',
+        // No top-level oneOf/anyOf: Claude and other harnesses reject
+        // combinators at the top level of a tool input_schema.
         inputSchema: ObjectSchema(
           properties: <String, Schema>{
+            'questions': ListSchema(
+              minItems: 1,
+              maxItems: 10,
+              description:
+                  'Ordered questions (1 to 10), each with up to 10 suggested '
+                  'answers. Preferred shape.',
+              items: ObjectSchema(
+                properties: <String, Schema>{
+                  'question': StringSchema(
+                    minLength: 1,
+                    description: 'Non-blank question to present to the user.',
+                  ),
+                  'suggestions': ListSchema(
+                    maxItems: 10,
+                    description:
+                        'Optional list of up to 10 non-blank suggested '
+                        'answers.',
+                    items: StringSchema(minLength: 1),
+                  ),
+                },
+                required: const <String>['question'],
+                additionalProperties: false,
+              ),
+            ),
             'question': StringSchema(
-              description: 'Non-blank question to present to the user.',
+              description:
+                  'Legacy shorthand for one question. Do not combine with '
+                  'questions.',
             ),
             'options': ListSchema(
-              description: 'Optional list of suggested answer choices.',
+              maxItems: 10,
+              description: 'Legacy suggested answers for question.',
               items: StringSchema(),
             ),
           },
-          required: const <String>['question'],
           additionalProperties: false,
         ),
       ),
