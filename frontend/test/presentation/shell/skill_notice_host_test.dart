@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/core/backend/app_version_provider.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -34,6 +35,14 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
 
   @override
   Future<void> save(String? workspaceId) async {}
+}
+
+final class _FakeExpandedStore implements SideRailExpandedStore {
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> save(bool expanded) async {}
 }
 
 final class _NoChangesSource implements WorkspaceTreeChangesSource {
@@ -156,6 +165,9 @@ void main() {
             workspaceSelectionStoreProvider.overrideWithValue(
               _FakeSelectionStore(),
             ),
+            sideRailExpandedStoreProvider.overrideWithValue(
+              _FakeExpandedStore(),
+            ),
             runRepositoryProvider.overrideWithValue(_FakeRunsRepo()),
             pauseRepositoryProvider.overrideWithValue(_FakePauseRepo()),
             workspaceTreeChangesSourceProvider.overrideWithValue(
@@ -206,6 +218,9 @@ void main() {
             workspaceSelectionStoreProvider.overrideWithValue(
               _FakeSelectionStore(),
             ),
+            sideRailExpandedStoreProvider.overrideWithValue(
+              _FakeExpandedStore(),
+            ),
             runRepositoryProvider.overrideWithValue(_FakeRunsRepo()),
             pauseRepositoryProvider.overrideWithValue(_FakePauseRepo()),
             workspaceTreeChangesSourceProvider.overrideWithValue(
@@ -249,6 +264,9 @@ void main() {
             ),
             workspaceSelectionStoreProvider.overrideWithValue(
               _FakeSelectionStore(),
+            ),
+            sideRailExpandedStoreProvider.overrideWithValue(
+              _FakeExpandedStore(),
             ),
             runRepositoryProvider.overrideWithValue(_FakeRunsRepo()),
             pauseRepositoryProvider.overrideWithValue(_FakePauseRepo()),

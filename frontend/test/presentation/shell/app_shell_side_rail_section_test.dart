@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
@@ -49,6 +50,20 @@ final class _FakePinStore implements SideRailPinStore {
   @override
   Future<void> save(bool next) async {
     pinned = next;
+    saved.add(next);
+  }
+}
+
+final class _FakeExpandedStore implements SideRailExpandedStore {
+  bool expanded = true;
+  final List<bool> saved = <bool>[];
+
+  @override
+  Future<bool> load() async => expanded;
+
+  @override
+  Future<void> save(bool next) async {
+    expanded = next;
     saved.add(next);
   }
 }
@@ -236,6 +251,7 @@ Widget _mountShellApp({
   required _FakeRunsRepo runsRepo,
   required _FakePinStore pinStore,
   required DateTime fixedNow,
+  _FakeExpandedStore? expandedStore,
   void Function(String path)? onRoute,
 }) {
   final harnessRepo = ScriptedHarnessRepository();
@@ -245,6 +261,9 @@ Widget _mountShellApp({
 
   final container = ProviderContainer.test(
     overrides: [
+      sideRailExpandedStoreProvider.overrideWithValue(
+        expandedStore ?? _FakeExpandedStore(),
+      ),
       sideRailPinStoreProvider.overrideWithValue(pinStore),
       workspaceRepositoryProvider.overrideWithValue(workspaceRepo),
       workspaceSelectionStoreProvider.overrideWithValue(_FakeSelectionStore()),
@@ -589,6 +608,86 @@ void main() {
       await pumpShell(tester);
       expect(find.text('Run run-1'), findsOneWidget);
       expect(find.byType(SideRailTree), findsOneWidget);
+    });
+  });
+
+  group('AppShell side-rail expanded state', () {
+    testWidgets('renders HiveSideRail expanded by default', (tester) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      expect(find.bySemanticsLabel('Collapse navigation rail'), findsOneWidget);
+      expect(find.bySemanticsLabel('Expand navigation rail'), findsNothing);
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).expanded,
+        isTrue,
+      );
+    });
+
+    testWidgets('renders collapsed when the saved value is false', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      final expandedStore = _FakeExpandedStore()..expanded = false;
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          expandedStore: expandedStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      expect(find.bySemanticsLabel('Expand navigation rail'), findsOneWidget);
+      expect(find.bySemanticsLabel('Collapse navigation rail'), findsNothing);
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).expanded,
+        isFalse,
+      );
+    });
+
+    testWidgets('toggling the chevron persists the choice', (tester) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      final expandedStore = _FakeExpandedStore();
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          expandedStore: expandedStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      await tester.tap(find.bySemanticsLabel('Collapse navigation rail'));
+      await pumpShell(tester);
+
+      expect(expandedStore.saved, <bool>[false]);
+      expect(find.bySemanticsLabel('Expand navigation rail'), findsOneWidget);
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).expanded,
+        isFalse,
+      );
     });
   });
 }
