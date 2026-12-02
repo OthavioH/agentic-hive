@@ -194,7 +194,7 @@ void main() {
 
     expect(pause.kind, PauseKind.permissionRequest);
     expect(pause.nodeId, 'a');
-    expect(pause.question, isNull);
+    expect(pause.questions, isEmpty);
     final request = pause.permissionRequest!;
     expect(request.harness, HarnessId.antigravity);
     expect(request.toolTitle, 'Edit 0.txt');
@@ -629,7 +629,7 @@ void main() {
           status: PauseStatus.pending,
           workflowName: 'Permission flow',
           nodeLabel: 'q',
-          question: 'Which way?',
+          questions: const [Question(question: 'Which way?')],
           createdAt: h.tick(),
         ),
       );
@@ -637,7 +637,7 @@ void main() {
       expect((await service.expirePermissionRequests()).valueOrNull, 0);
       final answered = await service.answerPause(
         'ask',
-        const AnswerPauseRequest(answer: 'left'),
+        const AnswerPauseRequest(answers: ['left']),
       );
       expect(answered.isSuccess, isTrue);
 
@@ -705,14 +705,14 @@ void main() {
           status: PauseStatus.pending,
           workflowName: 'Permission flow',
           nodeLabel: 'a',
-          question: 'Which way?',
+          questions: const [Question(question: 'Which way?')],
           createdAt: h.tick(),
         ),
       );
 
       final answered = await service.answerPause(
         'ask',
-        const AnswerPauseRequest(answer: 'left'),
+        const AnswerPauseRequest(answers: ['left']),
       );
       expect(answered.isSuccess, isTrue);
 

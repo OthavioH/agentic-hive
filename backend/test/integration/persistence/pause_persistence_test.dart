@@ -97,7 +97,7 @@ void main() {
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 16);
+    expect(db.schemaVersion, 17);
     final tables = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='pauses'",
@@ -158,8 +158,9 @@ void main() {
         status: PauseStatus.pending,
         workflowName: 'Release Flow',
         nodeLabel: 'Agent',
-        question: 'Which env?',
-        options: const ['staging', 'prod'],
+        questions: const [
+          Question(question: 'Which env?', suggestions: ['staging', 'prod']),
+        ],
         createdAt: DateTime.utc(2026, 11, 21, 10, 2),
       );
       final p3 = Pause(
@@ -170,7 +171,7 @@ void main() {
         status: PauseStatus.pending,
         workflowName: 'Release Flow',
         nodeLabel: 'Agent',
-        question: 'Confirm?',
+        questions: const [Question(question: 'Confirm?')],
         createdAt: DateTime.utc(2026, 11, 21, 10),
       );
 

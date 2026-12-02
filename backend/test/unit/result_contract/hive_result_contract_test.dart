@@ -370,7 +370,7 @@ void main() {
           runId: ctx.runId,
           nodeId: ctx.nodeId,
           attempt: ctx.attempt,
-          question: 'Need input?',
+          questions: const [Question(question: 'Need input?')],
         );
 
         await session.dispose();

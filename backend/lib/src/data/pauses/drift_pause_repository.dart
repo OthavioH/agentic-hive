@@ -58,11 +58,23 @@ final class DriftPauseRepository implements PauseRepository {
               title: Value(normalized.title),
               instructions: Value(normalized.instructions),
               allowFeedback: Value(normalized.allowFeedback),
-              question: Value(normalized.question),
-              optionsJson: jsonEncode(normalized.options),
+              // Legacy NOT NULL column kept for pre-v17 schema compatibility.
+              optionsJson: '[]',
               decision: Value(normalized.decision),
               feedback: Value(normalized.feedback),
               answer: Value(normalized.answer),
+              questionsJson: Value(
+                normalized.questions.isEmpty
+                    ? null
+                    : jsonEncode([
+                        for (final q in normalized.questions) q.toJson(),
+                      ]),
+              ),
+              answersJson: Value(
+                normalized.answers == null
+                    ? null
+                    : jsonEncode(normalized.answers),
+              ),
               proposalJson: Value(
                 normalized.proposal == null
                     ? null
@@ -192,6 +204,7 @@ final class DriftPauseRepository implements PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   }) async {
     try {
@@ -217,6 +230,7 @@ final class DriftPauseRepository implements PauseRepository {
             decision: Value(decision),
             feedback: Value(feedback),
             answer: Value(answer),
+            answersJson: Value(answers == null ? null : jsonEncode(answers)),
             editedProposalJson: Value(
               editedProposal == null ? null : jsonEncode(editedProposal),
             ),
@@ -351,9 +365,16 @@ final class DriftPauseRepository implements PauseRepository {
   }
 
   Pause _toDomain(PauseRow row) {
-    final decodedOptions = (jsonDecode(row.optionsJson) as List<Object?>)
-        .cast<String>()
-        .toList(growable: false);
+    final decodedQuestions = row.questionsJson == null
+        ? const <Question>[]
+        : (jsonDecode(row.questionsJson!) as List<Object?>)
+              .map((e) => Question.fromJson(e! as JsonMap))
+              .toList(growable: false);
+    final decodedAnswers = row.answersJson == null
+        ? null
+        : (jsonDecode(row.answersJson!) as List<Object?>).cast<String>().toList(
+            growable: false,
+          );
     return Pause(
       id: row.id,
       runId: row.runId,
@@ -365,8 +386,8 @@ final class DriftPauseRepository implements PauseRepository {
       title: row.title,
       instructions: row.instructions,
       allowFeedback: row.allowFeedback,
-      question: row.question,
-      options: decodedOptions,
+      questions: decodedQuestions,
+      answers: decodedAnswers,
       decision: row.decision,
       feedback: row.feedback,
       answer: row.answer,

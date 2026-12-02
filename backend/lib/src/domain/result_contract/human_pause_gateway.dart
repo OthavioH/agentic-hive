@@ -14,9 +14,8 @@ final class HumanPauseRequest {
     required this.runId,
     required this.nodeId,
     required this.attempt,
-    required this.question,
     required this.createdAt,
-    this.options = const <String>[],
+    this.questions = const <Question>[],
     this.permissionRequest,
   });
 
@@ -32,11 +31,8 @@ final class HumanPauseRequest {
   /// 1-based attempt number.
   final int attempt;
 
-  /// Question posed to the human.
-  final String question;
-
-  /// Optional suggested answers.
-  final List<String> options;
+  /// Ordered questions posed to the human for an `ask_human` pause.
+  final List<Question> questions;
 
   /// What the harness asked to do; null for an `ask_human` question. The
   /// answer of such a request is the chosen option id (ADR 0034).
@@ -59,14 +55,13 @@ abstract interface class HumanPauseGateway {
   /// live harness continues (ADR 0019).
   Stream<HumanPauseRequest> get answered;
 
-  /// Suspends until a human answers [question] via [submitAnswer] or the run
+  /// Suspends until a human answers [questions] via [submitAnswer] or the run
   /// is cancelled via [cancelRun].
   Future<Result<String>> requestHumanAnswer({
     required String runId,
     required String nodeId,
     required int attempt,
-    required String question,
-    List<String> options = const <String>[],
+    required List<Question> questions,
   });
 
   /// Suspends until a human chooses one of the options of [request] via
@@ -152,14 +147,14 @@ final class InMemoryHumanPauseGateway implements HumanPauseGateway {
     required String runId,
     required String nodeId,
     required int attempt,
-    required String question,
-    List<String> options = const <String>[],
+    required List<Question> questions,
   }) {
-    final trimmedQuestion = question.trim();
-    if (trimmedQuestion.isEmpty) {
+    if (questions.isEmpty || questions.any((q) => q.question.trim().isEmpty)) {
       return Future<Result<String>>.value(
         const FailureResult(
-          ValidationFailure('question is required and must be non-blank.'),
+          ValidationFailure(
+            'questions must contain at least one non-blank question.',
+          ),
         ),
       );
     }
@@ -170,8 +165,9 @@ final class InMemoryHumanPauseGateway implements HumanPauseGateway {
         runId: runId,
         nodeId: nodeId,
         attempt: attempt,
-        question: trimmedQuestion,
-        options: List<String>.unmodifiable(options),
+        questions: List<Question>.unmodifiable([
+          for (final q in questions) q.copyWith(question: q.question.trim()),
+        ]),
         createdAt: DateTime.now().toUtc(),
       ),
     );
@@ -189,7 +185,6 @@ final class InMemoryHumanPauseGateway implements HumanPauseGateway {
       runId: runId,
       nodeId: nodeId,
       attempt: attempt,
-      question: request.toolTitle,
       permissionRequest: request,
       createdAt: DateTime.now().toUtc(),
     ),

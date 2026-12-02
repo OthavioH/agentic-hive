@@ -100,8 +100,12 @@ void main() {
     workflowName: 'Migration Assistant',
     nodeLabel: 'Choose Strategy',
     createdAt: createdAt ?? DateTime.utc(2026, 11, 21, 11),
-    question: 'Which database migration strategy should be used?',
-    options: const <String>['Blue-Green', 'Rolling'],
+    questions: const <Question>[
+      Question(
+        question: 'Which database migration strategy should be used?',
+        suggestions: <String>['Blue-Green', 'Rolling'],
+      ),
+    ],
   );
 
   testWidgets('renders empty state when no pending pauses exist', (
@@ -230,10 +234,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repo.recordedAnswers.single.id, 'pause-question');
-      expect(
-        repo.recordedAnswers.single.request.answer,
+      expect(repo.recordedAnswers.single.request.answers, const <String>[
         'Blue-Green with canary',
-      );
+      ]);
     },
   );
 

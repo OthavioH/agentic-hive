@@ -27,7 +27,7 @@ NodeBehavior askHuman(EngineHarness h, String question) => (context) async {
     runId: context.runId,
     nodeId: context.nodeId,
     attempt: context.attempt,
-    question: question,
+    questions: [Question(question: question)],
   );
   return reply.map(
     (value) => NodeOutcome(
@@ -297,7 +297,12 @@ void main() {
       final node = (paused.payload['pausedNodes']! as List).single as Map;
       expect(node['nodeId'], 'ask');
       expect(node['kind'], 'askHuman');
-      expect(node['question'], 'Which database?');
+      expect(node['questions'], [
+        {'question': 'Which database?', 'suggestions': <String>[]},
+      ]);
+      expect(h.pauses.pauses.values.single.questions, const [
+        Question(question: 'Which database?'),
+      ]);
       expect(node['live'], isTrue);
       expect(node['pauseId'], pendingPauseId());
       expect(h.script.runsOf('build'), 0);
@@ -471,18 +476,19 @@ void main() {
       final askSnapshot = h.snapshots.snapshots.last;
       h.script.on('ask', [askHuman(h, 'Which database?')]);
 
+      const markdown = '**Q1. Which database?**\nPostgreSQL';
       final result = await h.engine.resume(
         runId,
-        input: const HumanAnswerInput(answer: 'PostgreSQL'),
+        input: const HumanAnswerInput(answer: markdown),
       );
 
       expect(result.valueOrNull?.status, RunStatus.succeeded);
       expect(h.snapshots.restored, [askSnapshot.id]);
       expect(h.script.runsOf('ask'), 1);
-      expect(h.script.executions.first.humanAnswer, 'PostgreSQL');
+      expect(h.script.executions.first.humanAnswer, markdown);
       expect(h.killer.kills, isEmpty);
       final outputs = h.checkpoints.checkpoints.last.nodeOutputs;
-      expect((outputs['ask']!['data']! as Map)['answer'], 'PostgreSQL');
+      expect((outputs['ask']!['data']! as Map)['answer'], markdown);
     });
 
     test(
@@ -677,7 +683,7 @@ void main() {
               runId: context.runId,
               nodeId: context.nodeId,
               attempt: context.attempt,
-              question: 'Still there?',
+              questions: const [Question(question: 'Still there?')],
             ),
           );
           await exitGate.future;

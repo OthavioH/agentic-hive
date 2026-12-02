@@ -71,6 +71,10 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE pauses DROP COLUMN permission_request_json',
     );
+    await fresh.customStatement(
+      'ALTER TABLE pauses DROP COLUMN questions_json',
+    );
+    await fresh.customStatement('ALTER TABLE pauses DROP COLUMN answers_json');
     await fresh.customStatement('PRAGMA user_version = 13');
     await fresh.close();
 
@@ -118,6 +122,6 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 16);
+    expect(await readUserVersion(dbFile), 17);
   });
 }

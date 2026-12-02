@@ -35,8 +35,12 @@ void main() {
     workflowName: 'Refactor Auth',
     nodeLabel: 'Clarify Scope',
     createdAt: createdAt ?? DateTime.utc(2026, 11, 21, 11),
-    question: 'Which OAuth provider should we target?',
-    options: const <String>['GitHub', 'Google'],
+    questions: const <Question>[
+      Question(
+        question: 'Which OAuth provider should we target?',
+        suggestions: <String>['GitHub', 'Google'],
+      ),
+    ],
   );
 
   test('R9: manages proposal drafts across edit, update, discard, and '

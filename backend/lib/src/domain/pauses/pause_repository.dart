@@ -23,8 +23,10 @@ abstract interface class PauseRepository {
 
   /// Atomically transitions a `pending` pause [id] to [PauseStatus.answered].
   ///
-  /// [editedProposal] is the JSON value the human approved when it differs from
-  /// the original proposal.
+  /// [answers] holds the ordered answers for `askHuman` pauses (one per
+  /// question). [answer] holds the chosen option id for `permissionRequest`
+  /// pauses. [editedProposal] is the JSON value the human approved when it
+  /// differs from the original proposal.
   ///
   /// Returns `NotFoundFailure` when [id] does not exist, or `ConflictFailure`
   /// when the pause is no longer `pending`.
@@ -34,6 +36,7 @@ abstract interface class PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   });
 
