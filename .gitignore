@@ -19,3 +19,9 @@ Thumbs.db
 
 # Entrypoint very_good test generates while it runs
 **/test/.test_optimizer.dart
+
+# Graphify local/generated artifacts
+graphify-out/.graphify_*
+!graphify-out/.graphify_labels.json
+graphify-out/cache/
+graphify-out/graph.html
