@@ -44,12 +44,18 @@ final class ScriptedWorkflowRepository implements WorkflowRepository {
   /// Optional gate that pauses [listWorkflows] until completed.
   Completer<void>? listGate;
 
+  /// Optional failure returned by [listWorkflows] when set.
+  Failure? listFailure;
+
   @override
   Future<Result<List<WorkflowSummary>>> listWorkflows({
     DefinitionScope scope = const GlobalScope(),
   }) async {
     if (listGate != null) {
       await listGate!.future;
+    }
+    if (listFailure case final failure?) {
+      return FailureResult(failure);
     }
     return Success(List<WorkflowSummary>.from(items));
   }

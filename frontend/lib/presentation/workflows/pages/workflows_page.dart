@@ -153,16 +153,13 @@ class _WorkflowsPageState extends ConsumerState<WorkflowsPage> {
     final listController = ref.read(workflowsListControllerProvider.notifier);
     await listController.refresh();
     if (!context.mounted) return;
-    final listed = ref
-        .read(workflowsListControllerProvider)
-        .asData
-        ?.value
-        .workflows;
-    final fresh = listed?.where(
+    final listState = ref.read(workflowsListControllerProvider).asData?.value;
+    if (listState == null || listState.actionFailure != null) return;
+    final fresh = listState.workflows.where(
       (candidate) =>
           candidate.id == workflow.id && candidate.scope == workflow.scope,
     );
-    if (fresh == null || fresh.isEmpty) return;
+    if (fresh.isEmpty) return;
     await _confirmDelete(context, fresh.first);
   }
 

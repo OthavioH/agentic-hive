@@ -570,6 +570,43 @@ void main() {
     expect(find.byType(HiveConfirmDialog), findsOneWidget);
   });
 
+  testWidgets('Reload after a revision conflict does not reopen confirm when '
+      'refresh fails', (tester) async {
+    final repo = ScriptedWorkflowRepository()
+      ..items.add(_workflow())
+      ..scripts.add(<WorkflowDeletionUpdate>[
+        const WorkflowDeletionRejected(
+          BackendFailure(
+            'Revision changed.',
+            code: ApiErrorCode.revisionConflict,
+            statusCode: 409,
+            details: {'currentRevision': 'r2'},
+          ),
+        ),
+      ]);
+    await _pump(tester, repo);
+    final l10n = _l10n(tester);
+
+    await _startDelete(tester, 'wf-1');
+
+    repo.listFailure = const NetworkFailure('socket closed');
+
+    await tester.tap(find.byKey(const Key('workflows_delete_reload_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HiveConfirmDialog), findsNothing);
+    expect(find.text('Release Flow'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is HiveBadge &&
+            widget.tone == HiveBadgeTone.danger &&
+            widget.label == l10n.workflowsFailureNetwork,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('network failure shows the localized message', (tester) async {
     final repo = ScriptedWorkflowRepository()
       ..items.add(_workflow())
