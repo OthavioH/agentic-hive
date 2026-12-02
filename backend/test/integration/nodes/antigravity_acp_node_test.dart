@@ -262,6 +262,7 @@ void main() {
     final prompt = jsonEncode(recorded('prompt.json'));
     expect(prompt, contains('PROMPT MARKER'));
     expect(prompt, contains('Do not use native question tools'));
+    expect(prompt, contains('`questions: [{question, suggestions?}]`'));
     expect(
       (recorded('session_new.json')! as Map).containsKey(
         'additionalDirectories',
