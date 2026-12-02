@@ -82,20 +82,13 @@ final class CodexNode extends HeadlessHarnessNode {
     ];
   }
 
-  static const Map<HarnessEffort, String> _effortValue = {
-    HarnessEffort.low: 'low',
-    HarnessEffort.medium: 'medium',
-    HarnessEffort.high: 'high',
-    HarnessEffort.max: 'xhigh',
-  };
-
   @override
   List<String> buildModelArgs(String model) => <String>['--model', model];
 
   @override
-  List<String> buildEffortArgs(HarnessEffort effort) => <String>[
+  List<String> buildEffortArgs(String effort) => <String>[
     '-c',
-    'model_reasoning_effort=${_effortValue[effort]}',
+    'model_reasoning_effort=$effort',
   ];
 
   @override

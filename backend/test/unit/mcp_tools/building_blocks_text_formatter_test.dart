@@ -11,10 +11,10 @@ final _canonicalBlocks = <String>[
     '- harness.claude_code -> onSuccess|onFailure\n',
     '  config: agentId, additionalInstructions, ',
     'workingDirectory, timeoutSeconds:int, model, ',
-    'effort=low|medium|high|max, ',
+    'effort, ',
     'extraArgs:[string], ',
     'fallback:[{harness*=${headlessHarnessTypeIds.join('|')}, ',
-    'model, effort=low|medium|high|max}]; set at least one of ',
+    'model, effort}]; set at least one of ',
     'agentId|additionalInstructions',
   ].join(),
   [
@@ -90,6 +90,7 @@ void main() {
       for (final block in _canonicalBlocks) {
         expect(out, contains(block));
       }
+      expect(out, contains("effort is the harness's own level name"));
     });
 
     test('T-F4 harness blocks list model and effort only where supported', () {
@@ -108,16 +109,13 @@ void main() {
         blockFor(NodeTypeId.geminiCli),
         allOf(
           contains(', model, extraArgs:[string], fallback:'),
-          isNot(contains('effort=low|medium|high|max, extraArgs')),
+          isNot(contains('effort, extraArgs')),
         ),
       );
-      expect(
-        blockFor(NodeTypeId.codex),
-        contains('effort=low|medium|high|max'),
-      );
+      expect(blockFor(NodeTypeId.codex), contains('model, effort, extraArgs'));
       expect(
         blockFor(NodeTypeId.antigravity),
-        contains('effort=low|medium|high|max'),
+        contains('model, effort, extraArgs'),
       );
       expect(
         blockFor(NodeTypeId.terminal),
