@@ -113,8 +113,7 @@ final class ResultContractHandler {
       runId: ctx.runId,
       nodeId: ctx.nodeId,
       attempt: ctx.attempt,
-      question: question,
-      options: options,
+      questions: [Question(question: question, suggestions: options)],
     );
     return result.fold<Response>(
       onSuccess: (answer) =>

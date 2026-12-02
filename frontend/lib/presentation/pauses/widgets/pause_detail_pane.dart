@@ -490,7 +490,9 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final isBusy = widget.state.isSubmitting;
-    final question = pause.question;
+    final first = pause.questions.firstOrNull;
+    final question = first?.question;
+    final suggestions = first?.suggestions ?? const <String>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -503,12 +505,12 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
           ),
           SizedBox(height: spacing.space3),
         ],
-        if (pause.options.isNotEmpty) ...<Widget>[
+        if (suggestions.isNotEmpty) ...<Widget>[
           Wrap(
             spacing: spacing.space1,
             runSpacing: spacing.space1,
             children: <Widget>[
-              for (final option in pause.options)
+              for (final option in suggestions)
                 HiveFilterChip(
                   label: option,
                   selected: _answerController.text == option,

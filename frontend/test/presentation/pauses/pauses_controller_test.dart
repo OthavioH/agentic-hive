@@ -59,8 +59,12 @@ void main() {
     workflowName: 'Refactor Auth',
     nodeLabel: 'Clarify Scope',
     createdAt: createdAt ?? DateTime.utc(2026, 11, 21, 11),
-    question: 'Which OAuth provider should we target?',
-    options: const <String>['GitHub', 'Google'],
+    questions: const <Question>[
+      Question(
+        question: 'Which OAuth provider should we target?',
+        suggestions: <String>['GitHub', 'Google'],
+      ),
+    ],
   );
 
   test('pendingPausesCountProvider updates on created and resolved', () async {
@@ -318,6 +322,28 @@ void main() {
       expect(container.read(pausesControllerProvider).lastAnnouncement, isNull);
     },
   );
+
+  test('submitAnswer trims answer and sends answers list', () async {
+    final repo = FakePauseRepository(initial: <Pause>[makeQuestion()]);
+    addTearDown(repo.dispose);
+
+    final container = ProviderContainer.test(
+      overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+    );
+
+    final sub = container.listen(pausesControllerProvider, (_, _) {});
+    addTearDown(sub.close);
+    await Future<void>.delayed(Duration.zero);
+
+    final submitted = await container
+        .read(pausesControllerProvider.notifier)
+        .submitAnswer(pauseId: 'pause-2', answer: ' x ');
+    expect(submitted, isTrue);
+    expect(
+      repo.recordedAnswers.single.request,
+      const AnswerPauseRequest(answers: <String>['x']),
+    );
+  });
 
   group('permission request', () {
     Pause makePermission({

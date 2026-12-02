@@ -22,7 +22,7 @@ void main() {
     final status = await healthCheck.check();
 
     expect(status.ok, isTrue);
-    expect(status.schemaVersion, 16);
+    expect(status.schemaVersion, 17);
     expect(status.error, isNull);
     expect(await readUserVersion(dbFile), status.schemaVersion);
   });

@@ -152,8 +152,14 @@ void main() {
     while (gateway.pendingForRun('run-int-1').isEmpty) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    final pauseId = gateway.pendingForRun('run-int-1').single.pauseId;
-    gateway.submitAnswer(pauseId: pauseId, answer: 'Yes');
+    final pending = gateway.pendingForRun('run-int-1').single;
+    expect(pending.questions, const [
+      Question(
+        question: 'Proceed with deployment?',
+        suggestions: ['Yes', 'No'],
+      ),
+    ]);
+    gateway.submitAnswer(pauseId: pending.pauseId, answer: 'Yes');
 
     final askResponse = await askFuture;
     final askResult = askResponse['result']! as Map<String, Object?>;

@@ -35,7 +35,7 @@ final class _PausedNode {
     required this.nodeId,
     required this.kind,
     this.question,
-    this.options = const <String>[],
+    this.questions = const <Question>[],
     this.pauseId,
     this.live = false,
     this.proposalNodeId,
@@ -49,11 +49,19 @@ final class _PausedNode {
   /// name written by F6–F10 checkpoints/events.
   factory fromJson(Object? json) {
     final map = json! as Map<Object?, Object?>;
+    final kind = PauseKind.fromName(map['kind']! as String);
+    final legacyQuestion = map['question'] as String?;
+    final rawQuestions = map['questions'] as List<Object?>?;
+    final questions = rawQuestions != null
+        ? [for (final e in rawQuestions) Question.fromJson(e! as JsonMap)]
+        : (kind == PauseKind.askHuman && legacyQuestion != null)
+        ? [Question(question: legacyQuestion)]
+        : const <Question>[];
     return _PausedNode(
       nodeId: map['nodeId']! as String,
-      kind: PauseKind.fromName(map['kind']! as String),
-      question: map['question'] as String?,
-      options: (map['options'] as List<Object?>?)?.cast<String>() ?? const [],
+      kind: kind,
+      question: legacyQuestion,
+      questions: questions,
       pauseId: map['pauseId'] as String?,
       live: map['live'] == true,
     );
@@ -65,7 +73,7 @@ final class _PausedNode {
   final String? proposalNodeId;
   final Object? proposal;
   final String? proposalSchema;
-  final List<String> options;
+  final List<Question> questions;
   final PermissionRequest? permissionRequest;
 
   /// Id of the pending gateway request of a live pause.
@@ -78,6 +86,8 @@ final class _PausedNode {
     'nodeId': nodeId,
     'kind': kind.name,
     if (question != null) 'question': question,
+    if (questions.isNotEmpty)
+      'questions': [for (final q in questions) q.toJson()],
     if (pauseId != null) 'pauseId': pauseId,
     if (live) 'live': true,
   };
@@ -1014,8 +1024,8 @@ final class GraphEngine implements RunCanceller {
           _PausedNode(
             nodeId: pause.nodeId,
             kind: pause.kind,
-            question: pause.question ?? pause.instructions,
-            options: pause.options,
+            question: pause.instructions,
+            questions: pause.questions,
             pauseId: pause.id,
           ),
       ],
@@ -1192,8 +1202,7 @@ final class GraphEngine implements RunCanceller {
           kind: request.permissionRequest == null
               ? PauseKind.askHuman
               : PauseKind.permissionRequest,
-          question: request.question,
-          options: request.options,
+          questions: request.questions,
           permissionRequest: request.permissionRequest,
           pauseId: request.pauseId,
           live: true,
@@ -1956,8 +1965,7 @@ final class GraphEngine implements RunCanceller {
             ? (instructions ?? node.question)
             : null,
         allowFeedback: allowFeedback,
-        question: node.kind == PauseKind.askHuman ? node.question : null,
-        options: node.options,
+        questions: node.questions,
         proposal: node.proposal,
         proposalSchema: node.proposal != null ? node.proposalSchema : null,
         proposalSource: node.proposal != null && node.proposalNodeId != null

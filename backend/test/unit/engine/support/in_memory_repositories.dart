@@ -480,6 +480,7 @@ final class InMemoryPauseRepository implements PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   }) async {
     final existing = pauses[id];
@@ -496,6 +497,7 @@ final class InMemoryPauseRepository implements PauseRepository {
       decision: decision,
       feedback: feedback,
       answer: answer,
+      answers: answers,
       editedProposal: editedProposal,
       answeredAt: answeredAt,
     );

@@ -234,7 +234,7 @@ class PausesController extends _$PausesController {
     return _submit(
       pauseId: pauseId,
       action: PauseSubmittingAction.answer,
-      request: AnswerPauseRequest(answer: answer.trim()),
+      request: AnswerPauseRequest(answers: <String>[answer.trim()]),
     );
   }
 
