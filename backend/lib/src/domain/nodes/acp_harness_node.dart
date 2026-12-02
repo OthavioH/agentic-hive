@@ -499,8 +499,8 @@ abstract base class AcpHarnessNode extends HarnessNode {
       }
     }
 
-    final effort = HarnessEffort.tryParse(config.effort)?.name;
-    if (effort == null) return;
+    final effort = config.effort?.trim() ?? '';
+    if (effort.isEmpty) return;
     // The levels depend on the model, so they come from the latest options.
     final levels = options
         .where((o) => o.category == reasoningLevelCategory)
@@ -510,27 +510,17 @@ abstract base class AcpHarnessNode extends HarnessNode {
       return;
     }
     final offered = <String>[for (final v in levels.values) v.value];
-    var chosen = effort;
     if (!offered.contains(effort)) {
-      if (effort != HarnessEffort.max.name) {
-        warn(
-          'Effort "$effort" is not offered (offered: ${offered.join(', ')}); '
-          'Effort ignored.',
-        );
-        return;
-      }
-      // shortcut: assumes the agent lists levels lowest to highest, revisit
-      // with real captures (#339).
-      chosen = offered.last;
       warn(
-        'Effort "$effort" is not offered; using the highest offered level '
-        '"$chosen".',
+        'Effort "$effort" is not offered (offered: ${offered.join(', ')}); '
+        'Effort ignored.',
       );
+      return;
     }
     await client.setConfigOption(
       sessionId: session.sessionId,
       configId: levels.id,
-      value: chosen,
+      value: effort,
     );
   }
 

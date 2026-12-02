@@ -42,6 +42,12 @@ final class BuildingBlocksTextFormatter {
     _fanOut5,
   ];
 
+  /// Note printed when any listed node type declares an `effort` field.
+  static const String effortNote =
+      "effort is the harness's own level name (for example low, xhigh, ultra), "
+      'sent to the harness unchanged; harnesses without an effort field '
+      'reject it.';
+
   /// Formats node types, listed agents and the count of omitted broken agents.
   String format({
     required List<NodeDescriptor> nodeTypes,
@@ -51,6 +57,10 @@ final class BuildingBlocksTextFormatter {
     final lines = <String>[
       'Node types (${nodeTypes.length}). $_legendTail',
       for (final node in nodeTypes) ..._nodeLines(node),
+      if (nodeTypes.any(
+        (node) => node.configFields.any((f) => f.name == 'effort'),
+      ))
+        effortNote,
       if (nodeTypes.any((node) => node.typeId == NodeTypeId.fanOut))
         ...fanOutNotes,
       if (agents.isEmpty)

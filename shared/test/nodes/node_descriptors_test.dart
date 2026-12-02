@@ -144,10 +144,19 @@ void main() {
       expect(defaultJson.containsKey('model'), isFalse);
       expect(defaultJson.containsKey('effort'), isFalse);
 
+      for (final effort in ['turbo', 'xhigh', 'ultra']) {
+        expect(
+          HarnessNodeConfig(
+            additionalInstructions: 'x',
+            effort: effort,
+          ).validate(),
+          isEmpty,
+        );
+      }
       expect(
         const HarnessNodeConfig(
           additionalInstructions: 'x',
-          effort: 'turbo',
+          effort: '-x',
         ).validate().map((i) => i.field),
         contains('effort'),
       );
@@ -224,8 +233,8 @@ void main() {
       final badFields = NodeDescriptors.claudeCode.validateConfig(const {
         'additionalInstructions': 'x',
         'fallback': [
-          {'harness': NodeTypeId.codex, 'model': '-p', 'effort': 'huge'},
-          {'harness': NodeTypeId.codex, 'model': ' -x'},
+          {'harness': NodeTypeId.codex, 'model': '-p', 'effort': '-x'},
+          {'harness': NodeTypeId.codex, 'model': ' -x', 'effort': 'huge'},
         ],
       });
       expect(badFields.map((i) => i.field), [
@@ -248,10 +257,6 @@ void main() {
         unsupportedEffort.first.message,
         'harness.gemini_cli does not support choosing an effort.',
       );
-    });
-
-    test('T-S6 harnessEffortIds mirrors HarnessEffort', () {
-      expect(harnessEffortIds, HarnessEffort.values.map((e) => e.name).toSet());
     });
 
     test('TerminalHarnessNodeConfig round-trips and validates', () {
@@ -664,7 +669,7 @@ void main() {
       );
       expect(
         fallbackFields.singleWhere((f) => f.name == 'effort').values,
-        harnessEffortIds,
+        isEmpty,
       );
     });
 
@@ -695,7 +700,7 @@ void main() {
         NodeDescriptors.antigravity,
       ]) {
         expect(_field(descriptor, 'model').values, isEmpty);
-        expect(_field(descriptor, 'effort').values, harnessEffortIds);
+        expect(_field(descriptor, 'effort').values, isEmpty);
         expect(descriptor.configFields.map((f) => f.name).toList(), [
           'agentId',
           'additionalInstructions',

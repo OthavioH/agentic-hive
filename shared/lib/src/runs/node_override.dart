@@ -1,5 +1,4 @@
 import 'package:agentic_hive_shared/src/json_fields.dart';
-import 'package:agentic_hive_shared/src/nodes/harness_effort.dart';
 import 'package:agentic_hive_shared/src/nodes/node_config_validation.dart';
 import 'package:agentic_hive_shared/src/nodes/node_descriptor.dart';
 import 'package:agentic_hive_shared/src/workflows/workflow.dart';
@@ -50,11 +49,11 @@ sealed class NodeOverride with _$NodeOverride {
         ),
       );
     }
-    if (!isBlank(effort) && !harnessEffortIds.contains(effort!.trim())) {
+    if (!isBlank(effort) && effort!.trim().startsWith('-')) {
       issues.add(
         NodeConfigIssue(
           field: '$field.effort',
-          message: 'Must be one of: ${harnessEffortIds.join(', ')}.',
+          message: 'Must not start with "-".',
         ),
       );
     }

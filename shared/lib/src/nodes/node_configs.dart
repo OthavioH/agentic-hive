@@ -1,5 +1,4 @@
 import 'package:agentic_hive_shared/src/json_fields.dart';
-import 'package:agentic_hive_shared/src/nodes/harness_effort.dart';
 import 'package:agentic_hive_shared/src/nodes/node_category.dart';
 import 'package:agentic_hive_shared/src/nodes/node_config_validation.dart';
 import 'package:agentic_hive_shared/src/nodes/node_type_change.dart';
@@ -63,11 +62,11 @@ sealed class HarnessNodeConfig with _$HarnessNodeConfig {
       field: 'timeoutSeconds',
       issues: issues,
     );
-    if (!isBlank(effort) && !harnessEffortIds.contains(effort)) {
+    if (!isBlank(effort) && effort!.trim().startsWith('-')) {
       issues.add(
-        NodeConfigIssue(
+        const NodeConfigIssue(
           field: 'effort',
-          message: 'Must be one of: ${harnessEffortIds.join(', ')}.',
+          message: 'Must not start with "-".',
         ),
       );
     }
@@ -253,11 +252,11 @@ sealed class FallbackEntry with _$FallbackEntry {
       );
     }
     if (!isBlank(effort)) {
-      if (!harnessEffortIds.contains(effort)) {
+      if (effort!.trim().startsWith('-')) {
         issues.add(
           NodeConfigIssue(
             field: '${prefix}effort',
-            message: 'Must be one of: ${harnessEffortIds.join(', ')}.',
+            message: 'Must not start with "-".',
           ),
         );
       } else if (validHarness &&

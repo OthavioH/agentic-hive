@@ -923,18 +923,26 @@ void main() {
       expect(result.failureOrNull?.message, contains('Offered models: none.'));
     });
 
-    test('max not offered uses the highest level and warns', () async {
+    test('an unoffered effort is ignored with a warning', () async {
       final result = await apply({'effort': 'max'});
 
       expect(result.isSuccess, isTrue);
-      expect(sent(), ['thought_level=high']);
-      expect(
-        stored('stderr'),
-        contains(
-          'Warning: Effort "max" is not offered; using the highest offered '
-          'level "high".',
-        ),
+      expect(exists('set_config.jsonl'), isFalse);
+      expect(stored('stderr'), contains('Effort "max" is not offered'));
+    });
+
+    test('a harness-specific level is sent unchanged', () async {
+      await apply(
+        {'effort': 'xhigh'},
+        scenario: {
+          'configOptions': [
+            _option('thought_level', ['low', 'xhigh']),
+          ],
+        },
       );
+
+      expect(sent(), ['thought_level=xhigh']);
+      expect(stored('stderr'), isNot(contains('Warning')));
     });
 
     test('max offered is sent without a warning', () async {
@@ -980,7 +988,7 @@ void main() {
 
     test('reads the levels again after setting the model', () async {
       await apply(
-        {'model': 'model-c', 'effort': 'max'},
+        {'model': 'model-c', 'effort': 'high'},
         scenario: {
           ..._modelScenario,
           'configOptions': [
