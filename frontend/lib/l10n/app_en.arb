@@ -2777,9 +2777,51 @@
   "@pausesSubmittingLabel": {
     "description": "Status/button label while a pause response is being submitted."
   },
-  "pausesAnswerRequiredError": "Please enter an answer before submitting.",
+  "pausesAnswerRequiredError": "Answer at least one question before submitting.",
   "@pausesAnswerRequiredError": {
-    "description": "Validation error shown when submitting a blank ask_human answer."
+    "description": "Validation error shown when submitting an ask_human pause with all answers blank."
+  },
+  "pausesQuestionLabel": "Question {index}",
+  "@pausesQuestionLabel": {
+    "description": "Heading label for a single ask_human question.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "pausesQuestionOfLabel": "Question {index} of {total}",
+  "@pausesQuestionOfLabel": {
+    "description": "Heading label for one question in a multi-question ask_human pause.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pausesQuestionFieldSemantic": "Question {index}: {question}",
+  "@pausesQuestionFieldSemantic": {
+    "description": "Accessibility label for an ask_human answer text field.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesSuggestionHint": "Fill answer for question {index}",
+  "@pausesSuggestionHint": {
+    "description": "Accessibility hint for an ask_human suggestion button.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
   },
   "pausesConflictMessage": "This pause was already resolved or cancelled.",
   "@pausesConflictMessage": {

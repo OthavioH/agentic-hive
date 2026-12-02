@@ -151,11 +151,25 @@ class PausesController extends _$PausesController {
     );
   }
 
-  /// Updates the saved answer draft for [pauseId].
-  void updateAnswerDraft(String pauseId, String answer) {
-    if (state.answerDraftFor(pauseId) == answer) return;
+  /// Updates the saved answer draft for [pauseId] at question [index].
+  void updateAnswerDraft(String pauseId, int index, String answer) {
+    if (state.answerDraftFor(pauseId, index) == answer) return;
+    final existing = state.answerDrafts[pauseId];
+    final nextList = existing == null
+        ? <String>[]
+        : List<String>.from(existing);
+    while (nextList.length <= index) {
+      nextList.add('');
+    }
+    nextList[index] = answer;
     state = state.copyWith(
-      answerDrafts: <String, String>{...state.answerDrafts, pauseId: answer},
+      answerDrafts: <String, List<String>>{
+        ...state.answerDrafts,
+        pauseId: nextList,
+      },
+      answerRequiredPauseId: state.answerRequiredPauseId == pauseId
+          ? () => null
+          : null,
     );
   }
 
@@ -229,12 +243,29 @@ class PausesController extends _$PausesController {
     );
   }
 
-  /// Submits a free-text [answer] for an `askHuman` pause.
-  Future<bool> submitAnswer({required String pauseId, required String answer}) {
+  /// Submits the saved answer drafts for an `askHuman` pause.
+  Future<bool> submitAnswer({required String pauseId}) {
+    final pause = state.pauses.asData?.value
+        .where((p) => p.id == pauseId)
+        .firstOrNull;
+    if (pause == null) return Future<bool>.value(false);
+
+    final answers = List<String>.generate(
+      pause.questions.length,
+      (i) => state.answerDraftFor(pauseId, i).trim(),
+    );
+    if (answers.every((a) => a.isEmpty)) {
+      state = state.copyWith(answerRequiredPauseId: () => pauseId);
+      return Future<bool>.value(false);
+    }
+
+    if (state.answerRequiredPauseId == pauseId) {
+      state = state.copyWith(answerRequiredPauseId: () => null);
+    }
     return _submit(
       pauseId: pauseId,
       action: PauseSubmittingAction.answer,
-      request: AnswerPauseRequest(answers: <String>[answer.trim()]),
+      request: AnswerPauseRequest(answers: answers),
     );
   }
 
@@ -282,8 +313,9 @@ class PausesController extends _$PausesController {
         final nextFeedbackDrafts = Map<String, String>.from(
           state.feedbackDrafts,
         )..remove(pauseId);
-        final nextAnswerDrafts = Map<String, String>.from(state.answerDrafts)
-          ..remove(pauseId);
+        final nextAnswerDrafts = Map<String, List<String>>.from(
+          state.answerDrafts,
+        )..remove(pauseId);
         final nextProposalDrafts = Map<String, String>.from(
           state.proposalDrafts,
         )..remove(pauseId);
@@ -295,6 +327,9 @@ class PausesController extends _$PausesController {
           submittingOptionId: () => null,
           feedbackDrafts: nextFeedbackDrafts,
           answerDrafts: nextAnswerDrafts,
+          answerRequiredPauseId: state.answerRequiredPauseId == pauseId
+              ? () => null
+              : null,
           proposalDrafts: nextProposalDrafts,
         );
         return true;
@@ -361,8 +396,9 @@ class PausesController extends _$PausesController {
         final nextFeedbackDrafts = Map<String, String>.from(
           state.feedbackDrafts,
         )..remove(pause.id);
-        final nextAnswerDrafts = Map<String, String>.from(state.answerDrafts)
-          ..remove(pause.id);
+        final nextAnswerDrafts = Map<String, List<String>>.from(
+          state.answerDrafts,
+        )..remove(pause.id);
         final nextProposalDrafts = Map<String, String>.from(
           state.proposalDrafts,
         )..remove(pause.id);
@@ -371,6 +407,9 @@ class PausesController extends _$PausesController {
           selectedPauseId: () => _resolveSelection(next, state.selectedPauseId),
           feedbackDrafts: nextFeedbackDrafts,
           answerDrafts: nextAnswerDrafts,
+          answerRequiredPauseId: state.answerRequiredPauseId == pause.id
+              ? () => null
+              : null,
           proposalDrafts: nextProposalDrafts,
           remoteResolvedNodeLabel: () => (!wasLocalSubmit && wasSelected)
               ? pause.nodeLabel

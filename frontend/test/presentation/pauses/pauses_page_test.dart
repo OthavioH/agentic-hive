@@ -9,6 +9,7 @@ import 'package:agentic_hive_frontend/presentation/pauses/pages/pauses_page.dart
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,6 +109,28 @@ void main() {
     ],
   );
 
+  Pause makeMultiQuestion({DateTime? createdAt}) => Pause(
+    id: 'pause-multi',
+    runId: 'run-100',
+    nodeId: 'node-ask-multi',
+    kind: PauseKind.askHuman,
+    status: PauseStatus.pending,
+    workflowName: 'Release Checklist',
+    nodeLabel: 'Confirm Details',
+    createdAt: createdAt ?? DateTime.utc(2026, 11, 21, 12),
+    questions: const <Question>[
+      Question(
+        question: 'Which database migration strategy should be used?',
+        suggestions: <String>['Blue-Green', 'Rolling'],
+      ),
+      Question(question: 'Any downtime window constraints?'),
+      Question(
+        question: 'Who should be notified on completion?',
+        suggestions: <String>['Ops channel', 'Release lead'],
+      ),
+    ],
+  );
+
   testWidgets('renders empty state when no pending pauses exist', (
     tester,
   ) async {
@@ -203,42 +226,329 @@ void main() {
     },
   );
 
+  testWidgets('ask_human suggestion pre-fills answer and validates blank', (
+    tester,
+  ) async {
+    configureDesktop(tester);
+    final repo = FakePauseRepository(initial: <Pause>[makeQuestion()]);
+    addTearDown(repo.dispose);
+
+    await pumpPausesPage(tester, repo);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('pauses_question_label_0')))
+          .data,
+      'Question 1',
+    );
+    expect(find.textContaining('of 1'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('pauses_answer_required_error')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Answer at least one question before submitting.'),
+      findsOneWidget,
+    );
+    expect(repo.recordedAnswers, isEmpty);
+
+    await tester.tap(find.byKey(const Key('pauses_suggestion_0_0')));
+    await tester.pumpAndSettle();
+    expect(repo.recordedAnswers, isEmpty);
+    expect(
+      tester
+          .widget<HiveTextField>(find.byKey(const Key('pauses_answer_field_0')))
+          .controller
+          ?.text,
+      'Blue-Green',
+    );
+    expect(find.byKey(const Key('pauses_answer_required_error')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('pauses_answer_field_0')),
+      'Blue-Green with canary',
+    );
+    await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
+    await tester.pumpAndSettle();
+
+    expect(repo.recordedAnswers.single.id, 'pause-question');
+    expect(repo.recordedAnswers.single.request.answers, const <String>[
+      'Blue-Green with canary',
+    ]);
+  });
+
   testWidgets(
-    'ask_human chip pre-fills answer without submitting and validates blank',
+    'ask_human multi-question isolates suggestions and submits ordered list',
     (tester) async {
       configureDesktop(tester);
+      final handle = tester.ensureSemantics();
+      final repo = FakePauseRepository(initial: <Pause>[makeMultiQuestion()]);
+      addTearDown(repo.dispose);
+
+      await pumpPausesPage(tester, repo);
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 3; i++) {
+        expect(find.byKey(Key('pauses_answer_field_$i')), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(Key('pauses_question_label_$i'))).data,
+          'Question ${i + 1} of 3',
+        );
+      }
+      expect(find.byKey(const Key('pauses_suggestion_1_0')), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('pauses_answer_field_0')),
+        'First answer',
+      );
+      await tester.tap(find.byKey(const Key('pauses_suggestion_2_1')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<HiveTextField>(
+              find.byKey(const Key('pauses_answer_field_0')),
+            )
+            .controller
+            ?.text,
+        'First answer',
+      );
+      expect(
+        tester
+            .widget<HiveTextField>(
+              find.byKey(const Key('pauses_answer_field_2')),
+            )
+            .controller
+            ?.text,
+        'Release lead',
+      );
+
+      await tester.tap(find.byKey(const Key('pauses_suggestion_2_0')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<HiveTextField>(
+              find.byKey(const Key('pauses_answer_field_2')),
+            )
+            .controller
+            ?.text,
+        'Ops channel',
+      );
+
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.ensureVisible(
+        find.byKey(const Key('pauses_submit_answer_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
+      await tester.pumpAndSettle();
+
+      expect(repo.recordedAnswers.single.id, 'pause-multi');
+      expect(repo.recordedAnswers.single.request.answers, const <String>[
+        'First answer',
+        '',
+        'Ops channel',
+      ]);
+      handle.dispose();
+    },
+  );
+
+  testWidgets('ask_human disables fields and suggestions while submitting', (
+    tester,
+  ) async {
+    configureDesktop(tester);
+    final completer = Completer<Result<Pause>>();
+    final repo = FakePauseRepository(initial: <Pause>[makeMultiQuestion()])
+      ..onAnswerPause = (_, _) => completer.future;
+    addTearDown(repo.dispose);
+
+    await pumpPausesPage(tester, repo);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('pauses_answer_field_0')),
+      'Draft',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('pauses_submit_answer_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
+    await tester.pump();
+
+    expect(find.text('Submitting...'), findsOneWidget);
+    final submitButton = tester.widget<HiveButton>(
+      find.byKey(const Key('pauses_submit_answer_button')),
+    );
+    expect(submitButton.loading, isTrue);
+    expect(submitButton.onPressed, isNull);
+
+    for (var i = 0; i < 3; i++) {
+      final field = tester.widget<HiveTextField>(
+        find.byKey(Key('pauses_answer_field_$i')),
+      );
+      expect(field.enabled, isFalse);
+    }
+    final suggestion = tester.widget<HiveSuggestionButton>(
+      find.byKey(const Key('pauses_suggestion_0_0')),
+    );
+    expect(suggestion.onPressed, isNull);
+  });
+
+  testWidgets(
+    'ask_human shows submit error banner and preserves drafts on failure',
+    (tester) async {
+      configureDesktop(tester);
+      final repo = FakePauseRepository(initial: <Pause>[makeMultiQuestion()])
+        ..onAnswerPause = (_, _) async =>
+            const FailureResult<Pause>(NetworkFailure('offline'));
+      addTearDown(repo.dispose);
+
+      await pumpPausesPage(tester, repo);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('pauses_answer_field_0')),
+        'Preserved draft',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('pauses_submit_answer_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('pauses_submit_error_banner')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<HiveTextField>(
+              find.byKey(const Key('pauses_answer_field_0')),
+            )
+            .controller
+            ?.text,
+        'Preserved draft',
+      );
+    },
+  );
+
+  testWidgets(
+    'ask_human exposes question semantics, hints, and live-region error',
+    (tester) async {
+      configureDesktop(tester);
+      final handle = tester.ensureSemantics();
       final repo = FakePauseRepository(initial: <Pause>[makeQuestion()]);
       addTearDown(repo.dispose);
 
       await pumpPausesPage(tester, repo);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
-      await tester.pumpAndSettle();
+      final fieldSemantics = tester.getSemantics(
+        find.descendant(
+          of: find.byKey(const Key('pauses_answer_field_0')),
+          matching: find.byType(TextField),
+        ),
+      );
       expect(
-        find.text('Please enter an answer before submitting.'),
-        findsOneWidget,
+        fieldSemantics.label,
+        contains(
+          'Question 1: Which database migration strategy should be used?',
+        ),
       );
-      expect(repo.recordedAnswers, isEmpty);
 
-      await tester.tap(find.text('Blue-Green'));
-      await tester.pumpAndSettle();
-      expect(repo.recordedAnswers, isEmpty);
-      expect(find.text('Blue-Green'), findsWidgets);
-
-      await tester.enterText(
-        find.byKey(const Key('pauses_answer_field')),
-        'Blue-Green with canary',
+      final suggestionSemantics = tester.getSemantics(
+        find.byKey(const Key('pauses_suggestion_0_0')),
       );
+      final suggestionData = suggestionSemantics.getSemanticsData();
+      expect(suggestionData.flagsCollection.isButton, isTrue);
+      expect(suggestionData.hint, 'Fill answer for question 1');
+
       await tester.tap(find.byKey(const Key('pauses_submit_answer_button')));
       await tester.pumpAndSettle();
 
-      expect(repo.recordedAnswers.single.id, 'pause-question');
-      expect(repo.recordedAnswers.single.request.answers, const <String>[
-        'Blue-Green with canary',
-      ]);
+      final errorSemantics = tester.getSemantics(
+        find.byKey(const Key('pauses_answer_required_error')),
+      );
+      expect(
+        errorSemantics.getSemanticsData().flagsCollection.isLiveRegion,
+        isTrue,
+      );
+      handle.dispose();
     },
   );
+
+  testWidgets('ask_human focuses in widget order and Enter keeps newline', (
+    tester,
+  ) async {
+    configureDesktop(tester);
+    final repo = FakePauseRepository(initial: <Pause>[makeMultiQuestion()]);
+    addTearDown(repo.dispose);
+
+    await pumpPausesPage(tester, repo);
+    await tester.pumpAndSettle();
+
+    final expectedKeys = <Key>[
+      const Key('pauses_suggestion_0_0'),
+      const Key('pauses_suggestion_0_1'),
+      const Key('pauses_answer_field_0'),
+      const Key('pauses_answer_field_1'),
+      const Key('pauses_suggestion_2_0'),
+      const Key('pauses_suggestion_2_1'),
+      const Key('pauses_answer_field_2'),
+      const Key('pauses_submit_answer_button'),
+    ];
+
+    bool hasDescendantFocus(Key key) {
+      final element = tester.element(find.byKey(key));
+      final focusNode = Focus.of(element, scopeOk: true);
+      return focusNode.hasFocus;
+    }
+
+    // Advance Tab until the first suggestion has focus.
+    for (var step = 0; step < 20; step++) {
+      if (hasDescendantFocus(expectedKeys.first)) break;
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(hasDescendantFocus(expectedKeys.first), isTrue);
+
+    for (var i = 1; i < expectedKeys.length; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(
+        hasDescendantFocus(expectedKeys[i]),
+        isTrue,
+        reason: 'Expected focus on ${expectedKeys[i]} at step $i',
+      );
+    }
+
+    // Focus field 0, enter multiline text, and send newline action -> no
+    // submit.
+    await tester.tap(find.byKey(const Key('pauses_answer_field_0')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('pauses_answer_field_0')),
+      'Line 1\nLine 2',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    await tester.pump();
+
+    expect(repo.recordedAnswers, isEmpty);
+    expect(
+      tester
+          .widget<HiveTextField>(find.byKey(const Key('pauses_answer_field_0')))
+          .controller
+          ?.text,
+      'Line 1\nLine 2',
+    );
+  });
 
   testWidgets('displays 409 conflict banner and auto-refreshes inbox', (
     tester,
@@ -333,7 +643,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const Key('pauses_answer_field')),
+        find.byKey(const Key('pauses_answer_field_0')),
         'Blue-Green migration',
       );
       await tester.tap(find.byKey(const Key('pause_list_item_pause-approval')));
