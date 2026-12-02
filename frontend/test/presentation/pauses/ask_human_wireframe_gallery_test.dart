@@ -142,6 +142,13 @@ void main() {
   }
 
   setUpAll(_loadFonts);
+  setUp(() {
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+  });
+  tearDown(() {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
+  });
 
   final themes = <String, ThemeData>{
     'dark': HiveTheme.dark(),
@@ -340,6 +347,75 @@ void main() {
           },
         );
       });
+
+      testWidgets('suggestion_focused_${themeEntry.key}_$dims', (tester) async {
+        await _capture(
+          tester,
+          id: 'suggestion_focused',
+          themeName: themeEntry.key,
+          theme: themeEntry.value,
+          size: size,
+          pauses: <Pause>[_askHumanPause(questions: oneQuestion)],
+          drive: (tester, _) async {
+            final labelFinder = find.descendant(
+              of: find.byKey(const Key('pauses_suggestion_0_0')),
+              matching: find.text('Blue-Green'),
+            );
+            for (var i = 0; i < 20; i++) {
+              if (Focus.of(tester.element(labelFinder)).hasPrimaryFocus) {
+                break;
+              }
+              await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+              await tester.pumpAndSettle();
+            }
+            expect(
+              Focus.of(tester.element(labelFinder)).hasPrimaryFocus,
+              isTrue,
+            );
+          },
+        );
+      });
+
+      testWidgets('suggestion_hovered_${themeEntry.key}_$dims', (tester) async {
+        await _capture(
+          tester,
+          id: 'suggestion_hovered',
+          themeName: themeEntry.key,
+          theme: themeEntry.value,
+          size: size,
+          pauses: <Pause>[_askHumanPause(questions: oneQuestion)],
+          drive: (tester, _) async {
+            final gesture = await tester.createGesture(
+              kind: ui.PointerDeviceKind.mouse,
+            );
+            await gesture.addPointer(location: Offset.zero);
+            addTearDown(gesture.removePointer);
+            await gesture.moveTo(
+              tester.getCenter(find.byKey(const Key('pauses_suggestion_0_1'))),
+            );
+            await tester.pumpAndSettle();
+          },
+        );
+      });
+
+      testWidgets('suggestion_pressed_${themeEntry.key}_$dims', (tester) async {
+        await _capture(
+          tester,
+          id: 'suggestion_pressed',
+          themeName: themeEntry.key,
+          theme: themeEntry.value,
+          size: size,
+          pauses: <Pause>[_askHumanPause(questions: oneQuestion)],
+          drive: (tester, _) async {
+            final gesture = await tester.startGesture(
+              tester.getCenter(find.byKey(const Key('pauses_suggestion_0_0'))),
+              kind: ui.PointerDeviceKind.mouse,
+            );
+            addTearDown(gesture.up);
+            await tester.pumpAndSettle();
+          },
+        );
+      });
     }
 
     testWidgets('large_text_${themeEntry.key}_960x700', (tester) async {
@@ -351,6 +427,26 @@ void main() {
         size: const Size(960, 700),
         pauses: <Pause>[_askHumanPause(questions: longSuggestions)],
         textScale: 2,
+      );
+    });
+
+    testWidgets('large_text_suggestions_${themeEntry.key}_960x700', (
+      tester,
+    ) async {
+      await _capture(
+        tester,
+        id: 'large_text_suggestions',
+        themeName: themeEntry.key,
+        theme: themeEntry.value,
+        size: const Size(960, 700),
+        pauses: <Pause>[_askHumanPause(questions: longSuggestions)],
+        textScale: 2,
+        drive: (tester, _) async {
+          await tester.ensureVisible(
+            find.byKey(const Key('pauses_suggestion_0_1')),
+          );
+          await tester.pumpAndSettle();
+        },
       );
     });
   }

@@ -499,11 +499,11 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
               key: Key('pauses_question_label_$i'),
               style: typography.label.copyWith(color: colors.onSurfaceMuted),
             ),
-            SizedBox(height: spacing.space1),
+            SizedBox(height: spacing.spaceHalf),
             if (question.question.trim().isNotEmpty) ...<Widget>[
               Text(
                 question.question,
-                style: typography.body.copyWith(color: colors.onSurface),
+                style: typography.labelLarge.copyWith(color: colors.onSurface),
               ),
               SizedBox(height: spacing.space2),
             ],
@@ -538,7 +538,7 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
               enabled: !isBusy,
               onChanged: (value) => widget.onAnswerDraftChanged(i, value),
             ),
-            SizedBox(height: spacing.space3),
+            SizedBox(height: i == total - 1 ? spacing.space3 : spacing.space5),
           ],
           Align(
             alignment: AlignmentDirectional.centerEnd,
