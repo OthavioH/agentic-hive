@@ -117,4 +117,37 @@ void main() {
     expect(r.isError, isTrue);
     expect((r.content.single as TextContent).text, 'bad');
   });
+
+  test('ask_human schema supports questions[] and legacy question/options with no top-level combinators', () async {
+    final tools = await connection.listTools();
+    final tool = tools.tools.singleWhere((t) => t.name == 'ask_human');
+    final schema = tool.inputSchema;
+
+    expect(schema.required, anyOf(isNull, isEmpty));
+    expect(schema.additionalProperties, isFalse);
+    final rawSchema = schema as Map<String, Object?>;
+    expect(rawSchema.containsKey('oneOf'), isFalse);
+    expect(rawSchema.containsKey('anyOf'), isFalse);
+
+    final props = schema.properties!;
+    expect(
+      props.keys,
+      containsAll(<String>['questions', 'question', 'options']),
+    );
+
+    final questionsSchema = props['questions']! as ListSchema;
+    expect(questionsSchema.minItems, 1);
+    expect(questionsSchema.maxItems, 10);
+
+    final itemSchema = questionsSchema.items! as ObjectSchema;
+    expect(itemSchema.required, <String>['question']);
+    expect(itemSchema.additionalProperties, isFalse);
+    expect(
+      itemSchema.properties!.keys,
+      containsAll(<String>['question', 'suggestions']),
+    );
+    final suggestionsSchema =
+        itemSchema.properties!['suggestions']! as ListSchema;
+    expect(suggestionsSchema.maxItems, 10);
+  });
 }

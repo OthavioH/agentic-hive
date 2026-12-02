@@ -27,7 +27,7 @@
         "y": 0.0
       },
       "config": {
-        "additionalInstructions": "Run the grill-with-docs process: read and follow ~/.agents/skills/grilling/SKILL.md and ~/.agents/skills/domain-modeling/SKILL.md (they cannot be invoked through the Skill tool here). Start from data.analysis of node analyze. Interview the human ONLY through the hive MCP tool ask_human: one round per call, a few questions per round, each with your recommended answer and why. Keep going until every branch of the decision tree is settled. As decisions settle, update GLOSSARY.md and write or supersede ADRs in docs/adrs following the domain-modeling skill and the root AGENTS.md; commit them on the current branch with Conventional Commit messages (docs: ...). Do not push and do not open a PR. If the human stops answering, says to stop, or leaves questions open, report failure with the open questions. On success report data.decisions (Markdown list of every decision), data.docs (files changed) and data.openQuestions (must be empty).",
+        "additionalInstructions": "Run the grill-with-docs process: read and follow ~/.agents/skills/grilling/SKILL.md and ~/.agents/skills/domain-modeling/SKILL.md (they cannot be invoked through the Skill tool here). Start from data.analysis of node analyze. Interview the human ONLY through the hive MCP tool ask_human, one round per call: send the whole frontier as one multi-question call (`questions`: up to 10 items, each `{question, suggestions}`), with your recommended answer and why in the question text and the recommended answer as the FIRST suggestion. Do not use the legacy question/options fields. A question answered `_(skipped)_` stays open: ask it again in a later round. Keep going until every branch of the decision tree is settled. As decisions settle, update GLOSSARY.md and write or supersede ADRs in docs/adrs following the domain-modeling skill and the root AGENTS.md; commit them on the current branch with Conventional Commit messages (docs: ...). Do not push and do not open a PR. If the human stops answering, says to stop, or leaves questions open, report failure with the open questions. On success report data.decisions (Markdown list of every decision), data.docs (files changed) and data.openQuestions (must be empty).",
         "extraArgs": [],
         "model": "claude-opus-5-5",
         "effort": "medium",
@@ -140,7 +140,7 @@
     }
   ],
   "createdAt": "2026-11-24T22:36:42.670275Z",
-  "updatedAt": "2026-11-24T22:36:42.670275Z",
+  "updatedAt": "2026-12-02T01:53:36.968801Z",
   "description": "From a feature request or bug report to a spec with tickets. Run input: the request in plain words. Start it in a NEW worktree based on development: ADRs and GLOSSARY.md changes from the grill are committed on that worktree's branch (no PR). Flow: analyze the app (Sonnet) → grill with docs through ask_human, one round at a time (Opus) → write and publish the spec issue (Opus) → propose tickets (Sonnet) → you approve or edit the ticket list → publish sub-issues with blocked-by links (Haiku). The run stops without a spec if the grill is not finished. Next: run Spec Implementation in this same worktree so the docs ship with the spec.",
   "entryNodeId": "analyze",
   "schemaVersion": 1

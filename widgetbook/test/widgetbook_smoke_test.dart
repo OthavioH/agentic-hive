@@ -71,6 +71,10 @@ const Map<String, String> _useCases = <String, String>{
   'With label and helper text':
       'Automatically install the skill for newly detected harnesses.',
   'Side by side · Default': 'Inspector',
+  'Long · Multi-line':
+      'Keep the legacy question/options shape as a one-question call so '
+      'existing prompts and skills keep working, and reject calls that send '
+      'both shapes.',
 };
 
 void main() {

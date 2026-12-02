@@ -1015,7 +1015,7 @@ void main() {
           runId: 'run-rc',
           nodeId: 'node-rc',
           attempt: 1,
-          question: 'Dangling question?',
+          questions: const [Question(question: 'Dangling question?')],
         );
 
         final submit = coordinator.submitMcpReport(

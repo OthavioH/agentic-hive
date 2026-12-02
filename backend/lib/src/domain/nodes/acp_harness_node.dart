@@ -15,7 +15,10 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 const String _askHumanNote =
     '## Questions\n'
     'Do not use native question tools; to ask the human, call `ask_human` on '
-    'the `hive` MCP server.';
+    'the `hive` MCP server. Send every question of a round in one call as '
+    '`questions: [{question, suggestions?}]` (1 to 10 questions, up to 10 '
+    'suggested answers each); `question`/`options` still works for a single '
+    'question.';
 
 /// How one ACP session ended: a typed `failure`, or the process result the
 /// `HarnessNode` template understands, with an optional `note` for its stderr.

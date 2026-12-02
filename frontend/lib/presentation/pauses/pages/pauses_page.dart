@@ -133,11 +133,8 @@ class PausesPage extends ConsumerWidget {
                               feedback: feedback,
                             ),
                           ),
-                          onSubmitAnswer: (answer) => unawaited(
-                            controller.submitAnswer(
-                              pauseId: selected.id,
-                              answer: answer,
-                            ),
+                          onSubmitAnswer: () => unawaited(
+                            controller.submitAnswer(pauseId: selected.id),
                           ),
                           onSelectPermissionOption: (optionId) => unawaited(
                             controller.submitPermissionOption(
@@ -147,8 +144,8 @@ class PausesPage extends ConsumerWidget {
                           ),
                           onFeedbackDraftChanged: (text) =>
                               controller.updateFeedbackDraft(selected.id, text),
-                          onAnswerDraftChanged: (text) =>
-                              controller.updateAnswerDraft(selected.id, text),
+                          onAnswerDraftChanged: (index, text) => controller
+                              .updateAnswerDraft(selected.id, index, text),
                           onStartProposalEdit: (initialText) => controller
                               .startProposalEdit(selected.id, initialText),
                           onProposalDraftChanged: (text) =>

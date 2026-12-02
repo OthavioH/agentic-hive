@@ -230,6 +230,7 @@ final class _FakePauseRepository implements PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   }) => throw UnimplementedError();
 
@@ -512,7 +513,7 @@ void main() {
         status: PauseStatus.pending,
         workflowName: wfDeploy.name,
         nodeLabel: 'Implement Fix',
-        question: 'Which branch?',
+        questions: const [Question(question: 'Which branch?')],
         createdAt: now.subtract(const Duration(minutes: 2)),
       ),
       Pause(

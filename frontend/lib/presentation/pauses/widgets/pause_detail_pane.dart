@@ -46,8 +46,8 @@ class PauseDetailPane extends StatefulWidget {
   /// Called when rejecting a `humanApproval` pause with optional feedback.
   final ValueChanged<String?> onReject;
 
-  /// Called when submitting an `askHuman` answer.
-  final ValueChanged<String> onSubmitAnswer;
+  /// Called when submitting `askHuman` answers.
+  final VoidCallback onSubmitAnswer;
 
   /// Called when selecting an offered option on a `permissionRequest` pause.
   final ValueChanged<String> onSelectPermissionOption;
@@ -56,8 +56,8 @@ class PauseDetailPane extends StatefulWidget {
   /// pause.
   final ValueChanged<String> onFeedbackDraftChanged;
 
-  /// Called when the user edits the answer draft for the selected pause.
-  final ValueChanged<String> onAnswerDraftChanged;
+  /// Called when the user edits an answer draft for the selected pause.
+  final void Function(int index, String text) onAnswerDraftChanged;
 
   /// Called when entering proposal edit mode with the seeded JSON text.
   final ValueChanged<String> onStartProposalEdit;
@@ -77,9 +77,23 @@ class PauseDetailPane extends StatefulWidget {
 
 class _PauseDetailPaneState extends State<PauseDetailPane> {
   late final TextEditingController _feedbackController;
-  late final TextEditingController _answerController;
+  late List<TextEditingController> _answerControllers;
   late final TextEditingController _proposalController;
-  String? _answerValidationError;
+
+  List<TextEditingController> _buildAnswerControllers() {
+    return List<TextEditingController>.generate(
+      widget.pause.questions.length,
+      (i) => TextEditingController(
+        text: widget.state.answerDraftFor(widget.pause.id, i),
+      ),
+    );
+  }
+
+  void _disposeAnswerControllers() {
+    for (final controller in _answerControllers) {
+      controller.dispose();
+    }
+  }
 
   @override
   void initState() {
@@ -87,9 +101,7 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
     _feedbackController = TextEditingController(
       text: widget.state.feedbackDraftFor(widget.pause.id),
     );
-    _answerController = TextEditingController(
-      text: widget.state.answerDraftFor(widget.pause.id),
-    );
+    _answerControllers = _buildAnswerControllers();
     _proposalController = TextEditingController(
       text: widget.state.proposalDraftFor(widget.pause.id) ?? '',
     );
@@ -100,51 +112,31 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pause.id != widget.pause.id) {
       final nextFeedback = widget.state.feedbackDraftFor(widget.pause.id);
-      final nextAnswer = widget.state.answerDraftFor(widget.pause.id);
       final nextProposal = widget.state.proposalDraftFor(widget.pause.id) ?? '';
       _feedbackController
         ..text = nextFeedback
         ..selection = TextSelection.collapsed(offset: nextFeedback.length);
-      _answerController
-        ..text = nextAnswer
-        ..selection = TextSelection.collapsed(offset: nextAnswer.length);
+      _disposeAnswerControllers();
+      _answerControllers = _buildAnswerControllers();
       _proposalController
         ..text = nextProposal
         ..selection = TextSelection.collapsed(offset: nextProposal.length);
-      _answerValidationError = null;
     }
   }
 
   @override
   void dispose() {
     _feedbackController.dispose();
-    _answerController.dispose();
+    _disposeAnswerControllers();
     _proposalController.dispose();
     super.dispose();
   }
 
-  void _selectOptionChip(String option) {
-    setState(() {
-      _answerController
-        ..text = option
-        ..selection = TextSelection.collapsed(offset: option.length);
-      _answerValidationError = null;
-    });
-    widget.onAnswerDraftChanged(option);
-  }
-
-  void _handleSubmitAnswer(AppLocalizations l10n) {
-    final text = _answerController.text.trim();
-    if (text.isEmpty) {
-      setState(() {
-        _answerValidationError = l10n.pausesAnswerRequiredError;
-      });
-      return;
-    }
-    setState(() {
-      _answerValidationError = null;
-    });
-    widget.onSubmitAnswer(text);
+  void _selectSuggestion(int index, String text) {
+    _answerControllers[index]
+      ..text = text
+      ..selection = TextSelection.collapsed(offset: text.length);
+    widget.onAnswerDraftChanged(index, text);
   }
 
   @override
@@ -490,65 +482,90 @@ class _PauseDetailPaneState extends State<PauseDetailPane> {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final isBusy = widget.state.isSubmitting;
-    final question = pause.question;
+    final questions = pause.questions;
+    final total = questions.length;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (question != null && question.trim().isNotEmpty) ...<Widget>[
-          Text(
-            question,
-            style: typography.body.copyWith(color: colors.onSurface),
-          ),
-          SizedBox(height: spacing.space3),
-        ],
-        if (pause.options.isNotEmpty) ...<Widget>[
-          Wrap(
-            spacing: spacing.space1,
-            runSpacing: spacing.space1,
-            children: <Widget>[
-              for (final option in pause.options)
-                HiveFilterChip(
-                  label: option,
-                  selected: _answerController.text == option,
-                  onSelected: isBusy ? null : (_) => _selectOptionChip(option),
-                ),
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final (i, question) in questions.indexed) ...<Widget>[
+            Text(
+              total == 1
+                  ? l10n.pausesQuestionLabel(1)
+                  : l10n.pausesQuestionOfLabel(i + 1, total),
+              key: Key('pauses_question_label_$i'),
+              style: typography.label.copyWith(color: colors.onSurfaceMuted),
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            if (question.question.trim().isNotEmpty) ...<Widget>[
+              Text(
+                question.question,
+                style: typography.labelLarge.copyWith(color: colors.onSurface),
+              ),
+              SizedBox(height: spacing.space2),
             ],
+            if (question.suggestions.isNotEmpty) ...<Widget>[
+              Wrap(
+                spacing: spacing.space1,
+                runSpacing: spacing.space1,
+                children: <Widget>[
+                  for (final (j, suggestion) in question.suggestions.indexed)
+                    HiveSuggestionButton(
+                      key: Key('pauses_suggestion_${i}_$j'),
+                      label: suggestion,
+                      semanticHint: l10n.pausesSuggestionHint(i + 1),
+                      onPressed: isBusy
+                          ? null
+                          : () => _selectSuggestion(i, suggestion),
+                    ),
+                ],
+              ),
+              SizedBox(height: spacing.space2),
+            ],
+            HiveTextField(
+              key: Key('pauses_answer_field_$i'),
+              label: l10n.pausesAnswerLabel,
+              semanticLabel: l10n.pausesQuestionFieldSemantic(
+                i + 1,
+                question.question,
+              ),
+              hintText: l10n.pausesAnswerHint,
+              controller: _answerControllers[i],
+              multiline: true,
+              enabled: !isBusy,
+              onChanged: (value) => widget.onAnswerDraftChanged(i, value),
+            ),
+            SizedBox(height: i == total - 1 ? spacing.space3 : spacing.space5),
+          ],
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: HiveButton(
+              key: const Key('pauses_submit_answer_button'),
+              label:
+                  widget.state.submittingAction == PauseSubmittingAction.answer
+                  ? l10n.pausesSubmittingLabel
+                  : l10n.pausesSubmitAnswerAction,
+              loading:
+                  widget.state.submittingAction == PauseSubmittingAction.answer,
+              onPressed: isBusy ? null : widget.onSubmitAnswer,
+            ),
           ),
-          SizedBox(height: spacing.space2),
+          if (widget.state.showsAnswerRequiredError(pause.id)) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            Semantics(
+              liveRegion: true,
+              child: HiveFieldMessage(
+                key: const Key('pauses_answer_required_error'),
+                text: l10n.pausesAnswerRequiredError,
+                isError: true,
+              ),
+            ),
+          ],
         ],
-        HiveTextField(
-          key: const Key('pauses_answer_field'),
-          label: l10n.pausesAnswerLabel,
-          hintText: l10n.pausesAnswerHint,
-          controller: _answerController,
-          multiline: true,
-          enabled: !isBusy,
-          errorText: _answerValidationError,
-          onChanged: (value) {
-            widget.onAnswerDraftChanged(value);
-            if (_answerValidationError != null) {
-              setState(() => _answerValidationError = null);
-            } else {
-              setState(() {});
-            }
-          },
-        ),
-        SizedBox(height: spacing.space3),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: HiveButton(
-            key: const Key('pauses_submit_answer_button'),
-            label: widget.state.submittingAction == PauseSubmittingAction.answer
-                ? l10n.pausesSubmittingLabel
-                : l10n.pausesSubmitAnswerAction,
-            loading:
-                widget.state.submittingAction == PauseSubmittingAction.answer,
-            onPressed: isBusy ? null : () => _handleSubmitAnswer(l10n),
-          ),
-        ),
-      ],
+      ),
     );
   }
 

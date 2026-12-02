@@ -25,5 +25,19 @@ void main() {
       expect(PauseKind.askHuman.label(l10n), 'Question');
       expect(PauseKind.askHuman.badgeTone, HiveBadgeTone.info);
     });
+
+    test('ask_human multi-question copy is localized', () {
+      expect(
+        l10n.pausesAnswerRequiredError,
+        'Answer at least one question before submitting.',
+      );
+      expect(l10n.pausesQuestionLabel(1), 'Question 1');
+      expect(l10n.pausesQuestionOfLabel(2, 3), 'Question 2 of 3');
+      expect(
+        l10n.pausesQuestionFieldSemantic(1, 'Target?'),
+        'Question 1: Target?',
+      );
+      expect(l10n.pausesSuggestionHint(2), 'Fill answer for question 2');
+    });
   });
 }

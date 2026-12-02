@@ -262,7 +262,11 @@ final class RepositoryOverviewRepository implements OverviewRepository {
   }
 
   static String _pausePrompt(Pause pause) {
-    for (final candidate in [pause.question, pause.instructions, pause.title]) {
+    for (final candidate in [
+      pause.questions.firstOrNull?.question,
+      pause.instructions,
+      pause.title,
+    ]) {
       if (candidate != null && candidate.trim().isNotEmpty) {
         return candidate;
       }

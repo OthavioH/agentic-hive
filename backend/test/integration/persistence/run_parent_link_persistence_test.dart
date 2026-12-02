@@ -53,6 +53,8 @@ void main() {
           node_id TEXT NOT NULL,
           kind TEXT NOT NULL,
           question TEXT NOT NULL,
+          options_json TEXT NOT NULL DEFAULT '[]',
+          answer TEXT,
           status TEXT NOT NULL,
           created_at TEXT NOT NULL
         )
@@ -91,7 +93,7 @@ void main() {
 
       final repo = DriftRunRepository(db);
       final oldRun = (await repo.getById('r-old')).valueOrNull!;
-      expect(await readUserVersion(dbFile), 16);
+      expect(await readUserVersion(dbFile), 17);
       expect(oldRun.parentRunId, isNull);
       expect(oldRun.parentNodeId, isNull);
       expect(oldRun.childIndex, isNull);

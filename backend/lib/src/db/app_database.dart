@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/util/ids.dart';
@@ -339,10 +340,12 @@ class Pauses extends Table {
   /// Whether free-form feedback is allowed for `humanApproval` pauses.
   BoolColumn get allowFeedback => boolean().withDefault(const Constant(true))();
 
-  /// Question text for `askHuman` pauses.
+  /// Legacy question text for `askHuman` pauses (superseded in v17 by
+  /// [questionsJson]).
   TextColumn get question => text().nullable()();
 
-  /// JSON-encoded list of suggested answer options for `askHuman` pauses.
+  /// Legacy JSON-encoded list of suggested answer options for `askHuman` pauses
+  /// (superseded in v17 by [questionsJson]).
   TextColumn get optionsJson => text()();
 
   /// Approval decision (`approved` or `rejected`) when answered.
@@ -351,7 +354,8 @@ class Pauses extends Table {
   /// Optional reviewer feedback when answered.
   TextColumn get feedback => text().nullable()();
 
-  /// Free-text answer for `askHuman` when answered.
+  /// Chosen option id of an answered `permissionRequest` pause (also legacy
+  /// `askHuman` answer, superseded in v17 by [answersJson]).
   TextColumn get answer => text().nullable()();
 
   /// JSON-encoded original proposal value read from the source node.
@@ -374,6 +378,12 @@ class Pauses extends Table {
 
   /// JSON-encoded `PermissionRequest` of a `permissionRequest` pause.
   TextColumn get permissionRequestJson => text().nullable()();
+
+  /// JSON-encoded ordered `Question` list of an `askHuman` pause.
+  TextColumn get questionsJson => text().nullable()();
+
+  /// JSON-encoded ordered answers of an answered `askHuman` pause.
+  TextColumn get answersJson => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -409,7 +419,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -513,6 +523,13 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(pauses, pauses.permissionRequestJson);
         }
       }
+      if (from < 17) {
+        if (from >= 6) {
+          await m.addColumn(pauses, pauses.questionsJson);
+          await m.addColumn(pauses, pauses.answersJson);
+          await _migrateAskHumanQuestions();
+        }
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -555,6 +572,39 @@ class AppDatabase extends _$AppDatabase {
         'UPDATE runs SET workspace_id = ? WHERE workspace_path = ?',
         variables: [Variable<String>(id), Variable<String>(path)],
         updates: {runs},
+      );
+    }
+  }
+
+  /// Migration 16 to 17: moves legacy single-question `askHuman` rows into
+  /// `questions_json` and `answers_json`.
+  Future<void> _migrateAskHumanQuestions() async {
+    final rows = await customSelect(
+      'SELECT id, question, options_json, answer '
+      "FROM pauses WHERE kind = 'askHuman'",
+    ).get();
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final question = row.readNullable<String>('question');
+      final optionsJson = row.read<String>('options_json');
+      final answer = row.readNullable<String>('answer');
+      final questions = question == null
+          ? <Map<String, Object?>>[]
+          : <Map<String, Object?>>[
+              <String, Object?>{
+                'question': question,
+                'suggestions': jsonDecode(optionsJson),
+              },
+            ];
+      final answers = answer == null ? null : <String>[answer];
+      await customUpdate(
+        'UPDATE pauses SET questions_json = ?, answers_json = ? WHERE id = ?',
+        variables: [
+          Variable<String>(jsonEncode(questions)),
+          Variable<String>(answers == null ? null : jsonEncode(answers)),
+          Variable<String>(id),
+        ],
+        updates: {pauses},
       );
     }
   }
