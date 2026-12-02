@@ -1,15 +1,15 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
-import 'package:agentic_hive_frontend/data/workspace/workspace_tree_changes_providers.dart';
 import 'package:agentic_hive_frontend/domain/pauses/pause_event.dart';
 import 'package:agentic_hive_frontend/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_repository.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
-import 'package:agentic_hive_frontend/domain/workspace/workspace_tree_changes_source.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,15 +116,83 @@ final class _FakePauseRepo implements PauseRepository {
   Stream<int> watchPendingPausesCount() => const Stream<int>.empty();
 }
 
-final class _FakeChangesSource implements WorkspaceTreeChangesSource {
-  final StreamController<WorkspaceTreeChange> controller =
-      StreamController<WorkspaceTreeChange>.broadcast();
+const _okStatus = StatusResponse(
+  status: BackendStatus.ok,
+  version: '0.1.0',
+  uptimeSeconds: 10,
+  dataDir: '/tmp/hive',
+  database: DatabaseStatus(ok: true, schemaVersion: 1),
+);
+
+final class _FakeWebSocketSession implements BackendWebSocketSession {
+  final StreamController<WsEnvelope> _messages =
+      StreamController<WsEnvelope>.broadcast();
+  final Completer<void> _done = Completer<void>();
 
   @override
-  Stream<WorkspaceTreeChange> get changes => controller.stream;
+  ServerHelloPayload get serverHello => const ServerHelloPayload(
+    serverVersion: '0.1.0',
+    protocolVersion: wsProtocolVersion,
+  );
 
-  void emit(WorkspaceTreeChange change) => controller.add(change);
+  @override
+  Stream<WsEnvelope> get messages => _messages.stream;
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  bool get isClosed => _done.isCompleted;
+
+  void push(WsEnvelope envelope) => _messages.add(envelope);
+
+  @override
+  Future<Result<void>> send(WsEnvelope envelope) async => const Success(null);
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    if (!_messages.isClosed) unawaited(_messages.close());
+    if (!_done.isCompleted) _done.complete();
+  }
 }
+
+final class _FakeBackendConnection extends BackendConnection {
+  new(this._session);
+
+  BackendWebSocketSession _session;
+
+  @override
+  BackendConnectionState build() =>
+      BackendConnected(session: _session, status: _okStatus);
+
+  void reconnectWith(BackendWebSocketSession session) {
+    _session = session;
+    state = BackendConnected(session: session, status: _okStatus);
+  }
+}
+
+WsEnvelope _runEnvelope(RunEventType type) => WsEnvelope(
+  type: WsMessageType.runEvent,
+  id: 'e',
+  payload: RunEventPayload(
+    event: RunEvent(
+      id: 'ev',
+      runId: 'run-1',
+      sequence: 1,
+      type: type,
+      createdAt: DateTime.utc(2026, 11, 22, 11, 55),
+    ),
+  ).toJson(),
+);
+
+WsEnvelope _pauseEnvelope() =>
+    const WsEnvelope(type: WsMessageType.pauseCreated, id: 'e');
+
+WsEnvelope _workspacesChangedEnvelope() =>
+    const WsEnvelope(type: WsMessageType.workspacesChanged, id: 'e');
+
+WsEnvelope _worktreesChangedEnvelope() =>
+    const WsEnvelope(type: WsMessageType.worktreesChanged, id: 'e');
 
 RunSummary _makeRun({
   required String id,
@@ -154,15 +222,17 @@ void main() {
   late _FakeSelectionStore selectionStore;
   late _FakeRunsRepo runsRepo;
   late _FakePauseRepo pauseRepo;
-  late _FakeChangesSource changes;
+  late _FakeWebSocketSession session;
+  late _FakeBackendConnection connection;
 
   setUp(() {
     workspaceRepo = FakeWorkspaceRepository();
     selectionStore = _FakeSelectionStore();
     runsRepo = _FakeRunsRepo();
     pauseRepo = _FakePauseRepo();
-    changes = _FakeChangesSource();
-    addTearDown(changes.controller.close);
+    session = _FakeWebSocketSession();
+    connection = _FakeBackendConnection(session);
+    addTearDown(session.close);
   });
 
   ProviderContainer createContainer() {
@@ -173,7 +243,7 @@ void main() {
         runRepositoryProvider.overrideWithValue(runsRepo),
         pauseRepositoryProvider.overrideWithValue(pauseRepo),
         sideRailTreeClockProvider.overrideWithValue(() => fixedNow),
-        workspaceTreeChangesSourceProvider.overrideWithValue(changes),
+        backendConnectionProvider.overrideWith(() => connection),
         sideRailTreeDebounceProvider.overrideWithValue(Duration.zero),
       ],
     );
@@ -386,7 +456,7 @@ void main() {
           createdAt: startedAt,
         ),
       ];
-      changes.emit(WorkspaceTreeChange.pause);
+      session.push(_pauseEnvelope());
       await pumpEventQueue();
 
       final tree = current(container);
@@ -425,7 +495,7 @@ void main() {
           worktreePath: '/tmp/ws-1',
         ),
       ];
-      changes.emit(WorkspaceTreeChange.run);
+      session.push(_runEnvelope(RunEventType.runSucceeded));
       await pumpEventQueue();
 
       final node = current(container).workspaces.single;
@@ -451,7 +521,7 @@ void main() {
           branch: 'feat',
         ),
       ];
-      changes.emit(WorkspaceTreeChange.worktree);
+      session.push(_worktreesChangedEnvelope());
       await pumpEventQueue();
       expect(
         current(container).workspaces.single.worktrees
@@ -460,7 +530,7 @@ void main() {
       );
 
       workspaceRepo.worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
-      changes.emit(WorkspaceTreeChange.worktree);
+      session.push(_worktreesChangedEnvelope());
       await pumpEventQueue();
       expect(current(container).workspaces.single.worktrees, hasLength(1));
     });
@@ -473,7 +543,7 @@ void main() {
         makeWorkspace(name: 'Renamed'),
         makeWorkspace(id: 'ws-2', name: 'Docs', isGit: false),
       ];
-      changes.emit(WorkspaceTreeChange.workspace);
+      session.push(_workspacesChangedEnvelope());
       await pumpEventQueue();
 
       final tree = current(container);
@@ -491,7 +561,9 @@ void main() {
         _makeRun(id: 'late', workspaceId: 'ws-1', startedAt: startedAt),
       ];
 
-      changes.emit(WorkspaceTreeChange.resync);
+      final nextSession = _FakeWebSocketSession();
+      addTearDown(nextSession.close);
+      connection.reconnectWith(nextSession);
       await pumpEventQueue();
 
       expect(
@@ -507,7 +579,7 @@ void main() {
           .read(sideRailTreeControllerProvider.notifier)
           .toggleWorkspaceExpanded('ws-1');
 
-      changes.emit(WorkspaceTreeChange.run);
+      session.push(_runEnvelope(RunEventType.runStarted));
       await pumpEventQueue();
 
       expect(current(container).workspaces.single.expanded, isFalse);
@@ -518,11 +590,11 @@ void main() {
       final container = await loaded();
       final before = runsRepo.listCalls;
 
-      changes
-        ..emit(WorkspaceTreeChange.run)
-        ..emit(WorkspaceTreeChange.run)
-        ..emit(WorkspaceTreeChange.pause)
-        ..emit(WorkspaceTreeChange.run);
+      session
+        ..push(_runEnvelope(RunEventType.runStarted))
+        ..push(_runEnvelope(RunEventType.runResumed))
+        ..push(_pauseEnvelope())
+        ..push(_runEnvelope(RunEventType.runSucceeded));
       await pumpEventQueue();
 
       expect(runsRepo.listCalls - before, before);
@@ -537,11 +609,11 @@ void main() {
       final gate = Completer<void>();
       workspaceRepo.listWorkspacesGate = gate;
 
-      changes.emit(WorkspaceTreeChange.run);
+      session.push(_runEnvelope(RunEventType.runStarted));
       await pumpEventQueue();
-      changes
-        ..emit(WorkspaceTreeChange.run)
-        ..emit(WorkspaceTreeChange.pause);
+      session
+        ..push(_runEnvelope(RunEventType.runResumed))
+        ..push(_pauseEnvelope());
       await pumpEventQueue();
       workspaceRepo.listWorkspacesGate = null;
       gate.complete();
@@ -557,17 +629,199 @@ void main() {
       final container = await loaded();
 
       runsRepo.listFailure = const NetworkFailure('offline');
-      changes.emit(WorkspaceTreeChange.run);
+      session.push(_runEnvelope(RunEventType.runStarted));
       await pumpEventQueue();
       var tree = current(container);
       expect(tree.workspaces, hasLength(1));
       expect(tree.refreshFailure, isA<NetworkFailure>());
 
       runsRepo.listFailure = null;
-      changes.emit(WorkspaceTreeChange.run);
+      session.push(_runEnvelope(RunEventType.runSucceeded));
       await pumpEventQueue();
       tree = current(container);
       expect(tree.refreshFailure, isNull);
+    });
+
+    test('a change that arrives several pumps after the tree opens still '
+        'reloads it', () async {
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      final container = await loaded();
+
+      for (var i = 0; i < 5; i++) {
+        await pumpEventQueue();
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      // 1. run.started
+      var beforeCalls = runsRepo.listCalls;
+      runsRepo.runs = <RunSummary>[
+        _makeRun(
+          id: 'run-late',
+          workspaceId: 'ws-1',
+          startedAt: startedAt,
+          worktreePath: '/tmp/ws-1',
+        ),
+      ];
+      session.push(_runEnvelope(RunEventType.runStarted));
+      await pumpEventQueue();
+      expect(runsRepo.listCalls, greaterThan(beforeCalls));
+      expect(
+        current(container).workspaces.single.worktrees.single.activeRuns
+            .map((r) => r.id),
+        <String>['run-late'],
+      );
+
+      // 2. worktrees.changed
+      beforeCalls = runsRepo.listCalls;
+      workspaceRepo.worktreesByWorkspaceId['ws-1'] = <Worktree>[
+        makeWorktree(),
+        makeWorktree(
+          id: 'feat-late',
+          name: 'feat-late',
+          path: '/data/worktrees/ws-1/feat-late',
+          isPrimary: false,
+          branch: 'feat/late',
+        ),
+      ];
+      session.push(_worktreesChangedEnvelope());
+      await pumpEventQueue();
+      expect(runsRepo.listCalls, greaterThan(beforeCalls));
+      expect(
+        current(container).workspaces.single.worktrees
+            .map((w) => w.worktree.id),
+        <String>['primary', 'feat-late'],
+      );
+
+      // 3. workspaces.changed
+      beforeCalls = runsRepo.listCalls;
+      workspaceRepo.workspaces = <Workspace>[
+        makeWorkspace(name: 'Renamed Late'),
+      ];
+      session.push(_workspacesChangedEnvelope());
+      await pumpEventQueue();
+      expect(runsRepo.listCalls, greaterThan(beforeCalls));
+      expect(
+        current(container).workspaces.single.workspace.name,
+        'Renamed Late',
+      );
+
+      // 4. reconnect / resync
+      beforeCalls = runsRepo.listCalls;
+      runsRepo.runs = <RunSummary>[
+        _makeRun(
+          id: 'run-late',
+          workspaceId: 'ws-1',
+          startedAt: startedAt,
+          worktreePath: '/tmp/ws-1',
+        ),
+        _makeRun(
+          id: 'run-resync',
+          workspaceId: 'ws-1',
+          startedAt: startedAt,
+          worktreePath: '/tmp/ws-1',
+        ),
+      ];
+      final nextSession = _FakeWebSocketSession();
+      addTearDown(nextSession.close);
+      connection.reconnectWith(nextSession);
+      await pumpEventQueue();
+      expect(runsRepo.listCalls, greaterThan(beforeCalls));
+      expect(
+        current(container).workspaces.single.worktrees.first.activeRuns
+            .map((r) => r.id),
+        contains('run-resync'),
+      );
+    });
+
+    test('a live reload keeps expansion and never returns to '
+        'AsyncLoading', () async {
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      runsRepo.runs = <RunSummary>[
+        for (var i = 0; i < 4; i++)
+          _makeRun(
+            id: 'active-$i',
+            workspaceId: 'ws-1',
+            startedAt: startedAt,
+            worktreePath: '/tmp/ws-1',
+          ),
+        for (var i = 0; i < 4; i++)
+          _makeRun(
+            id: 'recent-$i',
+            workspaceId: 'ws-1',
+            status: RunStatus.succeeded,
+            startedAt: DateTime.utc(2026, 11, 22, 10 - i),
+            finishedAt: DateTime.utc(2026, 11, 22, 11 - i),
+            worktreePath: '/tmp/ws-1',
+          ),
+      ];
+      final container = await loaded();
+      final singleLoadCalls = runsRepo.listCalls;
+
+      final seen = <AsyncValue<SideRailTreeState>>[];
+      final sub = container.listen(
+        sideRailTreeControllerProvider,
+        (_, next) => seen.add(next),
+      );
+      addTearDown(sub.close);
+
+      final notifier = container.read(sideRailTreeControllerProvider.notifier)
+        ..toggleWorkspaceExpanded('ws-1')
+        ..toggleWorktreeExpanded('ws-1', 'primary')
+        ..toggleShowAllActive('ws-1', 'primary')
+        ..toggleShowAllRecent('ws-1', 'primary');
+
+      session.push(_runEnvelope(RunEventType.runStarted));
+      await pumpEventQueue();
+
+      workspaceRepo.workspaces = <Workspace>[makeWorkspace(name: 'Updated')];
+      session.push(_workspacesChangedEnvelope());
+      await pumpEventQueue();
+
+      final nextSession = _FakeWebSocketSession();
+      addTearDown(nextSession.close);
+      connection.reconnectWith(nextSession);
+      await pumpEventQueue();
+
+      notifier.selectGlobal();
+      await pumpEventQueue();
+      await notifier.selectWorkspace('ws-1');
+      await pumpEventQueue();
+
+      final beforeRefreshCalls = runsRepo.listCalls;
+      await notifier.refresh();
+      await pumpEventQueue();
+      // refresh() does one load's worth of listCalls, no duplicate reload.
+      expect(runsRepo.listCalls - beforeRefreshCalls, singleLoadCalls);
+
+      expect(seen, isNotEmpty);
+      expect(seen.every((s) => s is AsyncData<SideRailTreeState>), isTrue);
+
+      final tree = current(container);
+      expect(tree.workspaces.single.expanded, isFalse);
+      final wt = tree.workspaces.single.worktrees.single;
+      expect(wt.expanded, isFalse);
+      expect(wt.showAllActive, isTrue);
+      expect(wt.showAllRecent, isTrue);
+    });
+
+    test('a registry refresh failure keeps the rows and reports '
+        'refreshFailure', () async {
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      final container = await loaded();
+
+      workspaceRepo.listWorkspacesFailure = const NetworkFailure('offline');
+      session.push(_workspacesChangedEnvelope());
+      await pumpEventQueue();
+
+      final tree = current(container);
+      expect(tree.workspaces, hasLength(1));
+      expect(tree.refreshFailure, isA<NetworkFailure>());
     });
   });
 
