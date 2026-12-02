@@ -231,6 +231,7 @@ final class NewWorktreePreparer extends RunTargetPreparer {
       return;
     }
     await worktrees.removeUnfinished(
+      workspaceId: workspace.id,
       workspaceRoot: workspace.rootPath,
       path: worktreePath,
       branch: prepared.worktreeBranch,

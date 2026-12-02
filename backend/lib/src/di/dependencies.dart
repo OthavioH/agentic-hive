@@ -520,6 +520,7 @@ Future<void> registerDependencies(
         git: di<GitClient>(),
         activeRuns: di<ActiveRunLookup>(),
         worktreesDir: config.worktreesDir,
+        events: di<WorkspaceEvents>(),
         pathContext: platformPaths.context,
       ),
       dependsOn: [ActiveRunLookup],
@@ -528,7 +529,6 @@ Future<void> registerDependencies(
       () => WorktreesHandler(
         workspaces: di<WorkspaceService>(),
         worktrees: di<WorktreeService>(),
-        events: di<WorkspaceEvents>(),
       ),
       dependsOn: [WorkspaceService, WorktreeService],
     )

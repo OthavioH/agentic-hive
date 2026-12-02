@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../../shelf/support.dart';
+import 'recording_workspace_events.dart';
 
 final class _FakeLookup implements ActiveRunLookup {
   Set<String> folders = {};
@@ -106,6 +107,7 @@ void main() {
   late Directory root;
   late Directory repo;
   late _FakeLookup lookup;
+  late RecordingWorkspaceEvents events;
   late WorktreeService service;
 
   final workspace = Workspace(
@@ -125,10 +127,12 @@ void main() {
     await _git(repo.path, ['add', '.']);
     await _git(repo.path, ['commit', '-m', 'init']);
     lookup = _FakeLookup();
+    events = RecordingWorkspaceEvents();
     service = WorktreeService(
       git: const GitClient(IoProcessRunner()),
       activeRuns: lookup,
       worktreesDir: p.join(root.path, 'worktrees'),
+      events: events,
     );
   });
 
@@ -797,6 +801,7 @@ void main() {
       )).valueOrNull!;
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: created.path,
         branch: 'uf/del',
@@ -815,6 +820,7 @@ void main() {
       )).valueOrNull!;
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: created.path,
         branch: 'uf/keep',
@@ -839,6 +845,7 @@ void main() {
       await _git(created.path, ['commit', '-m', 'own commit']);
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: created.path,
         branch: 'uf/commit',
@@ -858,6 +865,7 @@ void main() {
       );
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: missingPath,
         branch: 'uf/missing',
@@ -880,6 +888,7 @@ void main() {
       );
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: ghostPath,
         branch: 'uf/shared',
@@ -897,6 +906,7 @@ void main() {
       File(p.join(outside.path, 'keep.txt')).writeAsStringSync('safe');
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: outside.path,
         branch: 'main',
@@ -917,6 +927,7 @@ void main() {
         )).valueOrNull!;
 
         await service.removeUnfinished(
+          workspaceId: 'ws-1',
           workspaceRoot: repo.path,
           path: created.path,
           branch: 'uf/expected',
@@ -947,6 +958,7 @@ void main() {
             .writeAsStringSync('initializing\n');
 
         await service.removeUnfinished(
+          workspaceId: 'ws-1',
           workspaceRoot: repo.path,
           path: created.path,
           branch: 'uf/locked',
@@ -975,6 +987,7 @@ void main() {
       File(p.join(halfPath, 'partial.txt')).writeAsStringSync('partial');
 
       await service.removeUnfinished(
+        workspaceId: 'ws-1',
         workspaceRoot: repo.path,
         path: halfPath,
         branch: 'uf/half',
@@ -1013,6 +1026,7 @@ void main() {
         expect(Directory(missingTarget).existsSync(), isFalse);
 
         await linkedService.removeUnfinished(
+          workspaceId: 'ws-1',
           workspaceRoot: repo.path,
           path: missingTarget,
           branch: 'uf/linked',
@@ -1023,6 +1037,220 @@ void main() {
         );
 
         expect(await branchExists('uf/linked'), isFalse);
+      },
+    );
+  });
+
+  group('WorkspaceEvents', () {
+    test(
+      'create emits created with the workspace id, worktree id and worktree',
+      () async {
+        final result = await service.create(
+          target(),
+          const CreateWorktreeRequest(name: 'feat'),
+        );
+        final worktree = result.valueOrNull!;
+
+        expect(events.worktrees, hasLength(1));
+        final event = events.worktrees.single;
+        expect(event.kind, WorktreeChangeKind.created);
+        expect(event.workspaceId, workspace.id);
+        expect(event.worktreeId, 'feat');
+        expect(event.worktree, worktree);
+      },
+    );
+
+    test('a failed create emits nothing', () async {
+      final result = await service.create(
+        target(),
+        const CreateWorktreeRequest(name: '../evil'),
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(events.worktrees, isEmpty);
+    });
+
+    test('remove emits removed once', () async {
+      await service.create(target(), const CreateWorktreeRequest(name: 'feat'));
+      events.worktrees.clear();
+
+      final removed = await service.remove(target(), 'feat');
+
+      expect(removed.isSuccess, isTrue);
+      expect(events.worktrees, hasLength(1));
+      final event = events.worktrees.single;
+      expect(event.kind, WorktreeChangeKind.removed);
+      expect(event.workspaceId, workspace.id);
+      expect(event.worktreeId, 'feat');
+      expect(event.worktree, isNull);
+    });
+
+    test('remove of the primary or an unknown id emits nothing', () async {
+      final primary = await service.remove(target(), primaryWorktreeId);
+      final unknown = await service.remove(target(), 'does-not-exist');
+
+      expect(primary.isFailure, isTrue);
+      expect(unknown.isFailure, isTrue);
+      expect(events.worktrees, isEmpty);
+    });
+
+    test('addReserved emits created after checkout', () async {
+      final plan = (await service.planNew(
+        target(),
+        const CreateWorktreeRequest(name: 'reserved-wt'),
+      )).valueOrNull!;
+      expect((await service.reserveBranch(target(), plan)).isSuccess, isTrue);
+      expect(events.worktrees, isEmpty);
+
+      final added = await service.addReserved(
+        target(),
+        path: plan.path,
+        branch: plan.branch,
+        runId: 'run-1',
+      );
+
+      expect(added.isSuccess, isTrue);
+      expect(events.worktrees, hasLength(1));
+      final event = events.worktrees.single;
+      expect(event.kind, WorktreeChangeKind.created);
+      expect(event.workspaceId, workspace.id);
+      expect(event.worktreeId, 'reserved-wt');
+      expect(event.worktree?.isPrimary, isFalse);
+      expect(event.worktree?.branch, plan.branch);
+      expect(event.worktree?.path, p.normalize(plan.path));
+    });
+
+    test('a failed addReserved emits nothing', () async {
+      final path = p.join(root.path, 'worktrees', workspace.id, 'bad-wt');
+      final added = await service.addReserved(
+        target(),
+        path: path,
+        branch: 'nonexistent-branch',
+        runId: 'run-1',
+      );
+
+      expect(added.isFailure, isTrue);
+      expect(events.worktrees, isEmpty);
+    });
+
+    test('removeUnfinished emits removed with the workspace id', () async {
+      final created = (await service.create(
+        target(),
+        const CreateWorktreeRequest(name: 'uf-ev', branch: 'uf/ev'),
+      )).valueOrNull!;
+      events.worktrees.clear();
+
+      await service.removeUnfinished(
+        workspaceId: workspace.id,
+        workspaceRoot: repo.path,
+        path: created.path,
+        branch: 'uf/ev',
+        reservation: const WorktreeReservation(
+          createdBranch: false,
+          baseCommit: '',
+        ),
+      );
+
+      expect(events.worktrees, hasLength(1));
+      expect(events.worktrees.single.kind, WorktreeChangeKind.removed);
+      expect(events.worktrees.single.workspaceId, workspace.id);
+      expect(events.worktrees.single.worktreeId, 'uf-ev');
+      expect(events.worktrees.single.worktree, isNull);
+    });
+
+    test(
+      'removeUnfinished emits removed when workspace root is missing',
+      () async {
+        final missingRootPath = p.join(
+          root.path,
+          'worktrees',
+          workspace.id,
+          'uf-missing-root',
+        );
+        Directory(missingRootPath).createSync(recursive: true);
+
+        await service.removeUnfinished(
+          workspaceId: workspace.id,
+          workspaceRoot: p.join(root.path, 'no-such-repo'),
+          path: missingRootPath,
+          branch: 'uf/missing-root',
+          reservation: const WorktreeReservation(
+            createdBranch: false,
+            baseCommit: '',
+          ),
+        );
+
+        expect(Directory(missingRootPath).existsSync(), isFalse);
+        expect(events.worktrees, hasLength(1));
+        expect(events.worktrees.single.kind, WorktreeChangeKind.removed);
+        expect(events.worktrees.single.workspaceId, workspace.id);
+        expect(events.worktrees.single.worktreeId, 'uf-missing-root');
+      },
+    );
+
+    test('removeUnfinished emits nothing when workspaceId is null', () async {
+      final created = (await service.create(
+        target(),
+        const CreateWorktreeRequest(name: 'uf-null', branch: 'uf/null'),
+      )).valueOrNull!;
+      events.worktrees.clear();
+
+      await service.removeUnfinished(
+        workspaceId: null,
+        workspaceRoot: repo.path,
+        path: created.path,
+        branch: 'uf/null',
+        reservation: const WorktreeReservation(
+          createdBranch: false,
+          baseCommit: '',
+        ),
+      );
+
+      expect(events.worktrees, isEmpty);
+    });
+
+    test(
+      'removeUnfinished emits nothing for a path outside the managed dir',
+      () async {
+        final outside = Directory(p.join(root.path, 'outside-ev'))
+          ..createSync();
+
+        await service.removeUnfinished(
+          workspaceId: workspace.id,
+          workspaceRoot: repo.path,
+          path: outside.path,
+          branch: 'main',
+          reservation: const WorktreeReservation(
+            createdBranch: false,
+            baseCommit: '',
+          ),
+        );
+
+        expect(events.worktrees, isEmpty);
+      },
+    );
+
+    test(
+      'removeUnfinished emits nothing when registered on another branch',
+      () async {
+        final created = (await service.create(
+          target(),
+          const CreateWorktreeRequest(name: 'uf-other-ev', branch: 'uf/act'),
+        )).valueOrNull!;
+        events.worktrees.clear();
+
+        await service.removeUnfinished(
+          workspaceId: workspace.id,
+          workspaceRoot: repo.path,
+          path: created.path,
+          branch: 'uf/exp',
+          reservation: const WorktreeReservation(
+            createdBranch: false,
+            baseCommit: '',
+          ),
+        );
+
+        expect(events.worktrees, isEmpty);
       },
     );
   });
