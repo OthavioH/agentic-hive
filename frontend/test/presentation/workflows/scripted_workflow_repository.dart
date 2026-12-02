@@ -41,10 +41,18 @@ final class ScriptedWorkflowRepository implements WorkflowRepository {
   /// Ids of duplicated workflows.
   final List<String> duplicatedIds = <String>[];
 
+  /// Optional gate that pauses [listWorkflows] until completed.
+  Completer<void>? listGate;
+
   @override
   Future<Result<List<WorkflowSummary>>> listWorkflows({
     DefinitionScope scope = const GlobalScope(),
-  }) async => Success(List<WorkflowSummary>.from(items));
+  }) async {
+    if (listGate != null) {
+      await listGate!.future;
+    }
+    return Success(List<WorkflowSummary>.from(items));
+  }
 
   @override
   Future<Result<WorkflowResponse>> createWorkflow(

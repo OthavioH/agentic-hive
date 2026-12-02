@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_deletion_providers.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
@@ -12,9 +13,11 @@ import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store
 import 'package:agentic_hive_frontend/presentation/workflows/controllers/workflows_list_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_backend_session.dart';
 import '../workspace/fake_workspace_repository.dart';
 
 final class _FakeDeletionEvents implements WorkflowDeletionEventsSource {
@@ -32,6 +35,7 @@ final class _FakeDeletionEvents implements WorkflowDeletionEventsSource {
 final class _FakeWorkflowRepository implements WorkflowRepository {
   final DateTime now = DateTime.utc(2026, 11, 20, 12);
   Result<List<WorkflowSummary>>? listOverride;
+  Completer<void>? listGate;
   final List<String?> listedScopes = <String?>[];
   final List<String?> deletedScopes = <String?>[];
   final List<String?> createdScopes = <String?>[];
@@ -67,6 +71,9 @@ final class _FakeWorkflowRepository implements WorkflowRepository {
     DefinitionScope scope = const GlobalScope(),
   }) async {
     listedScopes.add(scope.workspaceIdOrNull);
+    if (listGate != null) {
+      await listGate!.future;
+    }
     if (listOverride != null) return listOverride!;
     return Success(List<WorkflowSummary>.from(items));
   }
@@ -523,6 +530,154 @@ void main() {
         container.read(workflowsListControllerProvider.future),
         throwsA(isA<NetworkFailure>()),
       );
+    });
+
+    group('live feed lifetime', () {
+      test(
+        'a workflow change several frames after open reloads the list',
+        () async {
+          final session = FakeBackendSession();
+          addTearDown(session.close);
+          final repo = _FakeWorkflowRepository()..seedDefaults();
+          final container = ProviderContainer.test(
+            overrides: [
+              workflowRepositoryProvider.overrideWithValue(repo),
+              backendConnectionProvider.overrideWith(
+                () => FakeBackendConnection(session),
+              ),
+            ],
+          )..listen(workflowsListControllerProvider, (_, _) {});
+
+          await container.read(workflowsListControllerProvider.future);
+          final before = repo.listedScopes.length;
+
+          for (var i = 0; i < 5; i++) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          await Future<void>.delayed(HiveMotionTokens.standard.short);
+
+          session.emit(
+            workflowsChangedEnvelope(
+              const WorkflowsChangedPayload(
+                kind: WorkflowChangeKind.created,
+                id: 'x',
+              ),
+            ),
+          );
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+
+          expect(repo.listedScopes.length, before + 1);
+        },
+      );
+
+      test('manual refresh keeps data and never emits AsyncLoading after the '
+          'first load', () async {
+        final repo = _FakeWorkflowRepository()..seedDefaults();
+        final states = <AsyncValue<WorkflowsListState>>[];
+        final container =
+            ProviderContainer.test(
+              overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+            )..listen(
+              workflowsListControllerProvider,
+              (_, next) => states.add(next),
+            );
+
+        await container.read(workflowsListControllerProvider.future);
+        states.clear();
+
+        final gate = Completer<void>();
+        repo.listGate = gate;
+        repo.items.add(
+          WorkflowSummary(
+            id: 'wf-3',
+            name: 'New Flow',
+            nodeCount: 0,
+            edgeCount: 0,
+            hasValidationErrors: false,
+            updatedAt: repo.now,
+          ),
+        );
+
+        final refreshFuture = container
+            .read(workflowsListControllerProvider.notifier)
+            .refresh();
+        await Future<void>.delayed(Duration.zero);
+
+        final inFlight = container.read(workflowsListControllerProvider);
+        expect(inFlight, isA<AsyncData<WorkflowsListState>>());
+        expect(inFlight.requireValue.isRefreshing, isTrue);
+        expect(inFlight.requireValue.workflows, hasLength(2));
+
+        gate.complete();
+        await refreshFuture;
+
+        expect(states.any((s) => s.isLoading), isFalse);
+        final done = container
+            .read(workflowsListControllerProvider)
+            .requireValue;
+        expect(done.isRefreshing, isFalse);
+        expect(done.workflows, hasLength(3));
+      });
+
+      test(
+        'a failed manual refresh keeps the list and sets actionFailure',
+        () async {
+          final repo = _FakeWorkflowRepository()..seedDefaults();
+          final container = ProviderContainer.test(
+            overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          )..listen(workflowsListControllerProvider, (_, _) {});
+
+          await container.read(workflowsListControllerProvider.future);
+          repo.listOverride = const FailureResult(NetworkFailure('offline'));
+
+          await container
+              .read(workflowsListControllerProvider.notifier)
+              .refresh();
+
+          final current = container.read(workflowsListControllerProvider);
+          expect(current, isA<AsyncData<WorkflowsListState>>());
+          expect(current.requireValue.workflows, hasLength(2));
+          expect(current.requireValue.isRefreshing, isFalse);
+          expect(current.requireValue.actionFailure, isA<NetworkFailure>());
+        },
+      );
+
+      test('refresh after a failed first load shows AsyncLoading', () async {
+        final repo = _FakeWorkflowRepository()
+          ..listOverride = const FailureResult(NetworkFailure('offline'));
+        final states = <AsyncValue<WorkflowsListState>>[];
+        final container =
+            ProviderContainer.test(
+              retry: (_, _) => null,
+              overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+            )..listen(
+              workflowsListControllerProvider,
+              (_, next) => states.add(next),
+            );
+
+        await expectLater(
+          container.read(workflowsListControllerProvider.future),
+          throwsA(isA<NetworkFailure>()),
+        );
+        states.clear();
+
+        repo
+          ..listOverride = null
+          ..seedDefaults();
+        await container
+            .read(workflowsListControllerProvider.notifier)
+            .refresh();
+
+        expect(states.any((s) => s.isLoading), isTrue);
+        expect(
+          container
+              .read(workflowsListControllerProvider)
+              .requireValue
+              .workflows,
+          hasLength(2),
+        );
+      });
     });
   });
 }
