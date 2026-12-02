@@ -1,6 +1,6 @@
 # ACP harness findings (spec #336)
 
-**Status: not verified. No real run yet.** The owner fills this note after spec #336 is merged, using the smoke test. Nothing below has been observed.
+**Status: partly verified.** Only the config option row was observed, through a manual `initialize` + `session/new` + `session/set_config_option` probe on Windows on 2026-12-02 (no prompt turn). The owner fills in the other rows with the smoke test.
 
 Run command (owner only, after #336 is merged):
 
@@ -19,7 +19,7 @@ The run rewrites `backend/test/fixtures/acp/<harness>.jsonl`. Review `git diff` 
 | Whether Hive MCP calls ask for permission | Not verified | Not verified | Not verified |
 | Native question requests (`elicitation/create`) | Not verified | Not verified | Not verified |
 | Update shapes (`plan`, `tool_call`, `tool_call_update`, chunks) | Not verified | Not verified | Not verified |
-| Config option categories (model, reasoning level) | Not verified | Not verified | Not verified |
+| Config option categories (model, reasoning level) | agy 1.5.22: `model` (category `model`) lists families (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, orchestrators, `claude-opus-5-5`, `claude-sonnet-5-5`); `thought_level` (category `thought_level`) lists per-model levels (Neon/Hydrogen `low..xhigh`, Carbon/Claude `low..high`, Orchestrator none: the option disappears). Setting a legacy suffixed id (`gemini-4-neon-medium`) is accepted and sets family + level. | `model` lists aliases and ids (`default`, `opus`, `sonnet`, `fable`, `haiku`, `claude-opus-5`, ...); `effort` (category `thought_level`) offers `default, low, medium, high, xhigh, max`. | `model` lists `gpt-6.1-sol, gpt-6-luna, gpt-5.6-terra, gpt-5.6-luna`; no level option until a model is set, then `reasoning_effort` (category `thought_level`) appears (terra: `low..max, ultra`). Bracketed ids like `gpt-6-luna[high]` are rejected (`-32602`). |
 | Bypass mode ids | Not verified | Not verified | Not verified |
 | Token usage in `session/prompt` result | Not verified | Not verified | Not verified |
 | Cancel behavior (`session/cancel`) | Not verified | Not verified | Not verified |
