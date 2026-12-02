@@ -13,7 +13,7 @@ Before changing architecture, read the decisions in `docs/adrs/`. To change a de
 | `shared/` | Pure Dart package: workflow schema, node types, events, DTOs | nothing in the project |
 | `design_system/` | Flutter package: semantic tokens, themes, `Hive*` catalog, `HiveIcons`, motion, node visual contract (ADR 0018) | nothing in the project |
 | `widgetbook/` | Flutter desktop app: visual catalog and token showcase for owner approval (ADR 0018) | `design_system/` |
-| `tools/hive_lints/` | First-party `analysis_server_plugin` enforcing design-system and import rules (ADR 0018) | nothing in the project |
+| `packages/hive_lints/` | First-party `analysis_server_plugin` enforcing design-system and import rules (ADR 0018) | nothing in the project |
 | `packages/acp_client/` | Pure Dart ACP client: JSON-RPC 2.0 line framing, ACP message types, a session over any pair of byte streams (ADR 0033) | nothing in the project |
 | `docs/adrs/` | Numbered architecture decisions (`0001-slug.md`) | — |
 | `.agents/agents/` | Specialist agents for this project (one atomic role per file) | — |
