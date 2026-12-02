@@ -301,12 +301,12 @@ void main() {
       final notifier = container.read(pausesControllerProvider.notifier)
         ..updateFeedbackDraft('pause-1', 'Draft feedback 1')
         ..selectPause('pause-2')
-        ..updateAnswerDraft('pause-2', 'Draft answer 2')
+        ..updateAnswerDraft('pause-2', 0, 'Draft answer 2')
         ..selectPause('pause-1');
 
       var state = container.read(pausesControllerProvider);
       expect(state.feedbackDraftFor('pause-1'), 'Draft feedback 1');
-      expect(state.answerDraftFor('pause-2'), 'Draft answer 2');
+      expect(state.answerDraftFor('pause-2', 0), 'Draft answer 2');
 
       repo.emitResolved(makeApproval().copyWith(status: PauseStatus.answered));
       await Future<void>.delayed(Duration.zero);
@@ -316,34 +316,131 @@ void main() {
       expect(state.remoteResolvedNodeLabel, 'Approve Production');
       expect(state.lastAnnouncement, isA<PauseResolvedAnnouncement>());
       expect(state.feedbackDraftFor('pause-1'), isEmpty);
-      expect(state.answerDraftFor('pause-2'), 'Draft answer 2');
+      expect(state.answerDraftFor('pause-2', 0), 'Draft answer 2');
 
       notifier.clearAnnouncement();
       expect(container.read(pausesControllerProvider).lastAnnouncement, isNull);
     },
   );
 
-  test('submitAnswer trims answer and sends answers list', () async {
-    final repo = FakePauseRepository(initial: <Pause>[makeQuestion()]);
-    addTearDown(repo.dispose);
+  test(
+    'submitAnswer trims answers, pads untouched indices, and sends list',
+    () async {
+      final threeQuestions = makeQuestion().copyWith(
+        questions: const <Question>[
+          Question(question: 'Q1'),
+          Question(question: 'Q2'),
+          Question(question: 'Q3'),
+        ],
+      );
+      final repo = FakePauseRepository(initial: <Pause>[threeQuestions]);
+      addTearDown(repo.dispose);
 
-    final container = ProviderContainer.test(
-      overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
-    );
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
 
-    final sub = container.listen(pausesControllerProvider, (_, _) {});
-    addTearDown(sub.close);
-    await Future<void>.delayed(Duration.zero);
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
 
-    final submitted = await container
-        .read(pausesControllerProvider.notifier)
-        .submitAnswer(pauseId: 'pause-2', answer: ' x ');
-    expect(submitted, isTrue);
-    expect(
-      repo.recordedAnswers.single.request,
-      const AnswerPauseRequest(answers: <String>['x']),
-    );
-  });
+      final notifier = container.read(pausesControllerProvider.notifier)
+        ..updateAnswerDraft('pause-2', 2, ' c');
+      final submitted = await notifier.submitAnswer(pauseId: 'pause-2');
+      expect(submitted, isTrue);
+      expect(
+        repo.recordedAnswers.single.request,
+        const AnswerPauseRequest(answers: <String>['', '', 'c']),
+      );
+    },
+  );
+
+  test(
+    'submitAnswer rejects all-blank drafts and updateAnswerDraft clears error',
+    () async {
+      final twoQuestions = makeQuestion().copyWith(
+        questions: const <Question>[
+          Question(question: 'Q1'),
+          Question(question: 'Q2'),
+        ],
+      );
+      final repo = FakePauseRepository(initial: <Pause>[twoQuestions]);
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+
+      final notifier = container.read(pausesControllerProvider.notifier)
+        ..updateAnswerDraft('pause-2', 0, '  ')
+        ..updateAnswerDraft('pause-2', 1, '');
+
+      final submitted = await notifier.submitAnswer(pauseId: 'pause-2');
+      expect(submitted, isFalse);
+      expect(repo.recordedAnswers, isEmpty);
+      expect(
+        container
+            .read(pausesControllerProvider)
+            .showsAnswerRequiredError('pause-2'),
+        isTrue,
+      );
+
+      notifier.updateAnswerDraft('pause-2', 0, ' a ');
+      expect(
+        container
+            .read(pausesControllerProvider)
+            .showsAnswerRequiredError('pause-2'),
+        isFalse,
+      );
+      final retrySubmitted = await notifier.submitAnswer(pauseId: 'pause-2');
+      expect(retrySubmitted, isTrue);
+      expect(
+        repo.recordedAnswers.single.request,
+        const AnswerPauseRequest(answers: <String>['a', '']),
+      );
+    },
+  );
+
+  test(
+    'drafts per question index survive selectPause to another pause and back',
+    () async {
+      final threeQuestions = makeQuestion().copyWith(
+        questions: const <Question>[
+          Question(question: 'Q1'),
+          Question(question: 'Q2'),
+          Question(question: 'Q3'),
+        ],
+      );
+      final repo = FakePauseRepository(
+        initial: <Pause>[makeApproval(), threeQuestions],
+      );
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [pauseRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      final sub = container.listen(pausesControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+
+      container.read(pausesControllerProvider.notifier)
+        ..selectPause('pause-2')
+        ..updateAnswerDraft('pause-2', 0, 'First')
+        ..updateAnswerDraft('pause-2', 2, 'Third')
+        ..selectPause('pause-1')
+        ..selectPause('pause-2');
+
+      final state = container.read(pausesControllerProvider);
+      expect(state.answerDraftFor('pause-2', 0), 'First');
+      expect(state.answerDraftFor('pause-2', 1), isEmpty);
+      expect(state.answerDraftFor('pause-2', 2), 'Third');
+    },
+  );
 
   group('permission request', () {
     Pause makePermission({
