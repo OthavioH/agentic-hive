@@ -1,5 +1,3 @@
-import 'dart:ui' show SemanticsRole;
-
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_card.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -221,32 +219,73 @@ void main() {
     });
 
     testWidgets(
-      'Gemini CLI and Antigravity hide ACP row even if adapterStatus is '
-      'non-null',
+      'Gemini CLI hides the ACP row because it has no adapter status',
       (tester) async {
-        for (final entry in <(HarnessId, String)>[
-          (HarnessId.geminiCli, 'Gemini CLI'),
-          (HarnessId.antigravity, 'Antigravity'),
-        ]) {
-          await tester.pumpWidget(
-            _wrap(
-              HarnessCard(
-                harness: _harness(
-                  id: entry.$1,
-                  displayName: entry.$2,
-                  adapterStatus: HarnessAdapterStatus.notInstalled,
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
+        await tester.pumpWidget(
+          _wrap(
+            HarnessCard(
+              harness: _harness(
+                id: HarnessId.geminiCli,
+                displayName: 'Gemini CLI',
               ),
+              isRefreshing: false,
+              isGlobalRefreshing: false,
+              onRecheck: () {},
+              onCopyPath: (_) {},
             ),
-          );
+          ),
+        );
 
-          expect(find.textContaining('Adapter'), findsNothing);
-          expect(find.byType(HiveCodeBlock), findsNothing);
-        }
+        expect(find.textContaining('ACP'), findsNothing);
+        expect(find.textContaining('Adapter'), findsNothing);
+      },
+    );
+
+    testWidgets('Antigravity shows ACP in use without an install command', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          HarnessCard(
+            harness: _harness(
+              id: HarnessId.antigravity,
+              displayName: 'Antigravity',
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+            ),
+            isRefreshing: false,
+            isGlobalRefreshing: false,
+            onRecheck: () {},
+            onCopyPath: (_) {},
+          ),
+        ),
+      );
+
+      expect(find.text('ACP in use'), findsOneWidget);
+      expect(find.byType(HiveCodeBlock), findsNothing);
+    });
+
+    testWidgets(
+      'Antigravity below the ACP minimum shows update guidance only',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            HarnessCard(
+              harness: _harness(
+                id: HarnessId.antigravity,
+                displayName: 'Antigravity',
+                adapterStatus: HarnessAdapterStatus.outdated,
+                adapterMinVersion: '1.5.0',
+              ),
+              isRefreshing: false,
+              isGlobalRefreshing: false,
+              onRecheck: () {},
+              onCopyPath: (_) {},
+            ),
+          ),
+        );
+
+        expect(find.text('Update to 1.5.0 or later.'), findsOneWidget);
+        expect(find.byType(HiveCodeBlock), findsNothing);
       },
     );
 
@@ -290,182 +329,18 @@ void main() {
     });
   });
 
-  group('HarnessCard Antigravity account-risk banner', () {
-    testWidgets(
-      'shows permanent banner on Antigravity including notInstalled and '
-      'outdated, and opens confirmed FAQ URL',
-      (tester) async {
-        Uri? openedUri;
-        for (final status in <HarnessStatus>[
-          HarnessStatus.ready,
-          HarnessStatus.notInstalled,
-          HarnessStatus.outdated,
-        ]) {
-          openedUri = null;
-          await tester.pumpWidget(
-            _wrap(
-              HarnessCard(
-                harness: _harness(
-                  id: HarnessId.antigravity,
-                  displayName: 'Antigravity',
-                  status: status,
-                  executablePath: status == HarnessStatus.notInstalled
-                      ? null
-                      : r'C:\tools\agy.exe',
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-                onOpenUrl: (uri) => openedUri = uri,
-              ),
-            ),
-          );
-
-          final bannerFinder = find.byKey(
-            const ValueKey<String>('harness_acp_risk_banner'),
-          );
-          expect(bannerFinder, findsOneWidget);
-          expect(find.text('Account risk'), findsOneWidget);
-          expect(
-            find.text(
-              'Google has not explicitly authorized using a consumer plan from '
-              "Agentic Hive. It may suspend the account's Antigravity access, "
-              'reportedly also for its family group.',
-            ),
-            findsOneWidget,
-          );
-          // No dismiss button on the permanent banner.
-          expect(
-            find.descendant(
-              of: bannerFinder,
-              matching: find.byType(HiveIconButton),
-            ),
-            findsNothing,
-          );
-
-          if (status == HarnessStatus.outdated) {
-            expect(
-              find.text(
-                lookupAppLocalizations(const Locale('en'))
-                    .harnessStatusOutdated,
-              ),
-              findsOneWidget,
-            );
-          }
-
-          await tester.tap(
-            find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
-          );
-          await tester.pump();
-          expect(openedUri, Uri.parse('https://antigravity.google/docs/faq/'));
-        }
-      },
-    );
-
-    testWidgets('null onOpenUrl leaves FAQ button disabled without crashing', (
+  group('HarnessCard ACP accessibility', () {
+    testWidgets('large text (2.0x) causes no overflow on the ACP section', (
       tester,
     ) async {
       await tester.pumpWidget(
         _wrap(
           HarnessCard(
-            harness: _harness(
-              id: HarnessId.antigravity,
-              displayName: 'Antigravity',
-            ),
+            harness: _harness(adapterStatus: HarnessAdapterStatus.notInstalled),
             isRefreshing: false,
             isGlobalRefreshing: false,
             onRecheck: () {},
             onCopyPath: (_) {},
-          ),
-        ),
-      );
-
-      final button = tester.widget<HiveButton>(
-        find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
-      );
-      expect(button.onPressed, isNull);
-    });
-
-    testWidgets(
-      'semantics: banner is a non-live warning region with Account risk and '
-      'FAQ button has accessible name',
-      (tester) async {
-        final handle = tester.ensureSemantics();
-
-        await tester.pumpWidget(
-          _wrap(
-            HarnessCard(
-              harness: _harness(
-                id: HarnessId.antigravity,
-                displayName: 'Antigravity',
-              ),
-              isRefreshing: false,
-              isGlobalRefreshing: false,
-              onRecheck: () {},
-              onCopyPath: (_) {},
-              onOpenUrl: (_) {},
-            ),
-          ),
-        );
-
-        expect(
-          tester.getSemantics(find.text('Read the FAQ')),
-          isSemantics(
-            isButton: true,
-            isEnabled: true,
-            hasTapAction: true,
-            label: 'Read the FAQ',
-          ),
-        );
-        expect(find.bySemanticsLabel('Account risk'), findsOneWidget);
-
-        final region = find.semantics.byLabel('Warning');
-        final data = region.evaluate().single.getSemanticsData();
-        expect(data.role, SemanticsRole.region);
-        expect(data.flagsCollection.isLiveRegion, isFalse);
-        expect(
-          find.semantics.descendant(
-            of: region,
-            matching: find.semantics.byLabel(RegExp('Account risk')),
-          ),
-          findsOne,
-        );
-
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        handle.dispose();
-      },
-    );
-
-    testWidgets('large text (2.0x) causes no overflow on ACP and banner', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              HarnessCard(
-                harness: _harness(
-                  adapterStatus: HarnessAdapterStatus.notInstalled,
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-              ),
-              HarnessCard(
-                harness: _harness(
-                  id: HarnessId.antigravity,
-                  displayName: 'Antigravity',
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-                onOpenUrl: (_) {},
-              ),
-            ],
           ),
           textScale: 2,
         ),
@@ -474,35 +349,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('focus order traverses header, path, and ACP / FAQ actions', (
+    testWidgets('focus order traverses header, path, and ACP actions', (
       tester,
     ) async {
       await tester.pumpWidget(
         _wrap(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              HarnessCard(
-                harness: _harness(
-                  adapterStatus: HarnessAdapterStatus.notInstalled,
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-              ),
-              HarnessCard(
-                harness: _harness(
-                  id: HarnessId.antigravity,
-                  displayName: 'Antigravity',
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-                onOpenUrl: (_) {},
-              ),
-            ],
+          HarnessCard(
+            harness: _harness(adapterStatus: HarnessAdapterStatus.notInstalled),
+            isRefreshing: false,
+            isGlobalRefreshing: false,
+            onRecheck: () {},
+            onCopyPath: (_) {},
           ),
         ),
       );
@@ -547,34 +404,11 @@ void main() {
         ),
         findsOneWidget,
       );
-
-      // Second card: recheck -> Read the FAQ -> copy path
-      await tab();
-      final agyRecheckNode = FocusManager.instance.primaryFocus!;
-      expect(
-        find.ancestor(
-          of: find.byWidget(agyRecheckNode.context!.widget),
-          matching: find.byKey(
-            const ValueKey<String>('harness_recheck_antigravity'),
-          ),
-        ),
-        findsOneWidget,
-      );
-
-      await tab();
-      final faqNode = FocusManager.instance.primaryFocus!;
-      expect(
-        find.ancestor(
-          of: find.byWidget(faqNode.context!.widget),
-          matching: find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
-        ),
-        findsOneWidget,
-      );
     });
   });
 
   group('ACP styling states', () {
-    testWidgets('keyboard Enter activates FAQ button and copy install button', (
+    testWidgets('keyboard Enter activates the copy install button', (
       tester,
     ) async {
       final previousStrategy = FocusManager.instance.highlightStrategy;
@@ -602,33 +436,14 @@ void main() {
         ),
       );
 
-      Uri? openedUri;
       await tester.pumpWidget(
         _wrap(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              HarnessCard(
-                harness: _harness(
-                  id: HarnessId.antigravity,
-                  displayName: 'Antigravity',
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-                onOpenUrl: (uri) => openedUri = uri,
-              ),
-              HarnessCard(
-                harness: _harness(
-                  adapterStatus: HarnessAdapterStatus.notInstalled,
-                ),
-                isRefreshing: false,
-                isGlobalRefreshing: false,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-              ),
-            ],
+          HarnessCard(
+            harness: _harness(adapterStatus: HarnessAdapterStatus.notInstalled),
+            isRefreshing: false,
+            isGlobalRefreshing: false,
+            onRecheck: () {},
+            onCopyPath: (_) {},
           ),
         ),
       );
@@ -638,15 +453,7 @@ void main() {
         await tester.pump();
       }
 
-      // Antigravity card: recheck -> Read the FAQ
-      await tab();
-      await tab();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-      expect(openedUri, antigravityFaqUri);
-
-      // Antigravity copy path -> Claude Code recheck -> copy path -> copy cmd
-      await tab();
+      // Recheck -> copy path -> copy install command
       await tab();
       await tab();
       await tab();
@@ -687,43 +494,20 @@ void main() {
       expect(commandWidget.style?.fontSize, typography.mono.fontSize);
     });
 
-    testWidgets('FAQ and copy install buttons stay enabled while refreshing', (
+    testWidgets('copy install button stays enabled while refreshing', (
       tester,
     ) async {
       await tester.pumpWidget(
         _wrap(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              HarnessCard(
-                harness: _harness(
-                  id: HarnessId.antigravity,
-                  displayName: 'Antigravity',
-                ),
-                isRefreshing: true,
-                isGlobalRefreshing: true,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-                onOpenUrl: (_) {},
-              ),
-              HarnessCard(
-                harness: _harness(
-                  adapterStatus: HarnessAdapterStatus.notInstalled,
-                ),
-                isRefreshing: true,
-                isGlobalRefreshing: true,
-                onRecheck: () {},
-                onCopyPath: (_) {},
-              ),
-            ],
+          HarnessCard(
+            harness: _harness(adapterStatus: HarnessAdapterStatus.notInstalled),
+            isRefreshing: true,
+            isGlobalRefreshing: true,
+            onRecheck: () {},
+            onCopyPath: (_) {},
           ),
         ),
       );
-
-      final faqButton = tester.widget<HiveButton>(
-        find.byKey(const ValueKey<String>('harness_acp_risk_faq')),
-      );
-      expect(faqButton.onPressed, isNotNull);
 
       final copyButton = tester.widget<HiveIconButton>(
         find.ancestor(

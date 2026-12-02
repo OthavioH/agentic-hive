@@ -123,3 +123,23 @@ final class CodexAcpDetector extends CliHarnessAdapterDetector {
   @override
   String get minimumVersion => '2.12.1';
 }
+
+/// Adapter detector for Antigravity, whose ACP server is built into `agy`
+/// (`agy acp`), so the adapter is the harness CLI itself.
+final class AntigravityAcpDetector extends CliHarnessAdapterDetector {
+  /// Creates an Antigravity ACP detector.
+  new({
+    required super.executableLocator,
+    required super.processRunner,
+    super.timeout,
+  });
+
+  @override
+  HarnessId get harnessId => HarnessId.antigravity;
+
+  @override
+  String get executableName => 'agy';
+
+  @override
+  String get minimumVersion => AntigravityDetector.minimumVersion;
+}
