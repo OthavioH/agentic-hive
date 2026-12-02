@@ -196,6 +196,7 @@ final class RunRecoveryService {
               (await _runs.getReservation(run.id)).valueOrNull ??
               const WorktreeReservation(createdBranch: false, baseCommit: '');
           await _worktrees?.removeUnfinished(
+            workspaceId: run.workspaceId,
             workspaceRoot: run.workspaceRoot,
             path: worktreePath,
             branch: run.worktreeBranch,

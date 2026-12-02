@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
+import 'package:agentic_hive_backend/src/domain/workspace/workspace_events.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
@@ -61,6 +62,7 @@ final class WorktreeService {
     required this._git,
     required this._activeRuns,
     required this._worktreesDir,
+    this._events,
     p.Context? pathContext,
   }) : _path = pathContext ?? p.context;
 
@@ -70,6 +72,7 @@ final class WorktreeService {
   final GitClient _git;
   final ActiveRunLookup _activeRuns;
   final String _worktreesDir;
+  final WorkspaceEvents? _events;
   final p.Context _path;
 
   /// Lists the primary checkout and the managed worktrees of [workspace].
@@ -229,16 +232,21 @@ final class WorktreeService {
     if (added case FailureResult<String>(:final failure)) {
       return FailureResult(failure);
     }
-    return Success(
-      Worktree(
-        id: name,
-        name: name,
-        path: _path.normalize(path),
-        isPrimary: false,
-        hasUncommittedChanges: false,
-        branch: branch,
-      ),
+    final worktree = Worktree(
+      id: name,
+      name: name,
+      path: _path.normalize(path),
+      isPrimary: false,
+      hasUncommittedChanges: false,
+      branch: branch,
     );
+    _events?.worktreeChanged(
+      WorktreeChangeKind.created,
+      workspace.id,
+      worktree.id,
+      worktree: worktree,
+    );
+    return Success(worktree);
   }
 
   /// Validates [request] for a new worktree and resolves the base commit SHA
@@ -337,11 +345,28 @@ final class WorktreeService {
     required String runId,
   }) async {
     await Directory(_path.dirname(path)).create(recursive: true);
-    return await _git.runTrackedWithoutTimeout(
+    final result = await _git.runTrackedWithoutTimeout(
       ['-C', workspace.rootPath, 'worktree', 'add', path, branch],
       workingDirectory: workspace.rootPath,
       runId: runId,
     );
+    if (result is Success<void>) {
+      final name = _path.basename(path);
+      _events?.worktreeChanged(
+        WorktreeChangeKind.created,
+        workspace.id,
+        name,
+        worktree: Worktree(
+          id: name,
+          name: name,
+          path: _path.normalize(path),
+          isPrimary: false,
+          hasUncommittedChanges: false,
+          branch: branch,
+        ),
+      );
+    }
+    return result;
   }
 
   /// Best-effort cleanup of an unfinished worktree preparation (ADR 0032).
@@ -349,8 +374,10 @@ final class WorktreeService {
   /// Never deletes anything outside the managed worktrees folder, never
   /// removes a worktree registered on another branch, and deletes [branch]
   /// only when `reservation.createdBranch` is true and it has no commits
-  /// beyond `reservation.baseCommit`.
+  /// beyond `reservation.baseCommit`. Reports managed removals through
+  /// [WorkspaceEvents] when [workspaceId] is present.
   Future<void> removeUnfinished({
+    required String? workspaceId,
     required String workspaceRoot,
     required String path,
     required String? branch,
@@ -365,6 +392,16 @@ final class WorktreeService {
         'Refusing to clean up path outside managed worktrees folder: $path',
       );
       return;
+    }
+
+    void emitRemoved() {
+      if (workspaceId != null) {
+        _events?.worktreeChanged(
+          WorktreeChangeKind.removed,
+          workspaceId,
+          _path.basename(path),
+        );
+      }
     }
 
     Future<void> deleteManagedFolder() async {
@@ -385,6 +422,7 @@ final class WorktreeService {
 
     if (!Directory(workspaceRoot).existsSync()) {
       await deleteManagedFolder();
+      emitRemoved();
       return;
     }
 
@@ -436,6 +474,7 @@ final class WorktreeService {
           pruned.exitCode != 0) {
         _logUnfinishedFailure('worktree_prune', pruned);
       }
+      emitRemoved();
     }
 
     if (!reservation.createdBranch || branch == null) return;
@@ -568,6 +607,21 @@ final class WorktreeService {
   /// (`git branch -d`), otherwise kept with a notice. Nothing outside the
   /// worktree is deleted.
   Future<Result<RemoveWorktreeResponse>> remove(
+    Workspace workspace,
+    String id, {
+    bool force = false,
+  }) async {
+    final result = await _remove(workspace, id, force: force);
+    if (result
+        case Success<RemoveWorktreeResponse>() ||
+            FailureResult<RemoveWorktreeResponse>(failure: ConflictFailure())) {
+      // A failed removal may have changed disk state; clients only refetch.
+      _events?.worktreeChanged(WorktreeChangeKind.removed, workspace.id, id);
+    }
+    return result;
+  }
+
+  Future<Result<RemoveWorktreeResponse>> _remove(
     Workspace workspace,
     String id, {
     bool force = false,
