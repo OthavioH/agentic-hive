@@ -157,7 +157,8 @@ class WorkflowEditorController extends _$WorkflowEditorController {
     DefinitionScope scope = const GlobalScope(),
   }) async {
     _scope = scope;
-    final changes = ref.read(watchWorkflowChangesProvider).call().listen((
+    // watch, not read: the auto-dispose feed dies after a read (ADR 0036).
+    final changes = ref.watch(watchWorkflowChangesProvider).call().listen((
       payload,
     ) {
       if (payload.kind == WorkflowChangeKind.updated &&
