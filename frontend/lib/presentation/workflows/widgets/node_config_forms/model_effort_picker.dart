@@ -290,12 +290,14 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
                         children: <Widget>[
                           HiveSpinner(
                             size: spacing.space2,
-                            color: colors.accent,
+                            color: colors.onSurfaceMuted,
                           ),
                           SizedBox(width: spacing.space1),
                           Expanded(
                             child: Text(
                               l10n.modelEffortLoading(harnessName),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: context.hiveTypography.bodySmall.copyWith(
                                 color: colors.onSurfaceMuted,
                               ),

@@ -1,6 +1,7 @@
 import 'package:design_system/src/foundation/hive_field_frame.dart';
 import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
+import 'package:design_system/src/tokens/hive_spacing.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -161,6 +162,14 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
           minimumSize: WidgetStatePropertyAll<Size>(
             Size(constraints.hasBoundedWidth ? constraints.maxWidth : 0, 0),
           ),
+          maximumSize: WidgetStatePropertyAll<Size>(
+            Size(
+              constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : double.infinity,
+              double.infinity,
+            ),
+          ),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
             RoundedRectangleBorder(
               borderRadius: context.hiveRadii.card,
@@ -191,9 +200,14 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
           textStyle: WidgetStatePropertyAll<TextStyle>(typography.body),
           minimumSize: WidgetStatePropertyAll<Size>(Size(0, spacing.space5)),
           padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
-            EdgeInsets.symmetric(horizontal: spacing.space2),
+            EdgeInsets.symmetric(
+              horizontal: spacing.space2,
+              vertical: spacing.space1,
+            ),
           ),
-          shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+          ),
           side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
             if (!states.contains(WidgetState.focused)) return null;
             return BorderSide(
@@ -212,7 +226,14 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
           alignmentOffset: Offset(0, spacing.spaceHalf),
           menuChildren: <Widget>[
             for (var i = 0; i < widget.options.length; i++)
-              _item(widget.options[i], i, itemStyle, spacing.space2),
+              _item(
+                widget.options[i],
+                i,
+                itemStyle,
+                spacing,
+                elevation.hairline,
+                constraints.hasBoundedWidth ? constraints.maxWidth : null,
+              ),
           ],
           builder: (context, menu, child) {
             return HiveInteraction(
@@ -280,20 +301,41 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
     HiveSelectOption<T> option,
     int index,
     ButtonStyle style,
-    double iconSize,
+    HiveSpacing spacing,
+    double hairline,
+    double? menuMaxWidth,
   ) {
     final onChanged = widget.onChanged;
     final chosen = option.value == widget.value;
     final icon = option.icon;
+    final iconSize = spacing.space2;
+    Widget labelWidget = Text(option.label);
+    if (menuMaxWidth != null) {
+      final chromeWidth =
+          2 * spacing.spaceHalf +
+          2 * spacing.space2 +
+          2 * hairline +
+          iconSize +
+          spacing.space1 +
+          (icon != null ? iconSize + spacing.space1 : 0);
+      final maxLabelWidth = menuMaxWidth - chromeWidth;
+      if (maxLabelWidth > 0) {
+        labelWidget = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxLabelWidth),
+          child: labelWidget,
+        );
+      }
+    }
     return MenuItemButton(
       focusNode: _itemFocusNodes[index],
       style: style,
+      overflowAxis: Axis.vertical,
       onPressed: onChanged == null ? null : () => onChanged(option.value),
       leadingIcon: icon == null ? null : HiveIcon(icon, size: iconSize),
       trailingIcon: chosen
           ? HiveIcon(HiveIcons.check, size: iconSize)
           : SizedBox(width: iconSize),
-      child: Semantics(selected: chosen, child: Text(option.label)),
+      child: Semantics(selected: chosen, child: labelWidget),
     );
   }
 }

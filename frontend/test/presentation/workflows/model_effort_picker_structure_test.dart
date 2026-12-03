@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/harness_config_form.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -687,5 +688,132 @@ void main() {
     );
     expect(find.bySemanticsLabel('Model'), findsOneWidget);
     expect(find.bySemanticsLabel('Effort'), findsOneWidget);
+  });
+
+  group('long model names at minimum window', () {
+    const longId = 'claude-opus-5-5-thinking-extended';
+    const longLabel = 'Claude Opus 5.5 (Thinking) extended context preview';
+    const longCatalog = ModelCatalog(
+      nodeType: NodeTypeId.claudeCode,
+      defaultModelId: 'claude-opus-5-5-thinking',
+      models: <CatalogModel>[
+        CatalogModel(
+          id: 'claude-opus-5-5-thinking',
+          label: 'Claude Opus 5.5 (Thinking)',
+        ),
+        CatalogModel(id: longId, label: longLabel),
+      ],
+    );
+
+    for (final surface in <String>['harness', 'fallback']) {
+      for (final scale in <double>[1, 1.5]) {
+        testWidgets('$surface at 1280x720 textScale $scale', (tester) async {
+          tester.view.physicalSize = const Size(1280, 720);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          final repo = FakeModelCatalogRepository(
+            responses: <String, ModelCatalogResponse>{
+              NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+                catalog: longCatalog,
+              ),
+            },
+          );
+          final agentRepo = _FakeAgentRepository();
+          addTearDown(agentRepo.dispose);
+
+          final keyPrefix = surface == 'harness'
+              ? 'config_harness'
+              : 'config_fallback_0';
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                agentRepositoryProvider.overrideWithValue(agentRepo),
+                modelCatalogRepositoryProvider.overrideWithValue(repo),
+                harnessStatusByTypeIdProvider.overrideWithValue(null),
+              ],
+              child: NodeVisualScope(
+                registry: createNodeVisualRegistry(),
+                child: MaterialApp(
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  theme: HiveTheme.dark(),
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: child!,
+                  ),
+                  home: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topRight,
+                      child: SizedBox(
+                        width: HiveSpacing.standard.space8 * 5,
+                        child: SingleChildScrollView(
+                          child: surface == 'harness'
+                              ? HarnessConfigForm(
+                                  node: _nodeOf(
+                                    NodeTypeId.claudeCode,
+                                    const <String, dynamic>{'model': longId},
+                                  ),
+                                  onConfigChanged: (_) {},
+                                )
+                              : FallbackListEditor(
+                                  nodeType: NodeTypeId.antigravity,
+                                  entries: const <FallbackEntry>[
+                                    FallbackEntry(
+                                      harness: NodeTypeId.claudeCode,
+                                      model: longId,
+                                    ),
+                                  ],
+                                  onChanged: (_) {},
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final modelKey = Key('${keyPrefix}_model');
+          await tester.ensureVisible(find.byKey(modelKey));
+          await tester.pumpAndSettle();
+
+          final closedText = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(modelKey),
+              matching: find.text(longLabel),
+            ),
+          );
+          expect(closedText.maxLines, 1);
+          expect(closedText.overflow, TextOverflow.ellipsis);
+
+          await tester.tap(find.byKey(modelKey));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final shortRender = tester.renderObject<RenderParagraph>(
+            find.text('Harness default').last,
+          );
+          final longRender = tester.renderObject<RenderParagraph>(
+            find.text(longLabel).last,
+          );
+          expect(longRender.size.height, greaterThan(shortRender.size.height));
+
+          final menuPanel = find.ancestor(
+            of: find.text(longLabel).last,
+            matching: find.byType(Material),
+          );
+          final menuRect = tester.getRect(menuPanel.first);
+          expect(menuRect.right, lessThanOrEqualTo(1280.0));
+          expect(menuRect.left, greaterThanOrEqualTo(0.0));
+        });
+      }
+    }
   });
 }
