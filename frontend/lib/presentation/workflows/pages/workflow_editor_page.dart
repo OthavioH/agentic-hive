@@ -420,7 +420,7 @@ class _WorkflowEditorPageState extends ConsumerState<WorkflowEditorPage>
                               SizedBox(width: spacing.space2),
                               Expanded(flex: 3, child: canvas),
                               SizedBox(width: spacing.space2),
-                              Flexible(flex: 2, child: inspector),
+                              Flexible(flex: 3, child: inspector),
                             ],
                           );
                         }
