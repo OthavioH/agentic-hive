@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_controller.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
@@ -53,6 +54,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final pendingPausesCount =
         ref.watch(pendingPausesCountProvider).asData?.value ?? 0;
     final pinned = ref.watch(sideRailPinControllerProvider);
+    final railExpanded = ref.watch(sideRailExpandedControllerProvider);
     final treeAsync = ref.watch(sideRailTreeControllerProvider);
     final treeState = treeAsync.asData?.value;
     final isRefreshing = treeState?.isRefreshing ?? false;
@@ -142,6 +144,12 @@ class _AppShellState extends ConsumerState<AppShell> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               HiveSideRail(
+                expanded: railExpanded,
+                onExpandedChanged: (value) => unawaited(
+                  ref
+                      .read(sideRailExpandedControllerProvider.notifier)
+                      .setExpanded(value),
+                ),
                 destinations: <HiveRailDestination>[
                   for (final spec in specs)
                     HiveRailDestination(

@@ -218,8 +218,18 @@ class SideRailTreeController extends _$SideRailTreeController {
 
   @override
   Future<SideRailTreeState> build() async {
-    _listenForChanges();
-    final registryState = await ref.watch(
+    final subscription = ref
+        .watch(watchWorkspaceTreeChangesProvider)()
+        .listen(_onChange);
+    ref
+      ..onDispose(() {
+        unawaited(subscription.cancel());
+        _debounceTimer?.cancel();
+        _debounceTimer = null;
+        _reloadAgain = false;
+      })
+      ..listen(workspaceRegistryControllerProvider, _onRegistryChanged);
+    final registryState = await ref.read(
       workspaceRegistryControllerProvider.future,
     );
     return await _loadTree(registryState);
@@ -255,16 +265,32 @@ class SideRailTreeController extends _$SideRailTreeController {
     }
   }
 
-  void _listenForChanges() {
-    final subscription = ref
-        .read(watchWorkspaceTreeChangesProvider)()
-        .listen(_onChange);
-    ref.onDispose(() {
-      unawaited(subscription.cancel());
-      _debounceTimer?.cancel();
-      _debounceTimer = null;
-      _reloadAgain = false;
-    });
+  void _onRegistryChanged(
+    AsyncValue<WorkspaceRegistryState>? previous,
+    AsyncValue<WorkspaceRegistryState> next,
+  ) {
+    final current = state.value;
+    // The first load and manual refresh() load the tree themselves.
+    if (current == null || current.isRefreshing) return;
+    switch (next) {
+      case AsyncData(:final value):
+        state = AsyncData<SideRailTreeState>(
+          current.copyWith(
+            currentWorkspaceId: () =>
+                value.isGlobalSelected ? null : value.currentWorkspaceId,
+            isGlobalSelected: value.isGlobalSelected,
+          ),
+        );
+        if (!identical(previous?.value?.workspaces, value.workspaces)) {
+          _scheduleReload();
+        }
+      case AsyncError(:final error) when error is Failure:
+        state = AsyncData<SideRailTreeState>(
+          current.copyWith(refreshFailure: () => error),
+        );
+      default:
+        break;
+    }
   }
 
   void _onChange(WorkspaceTreeChange change) {
@@ -272,6 +298,10 @@ class SideRailTreeController extends _$SideRailTreeController {
         change == WorkspaceTreeChange.resync) {
       _registryChanged = true;
     }
+    _scheduleReload();
+  }
+
+  void _scheduleReload() {
     if (_debounceTimer?.isActive ?? false) return;
     _debounceTimer = Timer(
       ref.read(sideRailTreeDebounceProvider),
@@ -302,7 +332,8 @@ class SideRailTreeController extends _$SideRailTreeController {
     final current = state.value;
     if (current == null) return;
     if (_registryChanged) {
-      // The registry feeds other pages too; refreshing it rebuilds this tree.
+      // The registry feeds other pages too; the registry listener reloads this
+      // tree.
       _registryChanged = false;
       await ref.read(workspaceRegistryControllerProvider.notifier).refresh();
       return;
@@ -345,9 +376,10 @@ class SideRailTreeController extends _$SideRailTreeController {
   void selectGlobal() =>
       ref.read(workspaceRegistryControllerProvider.notifier).selectGlobal();
 
-  /// Removes non-primary worktree [worktreeId] of [workspaceId] and refreshes
-  /// the tree after every attempt, since a failed removal may still have
-  /// changed what is on disk (ADR 0030).
+  /// Removes non-primary worktree [worktreeId] of [workspaceId] and reloads
+  /// the tree silently after every attempt, since a failed removal may still
+  /// have changed what is on disk. Reloads are single-flight, so parallel
+  /// removals share them.
   Future<Result<RemoveWorktreeResponse>> removeWorktree(
     String workspaceId,
     String worktreeId, {
@@ -359,7 +391,7 @@ class SideRailTreeController extends _$SideRailTreeController {
       force: force,
     );
     if (!ref.mounted) return result;
-    await refresh();
+    await _reloadLive();
     return result;
   }
 

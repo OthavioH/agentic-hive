@@ -67,7 +67,7 @@ SemanticsNode#
        │   └─SemanticsNode#
        │       actions: tap
        │       flags: isButton, hasEnabledState, isEnabled
-       │       label: "Expand navigation rail"
+       │       label: "Collapse navigation rail"
        │
        ├─SemanticsNode#
        │   label: "No workspace registered"
@@ -95,6 +95,14 @@ SemanticsNode#
            label: "Workspaces"
 
 --- texts ---
+Overview
+Workflows
+Runs
+Pauses
+Agents
+Harnesses
+Settings
+Workspaces
 No workspace registered
 Workspaces
 Agentic Hive tools need an update for Claude Code, Codex.

@@ -322,7 +322,13 @@ void main() {
 
         final l10n = l10nFrom(tester);
 
-        // Expand rail to verify labels appear, then collapse again.
+        // Rail starts expanded with labels visible; collapse and expand again.
+        expect(find.text(l10n.navWorkflows), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel(l10n.railCollapseTooltip));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.navWorkflows), findsNothing);
+
         await tester.tap(find.bySemanticsLabel(l10n.railExpandTooltip));
         await tester.pumpAndSettle();
         expect(find.text(l10n.navWorkflows), findsOneWidget);

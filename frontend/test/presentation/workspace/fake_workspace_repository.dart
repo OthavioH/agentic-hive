@@ -29,7 +29,7 @@ final class FakeWorkspaceRepository implements WorkspaceRepository {
   Result<Workspace>? renameWorkspaceResult;
   Result<void>? unregisterWorkspaceResult;
   Result<RemoveWorktreeResponse>? removeWorktreeResult;
-  Result<RemoveWorktreeResponse> Function(
+  FutureOr<Result<RemoveWorktreeResponse>> Function(
     String workspaceId,
     String worktreeId, {
     required bool force,
@@ -159,7 +159,7 @@ final class FakeWorkspaceRepository implements WorkspaceRepository {
     ));
     final handler = onRemoveWorktree;
     if (handler != null) {
-      final result = handler(workspaceId, worktreeId, force: force);
+      final result = await handler(workspaceId, worktreeId, force: force);
       if (result.isSuccess) {
         worktreesByWorkspaceId[workspaceId] =
             (worktreesByWorkspaceId[workspaceId] ?? const <Worktree>[])

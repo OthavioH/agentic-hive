@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
 import 'package:agentic_hive_frontend/domain/workflows/workflow_changes_source.dart';
@@ -7,8 +8,11 @@ import 'package:agentic_hive_frontend/domain/workflows/workflow_deletion_update.
 import 'package:agentic_hive_frontend/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/controllers/workflow_editor_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_backend_session.dart';
 
 final class _FakeWorkflowRepository implements WorkflowRepository {
   final DateTime now = DateTime.utc(2026, 11, 20, 12);
@@ -290,4 +294,37 @@ void main() {
 
     expect(repo.getCalls, 1);
   });
+
+  test(
+    'an update several frames after open reloads the clean editor (real feed)',
+    () async {
+      final session = FakeBackendSession();
+      addTearDown(session.close);
+      final container = ProviderContainer.test(
+        overrides: [
+          workflowRepositoryProvider.overrideWithValue(repo),
+          backendConnectionProvider.overrideWith(
+            () => FakeBackendConnection(session),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final provider = workflowEditorControllerProvider('wf-1');
+      container.listen(provider, (_, _) {});
+      await container.read(provider.future);
+
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await Future<void>.delayed(HiveMotionTokens.standard.short);
+
+      repo.revision = 'rev-2';
+      session.emit(workflowsChangedEnvelope(_change()));
+      await pumpEventQueue();
+
+      expect(repo.getCalls, 2);
+      expect(_state(container).revision, 'rev-2');
+    },
+  );
 }

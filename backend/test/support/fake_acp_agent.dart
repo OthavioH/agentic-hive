@@ -81,6 +81,8 @@ Future<void> main(List<String> args) async {
         await _runSteps(scenario['steps']! as List<Object?>, id, lines);
     }
   }
+  stderr.writeln('fake agent exit 0: stdin closed');
+  await stderr.flush();
 }
 
 Future<void> _runSteps(
@@ -102,7 +104,12 @@ Future<void> _runSteps(
       case 'request':
         final request = value! as Map<String, Object?>;
         await _send(<String, Object?>{'id': requestId++, ...request});
-        if (!await lines.moveNext()) exit(4);
+        if (!await lines.moveNext()) {
+          await _quit(
+            4,
+            'stdin closed waiting for the reply to request ${requestId - 1}',
+          );
+        }
         _append('replies.jsonl', jsonDecode(lines.current));
       // Sends every request at once, then waits for all the replies and
       // records a `session/cancel` seen meanwhile.
@@ -116,7 +123,12 @@ Future<void> _runSteps(
           });
         }
         while (waiting.isNotEmpty) {
-          if (!await lines.moveNext()) exit(4);
+          if (!await lines.moveNext()) {
+            await _quit(
+              4,
+              'stdin closed while waiting for replies to requests $waiting',
+            );
+          }
           final reply = jsonDecode(lines.current) as Map<String, Object?>;
           if (reply['method'] == 'session/cancel') {
             _record('cancel.json', reply['params']);
@@ -131,7 +143,12 @@ Future<void> _runSteps(
           'id': requestId++,
           ...value! as Map<String, Object?>,
         });
-        if (!await lines.moveNext()) exit(4);
+        if (!await lines.moveNext()) {
+          await _quit(
+            4,
+            'stdin closed waiting for the reply to request ${requestId - 1}',
+          );
+        }
         _append('replies.jsonl', jsonDecode(lines.current));
       case 'unansweredRequest':
         await _send(<String, Object?>{
@@ -199,7 +216,14 @@ Future<void> _awaitCancel(StreamIterator<String> lines) async {
     _record('cancel.json', message['params']);
     return;
   }
-  exit(4);
+  await _quit(4, 'stdin closed before session/cancel');
+}
+
+/// Exits with [code] after saying why on stderr, so a test failure shows it.
+Future<Never> _quit(int code, String why) async {
+  stderr.writeln('fake agent exit $code: $why');
+  await stderr.flush();
+  exit(code);
 }
 
 Future<void> _send(Map<String, Object?> message) async {
