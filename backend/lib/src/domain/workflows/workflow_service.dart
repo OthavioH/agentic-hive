@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/domain/workflows/fan_out_reference_find
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_operation.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
+import 'package:agentic_hive_backend/src/domain/workflows/workflow_normalizer.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_revision.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_runs_deleter.dart';
@@ -30,7 +31,7 @@ final class WorkflowService {
   /// Without a workspace workflow repository and a workspace repository only
   /// the global scope is available and any [WorkspaceScope] is answered with
   /// `NotFoundFailure`. Without a runs deleter the workflow's runs are kept
-  /// (tests only).
+  /// (tests only). Without a normalizer, workflows are returned as stored.
   new({
     required this._repository,
     required this._validator,
@@ -39,6 +40,7 @@ final class WorkflowService {
     this._runsDeleter,
     WorkflowDeletionRegistry? deletions,
     this._deletionEvents,
+    this._normalizer,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _deletions = deletions ?? WorkflowDeletionRegistry(),
@@ -56,6 +58,7 @@ final class WorkflowService {
   final WorkflowRunsDeleter? _runsDeleter;
   final WorkflowDeletionRegistry _deletions;
   final WorkflowDeletionEvents? _deletionEvents;
+  final WorkflowNormalizer? _normalizer;
   final String Function() _generateId;
   final DateTime Function() _now;
   final Map<String, Future<void>> _writeQueue = <String, Future<void>>{};
@@ -72,7 +75,7 @@ final class WorkflowService {
     }
     final summaries = <WorkflowSummary>[
       for (final workflow in globals.valueOrNull!)
-        _summary(workflow, const GlobalScope()),
+        _summary(_normalize(workflow), const GlobalScope()),
     ];
     if (scope case WorkspaceScope(:final workspaceId)) {
       final target = await _resolveTarget(workspaceId);
@@ -85,7 +88,8 @@ final class WorkflowService {
         return FailureResult(failure);
       }
       summaries.addAll([
-        for (final workflow in files.valueOrNull!) _summary(workflow, scope),
+        for (final workflow in files.valueOrNull!)
+          _summary(_normalize(workflow), scope),
       ]);
     }
     summaries.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -492,17 +496,23 @@ final class WorkflowService {
   Future<bool> _exists(_Target target, String id) async =>
       (await target.repository.getById(target.rootPath, id)) is Success;
 
+  Workflow _normalize(Workflow workflow) =>
+      _normalizer?.normalize(workflow) ?? workflow;
+
   Future<Result<Workflow>> _load(String id, DefinitionScope scope) async {
     switch (scope) {
       case GlobalScope():
-        return await _repository.getById(id);
+        return (await _repository.getById(id)).map(_normalize);
       case WorkspaceScope(:final workspaceId):
         final target = await _resolveTarget(workspaceId);
         if (target case FailureResult<_Target>(:final failure)) {
           return FailureResult(failure);
         }
         final scoped = target.valueOrNull!;
-        return await scoped.repository.getById(scoped.rootPath, id);
+        return (await scoped.repository.getById(
+          scoped.rootPath,
+          id,
+        )).map(_normalize);
     }
   }
 

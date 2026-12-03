@@ -26,6 +26,9 @@ abstract base class Node {
   List<NodeConfigIssue> validateConfig(JsonMap config) =>
       descriptor.validateConfig(config);
 
+  /// Load-time normalization of a stored [config] (ADR 0036). No-op by default.
+  JsonMap normalizeConfig(JsonMap config) => config;
+
   /// Creates the [TranscriptInterpreter] for one attempt of this node.
   ///
   /// Harness subclasses override this to interpret their CLI's events
