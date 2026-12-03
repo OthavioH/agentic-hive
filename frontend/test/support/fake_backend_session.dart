@@ -51,26 +51,32 @@ final class FakeBackendSession implements BackendWebSocketSession {
   }
 }
 
-/// Connected [BackendConnection] stub that returns [session] without opening
+/// Connected [BackendConnection] stub that returns [_session] without opening
 /// a real socket.
 final class FakeBackendConnection extends BackendConnection {
-  /// Creates a [FakeBackendConnection] bound to [session].
-  new(this.session);
+  /// Creates a [FakeBackendConnection] bound to [_session].
+  new(this._session);
 
-  /// Session exposed in [BackendConnected].
-  final BackendWebSocketSession session;
+  static const StatusResponse _okStatus = StatusResponse(
+    status: BackendStatus.ok,
+    version: '0.1.0',
+    uptimeSeconds: 10,
+    dataDir: '/tmp/hive',
+    database: DatabaseStatus(ok: true, schemaVersion: 1),
+  );
+
+  BackendWebSocketSession _session;
 
   @override
-  BackendConnectionState build() => BackendConnected(
-    session: session,
-    status: const StatusResponse(
-      status: BackendStatus.ok,
-      version: '0.1.0',
-      uptimeSeconds: 10,
-      dataDir: '/tmp/hive',
-      database: DatabaseStatus(ok: true, schemaVersion: 1),
-    ),
-  );
+  BackendConnectionState build() =>
+      BackendConnected(session: _session, status: _okStatus);
+
+  /// Replaces the active session and transitions to a new [BackendConnected]
+  /// state, simulating a reconnect.
+  void reconnectWith(BackendWebSocketSession next) {
+    _session = next;
+    state = BackendConnected(session: next, status: _okStatus);
+  }
 }
 
 int _envelopeSeq = 0;
@@ -82,5 +88,23 @@ WsEnvelope workflowsChangedEnvelope(WorkflowsChangedPayload payload) {
     type: WsMessageType.workflowsChanged,
     id: 'evt-$_envelopeSeq',
     payload: payload.toJson(),
+  );
+}
+
+/// Wraps a [RunEvent] of [type] for [runId] in a `run.event` [WsEnvelope].
+WsEnvelope runEventEnvelope(RunEventType type, {String runId = 'run-1'}) {
+  _envelopeSeq++;
+  return WsEnvelope(
+    type: WsMessageType.runEvent,
+    id: 'evt-$_envelopeSeq',
+    payload: RunEventPayload(
+      event: RunEvent(
+        id: 'ev-$_envelopeSeq',
+        runId: runId,
+        sequence: 1,
+        type: type,
+        createdAt: DateTime.utc(2026, 11, 22, 11, 55),
+      ),
+    ).toJson(),
   );
 }
