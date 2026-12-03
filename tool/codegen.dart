@@ -8,43 +8,24 @@ Future<void> main() async {
       arguments: ['pub', 'get'],
     ),
     _CodegenStep(
-      label: 'build_runner (shared)',
-      executable: 'dart',
-      arguments: [
-        'run',
-        'build_runner',
-        'build',
-        '--delete-conflicting-outputs',
-      ],
-      workingDirectory: 'shared',
-    ),
-    _CodegenStep(
-      label: 'build_runner (backend)',
-      executable: 'dart',
-      arguments: [
-        'run',
-        'build_runner',
-        'build',
-        '--delete-conflicting-outputs',
-      ],
-      workingDirectory: 'backend',
-    ),
-    _CodegenStep(
       label: 'flutter gen-l10n (frontend)',
       executable: 'flutter',
       arguments: ['gen-l10n'],
       workingDirectory: 'frontend',
     ),
+    // --workspace builds every package of the workspace in one process; it
+    // runs from shared/ only because the root does not depend on build_runner.
     _CodegenStep(
-      label: 'build_runner (frontend)',
+      label: 'build_runner (whole workspace)',
       executable: 'dart',
       arguments: [
         'run',
         'build_runner',
         'build',
+        '--workspace',
         '--delete-conflicting-outputs',
       ],
-      workingDirectory: 'frontend',
+      workingDirectory: 'shared',
     ),
   ];
 
