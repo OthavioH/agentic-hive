@@ -376,9 +376,10 @@ class SideRailTreeController extends _$SideRailTreeController {
   void selectGlobal() =>
       ref.read(workspaceRegistryControllerProvider.notifier).selectGlobal();
 
-  /// Removes non-primary worktree [worktreeId] of [workspaceId] and refreshes
-  /// the tree after every attempt, since a failed removal may still have
-  /// changed what is on disk (ADR 0030).
+  /// Removes non-primary worktree [worktreeId] of [workspaceId] and reloads
+  /// the tree silently after every attempt, since a failed removal may still
+  /// have changed what is on disk. Reloads are single-flight, so parallel
+  /// removals share them.
   Future<Result<RemoveWorktreeResponse>> removeWorktree(
     String workspaceId,
     String worktreeId, {
@@ -390,7 +391,7 @@ class SideRailTreeController extends _$SideRailTreeController {
       force: force,
     );
     if (!ref.mounted) return result;
-    await refresh();
+    await _reloadLive();
     return result;
   }
 

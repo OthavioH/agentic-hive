@@ -912,6 +912,41 @@ void main() {
         expect(updated.workspaces.single.worktrees, hasLength(1));
       },
     );
+
+    test('reloads silently: never sets isRefreshing', () async {
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+          makeWorktree(),
+          makeWorktree(
+            id: 'feat-a',
+            name: 'feat-a',
+            path: '/data/worktrees/ws-1/feat-a',
+            isPrimary: false,
+            branch: 'feat/a',
+          ),
+        ];
+      final container = createContainer();
+      final seen = <AsyncValue<SideRailTreeState>>[];
+      final sub = container.listen(
+        sideRailTreeControllerProvider,
+        (_, next) => seen.add(next),
+      );
+      addTearDown(sub.close);
+      await container.read(sideRailTreeControllerProvider.future);
+      seen.clear();
+
+      final result = await container
+          .read(sideRailTreeControllerProvider.notifier)
+          .removeWorktree('ws-1', 'feat-a');
+
+      expect(result.isSuccess, isTrue);
+      expect(seen.every((s) => s.value?.isRefreshing != true), isTrue);
+      final updated = await container.read(
+        sideRailTreeControllerProvider.future,
+      );
+      expect(updated.workspaces.single.worktrees, hasLength(1));
+    });
   });
 
   group('selectGlobal', () {
