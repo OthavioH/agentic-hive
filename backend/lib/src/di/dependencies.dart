@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
 import 'package:agentic_hive_backend/src/api/overview/overview_handler.dart';
 import 'package:agentic_hive_backend/src/api/pauses/pauses_handler.dart';
@@ -73,6 +74,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart'
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_scope_resolver.dart';
@@ -397,6 +399,12 @@ Future<void> registerDependencies(
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
       ),
+    )
+    ..registerSingleton<ModelCatalogService>(
+      DefaultModelCatalogService(registry: di<NodeRegistry>()),
+    )
+    ..registerSingleton<ModelCatalogHandler>(
+      ModelCatalogHandler(service: di<ModelCatalogService>()),
     )
     ..registerSingleton<WorkflowValidator>(
       WorkflowValidator(nodeRegistry: di<NodeRegistry>()),
@@ -896,6 +904,7 @@ Future<void> registerDependencies(
           agentsHandler: di<AgentsHandler>(),
           agentsMigrationHandler: di<AgentsMigrationHandler>(),
           harnessesHandler: di<HarnessesHandler>(),
+          modelCatalogHandler: di<ModelCatalogHandler>(),
           workflowHandler: di<WorkflowHandler>(),
           workflowDeletionHandler: di<WorkflowDeletionHandler>(),
           resultContractHandler: di<ResultContractHandler>(),

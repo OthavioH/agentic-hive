@@ -15,6 +15,7 @@ Sources:
   `allow_once` / `allow_always` / `reject_once` / `reject_always`, outcome
   `selected` / `cancelled`).
 - `packages/acp_client/lib/src/acp_types.dart` for the field names the client reads.
+- Config options mirror the 2026-12-02 probe in `docs/research/acp-harness-findings.md`.
 - Adapter READMEs (`claude-agent-acp`, `codex-acp`) were not fetched for this
   synthetic version.
 

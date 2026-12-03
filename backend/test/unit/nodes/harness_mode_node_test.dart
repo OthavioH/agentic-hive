@@ -2,13 +2,19 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/gemini_cli_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
+
+import '../../support/fake_acp_support.dart';
 
 final class _FakeDetector implements HarnessAdapterDetector {
   new(this.harnessId, this.executableName, this.next);
@@ -42,9 +48,23 @@ final class _FakeNode extends Node {
   final TranscriptInterpreter interpreter =
       const PlainTextTranscriptInterpreter();
   int calls = 0;
+  int catalogCalls = 0;
+  ModelCatalogResponse? catalogResponse;
 
   @override
   TranscriptInterpreter createTranscriptInterpreter() => interpreter;
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+  }) async {
+    catalogCalls++;
+    return catalogResponse ??
+        ModelCatalogResponse.unavailable(
+          nodeType: typeId,
+          reason: ModelCatalogUnavailableReason.adapterMissing,
+        );
+  }
 
   @override
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context) async {
@@ -224,6 +244,96 @@ void main() {
           expect(log, isEmpty);
         },
       );
+
+      test('readModelCatalog returns adapterMissing without calling acp when '
+          'adapter is notInstalled or outdated', () async {
+        for (final status in [
+          HarnessAdapterStatus.notInstalled,
+          HarnessAdapterStatus.outdated,
+        ]) {
+          detector.next = HarnessAdapterDetection(status: status);
+
+          final response = await node.readModelCatalog(workingDirectory: '.');
+
+          expect(
+            response,
+            isA<ModelCatalogUnavailable>()
+                .having((r) => r.nodeType, 'nodeType', setup.type)
+                .having(
+                  (r) => r.reason,
+                  'reason',
+                  ModelCatalogUnavailableReason.adapterMissing,
+                )
+                .having((r) => r.message, 'message', isNotEmpty),
+          );
+        }
+        expect(acp.catalogCalls, 0);
+      });
+
+      test(
+        'readModelCatalog delegates to acp when adapter is acpInUse',
+        () async {
+          final expected = ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: setup.type,
+              defaultModelId: 'm1',
+              models: const [CatalogModel(id: 'm1', label: 'M1')],
+            ),
+          );
+          acp.catalogResponse = expected;
+
+          final response = await node.readModelCatalog(workingDirectory: '.');
+
+          expect(response, expected);
+          expect(acp.catalogCalls, 1);
+        },
+      );
     });
   }
+
+  test(
+    'GeminiCliNode and headless ClaudeCode/Codex return adapterMissing',
+    () async {
+      const runner = _UnusedRunner();
+      const contract = FileResultContract();
+      const resolver = ToolAgentResolver();
+
+      for (final node in <Node>[
+        const GeminiCliNode(
+          processRunner: runner,
+          resultContract: contract,
+          agentPromptResolver: resolver,
+        ),
+        const ClaudeCodeNode(
+          processRunner: runner,
+          resultContract: contract,
+          agentPromptResolver: resolver,
+        ),
+        const CodexNode(
+          processRunner: runner,
+          resultContract: contract,
+          agentPromptResolver: resolver,
+        ),
+      ]) {
+        final response = await node.readModelCatalog(workingDirectory: '.');
+        expect(
+          response,
+          ModelCatalogResponse.unavailable(
+            nodeType: node.typeId,
+            reason: ModelCatalogUnavailableReason.adapterMissing,
+          ),
+        );
+      }
+    },
+  );
+}
+
+final class _UnusedRunner implements NodeProcessRunner {
+  const new();
+
+  @override
+  Future<Result<ProcessExecutionResult>> run(
+    ProcessInvocation invocation, {
+    NodeOutputCallback? onOutput,
+  }) => throw UnimplementedError();
 }

@@ -36,6 +36,15 @@ abstract base class Node {
   /// Executes this node within [context].
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context);
 
+  /// Reads the Model catalog this node type offers (ADR 0036). Node types
+  /// without an ACP adapter have none.
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+  }) async => ModelCatalogResponse.unavailable(
+    nodeType: typeId,
+    reason: ModelCatalogUnavailableReason.adapterMissing,
+  );
+
   /// Resolves [relativePath] inside [targetFolder], returning a
   /// [ValidationFailure] if it is absolute or escapes the target folder
   /// (including through symbolic links).
