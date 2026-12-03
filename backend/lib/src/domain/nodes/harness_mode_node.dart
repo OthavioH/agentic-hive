@@ -36,6 +36,28 @@ final class HarnessModeNode extends Node {
       headless.createTranscriptInterpreter();
 
   @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+  }) async {
+    final detection = await adapterDetector.detect();
+    if (detection.status == HarnessAdapterStatus.acpInUse) {
+      return await acp.readModelCatalog(workingDirectory: workingDirectory);
+    }
+    final name = adapterDetector.executableName;
+    final message = switch (detection.status) {
+      HarnessAdapterStatus.notInstalled => '$name not installed',
+      HarnessAdapterStatus.outdated =>
+        '$name outdated; needs ${adapterDetector.minimumVersion} or later',
+      HarnessAdapterStatus.acpInUse => null,
+    };
+    return ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: ModelCatalogUnavailableReason.adapterMissing,
+      message: message,
+    );
+  }
+
+  @override
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context) async {
     final detection = await adapterDetector.detect();
     if (context.cancelSignal?.isRequested ?? false) {

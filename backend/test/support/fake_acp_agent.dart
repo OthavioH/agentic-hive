@@ -14,6 +14,7 @@ Future<void> main(List<String> args) async {
   final scenario =
       jsonDecode(File(args.first).readAsStringSync()) as Map<String, Object?>;
   _record('argv.json', args.sublist(1));
+  _record('agent.pid', pid);
   _record('env.json', <String, String>{
     for (final entry in Platform.environment.entries)
       if (entry.key.startsWith('HIVE_TEST_')) entry.key: entry.value,

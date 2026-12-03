@@ -11,6 +11,7 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dar
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 const String _askHumanNote =
     '## Questions\n'
@@ -90,7 +91,9 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
   static const int _maxStderrLength = 1024 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
+  static const Duration _probeTimeout = Duration(seconds: 60);
   static const int _authRequiredCode = -32000;
+  static final Logger _catalogLog = Logger('model_catalog');
 
   /// How long a cancelled turn may take to end before the tree kill.
   static const Duration _cancelGrace = Duration(seconds: 3);
@@ -143,6 +146,157 @@ abstract base class AcpHarnessNode extends HarnessNode {
         rateLimitPattern: rateLimitPattern,
         rateLimitOnCleanExit: true,
       );
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+  }) async {
+    final started = await processLauncher.start(
+      ProcessInvocation(
+        executable: executable,
+        arguments: buildLaunchArguments(),
+        workingDirectory: workingDirectory,
+        runId: 'model-catalog',
+        nodeId: typeId,
+      ),
+    );
+    if (started case FailureResult<DuplexProcess>(:final failure)) {
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+        message: failure.message,
+      );
+    }
+    final process = started.valueOrNull!;
+    final client = AcpClient(
+      input: process.stdout,
+      output: process.stdin,
+      onAgentRequest: (request) => switch (request) {
+        AcpPermissionRequest() => AcpPermissionRequest.cancelled(),
+        AcpQuestionRequest() => AcpQuestionRequest.declined(),
+        AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
+      },
+    );
+    final stderr = StringBuffer();
+    final stderrLines = const Utf8Decoder(allowMalformed: true)
+        .bind(process.stderr)
+        .transform(const LineSplitter())
+        .listen((line) {
+          if (stderr.length + line.length < _maxStderrLength) {
+            stderr.writeln(line);
+          }
+        }, onError: (Object _) {});
+
+    try {
+      return await _probeCatalog(
+        client,
+        workingDirectory: workingDirectory,
+      ).timeout(_probeTimeout);
+    } on AcpRpcError catch (error) {
+      final isAuth = _isAuthError(error, _errorText(error));
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: isAuth
+            ? ModelCatalogUnavailableReason.notSignedIn
+            : ModelCatalogUnavailableReason.probeFailed,
+        message: error.message,
+      );
+    } on AcpConnectionClosed {
+      final stderrText = '$stderr';
+      if (authPattern.hasMatch(stderrText)) {
+        return ModelCatalogResponse.unavailable(
+          nodeType: typeId,
+          reason: ModelCatalogUnavailableReason.notSignedIn,
+        );
+      }
+      final lastLine = _lastNonEmptyLine(stderrText);
+      final suffix = lastLine == null ? '' : ' $lastLine';
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+        message: 'The agent exited during the probe.$suffix',
+      );
+    } on TimeoutException {
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+        message: 'The probe timed out after 60 s.',
+      );
+    } on Exception catch (error) {
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+        message: '$error',
+      );
+    } finally {
+      final killed = await process.killTree();
+      if (killed case FailureResult<void>(:final failure)) {
+        _catalogLog.warning(
+          'Failed to kill model catalog probe tree for $typeId: '
+          '${failure.message}',
+        );
+      }
+      await client.close();
+      await stderrLines.cancel();
+    }
+  }
+
+  Future<ModelCatalogResponse> _probeCatalog(
+    AcpClient client, {
+    required String workingDirectory,
+  }) async {
+    await client.initialize(
+      clientName: 'agentic-hive',
+      clientVersion: backendVersion,
+    );
+    final session = await client.newSession(cwd: workingDirectory);
+    final modelOption = session.configOptions
+        .where((o) => o.category == 'model')
+        .firstOrNull;
+    if (modelOption == null || modelOption.values.isEmpty) {
+      return ModelCatalogResponse.unavailable(
+        nodeType: typeId,
+        reason: ModelCatalogUnavailableReason.empty,
+      );
+    }
+
+    final models = <CatalogModel>[];
+    for (final value in modelOption.values) {
+      final updated = await client.setConfigOption(
+        sessionId: session.sessionId,
+        configId: modelOption.id,
+        value: value.value,
+      );
+      final levelOption = updated
+          .where((o) => o.category == reasoningLevelCategory)
+          .firstOrNull;
+      final levels = <EffortLevel>[
+        if (levelOption != null)
+          for (final level in levelOption.values)
+            EffortLevel(id: level.value, label: level.name),
+      ];
+      models.add(
+        CatalogModel(id: value.value, label: value.name, levels: levels),
+      );
+    }
+
+    return ModelCatalogResponse.available(
+      catalog: ModelCatalog(
+        nodeType: typeId,
+        defaultModelId: modelOption.currentValue,
+        models: models,
+      ),
+    );
+  }
+
+  static String? _lastNonEmptyLine(String text) {
+    final lines = const LineSplitter().convert(text);
+    for (var i = lines.length - 1; i >= 0; i--) {
+      final trimmed = lines[i].trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
+  }
 
   @override
   Future<Result<ProcessExecutionResult>> runHarness(
