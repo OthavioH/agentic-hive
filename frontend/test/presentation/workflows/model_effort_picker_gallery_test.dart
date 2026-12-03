@@ -16,6 +16,7 @@ import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/workflow_inspector_panel.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -529,6 +530,130 @@ void main() {
       catalogRepo: repo,
       surface: 'harness',
       textScale: 1.5,
+    );
+  });
+
+  for (final surface in surfaces) {
+    testWidgets('long-name-menu-open $surface 1280x720', (tester) async {
+      final repo = FakeModelCatalogRepository(
+        responses: <String, ModelCatalogResponse>{
+          NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: NodeTypeId.claudeCode,
+              defaultModelId: 'claude-opus-5-5-thinking',
+              models: <CatalogModel>[
+                CatalogModel(
+                  id: 'claude-opus-5-5-thinking',
+                  label: 'Claude Opus 5.5 (Thinking) extended context preview',
+                  levels: <EffortLevel>[
+                    EffortLevel(id: 'low', label: 'Low'),
+                    EffortLevel(id: 'high', label: 'High'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        },
+      );
+      final keyPrefix = surface == 'harness'
+          ? 'config_harness'
+          : 'config_fallback_0';
+      await _capture(
+        tester,
+        fileName: 'long-name-menu-open_${surface}_1280x720',
+        size: const Size(1280, 720),
+        node: _nodeForSurface(
+          surface,
+          NodeTypeId.claudeCode,
+          const <String, dynamic>{
+            'model': 'claude-opus-5-5-thinking',
+            'effort': 'high',
+          },
+        ),
+        catalogRepo: repo,
+        surface: surface,
+        drive: (tester) async {
+          await tester.tap(find.byKey(Key('${keyPrefix}_model')));
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+  }
+
+  testWidgets('focus harness 1280x720', (tester) async {
+    await _capture(
+      tester,
+      fileName: 'focus_harness_1280x720',
+      size: const Size(1280, 720),
+      node: _nodeForSurface('harness', NodeTypeId.antigravity),
+      catalogRepo: FakeModelCatalogRepository(),
+      surface: 'harness',
+      drive: (tester) async {
+        final prev = FocusManager.instance.highlightStrategy;
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = prev);
+
+        final modelFinder = find.byKey(const Key('config_harness_model'));
+        final focusNode = Focus.of(
+          tester.element(
+            find.descendant(of: modelFinder, matching: find.byType(Text)).first,
+          ),
+        )..requestFocus();
+        await tester.pump();
+        // Trigger traditional keyboard focus highlight mode via Tab, then
+        // return focus to Model so the focus ring renders in the capture.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        focusNode.requestFocus();
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  testWidgets('hover harness 1280x720', (tester) async {
+    await _capture(
+      tester,
+      fileName: 'hover_harness_1280x720',
+      size: const Size(1280, 720),
+      node: _nodeForSurface('harness', NodeTypeId.antigravity),
+      catalogRepo: FakeModelCatalogRepository(),
+      surface: 'harness',
+      drive: (tester) async {
+        final prev = FocusManager.instance.highlightStrategy;
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = prev);
+
+        final modelFinder = find.byKey(const Key('config_harness_model'));
+        await tester.ensureVisible(modelFinder);
+        await tester.pumpAndSettle();
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+        await tester.pump();
+        await gesture.moveTo(
+          tester.getCenter(
+            find.descendant(
+              of: modelFinder,
+              matching: find.byType(AnimatedContainer),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final container = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: modelFinder,
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        expect(
+          (container.decoration! as ShapeDecoration).color,
+          isNot(HiveColors.dark.surface3),
+        );
+      },
     );
   });
 }

@@ -161,6 +161,14 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
           minimumSize: WidgetStatePropertyAll<Size>(
             Size(constraints.hasBoundedWidth ? constraints.maxWidth : 0, 0),
           ),
+          maximumSize: WidgetStatePropertyAll<Size>(
+            Size(
+              constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : double.infinity,
+              double.infinity,
+            ),
+          ),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
             RoundedRectangleBorder(
               borderRadius: context.hiveRadii.card,
@@ -191,9 +199,14 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
           textStyle: WidgetStatePropertyAll<TextStyle>(typography.body),
           minimumSize: WidgetStatePropertyAll<Size>(Size(0, spacing.space5)),
           padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
-            EdgeInsets.symmetric(horizontal: spacing.space2),
+            EdgeInsets.symmetric(
+              horizontal: spacing.space2,
+              vertical: spacing.space1,
+            ),
           ),
-          shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+          ),
           side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
             if (!states.contains(WidgetState.focused)) return null;
             return BorderSide(
@@ -209,6 +222,7 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
         return MenuAnchor(
           controller: _menu,
           style: menuStyle,
+          crossAxisUnconstrained: false,
           alignmentOffset: Offset(0, spacing.spaceHalf),
           menuChildren: <Widget>[
             for (var i = 0; i < widget.options.length; i++)
