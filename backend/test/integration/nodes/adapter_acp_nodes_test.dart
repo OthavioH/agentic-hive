@@ -142,6 +142,14 @@ void main() {
         );
       }
 
+      void expectSucceeded(Result<NodeOutcome> result) => expect(
+        result.valueOrNull?.outputLabel,
+        NodeOutput.onSuccess,
+        reason:
+            'run failed: ${result.failureOrNull?.message}\n'
+            '${output.join('\n')}',
+      );
+
       test(
         'runs the bare adapter, grants the folders through session/new',
         () async {
@@ -221,7 +229,7 @@ void main() {
       test('names its harness in the permission request', () async {
         final asked = <PermissionRequest>[];
 
-        await run(
+        final result = await run(
           [_permission('shell', 'execute'), _report, _respond],
           requestPermission: (request) async {
             asked.add(request);
@@ -229,6 +237,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect('harness.${asked.single.harness.wireName}', adapter.typeId);
         expect(
           ((recordedLines('replies.jsonl').single['result']! as Map)['outcome']
@@ -238,7 +247,7 @@ void main() {
       });
 
       test('answers permissions with Full permissions off', () async {
-        await run(
+        final result = await run(
           [
             _permission('shell', 'execute'),
             _permission('report_result', 'other'),
@@ -252,6 +261,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect(
           [
             for (final reply in recordedLines('replies.jsonl'))
