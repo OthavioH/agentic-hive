@@ -583,7 +583,7 @@ class _ValidationIssueTile extends StatelessWidget {
       surface: HiveCardSurface.surface2,
       semanticLabel: localizedMessage,
       onPressed: onTap,
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           HiveBadge(
@@ -593,12 +593,10 @@ class _ValidationIssueTile extends StatelessWidget {
             tone: isError ? HiveBadgeTone.danger : HiveBadgeTone.warning,
             icon: HiveIcons.alert,
           ),
-          SizedBox(width: spacing.space1),
-          Expanded(
-            child: Text(
-              localizedMessage,
-              style: typography.bodySmall.copyWith(color: colors.onSurface),
-            ),
+          SizedBox(height: spacing.space1),
+          Text(
+            localizedMessage,
+            style: typography.bodySmall.copyWith(color: colors.onSurface),
           ),
         ],
       ),

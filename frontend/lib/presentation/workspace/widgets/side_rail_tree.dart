@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Hierarchical tree displaying workspaces, worktrees, and active/recent
 /// runs beside the navigation rail.
-class SideRailTree extends ConsumerWidget {
+class SideRailTree extends ConsumerStatefulWidget {
   /// Creates a [SideRailTree].
   const new({required this.currentLocation, this.onRunSelected, super.key});
 
@@ -23,30 +23,49 @@ class SideRailTree extends ConsumerWidget {
   /// Called when the user selects a run to navigate to.
   final VoidCallback? onRunSelected;
 
-  Future<void> _startRunFromTree(
-    BuildContext context,
-    WidgetRef ref,
-    Workspace workspace,
-    Worktree worktree,
-  ) async {
+  @override
+  ConsumerState<SideRailTree> createState() => _SideRailTreeState();
+}
+
+class _SideRailTreeState extends ConsumerState<SideRailTree> {
+  final Set<(String, String)> _removing = <(String, String)>{};
+
+  Future<Result<RemoveWorktreeResponse>> _removeBusy(
+    SideRailTreeController controller,
+    String workspaceId,
+    String worktreeId, {
+    bool force = false,
+  }) async {
+    final key = (workspaceId, worktreeId);
+    setState(() => _removing.add(key));
+    try {
+      return await controller.removeWorktree(
+        workspaceId,
+        worktreeId,
+        force: force,
+      );
+    } finally {
+      if (mounted) setState(() => _removing.remove(key));
+    }
+  }
+
+  Future<void> _startRunFromTree(Workspace workspace, Worktree worktree) async {
     await ref
         .read(sideRailTreeControllerProvider.notifier)
         .selectWorkspace(workspace.id);
-    if (!context.mounted) return;
+    if (!mounted) return;
     final created = await StartRunDialog.show(
       context,
       initialWorkspaceId: workspace.id,
       initialWorktreeId: worktree.id,
     );
-    if (created != null && context.mounted) {
+    if (created != null && mounted) {
       RunDetailRoute(id: created.id).go(context);
-      onRunSelected?.call();
+      widget.onRunSelected?.call();
     }
   }
 
   Future<void> _removeWorktreeFromTree(
-    BuildContext context,
-    WidgetRef ref,
     Workspace workspace,
     SideRailWorktreeNode wtNode,
   ) async {
@@ -61,11 +80,11 @@ class SideRailTree extends ConsumerWidget {
       tone: HiveConfirmTone.destructive,
       icon: HiveIcons.delete,
     );
-    if (!context.mounted || choice != HiveConfirmChoice.confirm) return;
+    if (!mounted || choice != HiveConfirmChoice.confirm) return;
 
     final controller = ref.read(sideRailTreeControllerProvider.notifier);
-    var result = await controller.removeWorktree(workspace.id, wt.id);
-    if (!context.mounted) return;
+    var result = await _removeBusy(controller, workspace.id, wt.id);
+    if (!mounted) return;
 
     if (result case FailureResult<RemoveWorktreeResponse>(:final failure)) {
       final is409 =
@@ -87,15 +106,16 @@ class SideRailTree extends ConsumerWidget {
           tone: HiveConfirmTone.destructive,
           icon: HiveIcons.alert,
         );
-        if (!context.mounted || forceChoice != HiveConfirmChoice.confirm) {
+        if (!mounted || forceChoice != HiveConfirmChoice.confirm) {
           return;
         }
-        result = await controller.removeWorktree(
+        result = await _removeBusy(
+          controller,
           workspace.id,
           wt.id,
           force: true,
         );
-        if (!context.mounted) return;
+        if (!mounted) return;
       }
     }
 
@@ -120,7 +140,7 @@ class SideRailTree extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
     final colors = context.hiveColors;
@@ -152,7 +172,8 @@ class SideRailTree extends ConsumerWidget {
           ),
           AsyncData<SideRailTreeState>(:final value) => _SideRailTreeContent(
             state: value,
-            currentLocation: currentLocation,
+            currentLocation: widget.currentLocation,
+            removingWorktrees: _removing,
             onSelectWorkspace: (id) =>
                 unawaited(controller.selectWorkspace(id)),
             onSelectGlobal: controller.selectGlobal,
@@ -160,13 +181,12 @@ class SideRailTree extends ConsumerWidget {
             onToggleWorktree: controller.toggleWorktreeExpanded,
             onToggleShowAllActive: controller.toggleShowAllActive,
             onToggleShowAllRecent: controller.toggleShowAllRecent,
-            onStartRun: (ws, wt) =>
-                unawaited(_startRunFromTree(context, ref, ws, wt)),
+            onStartRun: (ws, wt) => unawaited(_startRunFromTree(ws, wt)),
             onRemoveWorktree: (ws, wtNode) =>
-                unawaited(_removeWorktreeFromTree(context, ref, ws, wtNode)),
+                unawaited(_removeWorktreeFromTree(ws, wtNode)),
             onOpenRun: (runId) {
               RunDetailRoute(id: runId).go(context);
-              onRunSelected?.call();
+              widget.onRunSelected?.call();
             },
           ),
         },
@@ -179,6 +199,7 @@ class _SideRailTreeContent extends ConsumerWidget {
   const new({
     required this.state,
     required this.currentLocation,
+    required this.removingWorktrees,
     required this.onSelectWorkspace,
     required this.onSelectGlobal,
     required this.onToggleWorkspace,
@@ -192,6 +213,7 @@ class _SideRailTreeContent extends ConsumerWidget {
 
   final SideRailTreeState state;
   final String currentLocation;
+  final Set<(String, String)> removingWorktrees;
   final ValueChanged<String> onSelectWorkspace;
   final VoidCallback onSelectGlobal;
   final ValueChanged<String> onToggleWorkspace;
@@ -425,6 +447,10 @@ class _SideRailTreeContent extends ConsumerWidget {
                       key: Key('tree_remove_worktree_${workspace.id}_${wt.id}'),
                       icon: HiveIcons.delete,
                       size: HiveButtonSize.small,
+                      loading: removingWorktrees.contains((
+                        workspace.id,
+                        wt.id,
+                      )),
                       semanticLabel: l10n.sideRailTreeRemoveWorktreeTooltip(
                         wtLabel,
                       ),

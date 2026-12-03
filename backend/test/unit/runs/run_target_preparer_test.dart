@@ -12,6 +12,8 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../worktrees/recording_workspace_events.dart';
+
 final class _EmptyActiveRuns implements ActiveRunLookup {
   @override
   Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
@@ -37,6 +39,7 @@ Future<void> _git(String dir, List<String> args) async {
 void main() {
   late Directory root;
   late Directory repo;
+  late RecordingWorkspaceEvents events;
   late WorktreeService worktrees;
 
   final baseWorkspace = Workspace(
@@ -62,10 +65,12 @@ void main() {
     await _git(repo.path, ['commit', '-m', 'init']);
 
     const git = GitClient(IoProcessRunner());
+    events = RecordingWorkspaceEvents();
     worktrees = WorktreeService(
       git: git,
       activeRuns: _EmptyActiveRuns(),
       worktreesDir: p.join(root.path, 'worktrees'),
+      events: events,
     );
   });
 
@@ -325,6 +330,10 @@ void main() {
       );
       expect(completed.isSuccess, isTrue);
       expect(Directory(prepared.worktreePath!).existsSync(), isTrue);
+      expect(events.worktrees, hasLength(1));
+      expect(events.worktrees.single.kind, WorktreeChangeKind.created);
+      expect(events.worktrees.single.workspaceId, 'ws-1');
+      expect(events.worktrees.single.worktreeId, 'run-42');
     });
 
     test('claim conflict creates neither branch nor folder', () async {
@@ -371,6 +380,13 @@ void main() {
 
       expect(Directory(prepared.worktreePath!).existsSync(), isFalse);
       expect(await branchExists('hive/run-77'), isFalse);
+      expect(
+        events.worktrees.map((e) => (e.kind, e.workspaceId, e.worktreeId)),
+        [
+          (WorktreeChangeKind.created, 'ws-1', 'wt-discard'),
+          (WorktreeChangeKind.removed, 'ws-1', 'wt-discard'),
+        ],
+      );
     });
 
     test(

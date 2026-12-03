@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
+import '../../support/fake_backend_session.dart';
 import '../workspace/fake_workspace_repository.dart';
 
 final class _FakeSelectionStore implements WorkspaceSelectionStore {
@@ -520,6 +522,303 @@ void main() {
       },
     );
   });
+
+  group('live reload', () {
+    Future<void> settle() async {
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    ProviderContainer createContainer({
+      required _FakeRunRepository runRepo,
+      required FakeBackendConnection connection,
+    }) {
+      return ProviderContainer.test(
+        retry: (_, _) => null,
+        overrides: [
+          runRepositoryProvider.overrideWithValue(runRepo),
+          workflowRepositoryProvider.overrideWithValue(
+            _FakeWorkflowRepository(),
+          ),
+          ..._workspaceOverrides(),
+          backendConnectionProvider.overrideWith(() => connection),
+          runsListDebounceProvider.overrideWithValue(Duration.zero),
+        ],
+      )..listen(runsListControllerProvider, (_, _) {});
+    }
+
+    test('run.started reloads once', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      runRepo.listCalls = 0;
+
+      runRepo.items.add(
+        RunSummary(
+          id: 'run-3',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-1',
+          workflowName: 'PR Review',
+          status: RunStatus.running,
+          startedAt: runRepo.now,
+          checkpointCount: 0,
+        ),
+      );
+      session.emit(runEventEnvelope(RunEventType.runStarted, runId: 'run-3'));
+      await settle();
+
+      expect(runRepo.listCalls, 1);
+      final state = container.read(runsListControllerProvider).requireValue;
+      expect(state.runs.map((r) => r.id), contains('run-3'));
+    });
+
+    test('burst gives a single reload', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      runRepo.listCalls = 0;
+
+      session
+        ..emit(runEventEnvelope(RunEventType.runStarted))
+        ..emit(runEventEnvelope(RunEventType.runPaused))
+        ..emit(runEventEnvelope(RunEventType.runSucceeded));
+      await settle();
+
+      expect(runRepo.listCalls, 1);
+    });
+
+    test('node events do not reload', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      runRepo.listCalls = 0;
+
+      session
+        ..emit(runEventEnvelope(RunEventType.nodeStarted))
+        ..emit(runEventEnvelope(RunEventType.nodeCompleted));
+      await settle();
+
+      expect(runRepo.listCalls, 0);
+    });
+
+    test('resync reloads', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      runRepo.listCalls = 0;
+
+      connection.reconnectWith(FakeBackendSession());
+      await settle();
+
+      expect(runRepo.listCalls, 1);
+    });
+
+    test('keeps loaded pages', () async {
+      final runRepo = _FakeRunRepository();
+      for (var i = 0; i < 60; i++) {
+        runRepo.items.add(
+          RunSummary(
+            id: 'run-$i',
+            workspaceId: 'ws-1',
+            workflowId: 'wf-1',
+            workflowName: 'PR Review',
+            status: RunStatus.succeeded,
+            startedAt: runRepo.now,
+            checkpointCount: 0,
+          ),
+        );
+      }
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      await container.read(runsListControllerProvider.notifier).loadMore();
+      expect(
+        container.read(runsListControllerProvider).requireValue.runs,
+        hasLength(60),
+      );
+
+      session.emit(runEventEnvelope(RunEventType.runStarted));
+      await settle();
+
+      expect(runRepo.lastOffset, 0);
+      expect(runRepo.lastLimit, greaterThanOrEqualTo(60));
+      expect(
+        container.read(runsListControllerProvider).requireValue.runs,
+        hasLength(60),
+      );
+    });
+
+    test('keeps filters and expanded groups', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      final notifier = container.read(runsListControllerProvider.notifier);
+      await notifier.setStatusFilter(RunStatus.running);
+      await notifier.setWorkflowFilter('wf-2');
+      notifier.toggleExpanded('run-2');
+
+      session.emit(runEventEnvelope(RunEventType.runStarted));
+      await settle();
+
+      expect(runRepo.lastStatusFilter, RunStatus.running);
+      expect(runRepo.lastWorkflowFilter, 'wf-2');
+      final state = container.read(runsListControllerProvider).requireValue;
+      expect(state.statusFilter, RunStatus.running);
+      expect(state.workflowFilter, 'wf-2');
+      expect(state.expandedRunIds, contains('run-2'));
+    });
+
+    test('run outside filter stays hidden', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+      await container
+          .read(runsListControllerProvider.notifier)
+          .setStatusFilter(RunStatus.succeeded);
+
+      runRepo.items.add(
+        RunSummary(
+          id: 'run-hidden',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-1',
+          workflowName: 'PR Review',
+          status: RunStatus.running,
+          startedAt: runRepo.now,
+          checkpointCount: 0,
+        ),
+      );
+      session.emit(
+        runEventEnvelope(RunEventType.runStarted, runId: 'run-hidden'),
+      );
+      await settle();
+
+      final state = container.read(runsListControllerProvider).requireValue;
+      expect(state.runs.map((r) => r.id), isNot(contains('run-hidden')));
+    });
+
+    test('never AsyncLoading after first load', () async {
+      final runRepo = _FakeRunRepository()..seedDefaults();
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      final recorded = <AsyncValue<RunsListState>>[];
+      var afterFirstData = false;
+      container.listen(runsListControllerProvider, (_, next) {
+        if (afterFirstData) recorded.add(next);
+      });
+
+      await container.read(runsListControllerProvider.future);
+      afterFirstData = true;
+
+      session.emit(runEventEnvelope(RunEventType.runStarted));
+      await settle();
+
+      await container.read(runsListControllerProvider.notifier).refresh();
+
+      runRepo.listOverride = const FailureResult<RunsListResponse>(
+        NotFoundFailure('network error'),
+      );
+      session.emit(runEventEnvelope(RunEventType.runFailed));
+      await settle();
+
+      for (final s in recorded) {
+        expect(s.isLoading, isFalse);
+        expect(s.hasError, isFalse);
+      }
+      final finalState = container
+          .read(runsListControllerProvider)
+          .requireValue;
+      expect(finalState.actionFailure, isA<NotFoundFailure>());
+      expect(finalState.runs, hasLength(2));
+    });
+
+    test('reload during loadMore does not duplicate rows', () async {
+      final runRepo = _GatedLoadMoreFakeRunRepository();
+      for (var i = 0; i < 60; i++) {
+        runRepo.items.add(
+          RunSummary(
+            id: 'run-$i',
+            workspaceId: 'ws-1',
+            workflowId: 'wf-1',
+            workflowName: 'PR Review',
+            status: RunStatus.succeeded,
+            startedAt: runRepo.now,
+            checkpointCount: 0,
+          ),
+        );
+      }
+      final session = FakeBackendSession();
+      final connection = FakeBackendConnection(session);
+      final container = createContainer(
+        runRepo: runRepo,
+        connection: connection,
+      );
+
+      await container.read(runsListControllerProvider.future);
+
+      final loadMoreFuture = container
+          .read(runsListControllerProvider.notifier)
+          .loadMore();
+      await Future<void>.delayed(Duration.zero);
+
+      session.emit(runEventEnvelope(RunEventType.runStarted));
+      await settle();
+
+      runRepo.releaseLoadMore();
+      await loadMoreFuture;
+      await settle();
+
+      final runs = container.read(runsListControllerProvider).requireValue.runs;
+      expect(runs.map((r) => r.id).toSet(), hasLength(60));
+      expect(runs, hasLength(60));
+    });
+  });
 }
 
 final class _OutOfOrderFakeRunRepository extends _FakeRunRepository {
@@ -545,5 +844,36 @@ final class _OutOfOrderFakeRunRepository extends _FakeRunRepository {
     final completer = Completer<Result<RunsListResponse>>();
     completers[status] = completer;
     return completer.future;
+  }
+}
+
+final class _GatedLoadMoreFakeRunRepository extends _FakeRunRepository {
+  Completer<void>? _loadMoreGate;
+
+  void releaseLoadMore() {
+    _loadMoreGate?.complete();
+    _loadMoreGate = null;
+  }
+
+  @override
+  Future<Result<RunsListResponse>> listRuns({
+    RunStatus? status,
+    String? workflowId,
+    String? workspaceId,
+    int? limit,
+    int? offset,
+  }) async {
+    if ((offset ?? 0) > 0) {
+      final gate = Completer<void>();
+      _loadMoreGate = gate;
+      await gate.future;
+    }
+    return await super.listRuns(
+      status: status,
+      workflowId: workflowId,
+      workspaceId: workspaceId,
+      limit: limit,
+      offset: offset,
+    );
   }
 }

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/backend/app_version_provider.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_store.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
@@ -120,6 +121,14 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
 
   @override
   Future<void> save(String? workspaceId) async {}
+}
+
+final class _FakeExpandedStore implements SideRailExpandedStore {
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> save(bool expanded) async {}
 }
 
 final class _NoChangesSource implements WorkspaceTreeChangesSource {
@@ -415,6 +424,7 @@ Future<void> _captureShellState(
     overrides: [
       workspaceRepositoryProvider.overrideWithValue(FakeWorkspaceRepository()),
       workspaceSelectionStoreProvider.overrideWithValue(_FakeSelectionStore()),
+      sideRailExpandedStoreProvider.overrideWithValue(_FakeExpandedStore()),
       runRepositoryProvider.overrideWithValue(_FakeRunsRepo()),
       pauseRepositoryProvider.overrideWithValue(_FakePauseRepo()),
       sideRailTreeClockProvider.overrideWithValue(() => fixedNow),

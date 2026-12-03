@@ -33,6 +33,25 @@ Future<WsEnvelope> _nextOfType(WsTestClient client, String type) async {
   fail('No "$type" frame arrived.');
 }
 
+/// Counts `worktrees.changed` frames until a `workspaces.changed` sentinel
+/// arrives.
+Future<int> _countWorktreeEventsBeforeWorkspaceSentinel(
+  WsTestClient client,
+) async {
+  var count = 0;
+  for (var i = 0; i < 20; i++) {
+    final envelope = await client.next();
+    if (envelope.type == WsMessageType.worktreesChanged) {
+      count++;
+      continue;
+    }
+    if (envelope.type == WsMessageType.workspacesChanged) {
+      return count;
+    }
+  }
+  fail('No "${WsMessageType.workspacesChanged}" sentinel arrived.');
+}
+
 void main() {
   late SocketHttpClient http;
   late WsTestClient ws;
@@ -127,6 +146,13 @@ void main() {
     expect(removedEvent.kind, WorktreeChangeKind.removed);
     expect(removedEvent.worktreeId, 'feat');
     expect(removedEvent.worktree, isNull);
+
+    final sentinel = await http.patch(
+      '/api/v1/workspaces/${workspace.id}',
+      body: jsonEncode(const UpdateWorkspaceRequest(name: 'Sentinel').toJson()),
+    );
+    expect(sentinel.statusCode, 200);
+    expect(await _countWorktreeEventsBeforeWorkspaceSentinel(ws), 0);
   });
 
   test(
@@ -167,6 +193,15 @@ void main() {
       expect(event.kind, WorktreeChangeKind.removed);
       expect(event.workspaceId, workspace.id);
       expect(event.worktreeId, 'held');
+
+      final sentinel = await http.patch(
+        '/api/v1/workspaces/${workspace.id}',
+        body: jsonEncode(
+          const UpdateWorkspaceRequest(name: 'Sentinel409').toJson(),
+        ),
+      );
+      expect(sentinel.statusCode, 200);
+      expect(await _countWorktreeEventsBeforeWorkspaceSentinel(ws), 0);
     },
   );
 }
