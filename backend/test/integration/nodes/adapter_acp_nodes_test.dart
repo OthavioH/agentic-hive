@@ -122,24 +122,33 @@ void main() {
           resultContract: const FileResultContract(),
           agentPromptResolver: const ToolAgentResolver(),
         );
-        return node.execute(
-          NodeExecutionContext(
-            runId: 'adapter-run-${runs++}',
-            nodeId: 'node-1',
-            targetFolder: workspace.path,
-            resultJsonPath: p.join(side.path, 'results', 'r.json'),
-            fullPermissions: fullPermissions,
-            runAttachments: attachments,
-            cancelSignal: cancelSignal,
-            requestPermission: requestPermission,
-            onOutput: (stream, line) => output.add(line),
-            config: {
-              'agentId': 'dev',
-              'additionalInstructions': 'PROMPT MARKER',
-              ...config,
-            },
-          ),
-        );
+        return node
+            .execute(
+              NodeExecutionContext(
+                runId: 'adapter-run-${runs++}',
+                nodeId: 'node-1',
+                targetFolder: workspace.path,
+                resultJsonPath: p.join(side.path, 'results', 'r.json'),
+                fullPermissions: fullPermissions,
+                runAttachments: attachments,
+                cancelSignal: cancelSignal,
+                requestPermission: requestPermission,
+                onOutput: (stream, line) => output.add(line),
+                config: {
+                  'agentId': 'dev',
+                  'additionalInstructions': 'PROMPT MARKER',
+                  ...config,
+                },
+              ),
+            )
+            .then((result) {
+              // Shown only when the test fails, so a CI flake names its cause.
+              printOnFailure(
+                'run: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+                '${output.join('\n')}',
+              );
+              return result;
+            });
       }
 
       void expectSucceeded(Result<NodeOutcome> result) => expect(

@@ -177,24 +177,33 @@ void main() {
       agentPromptResolver: ToolAgentResolver(allowed: allowed, denied: denied),
     );
     runId = 'acp-run-${runs++}';
-    return node.execute(
-      NodeExecutionContext(
-        runId: runId,
-        nodeId: 'node-1',
-        targetFolder: workspace.path,
-        resultJsonPath: p.join(side.path, 'results', 'r.json'),
-        fullPermissions: fullPermissions,
-        runAttachments: attachments,
-        cancelSignal: cancelSignal,
-        requestPermission: requestPermission,
-        config: {
-          'agentId': 'dev',
-          'additionalInstructions': 'PROMPT MARKER',
-          ...config,
-        },
-        onOutput: (stream, line) => output.add((stream, line)),
-      ),
-    );
+    return node
+        .execute(
+          NodeExecutionContext(
+            runId: runId,
+            nodeId: 'node-1',
+            targetFolder: workspace.path,
+            resultJsonPath: p.join(side.path, 'results', 'r.json'),
+            fullPermissions: fullPermissions,
+            runAttachments: attachments,
+            cancelSignal: cancelSignal,
+            requestPermission: requestPermission,
+            config: {
+              'agentId': 'dev',
+              'additionalInstructions': 'PROMPT MARKER',
+              ...config,
+            },
+            onOutput: (stream, line) => output.add((stream, line)),
+          ),
+        )
+        .then((result) {
+          // Shown only when the test fails, so a CI flake names its cause.
+          printOnFailure(
+            'run $runId: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+            '${output.map((o) => '${o.$1}: ${o.$2}').join('\n')}',
+          );
+          return result;
+        });
   }
 
   Object? recorded(String name) =>
