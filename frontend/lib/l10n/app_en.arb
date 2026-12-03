@@ -4388,5 +4388,94 @@
   "sideRailTreePreparingBadgeSemantic": "Worktree is being created",
   "@sideRailTreePreparingBadgeSemantic": {
     "description": "Accessible semantic label for the Preparing badge on a worktree item in the side rail tree."
+  },
+  "modelEffortNotOfferedOption": "{value} (not offered by this harness)",
+  "@modelEffortNotOfferedOption": {
+    "description": "Option label for a stored model or effort value that the harness catalog does not offer.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortModelNotOffered": "{value} is not offered by this harness. It will fail at run time; pick another value.",
+  "@modelEffortModelNotOffered": {
+    "description": "Error text below the Model select when the stored model value is not offered by the harness catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortEffortNotOffered": "{value} is not offered by this harness. It will be ignored at run time; pick another value.",
+  "@modelEffortEffortNotOffered": {
+    "description": "Error text below the Effort select when the stored effort value is not offered by the harness catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortNoLevels": "This model has no effort levels.",
+  "@modelEffortNoLevels": {
+    "description": "Helper text below the Effort select when the chosen model offers no effort levels."
+  },
+  "modelEffortLoading": "Reading models from {harness}…",
+  "@modelEffortLoading": {
+    "description": "Status text shown while reading or refreshing the model catalog from a harness.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortAdapterMissing": "Model list unavailable: the {harness} ACP adapter is not installed. Type the model and effort.",
+  "@modelEffortAdapterMissing": {
+    "description": "Message shown below free-text model and effort fields when the harness ACP adapter is not installed.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortNotSignedIn": "Model list unavailable: sign in to {harness}, then refresh.",
+  "@modelEffortNotSignedIn": {
+    "description": "Message shown below free-text model and effort fields when the user is not signed in to the harness.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortProbeFailed": "Model list unavailable: {reason}. Refresh to try again.",
+  "@modelEffortProbeFailed": {
+    "description": "Message shown below free-text model and effort fields when probing the harness fails.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortProbeFailedUnknown": "the probe failed",
+  "@modelEffortProbeFailedUnknown": {
+    "description": "Fallback reason inserted into modelEffortProbeFailed when no error message is provided."
+  },
+  "modelEffortEmpty": "{harness} reported no models. Type the model and effort.",
+  "@modelEffortEmpty": {
+    "description": "Message shown below free-text model and effort fields when the harness reports zero models.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortRefresh": "Refresh model list for {harness}",
+  "@modelEffortRefresh": {
+    "description": "Accessible semantic label for the refresh model list button.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
   }
 }

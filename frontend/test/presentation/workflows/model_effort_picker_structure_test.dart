@@ -1,0 +1,691 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
+import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
+import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harnesses_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/fallback_list_editor.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/harness_config_form.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_model_catalog_repository.dart';
+
+final class _FakeAgentRepository implements AgentRepository {
+  final StreamController<AgentsChangedPayload> _changes =
+      StreamController<AgentsChangedPayload>.broadcast();
+
+  Future<void> dispose() => _changes.close();
+
+  @override
+  Future<Result<List<AgentSummary>>> listAgents({
+    DefinitionScope scope = const GlobalScope(),
+  }) async => const Success<List<AgentSummary>>(<AgentSummary>[]);
+
+  @override
+  Future<Result<AgentDetail>> getAgent(
+    String id, {
+    DefinitionScope scope = const GlobalScope(),
+  }) async => const FailureResult<AgentDetail>(NotFoundFailure('unused'));
+
+  @override
+  Future<Result<AgentDetail>> createAgent(
+    CreateAgentRequest request, {
+    DefinitionScope scope = const GlobalScope(),
+  }) async => const FailureResult<AgentDetail>(NotFoundFailure('unused'));
+
+  @override
+  Future<Result<AgentDetail>> updateAgent(
+    String id,
+    UpdateAgentRequest request, {
+    DefinitionScope scope = const GlobalScope(),
+  }) async => const FailureResult<AgentDetail>(NotFoundFailure('unused'));
+
+  @override
+  Future<Result<void>> deleteAgent(
+    String id, {
+    DefinitionScope scope = const GlobalScope(),
+  }) async => const Success<void>(null);
+
+  @override
+  Stream<AgentsChangedPayload> watchAgentChanges() => _changes.stream;
+}
+
+WorkflowNode _nodeOf(String type, [JsonMap extra = const <String, dynamic>{}]) {
+  return WorkflowNode(
+    id: 'n1',
+    type: type,
+    label: 'N',
+    config: <String, dynamic>{
+      ...NodeDescriptors.of(type)!.defaultConfig(),
+      ...extra,
+    },
+    position: const WorkflowPosition(x: 0, y: 0),
+  );
+}
+
+Future<void> _pumpForm(
+  WidgetTester tester, {
+  required FakeModelCatalogRepository catalogRepo,
+  required WorkflowNode node,
+  ValueChanged<JsonMap>? onConfigChanged,
+}) async {
+  tester.view.physicalSize = const Size(900, 1400);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  final agentRepo = _FakeAgentRepository();
+  addTearDown(agentRepo.dispose);
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        agentRepositoryProvider.overrideWithValue(agentRepo),
+        modelCatalogRepositoryProvider.overrideWithValue(catalogRepo),
+        harnessStatusByTypeIdProvider.overrideWithValue(null),
+      ],
+      child: NodeVisualScope(
+        registry: createNodeVisualRegistry(),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: HiveTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HarnessConfigForm(
+                node: node,
+                onConfigChanged: onConfigChanged ?? (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _pumpFallback(
+  WidgetTester tester, {
+  required FakeModelCatalogRepository catalogRepo,
+  required String nodeType,
+  required List<FallbackEntry> entries,
+  ValueChanged<List<FallbackEntry>>? onChanged,
+}) async {
+  tester.view.physicalSize = const Size(900, 1400);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        modelCatalogRepositoryProvider.overrideWithValue(catalogRepo),
+        harnessStatusByTypeIdProvider.overrideWithValue(null),
+      ],
+      child: NodeVisualScope(
+        registry: createNodeVisualRegistry(),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: HiveTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FallbackListEditor(
+                nodeType: nodeType,
+                entries: entries,
+                onChanged: onChanged ?? (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets(
+    '1. loading state disables selects, shows live status, disables refresh',
+    (tester) async {
+      final completer = Completer<ModelCatalogResponse>();
+      final repo = FakeModelCatalogRepository(
+        pendingCompleters: <String, Completer<ModelCatalogResponse>>{
+          NodeTypeId.antigravity: completer,
+        },
+      );
+
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.antigravity, const <String, dynamic>{
+          'model': 'saved-model',
+          'effort': 'saved-effort',
+        }),
+      );
+      await tester.pump();
+
+      final modelSelect = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_model')),
+      );
+      final effortSelect = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_effort')),
+      );
+      final refreshButton = tester.widget<HiveIconButton>(
+        find.byKey(const Key('config_harness_model_refresh')),
+      );
+
+      expect(modelSelect.onChanged, isNull);
+      expect(effortSelect.onChanged, isNull);
+      expect(modelSelect.value, 'saved-model');
+      expect(effortSelect.value, 'saved-effort');
+      expect(refreshButton.onPressed, isNull);
+
+      final statusFinder = find.byKey(const Key('config_harness_model_status'));
+      expect(statusFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: statusFinder,
+          matching: find.text('Reading models from Antigravity…'),
+        ),
+        findsOneWidget,
+      );
+      final semantics = tester.getSemantics(statusFinder);
+      expect(semantics.flagsCollection.isLiveRegion, isTrue);
+
+      completer.complete(
+        FakeModelCatalogRepository.defaultResponses()[NodeTypeId.antigravity]!,
+      );
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    '2. success default shows Harness default + catalog options and default '
+    'levels',
+    (tester) async {
+      final repo = FakeModelCatalogRepository();
+
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.antigravity),
+      );
+      await tester.pumpAndSettle();
+
+      final modelSelect = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_model')),
+      );
+      expect(modelSelect.options.map((o) => o.label).toList(), <String>[
+        'Harness default',
+        'Gemini 4 Neon',
+        'Gemini 4 Hydrogen',
+        'Agy Orchestrator',
+      ]);
+      expect(modelSelect.value, isNull);
+
+      final effortSelect = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_effort')),
+      );
+      expect(effortSelect.options.map((o) => o.label).toList(), <String>[
+        'Harness default',
+        'Low',
+        'Medium',
+        'High',
+      ]);
+      expect(effortSelect.value, isNull);
+    },
+  );
+
+  testWidgets(
+    '3. picking model clears incompatible effort and keeps compatible effort',
+    (tester) async {
+      final repo = FakeModelCatalogRepository();
+      final emitted = <JsonMap>[];
+
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.antigravity, const <String, dynamic>{
+          'model': 'gemini-4-neon',
+          'effort': 'high',
+        }),
+        onConfigChanged: emitted.add,
+      );
+      await tester.pumpAndSettle();
+
+      // Pick gemini-4-hydrogen (only has low/medium): high must be cleared.
+      await tester.tap(find.byKey(const Key('config_harness_model')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini 4 Hydrogen').last);
+      await tester.pumpAndSettle();
+
+      expect(emitted.last['model'], 'gemini-4-hydrogen');
+      expect(emitted.last['effort'], isNull);
+
+      // Pick low effort, then switch back to gemini-4-neon (supports low).
+      await tester.tap(find.byKey(const Key('config_harness_effort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Low').last);
+      await tester.pumpAndSettle();
+
+      expect(emitted.last['model'], 'gemini-4-hydrogen');
+      expect(emitted.last['effort'], 'low');
+
+      await tester.tap(find.byKey(const Key('config_harness_model')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini 4 Neon').last);
+      await tester.pumpAndSettle();
+
+      expect(emitted.last['model'], 'gemini-4-neon');
+      expect(emitted.last['effort'], 'low');
+    },
+  );
+
+  testWidgets('4. orchestrator model disables effort with no-levels helper', (
+    tester,
+  ) async {
+    final repo = FakeModelCatalogRepository();
+    final emitted = <JsonMap>[];
+
+    await _pumpForm(
+      tester,
+      catalogRepo: repo,
+      node: _nodeOf(NodeTypeId.antigravity, const <String, dynamic>{
+        'model': 'gemini-4-neon',
+        'effort': 'high',
+      }),
+      onConfigChanged: emitted.add,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('config_harness_model')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agy Orchestrator').last);
+    await tester.pumpAndSettle();
+
+    expect(emitted.last['model'], 'agy-orchestrator');
+    expect(emitted.last['effort'], isNull);
+
+    final effortSelect = tester.widget<HiveSelect<String?>>(
+      find.byKey(const Key('config_harness_effort')),
+    );
+    expect(effortSelect.onChanged, isNull);
+    expect(effortSelect.helperText, 'This model has no effort levels.');
+  });
+
+  testWidgets('5. not-offered values render warning without emitting on open', (
+    tester,
+  ) async {
+    final repo = FakeModelCatalogRepository();
+    final emitted = <JsonMap>[];
+
+    await _pumpForm(
+      tester,
+      catalogRepo: repo,
+      node: _nodeOf(NodeTypeId.antigravity, const <String, dynamic>{
+        'model': 'gemini-3-old',
+        'effort': 'ultra',
+      }),
+      onConfigChanged: emitted.add,
+    );
+    await tester.pumpAndSettle();
+
+    // AC3: opening never changes the workflow.
+    expect(emitted, isEmpty);
+
+    final modelSelect = tester.widget<HiveSelect<String?>>(
+      find.byKey(const Key('config_harness_model')),
+    );
+    final effortSelect = tester.widget<HiveSelect<String?>>(
+      find.byKey(const Key('config_harness_effort')),
+    );
+
+    expect(modelSelect.value, 'gemini-3-old');
+    expect(
+      modelSelect.errorText,
+      'gemini-3-old is not offered by this harness. '
+      'It will fail at run time; pick another value.',
+    );
+    expect(
+      modelSelect.options.any(
+        (o) =>
+            o.value == 'gemini-3-old' &&
+            o.label == 'gemini-3-old (not offered by this harness)' &&
+            o.icon == HiveIcons.alert,
+      ),
+      isTrue,
+    );
+
+    expect(effortSelect.value, 'ultra');
+    expect(
+      effortSelect.errorText,
+      'ultra is not offered by this harness. '
+      'It will be ignored at run time; pick another value.',
+    );
+    expect(effortSelect.onChanged, isNotNull);
+
+    // Picking another model replaces both.
+    await tester.tap(find.byKey(const Key('config_harness_model')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gemini 4 Neon').last);
+    await tester.pumpAndSettle();
+
+    expect(emitted.single['model'], 'gemini-4-neon');
+    expect(emitted.single['effort'], isNull);
+  });
+
+  testWidgets(
+    '6. no-catalog states show free-text fields, exact copy, and emit on edit',
+    (tester) async {
+      final cases =
+          <
+            ({
+              ModelCatalogResponse? response,
+              Failure? failure,
+              String expectedCopy,
+            })
+          >[
+            (
+              response: const ModelCatalogResponse.unavailable(
+                nodeType: NodeTypeId.antigravity,
+                reason: ModelCatalogUnavailableReason.adapterMissing,
+              ),
+              failure: null,
+              expectedCopy:
+                  'Model list unavailable: the Antigravity ACP adapter is not '
+                  'installed. Type the model and effort.',
+            ),
+            (
+              response: const ModelCatalogResponse.unavailable(
+                nodeType: NodeTypeId.antigravity,
+                reason: ModelCatalogUnavailableReason.notSignedIn,
+              ),
+              failure: null,
+              expectedCopy:
+                  'Model list unavailable: sign in to Antigravity, '
+                  'then refresh.',
+            ),
+            (
+              response: const ModelCatalogResponse.unavailable(
+                nodeType: NodeTypeId.antigravity,
+                reason: ModelCatalogUnavailableReason.probeFailed,
+                message: 'timeout',
+              ),
+              failure: null,
+              expectedCopy:
+                  'Model list unavailable: timeout. Refresh to try again.',
+            ),
+            (
+              response: const ModelCatalogResponse.unavailable(
+                nodeType: NodeTypeId.antigravity,
+                reason: ModelCatalogUnavailableReason.probeFailed,
+              ),
+              failure: null,
+              expectedCopy:
+                  'Model list unavailable: the probe failed. '
+                  'Refresh to try again.',
+            ),
+            (
+              response: const ModelCatalogResponse.unavailable(
+                nodeType: NodeTypeId.antigravity,
+                reason: ModelCatalogUnavailableReason.empty,
+              ),
+              failure: null,
+              expectedCopy:
+                  'Antigravity reported no models. Type the model and effort.',
+            ),
+            (
+              response: const ModelCatalogResponse.available(
+                catalog: ModelCatalog(
+                  nodeType: NodeTypeId.antigravity,
+                  models: <CatalogModel>[],
+                ),
+              ),
+              failure: null,
+              expectedCopy:
+                  'Antigravity reported no models. Type the model and effort.',
+            ),
+            (
+              response: null,
+              failure: const NetworkFailure('Backend disconnected'),
+              expectedCopy:
+                  'Model list unavailable: Backend disconnected. '
+                  'Refresh to try again.',
+            ),
+          ];
+
+      for (final testCase in cases) {
+        final emitted = <JsonMap>[];
+        final repo = FakeModelCatalogRepository(
+          responses: testCase.response != null
+              ? <String, ModelCatalogResponse>{
+                  NodeTypeId.antigravity: testCase.response!,
+                }
+              : null,
+          failure: testCase.failure,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpForm(
+          tester,
+          catalogRepo: repo,
+          node: _nodeOf(NodeTypeId.antigravity),
+          onConfigChanged: emitted.add,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HiveTextField), findsWidgets);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('config_harness_model_unavailable')),
+            matching: find.text(testCase.expectedCopy),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('config_harness_model')),
+          'custom-model',
+        );
+        await tester.pump();
+        expect(emitted.last['model'], 'custom-model');
+      }
+    },
+  );
+
+  testWidgets(
+    '7. refresh calls repo with refresh=true, disables selects during refetch, '
+    're-enables',
+    (tester) async {
+      final repo = FakeModelCatalogRepository();
+
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.antigravity),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, <(String, bool)>[(NodeTypeId.antigravity, false)]);
+
+      final refreshCompleter = Completer<ModelCatalogResponse>();
+      repo.pendingCompleters[NodeTypeId.antigravity] = refreshCompleter;
+
+      await tester.tap(find.byKey(const Key('config_harness_model_refresh')));
+      await tester.pump();
+
+      expect(repo.calls, <(String, bool)>[
+        (NodeTypeId.antigravity, false),
+        (NodeTypeId.antigravity, true),
+      ]);
+
+      final modelSelectDuring = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_model')),
+      );
+      final refreshDuring = tester.widget<HiveIconButton>(
+        find.byKey(const Key('config_harness_model_refresh')),
+      );
+      expect(modelSelectDuring.onChanged, isNull);
+      expect(refreshDuring.onPressed, isNull);
+
+      refreshCompleter.complete(
+        FakeModelCatalogRepository.defaultResponses()[NodeTypeId.antigravity]!,
+      );
+      await tester.pumpAndSettle();
+
+      final modelSelectAfter = tester.widget<HiveSelect<String?>>(
+        find.byKey(const Key('config_harness_model')),
+      );
+      expect(modelSelectAfter.onChanged, isNotNull);
+    },
+  );
+
+  testWidgets(
+    '8. form plus two antigravity fallback rows share one catalog fetch',
+    (tester) async {
+      final repo = FakeModelCatalogRepository();
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.antigravity, <String, dynamic>{
+          'fallback': <JsonMap>[
+            const FallbackEntry(harness: NodeTypeId.antigravity).toJson(),
+            const FallbackEntry(harness: NodeTypeId.antigravity).toJson(),
+          ],
+        }),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repo.calls.where((c) => c.$1 == NodeTypeId.antigravity).length, 1);
+    },
+  );
+
+  testWidgets(
+    '9. gemini_cli form and fallback row keep free-text model with zero repo '
+    'calls',
+    (tester) async {
+      final repo = FakeModelCatalogRepository();
+      await _pumpForm(
+        tester,
+        catalogRepo: repo,
+        node: _nodeOf(NodeTypeId.geminiCli),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('config_harness_model')), findsOneWidget);
+      expect(find.byType(HiveTextField), findsWidgets);
+      expect(find.byKey(const Key('config_harness_effort')), findsNothing);
+      expect(repo.calls, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpFallback(
+        tester,
+        catalogRepo: repo,
+        nodeType: NodeTypeId.antigravity,
+        entries: const <FallbackEntry>[
+          FallbackEntry(harness: NodeTypeId.geminiCli),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('config_fallback_0_model')), findsOneWidget);
+      expect(find.byKey(const Key('config_fallback_0_effort')), findsNothing);
+      expect(repo.calls, isEmpty);
+    },
+  );
+
+  testWidgets('10. keyboard focus order and selection via Enter/arrows/Esc', (
+    tester,
+  ) async {
+    final repo = FakeModelCatalogRepository();
+    final emitted = <JsonMap>[];
+
+    await _pumpForm(
+      tester,
+      catalogRepo: repo,
+      node: _nodeOf(NodeTypeId.antigravity),
+      onConfigChanged: emitted.add,
+    );
+    await tester.pumpAndSettle();
+
+    // Focus the Model select trigger.
+    final modelFinder = find.byKey(const Key('config_harness_model'));
+    await tester.ensureVisible(modelFinder);
+    Focus.of(
+      tester.element(
+        find.descendant(of: modelFinder, matching: find.byType(Text)).first,
+      ),
+    ).requestFocus();
+    await tester.pump();
+
+    // Open with Enter, close with Escape, then reopen and pick with Enter.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(emitted, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(emitted.last['model'], 'gemini-4-neon');
+
+    // Tab moves to Effort select.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final effortFinder = find.byKey(const Key('config_harness_effort'));
+    expect(
+      Focus.of(
+        tester.element(
+          find.descendant(of: effortFinder, matching: find.byType(Text)).first,
+        ),
+      ).hasFocus,
+      isTrue,
+    );
+
+    // Tab moves to refresh button.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final refreshFinder = find.byKey(const Key('config_harness_model_refresh'));
+    expect(
+      Focus.of(
+        tester.element(
+          find.descendant(of: refreshFinder, matching: find.byType(HiveIcon)),
+        ),
+      ).hasFocus,
+      isTrue,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, (NodeTypeId.antigravity, true));
+  });
+
+  testWidgets('11. semantics labels on refresh button and selects', (
+    tester,
+  ) async {
+    final repo = FakeModelCatalogRepository();
+    await _pumpForm(
+      tester,
+      catalogRepo: repo,
+      node: _nodeOf(NodeTypeId.antigravity),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel('Refresh model list for Antigravity'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Model'), findsOneWidget);
+    expect(find.bySemanticsLabel('Effort'), findsOneWidget);
+  });
+}

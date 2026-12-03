@@ -1,6 +1,7 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harnesses_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/model_effort_picker.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
@@ -256,6 +257,11 @@ class _FallbackRowCard extends ConsumerWidget {
   final VoidCallback? onMoveDown;
   final VoidCallback onRemove;
 
+  static String? _nullIfEmpty(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -294,28 +300,48 @@ class _FallbackRowCard extends ConsumerWidget {
             onChanged: onHarnessChanged,
           ),
           SizedBox(height: spacing.space2),
-          HiveTextField(
-            key: Key('config_fallback_${row.id}_model'),
-            label: l10n.nodeConfigFallbackModelLabel,
-            hint: l10n.nodeConfigHarnessDefaultHint,
-            errorText: modelStartsWithDash
-                ? l10n.nodeConfigFallbackModelDashError
-                : null,
-            controller: row.model,
-            onChanged: onModelChanged,
-          ),
-          if (showEffort) ...<Widget>[
-            SizedBox(height: spacing.space2),
+          if (effortSupported)
+            ModelEffortPicker(
+              key: ValueKey<String>(row.harness),
+              nodeType: row.harness,
+              model: _nullIfEmpty(row.model.text),
+              effort: _nullIfEmpty(row.effort.text),
+              keyPrefix: 'config_fallback_${row.id}',
+              modelLabel: l10n.nodeConfigFallbackModelLabel,
+              effortLabel: l10n.nodeConfigFallbackEffortLabel,
+              modelErrorText: modelStartsWithDash
+                  ? l10n.nodeConfigFallbackModelDashError
+                  : null,
+              onChanged: (model, effort) {
+                row.model.text = model ?? '';
+                row.effort.text = effort ?? '';
+                onModelChanged(row.model.text);
+              },
+            )
+          else ...<Widget>[
             HiveTextField(
-              key: Key('config_fallback_${row.id}_effort'),
-              label: l10n.nodeConfigFallbackEffortLabel,
+              key: Key('config_fallback_${row.id}_model'),
+              label: l10n.nodeConfigFallbackModelLabel,
               hint: l10n.nodeConfigHarnessDefaultHint,
-              errorText: effortSupported
-                  ? null
-                  : l10n.nodeConfigEffortUnsupportedError(harnessLabel),
-              controller: row.effort,
-              onChanged: onEffortChanged,
+              errorText: modelStartsWithDash
+                  ? l10n.nodeConfigFallbackModelDashError
+                  : null,
+              controller: row.model,
+              onChanged: onModelChanged,
             ),
+            if (showEffort) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              HiveTextField(
+                key: Key('config_fallback_${row.id}_effort'),
+                label: l10n.nodeConfigFallbackEffortLabel,
+                hint: l10n.nodeConfigHarnessDefaultHint,
+                errorText: effortSupported
+                    ? null
+                    : l10n.nodeConfigEffortUnsupportedError(harnessLabel),
+                controller: row.effort,
+                onChanged: onEffortChanged,
+              ),
+            ],
           ],
           SizedBox(height: spacing.space2),
           Wrap(
