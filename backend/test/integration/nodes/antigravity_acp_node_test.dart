@@ -893,6 +893,21 @@ void main() {
       expect(stored('stderr'), isNot(contains('Warning')));
     });
 
+    test('migrated family and effort apply model and thought_level', () async {
+      final result = await apply(
+        {'model': 'gemini-4-neon', 'effort': 'medium'},
+        scenario: {
+          'configOptions': [
+            _option('model', ['gemini-4-neon']),
+            _option('thought_level', ['low', 'medium', 'high']),
+          ],
+        },
+      );
+
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(sent(), ['model=gemini-4-neon', 'thought_level=medium']);
+    });
+
     test('an unknown model fails with the harness message and the offered '
         'values, before the prompt', () async {
       final result = await apply(

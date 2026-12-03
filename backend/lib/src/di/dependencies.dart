@@ -123,6 +123,7 @@ import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_servic
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_events.dart';
+import 'package:agentic_hive_backend/src/domain/workflows/workflow_normalizer.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_validator.dart';
@@ -409,6 +410,9 @@ Future<void> registerDependencies(
     ..registerSingleton<WorkflowValidator>(
       WorkflowValidator(nodeRegistry: di<NodeRegistry>()),
     )
+    ..registerSingleton<WorkflowNormalizer>(
+      WorkflowNormalizer(di<NodeRegistry>()),
+    )
     ..registerSingletonWithDependencies<WorkspaceRepository>(
       () => DriftWorkspaceRepository(di<AppDatabase>()),
       dependsOn: [AppDatabase],
@@ -621,6 +625,7 @@ Future<void> registerDependencies(
         attachments: di<RunAttachmentStore>(),
         deletions: di<WorkflowDeletionRegistry>(),
         processTreeKiller: di<ProcessTreeKiller>(),
+        normalizer: di<WorkflowNormalizer>(),
         preparations: di<RunPreparationRegistry>(),
         pathContext: platformPaths.context,
       ),
@@ -651,6 +656,7 @@ Future<void> registerDependencies(
         runsDeleter: di<RunService>(),
         deletions: di<WorkflowDeletionRegistry>(),
         deletionEvents: di<WorkflowDeletionEvents>(),
+        normalizer: di<WorkflowNormalizer>(),
       ),
       dependsOn: [WorkflowRepository, WorkspaceRepository, RunService],
     )
