@@ -85,6 +85,26 @@ final class AntigravityNode extends AcpHarnessNode {
         ),
       );
 
+  static final RegExp _suffixedModelPattern = RegExp(
+    r'^(.+)-(low|medium|high|xhigh)$',
+  );
+
+  @override
+  JsonMap normalizeConfig(JsonMap config) {
+    final rawModel = config['model'];
+    if (rawModel is! String) return config;
+    final match = _suffixedModelPattern.firstMatch(rawModel.trim());
+    if (match == null) return config;
+    final rawEffort = config['effort'];
+    final effortBlank =
+        rawEffort == null || (rawEffort is String && rawEffort.trim().isEmpty);
+    return <String, Object?>{
+      ...config,
+      'model': match.group(1),
+      if (effortBlank) 'effort': match.group(2),
+    };
+  }
+
   @override
   TranscriptInterpreter createTranscriptInterpreter() =>
       _AntigravityTranscriptInterpreter();

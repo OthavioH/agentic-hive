@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
 import 'package:agentic_hive_backend/src/api/overview/overview_handler.dart';
 import 'package:agentic_hive_backend/src/api/pauses/pauses_handler.dart';
@@ -39,6 +40,7 @@ Handler buildApiHandler({
   AgentsHandler? agentsHandler,
   AgentsMigrationHandler? agentsMigrationHandler,
   HarnessesHandler? harnessesHandler,
+  ModelCatalogHandler? modelCatalogHandler,
   WorkflowHandler? workflowHandler,
   WorkflowDeletionHandler? workflowDeletionHandler,
   ResultContractHandler? resultContractHandler,
@@ -126,6 +128,9 @@ Handler buildApiHandler({
         harnessesHandler.installSkill,
       )
       ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill);
+  }
+  if (modelCatalogHandler != null) {
+    router.get('/api/v1/model-catalog', modelCatalogHandler.get);
   }
 
   if (agentsMigrationHandler != null) {

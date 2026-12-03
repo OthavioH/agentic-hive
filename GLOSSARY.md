@@ -33,8 +33,12 @@ The AI model a harness node asks its harness to use, named in that harness's own
 _Avoid_: harness, provider, LLM (when naming the setting)
 
 **Effort**:
-How hard a harness node asks its harness to reason, on one scale shared by all harnesses: `low`, `medium`, `high` or `max`.
+How hard a harness node asks its harness to reason, named in that harness's own terms (e.g. `low`, `xhigh`, `ultra`). Without one, the harness uses its own default.
 _Avoid_: reasoning, thinking budget, reasoning level
+
+**Model catalog**:
+The Models a harness offers the signed-in user, each with the Effort levels it supports, as the hive last read them.
+_Avoid_: model list, model registry
 
 **Workflow**:
 A graph of nodes and edges saved by the user. It is the recipe, not the execution.

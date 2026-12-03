@@ -4,6 +4,7 @@
 // depend on domain use cases without importing data implementations.
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -27,6 +28,7 @@ import 'package:agentic_hive_frontend/domain/agents/list_agents_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
@@ -149,6 +151,11 @@ DismissAgentsMigrationUseCase dismissAgentsMigrationUseCase(Ref ref) =>
 @riverpod
 GetHarnessesUseCase getHarnessesUseCase(Ref ref) =>
     GetHarnessesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [GetModelCatalogUseCase].
+@riverpod
+GetModelCatalogUseCase getModelCatalogUseCase(Ref ref) =>
+    GetModelCatalogUseCase(ref.watch(modelCatalogRepositoryProvider));
 
 /// Provides [RefreshHarnessesUseCase].
 @riverpod

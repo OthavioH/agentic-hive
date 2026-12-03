@@ -329,7 +329,7 @@ void main() {
       });
 
       test(
-        'sets the model first, then the effort; max uses the highest',
+        'sets the model first, then ignores an unoffered effort with a warning',
         () async {
           final modelOption = _option('model', ['model-a']);
           final result = await run(
@@ -349,9 +349,12 @@ void main() {
               for (final line in recordedLines('set_config.jsonl'))
                 '${line['configId']}=${line['value']}',
             ],
-            ['model=model-a', 'thought_level=high'],
+            ['model=model-a'],
           );
-          expect(output.join(' '), contains('Warning: Effort "max"'));
+          expect(
+            output.join(' '),
+            contains('Warning: Effort "max" is not offered'),
+          );
         },
       );
 

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded in part by ADR 0036 (Model and Effort)
 ---
 
 # Run Antigravity, Claude Code and Codex through ACP

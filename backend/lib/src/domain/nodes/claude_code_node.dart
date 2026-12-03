@@ -87,10 +87,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
   List<String> buildModelArgs(String model) => <String>['--model', model];
 
   @override
-  List<String> buildEffortArgs(HarnessEffort effort) => <String>[
-    '--effort',
-    effort.name,
-  ];
+  List<String> buildEffortArgs(String effort) => <String>['--effort', effort];
 
   @override
   ProcessInvocation buildInvocation({

@@ -303,7 +303,7 @@ void main() {
           drive: null,
         ),
         (
-          id: 'select-open',
+          id: 'focused-effort',
           node: _nodeOf(NodeTypeId.claudeCode),
           drive: (tester) async {
             final effortFinder = find.byKey(const Key('config_harness_effort'));
