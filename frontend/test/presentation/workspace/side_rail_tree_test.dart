@@ -1152,6 +1152,494 @@ void main() {
       expect(find.text('Worktree has uncommitted changes'), findsNothing);
       expect(find.text('A run is active in worktree.'), findsOneWidget);
     });
+
+    testWidgets(
+      'only the confirmed row is loading while other rows stay enabled',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final completer = Completer<Result<RemoveWorktreeResponse>>();
+          workspaceRepo
+            ..workspaces = <Workspace>[makeWorkspace()]
+            ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+              makeWorktree(),
+              makeWorktree(
+                id: 'feat-a',
+                name: 'feat-a',
+                path: '/data/worktrees/ws-1/feat-a',
+                isPrimary: false,
+                branch: 'feature/a',
+              ),
+              makeWorktree(
+                id: 'feat-b',
+                name: 'feat-b',
+                path: '/data/worktrees/ws-1/feat-b',
+                isPrimary: false,
+                branch: 'feature/b',
+              ),
+            ]
+            ..onRemoveWorktree = (wsId, wtId, {required force}) =>
+                completer.future;
+
+          await tester.pumpWidget(
+            _buildRouterApp(
+              workspaceRepo: workspaceRepo,
+              selectionStore: selectionStore,
+              runsRepo: runsRepo,
+              pauseRepo: pauseRepo,
+              fixedNow: fixedNow,
+              changes: changes,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final removeAFinder = find.byKey(
+            const Key('tree_remove_worktree_ws-1_feat-a'),
+          );
+          final removeBFinder = find.byKey(
+            const Key('tree_remove_worktree_ws-1_feat-b'),
+          );
+          final startAFinder = find.byKey(
+            const Key('tree_start_run_ws-1_feat-a'),
+          );
+          final startBFinder = find.byKey(
+            const Key('tree_start_run_ws-1_feat-b'),
+          );
+
+          await tester.tap(removeAFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Remove'));
+          await tester.pump();
+          await tester.pump(HiveMotionTokens.standard.medium);
+          await tester.pump(HiveMotionTokens.standard.medium);
+
+          final removeA = tester.widget<HiveIconButton>(removeAFinder);
+          final removeB = tester.widget<HiveIconButton>(removeBFinder);
+          final startA = tester.widget<HiveIconButton>(startAFinder);
+          final startB = tester.widget<HiveIconButton>(startBFinder);
+          expect(removeA.loading, isTrue);
+          expect(removeB.loading, isFalse);
+          expect(removeB.onPressed, isNotNull);
+          expect(startA.loading, isFalse);
+          expect(startA.onPressed, isNotNull);
+          expect(startB.loading, isFalse);
+          expect(startB.onPressed, isNotNull);
+
+          expect(find.byKey(const Key('tree_global_entry')), findsOneWidget);
+          expect(
+            find.byKey(const Key('tree_worktree_ws-1_feat-b')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(SideRailTree),
+              matching: find.byType(HiveSpinner),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: removeAFinder,
+              matching: find.byType(HiveSpinner),
+            ),
+            findsOneWidget,
+          );
+
+          // Tapping the loading button again does not open another dialog.
+          await tester.tap(removeAFinder, warnIfMissed: false);
+          await tester.pump();
+          expect(find.text('Remove worktree?'), findsNothing);
+          expect(workspaceRepo.removeWorktreeCalls, hasLength(1));
+
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(SideRailTree)),
+          )!;
+          expect(
+            tester.widget<HiveIconButton>(removeAFinder).semanticLabel,
+            l10n.sideRailTreeRemoveWorktreeTooltip('feat-a'),
+          );
+
+          completer.complete(
+            const Success<RemoveWorktreeResponse>(
+              RemoveWorktreeResponse(
+                id: 'feat-a',
+                deleted: true,
+                branchDeleted: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets('two removals can be in flight together', (tester) async {
+      final completerA = Completer<Result<RemoveWorktreeResponse>>();
+      final completerB = Completer<Result<RemoveWorktreeResponse>>();
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+          makeWorktree(),
+          makeWorktree(
+            id: 'feat-a',
+            name: 'feat-a',
+            path: '/data/worktrees/ws-1/feat-a',
+            isPrimary: false,
+            branch: 'feature/a',
+          ),
+          makeWorktree(
+            id: 'feat-b',
+            name: 'feat-b',
+            path: '/data/worktrees/ws-1/feat-b',
+            isPrimary: false,
+            branch: 'feature/b',
+          ),
+        ]
+        ..onRemoveWorktree = (wsId, wtId, {required force}) {
+          if (wtId == 'feat-a') return completerA.future;
+          return completerB.future;
+        };
+
+      await tester.pumpWidget(
+        _buildRouterApp(
+          workspaceRepo: workspaceRepo,
+          selectionStore: selectionStore,
+          runsRepo: runsRepo,
+          pauseRepo: pauseRepo,
+          fixedNow: fixedNow,
+          changes: changes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final removeAFinder = find.byKey(
+        const Key('tree_remove_worktree_ws-1_feat-a'),
+      );
+      final removeBFinder = find.byKey(
+        const Key('tree_remove_worktree_ws-1_feat-b'),
+      );
+
+      await tester.tap(removeAFinder);
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+
+      await tester.tap(removeBFinder);
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+
+      expect(tester.widget<HiveIconButton>(removeAFinder).loading, isTrue);
+      expect(tester.widget<HiveIconButton>(removeBFinder).loading, isTrue);
+      expect(workspaceRepo.removeWorktreeCalls, hasLength(2));
+
+      completerB.complete(
+        const Success<RemoveWorktreeResponse>(
+          RemoveWorktreeResponse(
+            id: 'feat-b',
+            deleted: true,
+            branchDeleted: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(tester.widget<HiveIconButton>(removeAFinder).loading, isTrue);
+
+      completerA.complete(
+        const Success<RemoveWorktreeResponse>(
+          RemoveWorktreeResponse(
+            id: 'feat-a',
+            deleted: true,
+            branchDeleted: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      'success removes the row silently without a tree-wide spinner',
+      (tester) async {
+        final completer = Completer<Result<RemoveWorktreeResponse>>();
+        workspaceRepo
+          ..workspaces = <Workspace>[makeWorkspace()]
+          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+            makeWorktree(),
+            makeWorktree(
+              id: 'feat-a',
+              name: 'feat-a',
+              path: '/data/worktrees/ws-1/feat-a',
+              isPrimary: false,
+              branch: 'feature/a',
+            ),
+            makeWorktree(
+              id: 'feat-b',
+              name: 'feat-b',
+              path: '/data/worktrees/ws-1/feat-b',
+              isPrimary: false,
+              branch: 'feature/b',
+            ),
+          ]
+          ..onRemoveWorktree = (wsId, wtId, {required force}) =>
+              completer.future;
+
+        await tester.pumpWidget(
+          _buildRouterApp(
+            workspaceRepo: workspaceRepo,
+            selectionStore: selectionStore,
+            runsRepo: runsRepo,
+            pauseRepo: pauseRepo,
+            fixedNow: fixedNow,
+            changes: changes,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('tree_remove_worktree_ws-1_feat-a')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove'));
+        await tester.pump();
+
+        // Hold the post-removal reload so we can inspect the tree mid-reload.
+        runsRepo.listGate = Completer<void>();
+        completer.complete(
+          const Success<RemoveWorktreeResponse>(
+            RemoveWorktreeResponse(
+              id: 'feat-a',
+              deleted: true,
+              branchDeleted: true,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(HiveTreeItem), findsWidgets);
+        expect(
+          find.descendant(
+            of: find.byType(SideRailTree),
+            matching: find.byType(HiveSpinner),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('tree_remove_worktree_ws-1_feat-a')),
+            matching: find.byType(HiveSpinner),
+          ),
+          findsOneWidget,
+        );
+
+        runsRepo.listGate!.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tree_worktree_ws-1_feat-a')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('tree_worktree_ws-1_feat-b')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'dirty worktree clears loading before force dialog and sets loading '
+      'again on force retry',
+      (tester) async {
+        final firstCompleter = Completer<Result<RemoveWorktreeResponse>>();
+        final forceCompleter = Completer<Result<RemoveWorktreeResponse>>();
+        var callCount = 0;
+        workspaceRepo
+          ..workspaces = <Workspace>[makeWorkspace()]
+          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+            makeWorktree(),
+            makeWorktree(
+              id: 'feat-dirty',
+              name: 'feat-dirty',
+              path: '/data/worktrees/ws-1/feat-dirty',
+              isPrimary: false,
+              hasUncommittedChanges: true,
+              branch: 'feature/dirty',
+            ),
+          ]
+          ..onRemoveWorktree = (wsId, wtId, {required force}) {
+            callCount++;
+            if (callCount == 1 && !force) {
+              return firstCompleter.future;
+            }
+            if (!force) {
+              return const FailureResult<RemoveWorktreeResponse>(
+                BackendFailure(
+                  'Worktree has uncommitted changes.',
+                  statusCode: 409,
+                ),
+              );
+            }
+            return forceCompleter.future;
+          };
+
+        await tester.pumpWidget(
+          _buildRouterApp(
+            workspaceRepo: workspaceRepo,
+            selectionStore: selectionStore,
+            runsRepo: runsRepo,
+            pauseRepo: pauseRepo,
+            fixedNow: fixedNow,
+            changes: changes,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final removeFinder = find.byKey(
+          const Key('tree_remove_worktree_ws-1_feat-dirty'),
+        );
+        await tester.tap(removeFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove'));
+        await tester.pump();
+        expect(tester.widget<HiveIconButton>(removeFinder).loading, isTrue);
+
+        firstCompleter.complete(
+          const FailureResult<RemoveWorktreeResponse>(
+            BackendFailure(
+              'Worktree has uncommitted changes.',
+              statusCode: 409,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Worktree has uncommitted changes'), findsOneWidget);
+        expect(tester.widget<HiveIconButton>(removeFinder).loading, isFalse);
+
+        // Cancel the force dialog: button stays enabled and a second tap
+        // opens the confirm dialog again.
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<HiveIconButton>(removeFinder).loading, isFalse);
+
+        await tester.tap(removeFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('Remove worktree?'), findsOneWidget);
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+        expect(find.text('Worktree has uncommitted changes'), findsOneWidget);
+
+        await tester.tap(find.text('Discard & remove'));
+        await tester.pump();
+        expect(tester.widget<HiveIconButton>(removeFinder).loading, isTrue);
+
+        forceCompleter.complete(
+          const Success<RemoveWorktreeResponse>(
+            RemoveWorktreeResponse(
+              id: 'feat-dirty',
+              deleted: true,
+              branchDeleted: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tree_worktree_ws-1_feat-dirty')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('error clears loading for that row and shows toast while other '
+        'removals keep running', (tester) async {
+      final completerA = Completer<Result<RemoveWorktreeResponse>>();
+      final completerB = Completer<Result<RemoveWorktreeResponse>>();
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace()]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+          makeWorktree(),
+          makeWorktree(
+            id: 'feat-a',
+            name: 'feat-a',
+            path: '/data/worktrees/ws-1/feat-a',
+            isPrimary: false,
+            branch: 'feature/a',
+          ),
+          makeWorktree(
+            id: 'feat-b',
+            name: 'feat-b',
+            path: '/data/worktrees/ws-1/feat-b',
+            isPrimary: false,
+            branch: 'feature/b',
+          ),
+        ]
+        ..onRemoveWorktree = (wsId, wtId, {required force}) {
+          if (wtId == 'feat-a') return completerA.future;
+          return completerB.future;
+        };
+
+      await tester.pumpWidget(
+        _buildRouterApp(
+          workspaceRepo: workspaceRepo,
+          selectionStore: selectionStore,
+          runsRepo: runsRepo,
+          pauseRepo: pauseRepo,
+          fixedNow: fixedNow,
+          changes: changes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final removeAFinder = find.byKey(
+        const Key('tree_remove_worktree_ws-1_feat-a'),
+      );
+      final removeBFinder = find.byKey(
+        const Key('tree_remove_worktree_ws-1_feat-b'),
+      );
+
+      await tester.tap(removeAFinder);
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+
+      await tester.tap(removeBFinder);
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.medium);
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+
+      completerA.complete(
+        const FailureResult<RemoveWorktreeResponse>(
+          BackendFailure('Some files are in use.', statusCode: 500),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Some files are in use.'), findsOneWidget);
+      expect(tester.widget<HiveIconButton>(removeAFinder).loading, isFalse);
+      expect(tester.widget<HiveIconButton>(removeBFinder).loading, isTrue);
+
+      completerB.complete(
+        const Success<RemoveWorktreeResponse>(
+          RemoveWorktreeResponse(
+            id: 'feat-b',
+            deleted: true,
+            branchDeleted: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
   });
 
   group('Global entry', () {

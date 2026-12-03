@@ -122,25 +122,42 @@ void main() {
           resultContract: const FileResultContract(),
           agentPromptResolver: const ToolAgentResolver(),
         );
-        return node.execute(
-          NodeExecutionContext(
-            runId: 'adapter-run-${runs++}',
-            nodeId: 'node-1',
-            targetFolder: workspace.path,
-            resultJsonPath: p.join(side.path, 'results', 'r.json'),
-            fullPermissions: fullPermissions,
-            runAttachments: attachments,
-            cancelSignal: cancelSignal,
-            requestPermission: requestPermission,
-            onOutput: (stream, line) => output.add(line),
-            config: {
-              'agentId': 'dev',
-              'additionalInstructions': 'PROMPT MARKER',
-              ...config,
-            },
-          ),
-        );
+        return node
+            .execute(
+              NodeExecutionContext(
+                runId: 'adapter-run-${runs++}',
+                nodeId: 'node-1',
+                targetFolder: workspace.path,
+                resultJsonPath: p.join(side.path, 'results', 'r.json'),
+                fullPermissions: fullPermissions,
+                runAttachments: attachments,
+                cancelSignal: cancelSignal,
+                requestPermission: requestPermission,
+                onOutput: (stream, line) => output.add(line),
+                config: {
+                  'agentId': 'dev',
+                  'additionalInstructions': 'PROMPT MARKER',
+                  ...config,
+                },
+              ),
+            )
+            .then((result) {
+              // Shown only when the test fails, so a CI flake names its cause.
+              printOnFailure(
+                'run: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+                '${output.join('\n')}',
+              );
+              return result;
+            });
       }
+
+      void expectSucceeded(Result<NodeOutcome> result) => expect(
+        result.valueOrNull?.outputLabel,
+        NodeOutput.onSuccess,
+        reason:
+            'run failed: ${result.failureOrNull?.message}\n'
+            '${output.join('\n')}',
+      );
 
       test(
         'runs the bare adapter, grants the folders through session/new',
@@ -221,7 +238,7 @@ void main() {
       test('names its harness in the permission request', () async {
         final asked = <PermissionRequest>[];
 
-        await run(
+        final result = await run(
           [_permission('shell', 'execute'), _report, _respond],
           requestPermission: (request) async {
             asked.add(request);
@@ -229,6 +246,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect('harness.${asked.single.harness.wireName}', adapter.typeId);
         expect(
           ((recordedLines('replies.jsonl').single['result']! as Map)['outcome']
@@ -238,7 +256,7 @@ void main() {
       });
 
       test('answers permissions with Full permissions off', () async {
-        await run(
+        final result = await run(
           [
             _permission('shell', 'execute'),
             _permission('report_result', 'other'),
@@ -252,6 +270,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect(
           [
             for (final reply in recordedLines('replies.jsonl'))

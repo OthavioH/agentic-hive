@@ -177,24 +177,33 @@ void main() {
       agentPromptResolver: ToolAgentResolver(allowed: allowed, denied: denied),
     );
     runId = 'acp-run-${runs++}';
-    return node.execute(
-      NodeExecutionContext(
-        runId: runId,
-        nodeId: 'node-1',
-        targetFolder: workspace.path,
-        resultJsonPath: p.join(side.path, 'results', 'r.json'),
-        fullPermissions: fullPermissions,
-        runAttachments: attachments,
-        cancelSignal: cancelSignal,
-        requestPermission: requestPermission,
-        config: {
-          'agentId': 'dev',
-          'additionalInstructions': 'PROMPT MARKER',
-          ...config,
-        },
-        onOutput: (stream, line) => output.add((stream, line)),
-      ),
-    );
+    return node
+        .execute(
+          NodeExecutionContext(
+            runId: runId,
+            nodeId: 'node-1',
+            targetFolder: workspace.path,
+            resultJsonPath: p.join(side.path, 'results', 'r.json'),
+            fullPermissions: fullPermissions,
+            runAttachments: attachments,
+            cancelSignal: cancelSignal,
+            requestPermission: requestPermission,
+            config: {
+              'agentId': 'dev',
+              'additionalInstructions': 'PROMPT MARKER',
+              ...config,
+            },
+            onOutput: (stream, line) => output.add((stream, line)),
+          ),
+        )
+        .then((result) {
+          // Shown only when the test fails, so a CI flake names its cause.
+          printOnFailure(
+            'run $runId: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+            '${output.map((o) => '${o.$1}: ${o.$2}').join('\n')}',
+          );
+          return result;
+        });
   }
 
   Object? recorded(String name) =>
@@ -213,6 +222,12 @@ void main() {
 
   String stored(String stream) =>
       output.where((o) => o.$1 == stream).map((o) => o.$2).join('\n');
+
+  void expectSucceeded(Result<NodeOutcome> result) => expect(
+    result.valueOrNull?.outputLabel,
+    NodeOutput.onSuccess,
+    reason: 'run failed: ${result.failureOrNull?.message}\n${stored('stderr')}',
+  );
 
   bool exists(String name) => File(p.join(workspace.path, name)).existsSync();
 
@@ -304,7 +319,7 @@ void main() {
   });
 
   test('answers permissions with Full permissions off', () async {
-    await run(
+    final result = await run(
       [
         _permission('shell', 'execute'),
         _permission('report_result', 'other'),
@@ -316,6 +331,7 @@ void main() {
       allowed: ['read'],
     );
 
+    expectSucceeded(result);
     expect(chosenOptions(), ['no', 'once', 'once']);
     expect(
       File(p.join(workspace.path, 'set_config.jsonl')).existsSync(),
@@ -352,7 +368,7 @@ void main() {
         },
       );
 
-      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expectSucceeded(result);
       expect(chosenOptions(), ['once', 'once', 'always']);
       expect(asked.single.toolTitle, 'Edit a.txt');
       expect(asked.single.harness, HarnessId.antigravity);
@@ -361,7 +377,7 @@ void main() {
     test('Full permissions never asks', () async {
       var asked = 0;
 
-      await run(
+      final result = await run(
         [ask, _report, _respond],
         fullPermissions: true,
         requestPermission: (_) async {
@@ -370,17 +386,19 @@ void main() {
         },
       );
 
+      expectSucceeded(result);
       expect(asked, 0);
       expect(chosenOptions(), ['once']);
     });
 
     test('answers cancelled when the pause was cancelled', () async {
-      await run(
+      final result = await run(
         [ask, _report, _respond],
         requestPermission: (_) async =>
             const FailureResult(ConflictFailure('cancelled')),
       );
 
+      expectSucceeded(result);
       expect(
         (recordedLines('replies.jsonl').single['result']! as Map)['outcome'],
         {'outcome': 'cancelled'},

@@ -530,6 +530,83 @@ void main() {
     expect(repo.deleteCalls.last.revision, 'r2');
   });
 
+  testWidgets('Reload after a revision conflict keeps the list on screen while '
+      'refreshing', (tester) async {
+    final repo = ScriptedWorkflowRepository()
+      ..items.add(_workflow())
+      ..scripts.add(<WorkflowDeletionUpdate>[
+        const WorkflowDeletionRejected(
+          BackendFailure(
+            'Revision changed.',
+            code: ApiErrorCode.revisionConflict,
+            statusCode: 409,
+            details: {'currentRevision': 'r2'},
+          ),
+        ),
+      ]);
+    await _pump(tester, repo);
+
+    await _startDelete(tester, 'wf-1');
+
+    final gate = Completer<void>();
+    repo
+      ..listGate = gate
+      ..items.clear()
+      ..items.add(_workflow(revision: 'r2'));
+    repo.scripts.add(<WorkflowDeletionUpdate>[
+      const WorkflowDeletionStarted(operationId: 'op-2'),
+      const WorkflowDeletionSucceeded(),
+    ]);
+
+    await tester.tap(find.byKey(const Key('workflows_delete_reload_button')));
+    await tester.pump();
+
+    expect(find.text('Release Flow'), findsOneWidget);
+    expect(find.byType(HiveSpinner), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HiveConfirmDialog), findsOneWidget);
+  });
+
+  testWidgets('Reload after a revision conflict does not reopen confirm when '
+      'refresh fails', (tester) async {
+    final repo = ScriptedWorkflowRepository()
+      ..items.add(_workflow())
+      ..scripts.add(<WorkflowDeletionUpdate>[
+        const WorkflowDeletionRejected(
+          BackendFailure(
+            'Revision changed.',
+            code: ApiErrorCode.revisionConflict,
+            statusCode: 409,
+            details: {'currentRevision': 'r2'},
+          ),
+        ),
+      ]);
+    await _pump(tester, repo);
+    final l10n = _l10n(tester);
+
+    await _startDelete(tester, 'wf-1');
+
+    repo.listFailure = const NetworkFailure('socket closed');
+
+    await tester.tap(find.byKey(const Key('workflows_delete_reload_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HiveConfirmDialog), findsNothing);
+    expect(find.text('Release Flow'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is HiveBadge &&
+            widget.tone == HiveBadgeTone.danger &&
+            widget.label == l10n.workflowsFailureNetwork,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('network failure shows the localized message', (tester) async {
     final repo = ScriptedWorkflowRepository()
       ..items.add(_workflow())
