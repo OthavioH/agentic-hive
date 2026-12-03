@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
@@ -46,6 +47,14 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
   Future<void> save(String? workspaceId) async {
     savedId = workspaceId;
   }
+}
+
+final class _FakeSideRailExpandedStore implements SideRailExpandedStore {
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> save(bool expanded) async {}
 }
 
 final class _FakePinStore implements SideRailPinStore {
@@ -199,6 +208,9 @@ Future<void> _capture(
   addTearDown(noticeRepo.dispose);
   final container = ProviderContainer.test(
     overrides: [
+      sideRailExpandedStoreProvider.overrideWithValue(
+        _FakeSideRailExpandedStore(),
+      ),
       workspaceRepositoryProvider.overrideWithValue(workspaceRepo),
       workspaceSelectionStoreProvider.overrideWithValue(selectionStore),
       sideRailPinStoreProvider.overrideWithValue(_FakePinStore()),
