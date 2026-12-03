@@ -2,6 +2,7 @@ import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/agent_library_select_field.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/fallback_list_editor.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/model_effort_picker.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/node_config_form_registry.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -280,37 +281,57 @@ class _HarnessConfigFormState extends State<HarnessConfigForm> {
           controller: _timeoutController,
           onChanged: (_) => _emit(),
         ),
-        if (showModel) ...<Widget>[
+        if (!widget.includeTerminalFields && effortSupported) ...<Widget>[
           SizedBox(height: spacing.space2),
-          HiveTextField(
-            key: const Key('config_harness_model'),
-            label: l10n.nodeConfigModelLabel,
-            hint: l10n.nodeConfigHarnessDefaultHint,
-            errorText: modelSupported
-                ? null
-                : l10n.nodeConfigModelUnsupportedError(harnessName),
-            controller: _modelController,
-            onChanged: (_) {
-              setState(() {});
+          ModelEffortPicker(
+            key: ValueKey<String>(widget.node.type),
+            nodeType: widget.node.type,
+            model: _nullIfEmpty(_modelController.text),
+            effort: _nullIfEmpty(_effortController.text),
+            keyPrefix: 'config_harness',
+            modelLabel: l10n.nodeConfigModelLabel,
+            effortLabel: l10n.nodeConfigEffortLabel,
+            onChanged: (model, effort) {
+              setState(() {
+                _modelController.text = model ?? '';
+                _effortController.text = effort ?? '';
+              });
               _emit();
             },
           ),
-        ],
-        if (showEffort) ...<Widget>[
-          SizedBox(height: spacing.space2),
-          HiveTextField(
-            key: const Key('config_harness_effort'),
-            label: l10n.nodeConfigEffortLabel,
-            hint: l10n.nodeConfigHarnessDefaultHint,
-            errorText: effortSupported
-                ? null
-                : l10n.nodeConfigEffortUnsupportedError(harnessName),
-            controller: _effortController,
-            onChanged: (_) {
-              setState(() {});
-              _emit();
-            },
-          ),
+        ] else ...<Widget>[
+          if (showModel) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            HiveTextField(
+              key: const Key('config_harness_model'),
+              label: l10n.nodeConfigModelLabel,
+              hint: l10n.nodeConfigHarnessDefaultHint,
+              errorText: modelSupported
+                  ? null
+                  : l10n.nodeConfigModelUnsupportedError(harnessName),
+              controller: _modelController,
+              onChanged: (_) {
+                setState(() {});
+                _emit();
+              },
+            ),
+          ],
+          if (showEffort) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            HiveTextField(
+              key: const Key('config_harness_effort'),
+              label: l10n.nodeConfigEffortLabel,
+              hint: l10n.nodeConfigHarnessDefaultHint,
+              errorText: effortSupported
+                  ? null
+                  : l10n.nodeConfigEffortUnsupportedError(harnessName),
+              controller: _effortController,
+              onChanged: (_) {
+                setState(() {});
+                _emit();
+              },
+            ),
+          ],
         ],
         SizedBox(height: spacing.space2),
         HiveStringListField(
