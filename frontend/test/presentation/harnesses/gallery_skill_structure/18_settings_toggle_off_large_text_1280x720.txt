@@ -25,10 +25,10 @@ SemanticsNode#
        │   label: "Save"
        │
        └─SemanticsNode#
-         │ actions: scrollDown, scrollToOffset
+         │ actions: scrollDown, scrollToOffset, scrollUp
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
-         │ scrollPosition: 1172.0
+         │ scrollPosition: 1221.0
          │
          ├─SemanticsNode#
          │   flags: isHidden
@@ -242,11 +242,24 @@ SemanticsNode#
          │   flags: hasEnabledState, isEnabled, hasToggledState
          │   label: "Full permissions"
          │
+         ├─SemanticsNode#
+         │   label: "Agents use any tool their agent does not deny, without
+         │     asking. When off, ACP harnesses ask you and headless harnesses
+         │     only edit files and use allowed tools (stricter than before for
+         │     worktree runs)."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState
+         │   HIDDEN
+         │   label: "Delete temporary worktrees when a run finishes"
+         │
          └─SemanticsNode#
-             label: "Agents use any tool their agent does not deny, without
-               asking. When off, ACP harnesses ask you and headless harnesses
-               only edit files and use allowed tools (stricter than before for
-               worktree runs)."
+             flags: isHidden
+             HIDDEN
+             label: "Applies to worktrees a run creates for itself. Worktrees
+               with uncommitted changes are kept, and branches are never
+               deleted."
 
 --- texts ---
 Settings
@@ -289,3 +302,5 @@ The first time Agentic Hive finds a harness, it installs the agentic-hive skill 
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).
+Delete temporary worktrees when a run finishes
+Applies to worktrees a run creates for itself. Worktrees with uncommitted changes are kept, and branches are never deleted.

@@ -4477,5 +4477,92 @@
         "type": "String"
       }
     }
+  },
+  "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
+  "@settingsRemoveTemporaryWorktreesLabel": {
+    "description": "Switch label for deleting temporary worktrees when a run finishes."
+  },
+  "settingsRemoveTemporaryWorktreesHelp": "Applies to worktrees a run creates for itself. Worktrees with uncommitted changes are kept, and branches are never deleted.",
+  "@settingsRemoveTemporaryWorktreesHelp": {
+    "description": "Helper text under the delete temporary worktrees switch in Settings."
+  },
+  "startRunRemoveWorktreeLabel": "Delete worktree when the run finishes",
+  "@startRunRemoveWorktreeLabel": {
+    "description": "Switch label in Start Run dialog for deleting the temporary worktree when the run finishes."
+  },
+  "startRunRemoveWorktreeHelp": "Kept if the run fails or has uncommitted changes. The branch is kept.",
+  "@startRunRemoveWorktreeHelp": {
+    "description": "Helper text under the delete worktree switch in Start Run dialog."
+  },
+  "nodeConfigFanOutChildWorktreesLabel": "Child worktrees when finished",
+  "@nodeConfigFanOutChildWorktreesLabel": {
+    "description": "Select field label for choosing how a fan-out node handles child worktrees when finished."
+  },
+  "nodeConfigFanOutChildWorktreesUseAppSetting": "Use app setting",
+  "@nodeConfigFanOutChildWorktreesUseAppSetting": {
+    "description": "Option label for using the app-level temporary worktree setting in a fan-out node."
+  },
+  "nodeConfigFanOutChildWorktreesDelete": "Delete",
+  "@nodeConfigFanOutChildWorktreesDelete": {
+    "description": "Option label for deleting child temporary worktrees when a fan-out run finishes."
+  },
+  "nodeConfigFanOutChildWorktreesKeep": "Keep",
+  "@nodeConfigFanOutChildWorktreesKeep": {
+    "description": "Option label for keeping child temporary worktrees when a fan-out run finishes."
+  },
+  "nodeConfigFanOutChildWorktreesNoGitHint": "No effect in a workspace without git: child runs share the parent's folder.",
+  "@nodeConfigFanOutChildWorktreesNoGitHint": {
+    "description": "Helper text under the child worktrees select when the current workspace does not use git."
+  },
+  "runDetailWorktreeRemoved": "Worktree removed: {path} (branch {branch} kept)",
+  "@runDetailWorktreeRemoved": {
+    "description": "Summary line in the run event log when a temporary worktree is removed and its branch is kept.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeRemovedNoBranch": "Worktree removed: {path}",
+  "@runDetailWorktreeRemovedNoBranch": {
+    "description": "Summary line in the run event log when a temporary worktree is removed without a branch name.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeKept": "Worktree kept: {reason}",
+  "@runDetailWorktreeKept": {
+    "description": "Summary line in the run event log when temporary worktree removal is skipped.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeKeptReasonUncommittedChanges": "uncommitted changes",
+  "@runDetailWorktreeKeptReasonUncommittedChanges": {
+    "description": "Reason text when temporary worktree removal is skipped due to uncommitted changes."
+  },
+  "runDetailWorktreeKeptReasonReusedByAnotherRun": "reused by another run",
+  "@runDetailWorktreeKeptReasonReusedByAnotherRun": {
+    "description": "Reason text when temporary worktree removal is skipped because another run reuses it."
+  },
+  "runDetailWorktreeKeptReasonRunActive": "a run is active in it",
+  "@runDetailWorktreeKeptReasonRunActive": {
+    "description": "Reason text when temporary worktree removal is skipped because a run is active in it."
+  },
+  "runDetailWorktreeKeptReasonRemovalFailed": "removal failed: {error}",
+  "@runDetailWorktreeKeptReasonRemovalFailed": {
+    "description": "Reason text when temporary worktree removal fails with an error.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
   }
 }

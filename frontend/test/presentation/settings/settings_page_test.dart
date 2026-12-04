@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
@@ -502,5 +503,101 @@ void main() {
         );
       },
     );
+  });
+
+  group('SettingsPage remove temporary worktrees', () {
+    const switchKey = ValueKey<String>(
+      'settings_remove_temporary_worktrees_switch',
+    );
+    const saveKey = ValueKey<String>('settings_save_button');
+
+    Future<_FakeSettingsRepository> pumpPage(WidgetTester tester) async {
+      configureDesktopWindow(tester);
+      final repo = _FakeSettingsRepository();
+      addTearDown(repo.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            themePreferenceStoreProvider.overrideWithValue(
+              _FakeThemePreferenceStore(),
+            ),
+          ],
+          child: _buildTestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    Future<void> toggle(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(switchKey));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(switchKey),
+          matching: find.byType(HiveInteraction),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('renders the switch, help text, and semantics', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpPage(tester);
+
+      final hiveSwitch = tester.widget<HiveSwitch>(find.byKey(switchKey));
+      expect(
+        hiveSwitch.label,
+        'Delete temporary worktrees when a run finishes',
+      );
+      expect(hiveSwitch.value, isFalse);
+      expect(
+        find.textContaining('Applies to worktrees a run creates for itself.'),
+        findsOneWidget,
+      );
+      final semanticsFinder = find.bySemanticsLabel(
+        'Delete temporary worktrees when a run finishes',
+      );
+      expect(semanticsFinder, findsOneWidget);
+      final node = tester.getSemantics(semanticsFinder);
+      expect(node.flagsCollection.isToggled != ui.Tristate.none, isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('Save sends true and disables switch while saving', (
+      tester,
+    ) async {
+      final repo = await pumpPage(tester);
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+
+      await toggle(tester);
+      await tester.tap(find.byKey(saveKey));
+      await tester.pump();
+
+      expect(
+        tester.widget<HiveSwitch>(find.byKey(switchKey)).onChanged,
+        isNull,
+      );
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(repo.lastExecution?.removeTemporaryWorktreesOnFinish, isTrue);
+      expect(find.text('Settings saved'), findsOneWidget);
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+    });
+
+    testWidgets('failed save keeps the draft', (tester) async {
+      final repo = await pumpPage(tester);
+      repo.executionUpdateFailure = const FailureResult(NetworkFailure('down'));
+
+      await toggle(tester);
+      await tester.tap(find.byKey(saveKey));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+    });
   });
 }

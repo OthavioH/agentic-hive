@@ -21,6 +21,7 @@ final class FakeWorkspaceSettingsRepository
   ExecutionSettings overrides;
   Failure? getFailure;
   Failure? updateFailure;
+  bool throwOnGet = false;
 
   /// When set, `getSettings` waits for it, keeping the dialog loading.
   Completer<void>? getGate;
@@ -41,6 +42,9 @@ final class FakeWorkspaceSettingsRepository
       ignorePatterns: overrides.ignorePatterns ?? global.ignorePatterns,
       defaultShell: overrides.defaultShell ?? global.defaultShell,
       fullPermissions: overrides.fullPermissions ?? global.fullPermissions,
+      removeTemporaryWorktreesOnFinish:
+          overrides.removeTemporaryWorktreesOnFinish ??
+          global.removeTemporaryWorktreesOnFinish,
     ),
   );
 
@@ -50,6 +54,9 @@ final class FakeWorkspaceSettingsRepository
   ) async {
     getCalls.add(workspaceId);
     await getGate?.future;
+    if (throwOnGet) {
+      throw StateError('settings error');
+    }
     final failure = getFailure;
     if (failure != null) {
       return FailureResult<WorkspaceSettingsResponse>(failure);
