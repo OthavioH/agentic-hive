@@ -82,7 +82,7 @@ class _HarnessUsageCard extends StatelessWidget {
       key: Key('usage_limits_card_${harness.harnessId.wireName}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.space2,
+        spacing: spacing.space3,
         children: <Widget>[
           Semantics(
             header: true,
@@ -97,22 +97,35 @@ class _HarnessUsageCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     harness.harnessId.displayName,
-                    style: typography.titleSmall,
+                    style: typography.labelLarge.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          for (final group in harness.groups) ...<Widget>[
-            if (group.name case final groupName?) Text(groupName),
-            for (final window in group.windows)
-              _WindowRow(
-                harnessId: harness.harnessId,
-                window: window,
-                now: now,
-                l10n: l10n,
-              ),
-          ],
+          for (final group in harness.groups)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.space1,
+              children: <Widget>[
+                if (group.name case final groupName?)
+                  Text(
+                    groupName,
+                    style: typography.label.copyWith(
+                      color: colors.onSurfaceMuted,
+                    ),
+                  ),
+                for (final window in group.windows)
+                  _WindowRow(
+                    harnessId: harness.harnessId,
+                    window: window,
+                    now: now,
+                    l10n: l10n,
+                  ),
+              ],
+            ),
         ],
       ),
     );
@@ -177,7 +190,7 @@ class _WindowRow extends StatelessWidget {
     );
 
     final meterWithTooltip = resetsAt != null
-        ? Focus(
+        ? _FocusableMeter(
             child: HiveTooltip(
               message: UsageLimitsL10n.resetAbsolute(resetsAt),
               child: meter,
@@ -192,7 +205,40 @@ class _WindowRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: spacing.spaceHalf,
-      children: <Widget>[meterWithTooltip, Text(l10n.usageLimitDisabledNote)],
+      children: <Widget>[
+        meterWithTooltip,
+        Text(
+          l10n.usageLimitDisabledNote,
+          style: context.hiveTypography.bodySmall.copyWith(
+            color: context.hiveColors.onSurfaceMuted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FocusableMeter extends StatefulWidget {
+  const new({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusableMeter> createState() => _FocusableMeterState();
+}
+
+class _FocusableMeterState extends State<_FocusableMeter> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusableActionDetector(
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      child: HiveFocusRing(
+        focused: _focused,
+        shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+        child: widget.child,
+      ),
     );
   }
 }

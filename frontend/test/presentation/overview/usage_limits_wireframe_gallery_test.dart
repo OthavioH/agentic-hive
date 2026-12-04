@@ -204,6 +204,7 @@ void main() {
     required ThemeData theme,
     required String name,
     required HarnessUsageReport? report,
+    Future<void> Function(WidgetTester tester)? afterScroll,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -279,6 +280,10 @@ void main() {
     );
     await tester.pump();
 
+    if (afterScroll != null) {
+      await afterScroll(tester);
+    }
+
     expect(tester.takeException(), isNull);
     await _capture(tester, boundaryKey, name);
   }
@@ -315,4 +320,41 @@ void main() {
       report: cells['success-neutral-warning-danger'],
     );
   });
+
+  for (final theme in themes.entries) {
+    final name = 'antigravity-groups-disabled_focused_1280x800_${theme.key}';
+    testWidgets(name, (tester) async {
+      final previousStrategy = FocusManager.instance.highlightStrategy;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() {
+        FocusManager.instance.highlightStrategy = previousStrategy;
+      });
+
+      await pumpCell(
+        tester,
+        size: const Size(1280, 800),
+        textScale: 1,
+        theme: theme.value,
+        name: name,
+        report: cells['antigravity-groups-disabled'],
+        afterScroll: (tester) async {
+          final ringFinder = find.ancestor(
+            of: find.byKey(
+              const Key('usage_limits_meter_antigravity_gemini-5h'),
+            ),
+            matching: find.byType(HiveFocusRing),
+          );
+          for (var i = 0; i < 40; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            if (tester.widget<HiveFocusRing>(ringFinder).focused) {
+              break;
+            }
+          }
+          expect(tester.widget<HiveFocusRing>(ringFinder).focused, isTrue);
+        },
+      );
+    });
+  }
 }

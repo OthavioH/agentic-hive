@@ -5,6 +5,7 @@ import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_usa
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -382,5 +383,98 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keyboard focus shows focus ring on tooltip meter', (
+    tester,
+  ) async {
+    final previousStrategy = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() {
+      FocusManager.instance.highlightStrategy = previousStrategy;
+    });
+
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '30d',
+                  durationMinutes: 43200,
+                  usedFraction: 0.62,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+    final meterFinder = find.byKey(const Key('usage_limits_meter_codex_30d'));
+    final ringFinder = find.ancestor(
+      of: meterFinder,
+      matching: find.byType(HiveFocusRing),
+    );
+    expect(ringFinder, findsOneWidget);
+    expect(tester.widget<HiveFocusRing>(ringFinder).focused, isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+
+    expect(tester.widget<HiveFocusRing>(ringFinder).focused, isTrue);
+  });
+
+  testWidgets('text roles follow hierarchy', (tester) async {
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              name: 'Primary Models',
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 1,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                  disabled: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+    final context = tester.element(find.byType(OverviewUsageLimitsSection));
+    final colors = context.hiveColors;
+    final typography = context.hiveTypography;
+
+    final titleStyle = tester.widget<Text>(find.text('Codex')).style;
+    expect(titleStyle?.fontSize, typography.labelLarge.fontSize);
+    expect(titleStyle?.color, colors.onSurface);
+
+    final groupStyle = tester.widget<Text>(find.text('Primary Models')).style;
+    expect(groupStyle?.fontSize, typography.label.fontSize);
+    expect(groupStyle?.color, colors.onSurfaceMuted);
+
+    final l10n = AppLocalizations.of(context)!;
+    final disabledStyle = tester
+        .widget<Text>(find.text(l10n.usageLimitDisabledNote))
+        .style;
+    expect(disabledStyle?.fontSize, typography.bodySmall.fontSize);
+    expect(disabledStyle?.color, colors.onSurfaceMuted);
   });
 }
