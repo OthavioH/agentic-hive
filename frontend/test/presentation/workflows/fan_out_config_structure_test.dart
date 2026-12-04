@@ -226,6 +226,8 @@ Future<void> _pumpInspector(
   WidgetTester tester, {
   required WorkflowNode fanNode,
   WorkflowRepository? workflowRepository,
+  Workspace? workspace,
+  ValueChanged<JsonMap>? onUpdateNodeConfig,
 }) async {
   tester.view.physicalSize = const Size(1100, 1400);
   tester.view.devicePixelRatio = 1.0;
@@ -243,7 +245,9 @@ Future<void> _pumpInspector(
           workflowRepository ?? _FakeWorkflowRepository(),
         ),
         workspaceRepositoryProvider.overrideWithValue(
-          FakeWorkspaceRepository(workspaces: <Workspace>[makeWorkspace()]),
+          FakeWorkspaceRepository(
+            workspaces: <Workspace>[workspace ?? makeWorkspace()],
+          ),
         ),
         workspaceSelectionStoreProvider.overrideWithValue(
           _FakeSelectionStore(),
@@ -254,7 +258,7 @@ Future<void> _pumpInspector(
           state: _stateWith(nodes: nodes, selectedNodeId: fanNode.id),
           onUpdateMetadata: ({name, description}) {},
           onUpdateNodeLabel: (_, _) {},
-          onUpdateNodeConfig: (_, _) {},
+          onUpdateNodeConfig: (_, config) => onUpdateNodeConfig?.call(config),
           onChangeNodeType: (_, _) async =>
               const FailureResult<WorkflowResponse>(
                 UnexpectedFailure('unused'),
@@ -331,7 +335,7 @@ Future<void> _pumpWorkflowsPage(
 
 void main() {
   group('FanOutConfigForm structure guards', () {
-    testWidgets('eight fields in order', (tester) async {
+    testWidgets('nine fields in order', (tester) async {
       await _pumpInspector(tester, fanNode: _fanOutNode());
       await tester.pumpAndSettle();
 
@@ -344,6 +348,7 @@ void main() {
         Key('config_fan_out_name_field'),
         Key('config_fan_out_concurrency'),
         Key('config_fan_out_max_items'),
+        Key('config_fan_out_child_worktrees'),
       ];
 
       var previousTop = double.negativeInfinity;
@@ -374,6 +379,7 @@ void main() {
         l10n.nodeConfigFanOutNameFieldLabel,
         l10n.nodeConfigFanOutConcurrencyLabel,
         l10n.nodeConfigFanOutMaxItemsLabel,
+        l10n.nodeConfigFanOutChildWorktreesLabel,
       ];
       for (final label in expectedLabels) {
         expect(find.text(label), findsWidgets);
@@ -388,6 +394,80 @@ void main() {
       expect(concurrencyField.controller!.text, '2');
       expect(maxItemsField.controller!.text, '20');
     });
+
+    testWidgets(
+      'childWorktrees defaults to useAppSetting, lists three options, '
+      'and emits delete',
+      (tester) async {
+        JsonMap? emittedConfig;
+        await _pumpInspector(
+          tester,
+          fanNode: _fanOutNode(),
+          onUpdateNodeConfig: (config) => emittedConfig = config,
+        );
+        await tester.pumpAndSettle();
+
+        final selectFinder = find.byKey(
+          const Key('config_fan_out_child_worktrees'),
+        );
+        await tester.ensureVisible(selectFinder);
+        await tester.pumpAndSettle();
+
+        final select = tester.widget<HiveSelect<ChildWorktreePolicy>>(
+          selectFinder,
+        );
+        expect(select.value, ChildWorktreePolicy.useAppSetting);
+        expect(find.text('Use app setting'), findsOneWidget);
+
+        await tester.tap(selectFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Use app setting'), findsWidgets);
+        expect(find.text('Delete'), findsOneWidget);
+        expect(find.text('Keep'), findsOneWidget);
+
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+
+        expect(emittedConfig?['childWorktrees'], 'delete');
+      },
+    );
+
+    testWidgets(
+      'childWorktrees shows no-git hint only when current workspace is non-git',
+      (tester) async {
+        await _pumpInspector(
+          tester,
+          fanNode: _fanOutNode(),
+          workspace: makeWorkspace(isGit: false),
+        );
+        await tester.pumpAndSettle();
+
+        final selectFinder = find.byKey(
+          const Key('config_fan_out_child_worktrees'),
+        );
+        final nonGitSelect = tester.widget<HiveSelect<ChildWorktreePolicy>>(
+          selectFinder,
+        );
+        expect(
+          nonGitSelect.helperText,
+          'No effect in a workspace without git: child runs share the '
+          "parent's folder.",
+        );
+
+        await _pumpInspector(
+          tester,
+          fanNode: _fanOutNode(),
+          workspace: makeWorkspace(),
+        );
+        await tester.pumpAndSettle();
+
+        final gitSelect = tester.widget<HiveSelect<ChildWorktreePolicy>>(
+          selectFinder,
+        );
+        expect(gitSelect.helperText, isNull);
+      },
+    );
 
     testWidgets('fresh node shows required errors', (tester) async {
       await _pumpInspector(tester, fanNode: _fanOutNode());

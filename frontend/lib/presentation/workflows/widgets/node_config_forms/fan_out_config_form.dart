@@ -1,11 +1,13 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/fan_out_workflow_select_field.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Inspector configuration form for `fan_out` ([FanOutNodeConfig]).
-class FanOutConfigForm extends StatefulWidget {
+class FanOutConfigForm extends ConsumerStatefulWidget {
   /// Creates a [FanOutConfigForm].
   const new({
     required this.node,
@@ -24,10 +26,10 @@ class FanOutConfigForm extends StatefulWidget {
   final List<WorkflowNode> upstreamNodes;
 
   @override
-  State<FanOutConfigForm> createState() => _FanOutConfigFormState();
+  ConsumerState<FanOutConfigForm> createState() => _FanOutConfigFormState();
 }
 
-class _FanOutConfigFormState extends State<FanOutConfigForm> {
+class _FanOutConfigFormState extends ConsumerState<FanOutConfigForm> {
   final TextEditingController _itemsPathController = TextEditingController();
   final TextEditingController _inputFieldController = TextEditingController();
   final TextEditingController _overridesFieldController =
@@ -38,6 +40,7 @@ class _FanOutConfigFormState extends State<FanOutConfigForm> {
 
   String _workflowId = '';
   String _itemsNodeId = '';
+  ChildWorktreePolicy _childWorktrees = ChildWorktreePolicy.useAppSetting;
   bool _concurrencyInvalid = false;
   bool _maxItemsInvalid = false;
 
@@ -76,6 +79,7 @@ class _FanOutConfigFormState extends State<FanOutConfigForm> {
     _nameFieldController.text = config.nameField ?? '';
     _concurrencyController.text = '${config.concurrency}';
     _maxItemsController.text = '${config.maxItems}';
+    _childWorktrees = config.childWorktrees;
     _concurrencyInvalid = false;
     _maxItemsInvalid = false;
   }
@@ -116,6 +120,7 @@ class _FanOutConfigFormState extends State<FanOutConfigForm> {
       nameField: _nullIfBlank(_nameFieldController.text),
       concurrency: concurrency,
       maxItems: maxItems,
+      childWorktrees: _childWorktrees,
     );
   }
 
@@ -146,6 +151,16 @@ class _FanOutConfigFormState extends State<FanOutConfigForm> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
+    // shortcut: the editor reads the current workspace, not the workflow's own
+    // scope; upgrade by threading the editor's workspaceId if a workflow can be
+    // edited outside its workspace.
+    final noGit =
+        ref
+            .watch(workspaceRegistryControllerProvider)
+            .value
+            ?.currentWorkspace
+            ?.isGit ==
+        false;
     final issues = _currentConfig(
       concurrency:
           _parsePositive(_concurrencyController.text) ??
@@ -253,6 +268,33 @@ class _FanOutConfigFormState extends State<FanOutConfigForm> {
               ? l10n.nodeConfigFanOutPositiveIntError
               : null,
           onChanged: (_) => _emit(),
+        ),
+        SizedBox(height: spacing.space2),
+        HiveSelect<ChildWorktreePolicy>(
+          key: const Key('config_fan_out_child_worktrees'),
+          label: l10n.nodeConfigFanOutChildWorktreesLabel,
+          value: _childWorktrees,
+          helperText: noGit
+              ? l10n.nodeConfigFanOutChildWorktreesNoGitHint
+              : null,
+          options: <HiveSelectOption<ChildWorktreePolicy>>[
+            HiveSelectOption<ChildWorktreePolicy>(
+              value: ChildWorktreePolicy.useAppSetting,
+              label: l10n.nodeConfigFanOutChildWorktreesUseAppSetting,
+            ),
+            HiveSelectOption<ChildWorktreePolicy>(
+              value: ChildWorktreePolicy.delete,
+              label: l10n.nodeConfigFanOutChildWorktreesDelete,
+            ),
+            HiveSelectOption<ChildWorktreePolicy>(
+              value: ChildWorktreePolicy.keep,
+              label: l10n.nodeConfigFanOutChildWorktreesKeep,
+            ),
+          ],
+          onChanged: (picked) {
+            setState(() => _childWorktrees = picked);
+            _emit();
+          },
         ),
       ],
     );
