@@ -47,6 +47,7 @@ export 'src/foundation/hive_feedback_tone.dart';
 export 'src/foundation/hive_field_frame.dart';
 export 'src/foundation/hive_interaction.dart';
 export 'src/foundation/hive_spinner.dart';
+export 'src/foundation/hive_tooltip.dart';
 export 'src/icons/hive_icons.dart';
 export 'src/icons/hive_tray_assets.dart';
 export 'src/motion/hive_motion.dart';

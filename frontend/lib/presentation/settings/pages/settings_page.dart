@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/utils/harness_logo.dart';
 import 'package:agentic_hive_frontend/presentation/settings/controllers/settings_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -456,7 +457,7 @@ class _HarnessesSection extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.all(spacing.space1),
                       child: HiveIcon(
-                        _harnessLogo(id),
+                        harnessLogo(id),
                         size: spacing.space3,
                         color: colors.onSurface,
                       ),
@@ -518,13 +519,6 @@ class _HarnessesSection extends StatelessWidget {
       ),
     );
   }
-
-  HiveIconData _harnessLogo(HarnessId id) => switch (id) {
-    HarnessId.claudeCode => HiveIcons.harnessClaudeCode,
-    HarnessId.codex => HiveIcons.harnessCodex,
-    HarnessId.geminiCli => HiveIcons.harnessGeminiCli,
-    HarnessId.antigravity => HiveIcons.harnessAntigravity,
-  };
 
   String _harnessLabel(HarnessId id, AppLocalizations l10n) => switch (id) {
     HarnessId.claudeCode => l10n.settingsHarnessClaudeCode,

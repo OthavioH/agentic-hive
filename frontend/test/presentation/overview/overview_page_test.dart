@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
@@ -10,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_act
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_active_runs_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_metrics_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_pending_pauses_section.dart';
+import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_usage_limits_section.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -23,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../pauses/fake_pause_repository.dart';
 import 'fake_overview_repository.dart';
+import 'fake_usage_limits_repository.dart';
 
 void main() {
   const desktopSize = Size(1440, 900);
@@ -40,13 +43,16 @@ void main() {
   Future<void> pumpOverviewPage(
     WidgetTester tester,
     FakeOverviewRepository overviewRepo,
-    FakePauseRepository pauseRepo,
-  ) {
+    FakePauseRepository pauseRepo, {
+    FakeUsageLimitsRepository? usageRepo,
+  }) {
+    final resolvedUsageRepo = usageRepo ?? FakeUsageLimitsRepository();
     return tester.pumpWidget(
       ProviderScope(
         overrides: [
           overviewRepositoryProvider.overrideWithValue(overviewRepo),
           pauseRepositoryProvider.overrideWithValue(pauseRepo),
+          usageLimitsRepositoryProvider.overrideWithValue(resolvedUsageRepo),
           overviewClockConfigProvider.overrideWithValue(
             OverviewClockConfig(now: () => baseTime),
           ),
@@ -370,6 +376,9 @@ void main() {
           overrides: [
             overviewRepositoryProvider.overrideWithValue(overviewRepo),
             pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            usageLimitsRepositoryProvider.overrideWithValue(
+              FakeUsageLimitsRepository(),
+            ),
             overviewClockConfigProvider.overrideWithValue(
               OverviewClockConfig(
                 now: () => currentTime,
@@ -608,6 +617,9 @@ void main() {
           overrides: [
             overviewRepositoryProvider.overrideWithValue(overviewRepo),
             pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            usageLimitsRepositoryProvider.overrideWithValue(
+              FakeUsageLimitsRepository(),
+            ),
             overviewClockConfigProvider.overrideWithValue(
               OverviewClockConfig(now: () => baseTime),
             ),
@@ -644,6 +656,200 @@ void main() {
       await tester.tap(openBtn);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('pauses_destination')), findsOneWidget);
+    },
+  );
+
+  testWidgets('usage limits section renders below metrics when non-empty', (
+    tester,
+  ) async {
+    configureSize(tester, desktopSize);
+    final overviewRepo = FakeOverviewRepository(
+      initialResult: const Success<OverviewSnapshot>(
+        OverviewSnapshot(
+          metrics: OverviewMetrics(
+            activeRunsCount: 0,
+            activeNodesCount: 0,
+            pendingPausesCount: 0,
+            succeededLast24hCount: 2,
+            failedLast24hCount: 0,
+          ),
+          activeRuns: <ActiveRunSummary>[],
+          activeNodes: <ActiveNodeSummary>[],
+          pendingPauses: <PendingPauseSummary>[],
+          recentRuns: <RunSummary>[],
+        ),
+      ),
+    );
+    final pauseRepo = FakePauseRepository();
+    final usageRepo = FakeUsageLimitsRepository(
+      nextResult: Success<HarnessUsageReport>(
+        HarnessUsageReport(
+          harnesses: <HarnessUsage>[
+            HarnessUsage(
+              harnessId: HarnessId.codex,
+              checkedAt: baseTime,
+              groups: const <UsageLimitGroup>[
+                UsageLimitGroup(
+                  windows: <UsageLimitWindow>[
+                    UsageLimitWindow(
+                      id: '5h',
+                      durationMinutes: 300,
+                      usedFraction: 0.42,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    addTearDown(() async {
+      await overviewRepo.dispose();
+      await pauseRepo.dispose();
+    });
+
+    await pumpOverviewPage(
+      tester,
+      overviewRepo,
+      pauseRepo,
+      usageRepo: usageRepo,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OverviewUsageLimitsSection), findsOneWidget);
+    final metricsTop = tester
+        .getTopLeft(find.byType(OverviewMetricsSection))
+        .dy;
+    final usageTop = tester
+        .getTopLeft(find.byType(OverviewUsageLimitsSection))
+        .dy;
+    expect(usageTop, greaterThan(metricsTop));
+  });
+
+  testWidgets(
+    'refresh button triggers usage refresh=true and shows loading while '
+    'pending',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: const Success<OverviewSnapshot>(
+          OverviewSnapshot(
+            metrics: OverviewMetrics(
+              activeRunsCount: 0,
+              activeNodesCount: 0,
+              pendingPausesCount: 0,
+              succeededLast24hCount: 1,
+              failedLast24hCount: 0,
+            ),
+            activeRuns: <ActiveRunSummary>[],
+            activeNodes: <ActiveNodeSummary>[],
+            pendingPauses: <PendingPauseSummary>[],
+            recentRuns: <RunSummary>[],
+          ),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseTime,
+            groups: const <UsageLimitGroup>[
+              UsageLimitGroup(
+                windows: <UsageLimitWindow>[
+                  UsageLimitWindow(
+                    id: '5h',
+                    durationMinutes: 300,
+                    usedFraction: 0.5,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(report),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pumpAndSettle();
+
+      final completer = Completer<Result<HarnessUsageReport>>();
+      usageRepo.pendingCompleter = completer;
+
+      await tester.tap(find.byKey(const Key('overview_refresh_button')));
+      await tester.pump();
+
+      expect(usageRepo.refreshCalls, <bool>[false, true]);
+      expect(overviewRepo.getOverviewCalls, greaterThanOrEqualTo(2));
+      final refreshButton = tester.widget<HiveButton>(
+        find.byKey(const Key('overview_refresh_button')),
+      );
+      expect(refreshButton.loading, isTrue);
+
+      completer.complete(Success<HarnessUsageReport>(report));
+      await tester.pumpAndSettle();
+      final doneButton = tester.widget<HiveButton>(
+        find.byKey(const Key('overview_refresh_button')),
+      );
+      expect(doneButton.loading, isFalse);
+    },
+  );
+
+  testWidgets(
+    'usage limits error hides section while rest of Overview renders',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: const Success<OverviewSnapshot>(
+          OverviewSnapshot(
+            metrics: OverviewMetrics(
+              activeRunsCount: 0,
+              activeNodesCount: 0,
+              pendingPausesCount: 0,
+              succeededLast24hCount: 3,
+              failedLast24hCount: 0,
+            ),
+            activeRuns: <ActiveRunSummary>[],
+            activeNodes: <ActiveNodeSummary>[],
+            pendingPauses: <PendingPauseSummary>[],
+            recentRuns: <RunSummary>[],
+          ),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: const FailureResult<HarnessUsageReport>(
+          NetworkFailure('offline'),
+        ),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OverviewMetricsSection), findsOneWidget);
+      expect(find.byType(OverviewUsageLimitsSection), findsNothing);
+      expect(find.text('Usage limits'), findsNothing);
     },
   );
 }
