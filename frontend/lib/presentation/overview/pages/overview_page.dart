@@ -165,44 +165,9 @@ class _OverviewBody extends ConsumerWidget {
           )
         : null;
 
-    if (_isEmptyOperationalState) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing.space4,
-        children: <Widget>[
-          OverviewMetricsSection(
-            metrics: snapshot.metrics,
-            announcePendingPauses: announcePendingPauses,
-          ),
-          ?usageLimitsSection,
-          HiveEmptyState(
-            icon: HiveIcons.overview,
-            title: l10n.overviewEmptyTitle,
-            message: l10n.overviewEmptyDescription,
-            action: HiveButton(
-              key: const Key('overview_empty_cta_button'),
-              label: l10n.overviewEmptyCta,
-              onPressed: () => const WorkflowsRoute().go(context),
-            ),
-          ),
-          if (snapshot.recentRuns.isNotEmpty)
-            OverviewRecentRunsSection(
-              runs: snapshot.recentRuns,
-              onViewAll: () => const RunsRoute().go(context),
-              onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
-            ),
-        ],
-      );
-    }
-
-    final activeRunsSection = OverviewActiveRunsSection(
-      runs: snapshot.activeRuns,
-      onViewAll: () => const RunsRoute().go(context),
-      onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
-    );
-    final activeNodesSection = OverviewActiveNodesSection(
-      nodes: snapshot.activeNodes,
-      onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
+    final metricsSection = OverviewMetricsSection(
+      metrics: snapshot.metrics,
+      announcePendingPauses: announcePendingPauses,
     );
     final recentRunsSection = snapshot.recentRuns.isNotEmpty
         ? OverviewRecentRunsSection(
@@ -211,69 +176,103 @@ class _OverviewBody extends ConsumerWidget {
             onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
           )
         : null;
-    final pendingPausesSection = Consumer(
-      builder: (context, ref, _) {
-        final submittingPauses = ref.watch(
-          overviewControllerProvider.select((s) => s.submittingPauses),
-        );
-        final pauseErrors = ref.watch(
-          overviewControllerProvider.select((s) => s.pauseErrors),
-        );
-        final now = ref.read(overviewClockConfigProvider).now();
-        return OverviewPendingPausesSection(
-          pauses: snapshot.pendingPauses,
-          now: now,
-          submittingPauses: submittingPauses,
-          pauseErrors: pauseErrors,
-          onViewAll: () => const PausesRoute().go(context),
-          onApprove: (pauseId) => unawaited(controller.approvePause(pauseId)),
-          onReject: (pauseId) => unawaited(controller.rejectPause(pauseId)),
-          onOpenPauses: () => const PausesRoute().go(context),
-          onDismissError: controller.dismissPauseError,
-        );
-      },
-    );
-    final metricsSection = OverviewMetricsSection(
-      metrics: snapshot.metrics,
-      announcePendingPauses: announcePendingPauses,
-    );
+
+    Row twoColumns(List<Widget> left, List<Widget> right) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: spacing.space4,
+        children: <Widget>[
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.space4,
+              children: left,
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.space4,
+              children: right,
+            ),
+          ),
+        ],
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= twoColumnBreakpoint) {
-          final columns = Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: spacing.space4,
-            children: <Widget>[
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: spacing.space4,
-                  children: <Widget>[
-                    activeRunsSection,
-                    activeNodesSection,
-                    ?recentRunsSection,
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: spacing.space4,
-                  children: <Widget>[pendingPausesSection, metricsSection],
-                ),
-              ),
-            ],
+        final wide = constraints.maxWidth >= twoColumnBreakpoint;
+
+        if (_isEmptyOperationalState) {
+          final emptyState = HiveEmptyState(
+            icon: HiveIcons.overview,
+            title: l10n.overviewEmptyTitle,
+            message: l10n.overviewEmptyDescription,
+            action: HiveButton(
+              key: const Key('overview_empty_cta_button'),
+              label: l10n.overviewEmptyCta,
+              onPressed: () => const WorkflowsRoute().go(context),
+            ),
           );
-          if (usageLimitsSection == null) {
-            return columns;
+          if (wide &&
+              (usageLimitsSection != null || recentRunsSection != null)) {
+            return twoColumns(
+              <Widget>[metricsSection, emptyState],
+              <Widget>[?usageLimitsSection, ?recentRunsSection],
+            );
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: spacing.space4,
-            children: <Widget>[columns, usageLimitsSection],
+            children: <Widget>[
+              metricsSection,
+              ?usageLimitsSection,
+              emptyState,
+              ?recentRunsSection,
+            ],
+          );
+        }
+
+        final activeRunsSection = OverviewActiveRunsSection(
+          runs: snapshot.activeRuns,
+          onViewAll: () => const RunsRoute().go(context),
+          onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
+        );
+        final activeNodesSection = OverviewActiveNodesSection(
+          nodes: snapshot.activeNodes,
+          onOpenRun: (runId) => RunDetailRoute(id: runId).go(context),
+        );
+        final pendingPausesSection = Consumer(
+          builder: (context, ref, _) {
+            final submittingPauses = ref.watch(
+              overviewControllerProvider.select((s) => s.submittingPauses),
+            );
+            final pauseErrors = ref.watch(
+              overviewControllerProvider.select((s) => s.pauseErrors),
+            );
+            final now = ref.read(overviewClockConfigProvider).now();
+            return OverviewPendingPausesSection(
+              pauses: snapshot.pendingPauses,
+              now: now,
+              submittingPauses: submittingPauses,
+              pauseErrors: pauseErrors,
+              onViewAll: () => const PausesRoute().go(context),
+              onApprove: (pauseId) =>
+                  unawaited(controller.approvePause(pauseId)),
+              onReject: (pauseId) => unawaited(controller.rejectPause(pauseId)),
+              onOpenPauses: () => const PausesRoute().go(context),
+              onDismissError: controller.dismissPauseError,
+            );
+          },
+        );
+
+        if (wide) {
+          return twoColumns(
+            <Widget>[activeRunsSection, activeNodesSection, ?recentRunsSection],
+            <Widget>[pendingPausesSection, metricsSection, ?usageLimitsSection],
           );
         }
 

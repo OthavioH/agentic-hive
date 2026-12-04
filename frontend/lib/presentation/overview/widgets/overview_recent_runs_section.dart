@@ -52,28 +52,27 @@ class OverviewRecentRunsSection extends StatelessWidget {
                   run.workflowName,
                 ),
                 onPressed: () => onOpenRun(run.id),
-                child: Row(
-                  spacing: spacing.space2,
-                  children: <Widget>[
-                    HiveStatusDot(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final textScale = MediaQuery.textScalerOf(context).scale(1);
+                    final stackMeta = constraints.maxWidth < 240 * textScale;
+                    final statusDot = HiveStatusDot(
                       status: RunL10n.nodeStatusFor(run.status),
                       semanticLabel: RunL10n.localizeStatus(l10n, run.status),
-                    ),
-                    Expanded(
-                      child: Text(
-                        run.workflowName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.labelLarge.copyWith(
-                          color: colors.onSurface,
-                        ),
+                    );
+                    final nameText = Text(
+                      run.workflowName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: typography.labelLarge.copyWith(
+                        color: colors.onSurface,
                       ),
-                    ),
-                    HiveBadge(
+                    );
+                    final statusBadge = HiveBadge(
                       label: RunL10n.localizeStatus(l10n, run.status),
                       tone: RunL10n.badgeToneFor(run.status),
-                    ),
-                    Text(
+                    );
+                    final durationText = Text(
                       RunL10n.formatDuration(
                         l10n,
                         run.status,
@@ -83,8 +82,38 @@ class OverviewRecentRunsSection extends StatelessWidget {
                       style: typography.mono.copyWith(
                         color: colors.onSurfaceMuted,
                       ),
-                    ),
-                  ],
+                    );
+                    if (!stackMeta) {
+                      return Row(
+                        spacing: spacing.space2,
+                        children: <Widget>[
+                          statusDot,
+                          Expanded(child: nameText),
+                          statusBadge,
+                          durationText,
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: spacing.space1,
+                      children: <Widget>[
+                        Row(
+                          spacing: spacing.space2,
+                          children: <Widget>[
+                            statusDot,
+                            Expanded(child: nameText),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: spacing.space2,
+                          runSpacing: spacing.space1,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[statusBadge, durationText],
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
           ],
