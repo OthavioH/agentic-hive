@@ -6,7 +6,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.da
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Usage probe for Antigravity (`agy -p /usage --output-format json`).
-final class AntigravityUsageProbe extends HarnessUsageProbe {
+final class AntigravityUsageProbe extends CommandUsageProbe {
   /// Creates an Antigravity usage probe.
   new({
     required super.executableLocator,

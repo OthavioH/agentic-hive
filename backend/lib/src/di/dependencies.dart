@@ -871,6 +871,7 @@ Future<void> registerDependencies(
         probes: harnessUsageProbes(
           executableLocator: di<ExecutableLocator>(),
           processRunner: di<ProcessRunner>(),
+          processLauncher: di<DuplexProcessLauncher>(),
         ),
         thresholdDetector: di<UsageThresholdDetector>(),
       )..startBackgroundRefresh(),
