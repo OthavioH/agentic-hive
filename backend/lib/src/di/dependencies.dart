@@ -141,6 +141,7 @@ import 'package:agentic_hive_backend/src/domain/workspace/workspace_events.dart'
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/temporary_worktree_cleanup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
@@ -572,6 +573,22 @@ Future<void> registerDependencies(
       ),
       dependsOn: [ShadowSnapshotService],
     )
+    ..registerSingletonWithDependencies<TemporaryWorktreeCleanup>(
+      () => TemporaryWorktreeCleanup(
+        runs: di<RunRepository>(),
+        events: di<RunEventRepository>(),
+        workspaces: di<WorkspaceRepository>(),
+        worktrees: di<WorktreeService>(),
+        activeRuns: di<ActiveRunLookup>(),
+      ),
+      dependsOn: [
+        RunRepository,
+        RunEventRepository,
+        WorkspaceRepository,
+        WorktreeService,
+        ActiveRunLookup,
+      ],
+    )
     ..registerSingletonWithDependencies<RunRecoveryService>(
       () => RunRecoveryService(
         runs: di<RunRepository>(),
@@ -579,12 +596,14 @@ Future<void> registerDependencies(
         events: di<RunEventRepository>(),
         worktrees: di<WorktreeService>(),
         attachments: di<RunAttachmentStore>(),
+        worktreeCleanup: di<TemporaryWorktreeCleanup>(),
       ),
       dependsOn: [
         RunRepository,
         CheckpointRepository,
         RunEventRepository,
         WorktreeService,
+        TemporaryWorktreeCleanup,
       ],
     )
     ..registerSingleton<RunPreparationRegistry>(RunPreparationRegistry())
@@ -602,6 +621,7 @@ Future<void> registerDependencies(
         logStore: di<RunLogStore>(),
         attachments: di<RunAttachmentStore>(),
         preparations: di<RunPreparationRegistry>(),
+        worktreeCleanup: di<TemporaryWorktreeCleanup>(),
       ),
       dependsOn: [
         RunRepository,
@@ -610,6 +630,7 @@ Future<void> registerDependencies(
         RunRecoveryService,
         ShadowSnapshotService,
         PauseRepository,
+        TemporaryWorktreeCleanup,
       ],
     )
     ..registerSingleton<WorkflowDeletionRegistry>(WorkflowDeletionRegistry())

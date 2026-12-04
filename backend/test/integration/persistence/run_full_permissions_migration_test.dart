@@ -67,6 +67,15 @@ void main() {
       'ALTER TABLE pauses DROP COLUMN questions_json',
     );
     await fresh.customStatement('ALTER TABLE pauses DROP COLUMN answers_json');
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN remove_worktree_on_finish',
+    );
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN worktree_temporary',
+    );
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN worktree_cleanup',
+    );
     await fresh.customStatement('PRAGMA user_version = 14');
     await fresh.close();
 
@@ -88,6 +97,6 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 18);
+    expect(await readUserVersion(dbFile), 19);
   });
 }

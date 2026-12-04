@@ -176,6 +176,41 @@ void main() {
     expect(run.isolationMode, WorkspaceIsolationMode.direct);
     expect(run.worktreePath, isNull);
   });
+
+  test('removeTemporaryWorktreesOnFinish round-trips globally and ignores '
+      'workspace override', () async {
+    final workspaceId = await registerWorkspaceId();
+    expect(
+      (await effectiveSettings(workspaceId)).removeTemporaryWorktreesOnFinish,
+      isFalse,
+    );
+
+    final putGlobal = await http.put(
+      '/api/v1/settings/execution',
+      body: jsonEncode({'removeTemporaryWorktreesOnFinish': true}),
+    );
+    expect(putGlobal.statusCode, 200);
+    final getGlobal = await http.get('/api/v1/settings/execution');
+    expect(
+      ExecutionSettings.fromJson(getGlobal.json)
+          .removeTemporaryWorktreesOnFinish,
+      isTrue,
+    );
+    expect(
+      (await effectiveSettings(workspaceId)).removeTemporaryWorktreesOnFinish,
+      isTrue,
+    );
+
+    final putWs = await http.put(
+      '/api/v1/workspaces/$workspaceId/settings',
+      body: jsonEncode({'removeTemporaryWorktreesOnFinish': false}),
+    );
+    expect(putWs.statusCode, 400);
+    expect(
+      (await effectiveSettings(workspaceId)).removeTemporaryWorktreesOnFinish,
+      isTrue,
+    );
+  });
 }
 
 Future<void> _initGitRepository(Directory directory) async {

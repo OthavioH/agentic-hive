@@ -240,6 +240,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 state: state,
                 onFullPermissionsChanged: controller.setFullPermissions,
               ),
+              SizedBox(height: spacing.space3),
+              _WorktreesSection(
+                state: state,
+                onRemoveTemporaryWorktreesChanged:
+                    controller.setRemoveTemporaryWorktrees,
+              ),
             ],
           ),
         ),
@@ -558,6 +564,33 @@ class _PermissionsSection extends StatelessWidget {
             onChanged: state.isSaving ? null : onFullPermissionsChanged,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WorktreesSection extends StatelessWidget {
+  const new({
+    required this.state,
+    required this.onRemoveTemporaryWorktreesChanged,
+  });
+
+  final SettingsState state;
+  final ValueChanged<bool> onRemoveTemporaryWorktreesChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return HiveCard(
+      child: HiveSwitch(
+        key: const ValueKey<String>(
+          'settings_remove_temporary_worktrees_switch',
+        ),
+        label: l10n.settingsRemoveTemporaryWorktreesLabel,
+        helperText: l10n.settingsRemoveTemporaryWorktreesHelp,
+        value: state.removeTemporaryWorktreesDraft,
+        onChanged: state.isSaving ? null : onRemoveTemporaryWorktreesChanged,
       ),
     );
   }

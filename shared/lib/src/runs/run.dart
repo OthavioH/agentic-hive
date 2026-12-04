@@ -2,6 +2,7 @@ import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/runs/node_override.dart';
 import 'package:agentic_hive_shared/src/runs/run_attachment.dart';
 import 'package:agentic_hive_shared/src/runs/run_status.dart';
+import 'package:agentic_hive_shared/src/runs/worktree_cleanup.dart';
 import 'package:agentic_hive_shared/src/workflows/workflow.dart';
 import 'package:agentic_hive_shared/src/workspace/workspace_isolation_mode.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -42,6 +43,15 @@ sealed class Run with _$Run {
 
     /// Full permissions copied from the settings at start (ADR 0034).
     @Default(false) bool fullPermissions,
+
+    /// Whether to remove this run's temporary worktree on finish (ADR 0037).
+    @Default(false) bool removeWorktreeOnFinish,
+
+    /// Whether this run created a temporary worktree for itself (ADR 0037).
+    @Default(false) bool worktreeTemporary,
+
+    /// Outcome of automatic temporary worktree cleanup (ADR 0037).
+    @Default(WorktreeCleanupState.none) WorktreeCleanupState worktreeCleanup,
   }) = _Run;
 
   /// Decodes a run; throws a [FormatException] on a bad shape.

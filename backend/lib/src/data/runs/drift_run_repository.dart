@@ -5,8 +5,10 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
+import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/drift.dart';
+import 'package:path/path.dart' as p;
 
 /// [RunRepository] backed by the drift [AppDatabase].
 final class DriftRunRepository implements RunRepository {
@@ -55,6 +57,9 @@ final class DriftRunRepository implements RunRepository {
               childIndex: Value(run.childIndex),
               childName: Value(run.childName),
               fullPermissions: Value(run.fullPermissions),
+              removeWorktreeOnFinish: Value(run.removeWorktreeOnFinish),
+              worktreeTemporary: Value(run.worktreeTemporary),
+              worktreeCleanup: Value(run.worktreeCleanup.name),
             ),
           );
       return Success(run);
@@ -600,6 +605,9 @@ final class DriftRunRepository implements RunRepository {
       worktreePath: row.worktreePath,
       worktreeBranch: row.worktreeBranch,
       fullPermissions: row.fullPermissions,
+      removeWorktreeOnFinish: row.removeWorktreeOnFinish,
+      worktreeTemporary: row.worktreeTemporary,
+      worktreeCleanup: WorktreeCleanupState.values.byName(row.worktreeCleanup),
       input: row.input,
       attachments: row.attachmentsJson == null
           ? null
@@ -612,5 +620,60 @@ final class DriftRunRepository implements RunRepository {
       childIndex: row.childIndex,
       childName: row.childName,
     );
+  }
+
+  @override
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  ) async {
+    try {
+      await (_db.update(_db.runs)..where((row) => row.id.equals(runId))).write(
+        RunsCompanion(worktreeCleanup: Value(state.name)),
+      );
+      return const Success(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to update worktree cleanup for run "$runId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  }) async {
+    try {
+      final target = canonicalFolder(worktreePath, p.context);
+      final query = _db.select(_db.runs)
+        ..where(
+          (row) =>
+              row.workspaceId.equals(workspaceId) &
+              row.worktreeTemporary.equals(true) &
+              row.id.isNotValue(exceptRunId) &
+              row.worktreePath.isNotNull(),
+        );
+      final rows = await query.get();
+      final matchingIds = [
+        for (final row in rows)
+          if (canonicalFolder(row.worktreePath!, p.context) == target) row.id,
+      ];
+      if (matchingIds.isEmpty) return const Success(null);
+      await (_db.update(_db.runs)..where((row) => row.id.isIn(matchingIds)))
+          .write(const RunsCompanion(worktreeTemporary: Value(false)));
+      return const Success(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to clear worktree temporary flag for "$worktreePath".',
+          cause: error,
+        ),
+      );
+    }
   }
 }

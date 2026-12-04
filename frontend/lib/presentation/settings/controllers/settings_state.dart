@@ -15,6 +15,7 @@ sealed class SettingsState with _$SettingsState {
     required bool usageNotificationsDraft,
     required ExecutionSettings savedExecution,
     required bool fullPermissionsDraft,
+    required bool removeTemporaryWorktreesDraft,
     @Default(false) bool isSaving,
     @Default(<String, String>{}) Map<String, String> fieldErrors,
   }) = _SettingsState;
@@ -34,15 +35,19 @@ sealed class SettingsState with _$SettingsState {
         usageNotificationsDraft: settings.usageNotifications,
         savedExecution: execution,
         fullPermissionsDraft: execution.fullPermissions ?? false,
+        removeTemporaryWorktreesDraft:
+            execution.removeTemporaryWorktreesOnFinish ?? false,
       );
 
   /// Whether any draft differs from [saved] or [savedExecution].
   bool get hasUnsavedChanges =>
-      hasUnsavedAppChanges || hasUnsavedFullPermissions;
+      hasUnsavedAppChanges || hasUnsavedExecutionChanges;
 
-  /// Whether the full permissions draft differs from [savedExecution].
-  bool get hasUnsavedFullPermissions =>
-      fullPermissionsDraft != (savedExecution.fullPermissions ?? false);
+  /// Whether any execution setting draft differs from [savedExecution].
+  bool get hasUnsavedExecutionChanges =>
+      fullPermissionsDraft != (savedExecution.fullPermissions ?? false) ||
+      removeTemporaryWorktreesDraft !=
+          (savedExecution.removeTemporaryWorktreesOnFinish ?? false);
 
   /// Whether any path, override, or skill auto-install draft differs from
   /// [saved].

@@ -102,6 +102,13 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(current.copyWith(fullPermissionsDraft: value));
   }
 
+  /// Updates the draft temporary worktree removal toggle.
+  void setRemoveTemporaryWorktrees(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(removeTemporaryWorktreesDraft: value));
+  }
+
   /// Opens the native folder picker for the Agents folder.
   Future<void> browseAgentsDir() async {
     final current = state.value;
@@ -176,13 +183,23 @@ class SettingsController extends _$SettingsController {
       }
     }
 
-    if (current.hasUnsavedFullPermissions) {
+    if (current.hasUnsavedExecutionChanges) {
       // shortcut: the PUT replaces all global execution settings with the copy
       // loaded with the page; re-read it first once another client can edit
       // them while Settings is open.
       final result = await ref.read(updateExecutionSettingsProvider)(
         current.savedExecution.copyWith(
-          fullPermissions: current.fullPermissionsDraft,
+          fullPermissions:
+              current.fullPermissionsDraft !=
+                  (current.savedExecution.fullPermissions ?? false)
+              ? current.fullPermissionsDraft
+              : current.savedExecution.fullPermissions,
+          removeTemporaryWorktreesOnFinish:
+              current.removeTemporaryWorktreesDraft !=
+                  (current.savedExecution.removeTemporaryWorktreesOnFinish ??
+                      false)
+              ? current.removeTemporaryWorktreesDraft
+              : current.savedExecution.removeTemporaryWorktreesOnFinish,
         ),
       );
       if (!ref.mounted) return _disposed;
@@ -196,6 +213,11 @@ class SettingsController extends _$SettingsController {
                   latest.fullPermissionsDraft == current.fullPermissionsDraft
                   ? value.fullPermissions ?? false
                   : latest.fullPermissionsDraft,
+              removeTemporaryWorktreesDraft:
+                  latest.removeTemporaryWorktreesDraft ==
+                      current.removeTemporaryWorktreesDraft
+                  ? value.removeTemporaryWorktreesOnFinish ?? false
+                  : latest.removeTemporaryWorktreesDraft,
             ),
           );
         case FailureResult<ExecutionSettings>(:final failure):
@@ -247,6 +269,7 @@ class SettingsController extends _$SettingsController {
           ? base.usageNotificationsDraft
           : latest.usageNotificationsDraft,
       fullPermissionsDraft: latest.fullPermissionsDraft,
+      removeTemporaryWorktreesDraft: latest.removeTemporaryWorktreesDraft,
       isSaving: latest.isSaving,
     );
   }
@@ -259,6 +282,7 @@ class SettingsController extends _$SettingsController {
       state = AsyncData(
         SettingsState.fromSettings(updated, current.savedExecution).copyWith(
           fullPermissionsDraft: current.fullPermissionsDraft,
+          removeTemporaryWorktreesDraft: current.removeTemporaryWorktreesDraft,
           isSaving: current.isSaving,
         ),
       );

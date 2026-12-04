@@ -3,6 +3,7 @@ import 'package:agentic_hive_backend/src/domain/runs/checkpoint_repository.dart'
 import 'package:agentic_hive_backend/src/domain/runs/run_attachment_store.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/temporary_worktree_cleanup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
@@ -59,6 +60,7 @@ final class RunRecoveryService {
     this._events,
     this._worktrees,
     this._attachments,
+    this._worktreeCleanup,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _generateId = generateId ?? randomId,
@@ -77,6 +79,7 @@ final class RunRecoveryService {
   final RunEventRepository? _events;
   final WorktreeService? _worktrees;
   final RunAttachmentStore? _attachments;
+  final TemporaryWorktreeCleanup? _worktreeCleanup;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -86,8 +89,9 @@ final class RunRecoveryService {
   /// [RunStatus.cancellationUncertain] (appending
   /// `run.cancellation_uncertain`), each in a single transaction.
   ///
-  /// After recovery settles statuses, sweeps orphaned or ended run attachment
-  /// folders on a best-effort basis (ADR 0030).
+  /// After recovery settles statuses, applies pending temporary-worktree
+  /// cleanups of final-state runs (ADR 0037) and sweeps orphaned or ended run
+  /// attachment folders on a best-effort basis (ADR 0030).
   ///
   /// Per-run failures are logged and skipped so one bad row does not block
   /// backend startup. Runs in [RunStatus.paused] are left untouched.
@@ -147,6 +151,7 @@ final class RunRecoveryService {
         LogEvent('runs.orphaned_recovered', fields: {'count': recovered}),
       );
     }
+    await _applyPendingWorktreeCleanups();
     await _sweepAttachments();
     return Success(recovered);
   }
@@ -215,6 +220,40 @@ final class RunRecoveryService {
       }
     }
     return recovered;
+  }
+
+  // shortcut: loads all succeeded/cancelled runs and filters in memory; add a
+  // RunRepository query by cleanup state if startup gets slow.
+  Future<void> _applyPendingWorktreeCleanups() async {
+    final cleanup = _worktreeCleanup;
+    if (cleanup == null) return;
+    for (final status in const [RunStatus.succeeded, RunStatus.cancelled]) {
+      final listed = await _runs.listByStatus(status);
+      if (listed case FailureResult<List<Run>>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'runs.pending_worktree_cleanup_failed',
+            fields: {'error': failure.message},
+          ),
+        );
+        continue;
+      }
+      for (final run in listed.valueOrNull!) {
+        if (run.worktreeCleanup != WorktreeCleanupState.pending) continue;
+        try {
+          await cleanup.cleanUp(run.id);
+        } on Object catch (error, stackTrace) {
+          _log.warning(
+            LogEvent(
+              'runs.pending_worktree_cleanup_failed',
+              fields: {'runId': run.id, 'error': '$error'},
+            ),
+            error,
+            stackTrace,
+          );
+        }
+      }
+    }
   }
 
   Future<void> _sweepAttachments() async {

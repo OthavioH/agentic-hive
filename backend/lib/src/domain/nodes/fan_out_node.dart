@@ -164,6 +164,7 @@ final class FanOutNode extends Node {
           workflow: pinnedWorkflow,
           placement: placement,
           baseCommit: info.headCommit,
+          childWorktrees: config.childWorktrees,
         );
       }
     });
@@ -386,6 +387,7 @@ final class FanOutNode extends Node {
     required Workflow workflow,
     required ChildRunPlacement placement,
     required String? baseCommit,
+    required ChildWorktreePolicy childWorktrees,
   }) async {
     final last = plan.previous.lastOrNull;
     if (last != null && last.status == RunStatus.succeeded) {
@@ -456,6 +458,7 @@ final class FanOutNode extends Node {
           workspaceId: context.workspaceId!,
           placement: placement,
           fullPermissions: context.fullPermissions,
+          childWorktrees: childWorktrees,
           worktreeName: plan.worktreeName,
           baseCommit: baseCommit,
           input: plan.input,

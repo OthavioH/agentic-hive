@@ -157,6 +157,18 @@ class Runs extends Table {
   BoolColumn get fullPermissions =>
       boolean().withDefault(const Constant(false))();
 
+  /// Whether to remove this run's temporary worktree on finish (ADR 0037).
+  BoolColumn get removeWorktreeOnFinish =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Whether this run created a temporary worktree for itself (ADR 0037).
+  BoolColumn get worktreeTemporary =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Outcome of automatic temporary worktree cleanup (ADR 0037).
+  TextColumn get worktreeCleanup =>
+      text().withDefault(const Constant('none'))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -445,7 +457,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -557,6 +569,13 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from < 18) {
+        if (from >= 3) {
+          await m.addColumn(runs, runs.removeWorktreeOnFinish);
+          await m.addColumn(runs, runs.worktreeTemporary);
+          await m.addColumn(runs, runs.worktreeCleanup);
+        }
+      }
+      if (from < 19) {
         await m.createTable(usageLimitAnnouncements);
       }
     },

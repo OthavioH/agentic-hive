@@ -246,11 +246,21 @@ SemanticsNode#
          │   flags: hasEnabledState, isEnabled, hasToggledState
          │   label: "Full permissions"
          │
+         ├─SemanticsNode#
+         │   label: "Agents use any tool their agent does not deny, without
+         │     asking. When off, ACP harnesses ask you and headless harnesses
+         │     only edit files and use allowed tools (stricter than before for
+         │     worktree runs)."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState
+         │   label: "Delete temporary worktrees when a run finishes"
+         │
          └─SemanticsNode#
-             label: "Agents use any tool their agent does not deny, without
-               asking. When off, ACP harnesses ask you and headless harnesses
-               only edit files and use allowed tools (stricter than before for
-               worktree runs)."
+             label: "Applies to worktrees a run creates for itself. Worktrees
+               with uncommitted changes are kept, and branches are never
+               deleted."
 
 --- texts ---
 Settings
@@ -295,3 +305,5 @@ Notify me when a usage limit reaches 70%, 90% or 100%.
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).
+Delete temporary worktrees when a run finishes
+Applies to worktrees a run creates for itself. Worktrees with uncommitted changes are kept, and branches are never deleted.

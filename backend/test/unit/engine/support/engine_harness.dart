@@ -12,6 +12,7 @@ import 'package:agentic_hive_backend/src/domain/runs/pausing_human_approval_port
 import 'package:agentic_hive_backend/src/domain/runs/run_preparation_registry.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/temporary_worktree_cleanup.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 import 'fake_ports.dart';
@@ -100,6 +101,7 @@ final class EngineHarness {
     bool registerFakeCommand = true,
     RunRepository? runsOverride,
     RunPreparationRegistry? preparations,
+    TemporaryWorktreeCleanup Function(EngineHarness h)? worktreeCleanup,
   }) : _runs = runsOverride {
     snapshots.clock = tick;
     final registry = NodeRegistry()
@@ -139,6 +141,7 @@ final class EngineHarness {
       pauses: pauses,
       attachments: attachments,
       preparations: preparations,
+      worktreeCleanup: worktreeCleanup?.call(this),
       maxConcurrency: maxConcurrency,
       circuitBreakerThreshold: circuitBreakerThreshold,
       cancelGracePeriod: cancelGracePeriod,
