@@ -133,8 +133,12 @@ The isolated git repository kept outside the user's workspace where snapshots fo
 _Avoid_: shadow git, hidden repo, backup repo
 
 **Worktree**:
-A named, persistent working copy of a git workspace on its own branch. Runs can use it one at a time, and it is removed only when the user asks.
+A named, persistent working copy of a git workspace on its own branch. Runs can use it one at a time. It is removed when the user asks or, if it is a temporary worktree, when the run that created it finishes.
 _Avoid_: clone, sandbox, temp copy
+
+**Temporary worktree**:
+A worktree a run created for itself, which that run asked to have removed when it finishes. It stops being temporary as soon as another run targets it.
+_Avoid_: run-owned worktree, throwaway worktree, temp copy
 
 **Checkpoint**:
 The saved state of the graph (position, attempts, node outputs) at the end of each node.

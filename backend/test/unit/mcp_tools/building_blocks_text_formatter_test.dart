@@ -57,7 +57,8 @@ final _canonicalBlocks = <String>[
   [
     '- fan_out -> onSuccess|onFailure\n',
     '  config: workflowId*, itemsNodeId*, itemsPath*, inputField, ',
-    'overridesField, nameField, concurrency:int, maxItems:int',
+    'overridesField, nameField, concurrency:int, maxItems:int, ',
+    'childWorktrees=useAppSetting|delete|keep',
   ].join(),
 ];
 
@@ -91,6 +92,7 @@ void main() {
         expect(out, contains(block));
       }
       expect(out, contains("effort is the harness's own level name"));
+      expect(out, contains('childWorktrees (default useAppSetting)'));
     });
 
     test('T-F4 harness blocks list model and effort only where supported', () {

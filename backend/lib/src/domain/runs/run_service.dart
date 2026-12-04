@@ -269,6 +269,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     var ignorePatterns = request.ignorePatterns;
     // A child follows its parent run, never the current setting (ADR 0034).
     var fullPermissions = child?.fullPermissions ?? false;
+    var removeSetting = false;
     final executionSettings = _executionSettings;
     if (executionSettings != null &&
         (child == null || ignorePatterns == null)) {
@@ -279,6 +280,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         return FailureResult(failure);
       }
       ignorePatterns ??= effective.valueOrNull!.ignorePatterns;
+      removeSetting = effective.valueOrNull!.removeTemporaryWorktreesOnFinish;
       if (child == null) {
         fullPermissions = effective.valueOrNull!.fullPermissions;
       }
@@ -373,6 +375,15 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       }
 
       final preparing = prepared.reservation != null;
+      final temporary = prepared.reservation != null;
+      final removeOnFinish =
+          temporary &&
+          switch (child?.childWorktrees) {
+            null => request.removeWorktreeOnFinish ?? removeSetting,
+            ChildWorktreePolicy.useAppSetting => removeSetting,
+            ChildWorktreePolicy.delete => true,
+            ChildWorktreePolicy.keep => false,
+          };
       var attachmentsWritten = false;
       var rowCreated = false;
       var undone = false;
@@ -421,6 +432,8 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
           childIndex: child?.index,
           childName: child?.name,
           fullPermissions: fullPermissions,
+          removeWorktreeOnFinish: removeOnFinish,
+          worktreeTemporary: temporary,
         );
 
         if (_deletingFailureFor(workflowId, workspace.id)
@@ -447,6 +460,18 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
           return FailureResult(failure);
         }
         rowCreated = true;
+
+        if (prepared.worktreePath case final path?) {
+          final cleared = await _runs.clearWorktreeTemporary(
+            workspaceId: workspace.id,
+            worktreePath: path,
+            exceptRunId: runId,
+          );
+          if (cleared case FailureResult<void>(:final failure)) {
+            await undo();
+            return FailureResult(failure);
+          }
+        }
 
         if (preparing) {
           if (_deletingFailureFor(workflowId, workspace.id)

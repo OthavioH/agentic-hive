@@ -237,6 +237,34 @@ void main() {
     expect(result, isA<FailureResult<FolderHead>>());
   });
 
+  group('removeTemporary', () {
+    test('removes the worktree folder, keeps a merged branch, and emits '
+        'worktreeChanged', () async {
+      final created = (await service.create(
+        target(),
+        const CreateWorktreeRequest(name: 'temp-merged'),
+      )).valueOrNull!;
+      events.worktrees.clear();
+
+      final result = await service.removeTemporary(target(), created.id);
+
+      expect(result.isSuccess, isTrue);
+      expect(Directory(created.path).existsSync(), isFalse);
+      final branchCheck = await Process.run('git', [
+        '-C',
+        repo.path,
+        'rev-parse',
+        '--verify',
+        'refs/heads/${created.branch}',
+      ]);
+      expect(branchCheck.exitCode, 0);
+      expect(
+        events.worktrees.map((e) => (e.kind, e.workspaceId, e.worktreeId)),
+        [(WorktreeChangeKind.removed, 'ws-1', created.id)],
+      );
+    });
+  });
+
   group('remove', () {
     late LogCapture logs;
 

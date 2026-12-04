@@ -534,7 +534,7 @@ void main() {
         expect(current().fieldErrors, isEmpty);
         expect(current().fullPermissionsDraft, isTrue);
         expect(current().hasUnsavedAppChanges, isFalse);
-        expect(current().hasUnsavedFullPermissions, isTrue);
+        expect(current().hasUnsavedExecutionChanges, isTrue);
       },
     );
 
@@ -631,5 +631,69 @@ void main() {
         expect(current().hasUnsavedChanges, isFalse);
       },
     );
+
+    test(
+      'setRemoveTemporaryWorktrees(true) saves and keeps fullPermissions',
+      () async {
+        final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+        expect(current().hasUnsavedExecutionChanges, isTrue);
+
+        final result = await notifier.save();
+
+        expect(result, isA<Success<void>>());
+        expect(repo.executionUpdates, hasLength(1));
+        expect(
+          repo.executionUpdates.single.removeTemporaryWorktreesOnFinish,
+          isTrue,
+        );
+        expect(repo.executionUpdates.single.fullPermissions, isNull);
+        expect(
+          current().savedExecution.removeTemporaryWorktreesOnFinish,
+          isTrue,
+        );
+        expect(current().hasUnsavedChanges, isFalse);
+      },
+    );
+
+    test('both execution drafts changed in one save send both', () async {
+      final notifier = (await load())
+        ..setFullPermissions(true)
+        ..setRemoveTemporaryWorktrees(true);
+
+      await notifier.save();
+
+      expect(repo.executionUpdates, hasLength(1));
+      expect(repo.executionUpdates.single.fullPermissions, isTrue);
+      expect(
+        repo.executionUpdates.single.removeTemporaryWorktreesOnFinish,
+        isTrue,
+      );
+    });
+
+    test('remove temporary worktrees toggle while saving survives', () async {
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+      final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+
+      final save = notifier.save();
+      await Future<void>.delayed(Duration.zero);
+      notifier.setRemoveTemporaryWorktrees(false);
+      gate.complete();
+      await save;
+
+      expect(current().savedExecution.removeTemporaryWorktreesOnFinish, isTrue);
+      expect(current().removeTemporaryWorktreesDraft, isFalse);
+      expect(current().hasUnsavedChanges, isTrue);
+    });
+
+    test('discard resets removeTemporaryWorktreesDraft', () async {
+      final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+      expect(current().removeTemporaryWorktreesDraft, isTrue);
+
+      notifier.discard();
+
+      expect(current().removeTemporaryWorktreesDraft, isFalse);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
   });
 }

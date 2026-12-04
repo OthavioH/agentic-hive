@@ -761,6 +761,15 @@ class _EventTimelineColumn extends ConsumerWidget {
                           colors,
                           event,
                         ),
+                      if (event.type == RunEventType.worktreeRemoved ||
+                          event.type == RunEventType.worktreeRemovalSkipped)
+                        ..._buildWorktreeSummary(
+                          l10n,
+                          spacing,
+                          typography,
+                          colors,
+                          event,
+                        ),
                       if (isExpanded) ...<Widget>[
                         SizedBox(height: spacing.space2),
                         HiveCodeBlock(
@@ -777,6 +786,26 @@ class _EventTimelineColumn extends ConsumerWidget {
               },
             ),
     );
+  }
+
+  List<Widget> _buildWorktreeSummary(
+    AppLocalizations l10n,
+    HiveSpacing spacing,
+    HiveTypography typography,
+    HiveColors colors,
+    RunEvent event,
+  ) {
+    final summary = RunL10n.worktreeEventSummary(l10n, event);
+    return <Widget>[
+      SizedBox(height: spacing.space1),
+      Text(
+        summary,
+        key: Key('run_event_worktree_summary_${event.id}'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: typography.bodySmall.copyWith(color: colors.onSurface),
+      ),
+    ];
   }
 
   List<Widget> _buildFallbackSummary(

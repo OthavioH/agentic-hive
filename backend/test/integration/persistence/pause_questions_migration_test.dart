@@ -65,6 +65,15 @@ void main() {
       "'2026-12-01T00:02:00.000Z')",
     );
 
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN remove_worktree_on_finish',
+    );
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN worktree_temporary',
+    );
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN worktree_cleanup',
+    );
     await fresh.customStatement('PRAGMA user_version = 16');
     await fresh.close();
 
@@ -87,6 +96,6 @@ void main() {
 
     await repo.close();
     await reopened.close();
-    expect(await readUserVersion(dbFile), 17);
+    expect(await readUserVersion(dbFile), 18);
   });
 }

@@ -84,6 +84,7 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
   String? _selectedWorkspaceId;
   _RunTargetKind _targetKind = _RunTargetKind.primary;
   String? _selectedWorktreeId;
+  bool _removeWorktreeOnFinish = false;
   WorkspaceCapabilities? _capabilities;
 
   String? _workflowError;
@@ -304,6 +305,7 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
         _isCheckingCapabilities = false;
         _targetKind = _RunTargetKind.primary;
         _selectedWorktreeId = null;
+        _removeWorktreeOnFinish = false;
       });
       return;
     }
@@ -313,12 +315,14 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
         .read(getWorkspaceCapabilitiesProvider)
         .call(path: workspace.rootPath);
     final worktreesFuture = ref.read(listWorktreesProvider).call(workspace.id);
-    final settingsFuture = _loadDefaultIsolationMode(workspace.id);
+    final settingsFuture = _loadEffectiveSettings(workspace.id);
 
     final capsResult = await capsFuture;
     final worktreesResult = await worktreesFuture;
-    final defaultMode = await settingsFuture;
+    final effective = await settingsFuture;
     if (!mounted || token != _capabilitiesToken) return;
+
+    final defaultMode = effective?.defaultIsolationMode;
 
     final caps = capsResult.valueOrNull;
     final worktrees = worktreesResult.valueOrNull ?? const <Worktree>[];
@@ -366,18 +370,19 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
       _isCheckingCapabilities = false;
       _targetKind = nextKind;
       _selectedWorktreeId = nextWorktreeId;
+      _removeWorktreeOnFinish =
+          effective?.removeTemporaryWorktreesOnFinish ?? false;
     });
   }
 
-  /// The effective default isolation mode of [workspaceId], or `null` when
-  /// the settings cannot be loaded (the dialog then defaults to the primary
-  /// checkout).
-  Future<WorkspaceIsolationMode?> _loadDefaultIsolationMode(
+  /// The effective execution settings of [workspaceId], or `null` when
+  /// the settings cannot be loaded.
+  Future<EffectiveExecutionSettings?> _loadEffectiveSettings(
     String workspaceId,
   ) async {
     try {
       final result = await ref.read(getWorkspaceSettingsProvider)(workspaceId);
-      return result.valueOrNull?.effective.defaultIsolationMode;
+      return result.valueOrNull?.effective;
     } on Object {
       return null;
     }
@@ -430,6 +435,10 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
             workflowId: workflowId!,
             workspaceId: workspaceId,
             target: _buildTarget(),
+            removeWorktreeOnFinish:
+                _worktreeAvailable && _targetKind == _RunTargetKind.newWorktree
+                ? _removeWorktreeOnFinish
+                : null,
             input: input,
             attachments: _attachments.isEmpty
                 ? null
@@ -667,6 +676,18 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
                             setState(() => _submitError = null);
                           }
                         },
+                      ),
+                      SizedBox(height: spacing.space3),
+                      HiveSwitch(
+                        key: const Key('start_run_remove_worktree_switch'),
+                        label: l10n.startRunRemoveWorktreeLabel,
+                        helperText: l10n.startRunRemoveWorktreeHelp,
+                        value: _removeWorktreeOnFinish,
+                        onChanged: _isSubmitting
+                            ? null
+                            : (value) => setState(() {
+                                _removeWorktreeOnFinish = value;
+                              }),
                       ),
                     ],
                   ],

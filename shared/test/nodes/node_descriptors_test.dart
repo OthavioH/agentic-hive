@@ -818,6 +818,7 @@ void main() {
         'nameField',
         'concurrency',
         'maxItems',
+        'childWorktrees',
       ]);
     });
   });
@@ -956,11 +957,49 @@ void main() {
         'itemsPath': '',
         'concurrency': 2,
         'maxItems': 20,
+        'childWorktrees': 'useAppSetting',
       });
       expect(
         NodeDescriptors.fanOut.validateConfig(defaults).map((i) => i.field),
         containsAll(['workflowId', 'itemsNodeId', 'itemsPath']),
       );
+    });
+
+    test('childWorktrees absent decodes as useAppSetting', () {
+      final decoded = FanOutNodeConfig.fromJson(const {
+        'workflowId': 'child-wf',
+        'itemsNodeId': 'plan',
+        'itemsPath': 'items',
+      });
+      expect(decoded.childWorktrees, ChildWorktreePolicy.useAppSetting);
+    });
+
+    test('childWorktrees round trip', () {
+      for (final policy in ChildWorktreePolicy.values) {
+        final config = FanOutNodeConfig(
+          workflowId: 'child-wf',
+          itemsNodeId: 'plan',
+          itemsPath: 'items',
+          childWorktrees: policy,
+        );
+        final json = config.toJson();
+        expect(json['childWorktrees'], policy.name);
+        expect(FanOutNodeConfig.fromJson(_overTheWire(json)), config);
+      }
+    });
+
+    test('unknown childWorktrees is a config issue', () {
+      for (final bad in const <Object?>['purge', 1]) {
+        final issues = NodeDescriptors.fanOut.validateConfig({
+          'workflowId': 'child-wf',
+          'itemsNodeId': 'plan',
+          'itemsPath': 'items',
+          'childWorktrees': bad,
+        });
+        expect(issues, hasLength(1));
+        expect(issues.single.field, 'config');
+        expect(issues.single.message, contains('childWorktrees'));
+      }
     });
 
     test('outputs and category', () {

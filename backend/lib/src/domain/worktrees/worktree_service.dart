@@ -621,10 +621,23 @@ final class WorktreeService {
     return result;
   }
 
+  /// Removes temporary worktree [id] of [workspace] without force and
+  /// without deleting its branch (ADR 0037).
+  Future<Result<void>> removeTemporary(Workspace workspace, String id) async {
+    final result = await _remove(workspace, id, keepBranch: true);
+    if (result
+        case Success<RemoveWorktreeResponse>() ||
+            FailureResult<RemoveWorktreeResponse>(failure: ConflictFailure())) {
+      _events?.worktreeChanged(WorktreeChangeKind.removed, workspace.id, id);
+    }
+    return result.map((_) {});
+  }
+
   Future<Result<RemoveWorktreeResponse>> _remove(
     Workspace workspace,
     String id, {
     bool force = false,
+    bool keepBranch = false,
   }) async {
     if (id == primaryWorktreeId) {
       return const FailureResult(
@@ -777,6 +790,12 @@ final class WorktreeService {
           },
         ),
         pruned.stderr.trim(),
+      );
+    }
+
+    if (keepBranch) {
+      return Success(
+        RemoveWorktreeResponse(id: id, deleted: true, branchDeleted: false),
       );
     }
 

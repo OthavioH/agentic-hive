@@ -288,6 +288,10 @@ abstract final class NodeDescriptors {
     NodeConfigField(name: 'nameField'),
     NodeConfigField(name: 'concurrency', kind: NodeConfigFieldKind.integer),
     NodeConfigField(name: 'maxItems', kind: NodeConfigFieldKind.integer),
+    NodeConfigField(
+      name: 'childWorktrees',
+      values: {'useAppSetting', 'delete', 'keep'},
+    ),
   ];
 
   static JsonMap _defaultFanOutConfig() => const FanOutNodeConfig(
