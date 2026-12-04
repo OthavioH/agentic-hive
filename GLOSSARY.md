@@ -184,6 +184,18 @@ _Avoid_: current step, live node
 An agent that an active node is executing right now. An agent is never active on its own: it is only active through a node of a run.
 _Avoid_: online agent, running agent (an agent is a file, not a service)
 
+**Desktop notification**:
+An operating system notification the app shows while it is running, for a usage limit or for one of four kinds of run activity: run succeeded, run failed, human asked or permission requested.
+_Avoid_: toast, alert, popup
+
+**Human asked**:
+The desktop notification kind for a pause that waits for a human answer through `ask_human` or an approval node.
+_Avoid_: question notification, approval notification
+
+**Notification sound**:
+The sound the app itself plays alongside a desktop notification. Only run succeeded, run failed and `ask_human` pauses have one.
+_Avoid_: alert sound, ping, toast sound
+
 ## Distribution
 
 **Release**:
