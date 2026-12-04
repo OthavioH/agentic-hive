@@ -59,6 +59,10 @@ final class DefaultExecutionSettingsService
   /// SQLite key for the global full permissions setting (ADR 0034).
   static const fullPermissionsKey = 'execution.full_permissions';
 
+  /// SQLite key for removing temporary worktrees on finish (ADR 0037).
+  static const removeTemporaryWorktreesKey =
+      'execution.remove_temporary_worktrees_on_finish';
+
   /// Isolation mode used when neither the workspace nor the global settings
   /// set one.
   static const WorkspaceIsolationMode builtInIsolationMode =
@@ -89,6 +93,8 @@ final class DefaultExecutionSettingsService
           : jsonEncode(normalized.ignorePatterns),
       defaultShellKey: normalized.defaultShell,
       fullPermissionsKey: normalized.fullPermissions?.toString(),
+      removeTemporaryWorktreesKey: normalized.removeTemporaryWorktreesOnFinish
+          ?.toString(),
     });
     if (persisted case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
@@ -166,6 +172,8 @@ final class DefaultExecutionSettingsService
         _shellProvider.defaultShell,
     fullPermissions:
         overrides.fullPermissions ?? global.fullPermissions ?? false,
+    removeTemporaryWorktreesOnFinish:
+        global.removeTemporaryWorktreesOnFinish ?? false,
   );
 
   ExecutionSettings _decodeGlobal(Map<String, String> stored) {
@@ -173,6 +181,7 @@ final class DefaultExecutionSettingsService
     final patterns = stored[ignorePatternsKey];
     final shell = stored[defaultShellKey]?.trim();
     final full = stored[fullPermissionsKey];
+    final removeWorktrees = stored[removeTemporaryWorktreesKey];
     return ExecutionSettings(
       defaultIsolationMode: mode == null
           ? null
@@ -182,6 +191,9 @@ final class DefaultExecutionSettingsService
           : (jsonDecode(patterns) as List<Object?>).cast<String>(),
       defaultShell: (shell == null || shell.isEmpty) ? null : shell,
       fullPermissions: full == null ? null : full == 'true',
+      removeTemporaryWorktreesOnFinish: removeWorktrees == null
+          ? null
+          : removeWorktrees == 'true',
     );
   }
 
@@ -192,6 +204,7 @@ final class DefaultExecutionSettingsService
         .toList(),
     defaultShell: settings.defaultShell?.trim(),
     fullPermissions: settings.fullPermissions,
+    removeTemporaryWorktreesOnFinish: settings.removeTemporaryWorktreesOnFinish,
   );
 
   Failure? _validate(ExecutionSettings settings) {

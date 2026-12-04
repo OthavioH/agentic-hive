@@ -119,6 +119,23 @@ final class _HookedRunRepository implements RunRepository {
       inner.getReservation(runId);
 
   @override
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  ) => inner.updateWorktreeCleanup(runId, state);
+
+  @override
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  }) => inner.clearWorktreeTemporary(
+    workspaceId: workspaceId,
+    worktreePath: worktreePath,
+    exceptRunId: exceptRunId,
+  );
+
+  @override
   Future<Result<List<Run>>> listByStatus(RunStatus status) =>
       inner.listByStatus(status);
 

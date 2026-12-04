@@ -5,7 +5,9 @@ import 'package:agentic_hive_backend/src/domain/runs/checkpoint_repository.dart'
 import 'package:agentic_hive_backend/src/domain/runs/run_event_repository.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_reservation.dart';
+import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
 
 /// In-memory [RunRepository] for engine tests.
 final class InMemoryRunRepository implements RunRepository {
@@ -149,6 +151,37 @@ final class InMemoryRunRepository implements RunRepository {
     required DateTime createdAt,
     JsonMap payload = const {},
   }) => updateStatus(runId, status: RunStatus.cancellationUncertain);
+
+  @override
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  ) async {
+    final run = runs[runId];
+    if (run == null) return FailureResult(NotFoundFailure('Run "$runId".'));
+    runs[runId] = run.copyWith(worktreeCleanup: state);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  }) async {
+    final target = canonicalFolder(worktreePath, p.context);
+    for (final entry in runs.entries.toList()) {
+      final run = entry.value;
+      if (run.workspaceId == workspaceId &&
+          run.worktreeTemporary &&
+          run.id != exceptRunId &&
+          run.worktreePath != null &&
+          canonicalFolder(run.worktreePath!, p.context) == target) {
+        runs[entry.key] = run.copyWith(worktreeTemporary: false);
+      }
+    }
+    return const Success(null);
+  }
 
   @override
   Future<Result<List<String>>> delete(String id) async {

@@ -198,6 +198,51 @@ void main() {
     });
   });
 
+  group('removeTemporaryWorktreesOnFinish', () {
+    test('defaults to false when nothing is set', () async {
+      expect((await effective()).removeTemporaryWorktreesOnFinish, isFalse);
+    });
+
+    test(
+      'persists globally under the expected key and can be cleared',
+      () async {
+        final saved = await service.updateGlobal(
+          const ExecutionSettings(removeTemporaryWorktreesOnFinish: true),
+        );
+        expect(saved.valueOrNull!.removeTemporaryWorktreesOnFinish, isTrue);
+        expect((await effective()).removeTemporaryWorktreesOnFinish, isTrue);
+
+        final raw = await DriftSettingsRepository(db).getAll();
+        expect(
+          raw.valueOrNull![DefaultExecutionSettingsService
+              .removeTemporaryWorktreesKey],
+          'true',
+        );
+
+        await service.updateGlobal(const ExecutionSettings());
+        expect(
+          (await service.getGlobal())
+              .valueOrNull!
+              .removeTemporaryWorktreesOnFinish,
+          isNull,
+        );
+        expect((await effective()).removeTemporaryWorktreesOnFinish, isFalse);
+      },
+    );
+
+    test('ignores workspace overrides', () async {
+      await service.updateGlobal(
+        const ExecutionSettings(removeTemporaryWorktreesOnFinish: true),
+      );
+      await service.updateForWorkspace(
+        'ws-1',
+        const ExecutionSettings(removeTemporaryWorktreesOnFinish: false),
+      );
+
+      expect((await effective()).removeTemporaryWorktreesOnFinish, isTrue);
+    });
+  });
+
   group('response', () {
     test('reports overrides, inherited global and effective values', () async {
       await service.updateGlobal(

@@ -20,6 +20,9 @@ sealed class ExecutionSettings with _$ExecutionSettings {
     List<String>? ignorePatterns,
     String? defaultShell,
     bool? fullPermissions,
+
+    /// Whether temporary run worktrees are removed on finish (ADR 0037).
+    bool? removeTemporaryWorktreesOnFinish,
   }) = _ExecutionSettings;
 
   const new _();
@@ -41,7 +44,8 @@ sealed class ExecutionSettings with _$ExecutionSettings {
       defaultIsolationMode == null &&
       ignorePatterns == null &&
       defaultShell == null &&
-      fullPermissions == null;
+      fullPermissions == null &&
+      removeTemporaryWorktreesOnFinish == null;
 }
 
 /// Execution settings after fallback resolution: every field has a value.
@@ -55,6 +59,9 @@ sealed class EffectiveExecutionSettings with _$EffectiveExecutionSettings {
 
     /// Whether harnesses run without permission checks (ADR 0034).
     @Default(false) bool fullPermissions,
+
+    /// Whether temporary run worktrees are removed on finish (ADR 0037).
+    @Default(false) bool removeTemporaryWorktreesOnFinish,
   }) = _EffectiveExecutionSettings;
 
   /// Decodes resolved settings; throws a [FormatException] on a bad shape.
