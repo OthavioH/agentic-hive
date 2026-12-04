@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -14,17 +16,22 @@ void main() {
   ];
 
   Widget buildRail({
+    List<HiveRailDestination> items = destinations,
+    List<HiveRailDestination> footerDestinations =
+        const <HiveRailDestination>[],
     int? selectedIndex = 0,
     ValueChanged<int>? onSelected,
     bool? expanded,
     bool initiallyExpanded = false,
     ValueChanged<bool>? onExpandedChanged,
+    HiveRailSection? section,
   }) {
     return hiveTestApp(
       child: Row(
         children: <Widget>[
           HiveSideRail(
-            destinations: destinations,
+            destinations: items,
+            footerDestinations: footerDestinations,
             selectedIndex: selectedIndex,
             onSelected: onSelected ?? (_) {},
             markLabel: 'Agentic Hive',
@@ -33,6 +40,7 @@ void main() {
             expanded: expanded,
             initiallyExpanded: initiallyExpanded,
             onExpandedChanged: onExpandedChanged,
+            section: section,
           ),
         ],
       ),
@@ -123,10 +131,8 @@ void main() {
 
       await tester.pumpWidget(buildRail());
 
-      // Tab past the 3 destinations to focus the toggle button, then Space.
-      for (var i = 0; i < 4; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      }
+      // Tab to focus the toggle button in the header, then Space.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
@@ -136,6 +142,292 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.text('Overview'), findsNothing);
+    });
+
+    testWidgets('uses 58 px collapsed width and 256 px expanded width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildRail());
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(HiveSideRail)).width, 58);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(buildRail(initiallyExpanded: true));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(HiveSideRail)).width, 256);
+    });
+
+    testWidgets('lays out header in collapsed and expanded states', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildRail());
+      await tester.pumpAndSettle();
+
+      var markRect = tester.getRect(find.byType(HiveHexMark));
+      var toggleRect = tester.getRect(find.byType(HiveIconButton));
+      var firstItemRect = tester.getRect(find.byType(HiveRailItem).first);
+      expect(toggleRect.top, markRect.bottom + 8);
+      expect(toggleRect.center.dx, closeTo(markRect.center.dx, 0.01));
+      expect(
+        firstItemRect.top,
+        math.max(markRect.bottom, toggleRect.bottom) + 24,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(buildRail(initiallyExpanded: true));
+      await tester.pumpAndSettle();
+
+      final railRect = tester.getRect(find.byType(HiveSideRail));
+      markRect = tester.getRect(find.byType(HiveHexMark));
+      toggleRect = tester.getRect(find.byType(HiveIconButton));
+      firstItemRect = tester.getRect(find.byType(HiveRailItem).first);
+      expect(markRect.center.dy, closeTo(toggleRect.center.dy, 0.01));
+      expect(markRect.right, lessThanOrEqualTo(toggleRect.left));
+      expect(toggleRect.right, closeTo(railRect.right - 8 - 1, 0.01));
+      expect(
+        firstItemRect.top,
+        math.max(markRect.bottom, toggleRect.bottom) + 24,
+      );
+    });
+
+    testWidgets('spaces rail items by spaceHalf (4 px)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildRail());
+      await tester.pumpAndSettle();
+
+      final items = find.byType(HiveRailItem);
+      expect(items, findsNWidgets(3));
+      for (var i = 0; i < 2; i++) {
+        final current = tester.getRect(items.at(i));
+        final next = tester.getRect(items.at(i + 1));
+        expect(next.top - current.bottom, 4);
+      }
+    });
+
+    testWidgets(
+      'renders footer hairline only when footerDestinations non-empty',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(
+            section: const HiveRailSection(
+              icon: HiveIcons.folder,
+              label: 'Workspaces',
+              title: 'Workspaces',
+              child: SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final colors = tester.element(find.byType(HiveSideRail)).hiveColors;
+        final hairlineFinder = find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == colors.borderSubtle,
+        );
+        expect(hairlineFinder, findsNothing);
+
+        await tester.pumpWidget(
+          buildRail(
+            footerDestinations: const <HiveRailDestination>[
+              HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(hairlineFinder, findsOneWidget);
+        final hairlineRect = tester.getRect(hairlineFinder);
+        final footerItemRect = tester.getRect(find.byType(HiveRailItem).last);
+        expect(footerItemRect.top, greaterThan(hairlineRect.bottom));
+      },
+    );
+
+    testWidgets('indexes footer destinations after main destinations', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final handle = tester.ensureSemantics();
+
+      int? selected;
+      await tester.pumpWidget(
+        buildRail(
+          selectedIndex: 3,
+          onSelected: (index) => selected = index,
+          footerDestinations: const <HiveRailDestination>[
+            HiveRailDestination(
+              icon: HiveIcons.settings,
+              label: 'Settings',
+              badgeCount: 5,
+              semanticLabel: 'Settings, 5',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final footerItem = tester.widget<HiveRailItem>(
+        find.byType(HiveRailItem).last,
+      );
+      expect(footerItem.selected, isTrue);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Settings, 5'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Settings, 5'));
+      await tester.pump();
+      expect(selected, 3);
+      handle.dispose();
+    });
+
+    for (final expanded in <bool>[false, true]) {
+      final stateLabel = expanded ? 'expanded' : 'collapsed';
+      testWidgets(
+        'keeps header and footer pinned on short viewport ($stateLabel)',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(1280, 480));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final manyDestinations = List<HiveRailDestination>.generate(
+            10,
+            (i) => HiveRailDestination(icon: HiveIcons.runs, label: 'Item $i'),
+          );
+          int? selected;
+          bool? toggledTo;
+
+          await tester.pumpWidget(
+            buildRail(
+              items: manyDestinations,
+              initiallyExpanded: expanded,
+              onExpandedChanged: (value) => toggledTo = value,
+              onSelected: (index) => selected = index,
+              footerDestinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.settings,
+                  label: 'Settings',
+                ),
+              ],
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final scrollState = tester.state<ScrollableState>(
+            find.byType(Scrollable),
+          );
+          expect(scrollState.position.maxScrollExtent, greaterThan(0));
+
+          final toggleBefore = tester.getRect(find.byType(HiveIconButton));
+          final footerBefore = tester.getRect(find.byType(HiveRailItem).last);
+
+          await tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, -300),
+          );
+          await tester.pumpAndSettle();
+
+          final toggleAfter = tester.getRect(find.byType(HiveIconButton));
+          final footerAfter = tester.getRect(find.byType(HiveRailItem).last);
+          expect(toggleAfter, toggleBefore);
+          expect(footerAfter, footerBefore);
+
+          const surface = Rect.fromLTWH(0, 0, 1280, 480);
+          expect(surface.contains(toggleAfter.topLeft), isTrue);
+          expect(surface.contains(toggleAfter.bottomRight), isTrue);
+          expect(surface.contains(footerAfter.topLeft), isTrue);
+          expect(surface.contains(footerAfter.bottomRight), isTrue);
+
+          await tester.tap(find.byType(HiveRailItem).last);
+          await tester.pump();
+          expect(selected, 10);
+
+          await tester.tap(find.byType(HiveIconButton));
+          await tester.pumpAndSettle();
+          expect(toggledTo, !expanded);
+        },
+      );
+    }
+
+    testWidgets('animates expand without header overflow', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildRail());
+      await tester.tap(find.bySemanticsLabel('Expand navigation'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('focuses toggle, destinations, section, then footer in order', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        buildRail(
+          section: const HiveRailSection(
+            icon: HiveIcons.folder,
+            label: 'Workspaces',
+            title: 'Workspaces',
+            child: SizedBox.shrink(),
+          ),
+          footerDestinations: const <HiveRailDestination>[
+            HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HiveIconButton>(),
+        isNotNull,
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final item = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HiveRailItem>();
+        expect(item, isNotNull);
+        expect(item!.label, destinations[i].label);
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HiveRailItem>(),
+        isNull,
+      );
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HiveSideRail>(),
+        isNotNull,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final footerItem = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<HiveRailItem>();
+      expect(footerItem, isNotNull);
+      expect(footerItem!.label, 'Settings');
     });
   });
 
@@ -296,8 +588,8 @@ void main() {
 
       await tester.pumpWidget(buildWithSection());
 
-      // Tab past the 3 destinations to focus the section entry.
-      for (var i = 0; i < 4; i++) {
+      // Tab past the toggle and 3 destinations to focus the section entry.
+      for (var i = 0; i < 5; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       }
       await tester.pump();
@@ -397,8 +689,8 @@ void main() {
 
         await tester.pumpWidget(buildWithSection());
 
-        // Tab past the 3 destinations to focus the section entry.
-        for (var i = 0; i < 4; i++) {
+        // Tab past the toggle and 3 destinations to focus the section entry.
+        for (var i = 0; i < 5; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         }
         await tester.pump();
@@ -491,6 +783,30 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Confirm Action'), findsNothing);
         expect(find.text('Open Dialog'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'section entry is 40 px high, 4 px below last item, handles 99+ badge',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final expanded in <bool>[false, true]) {
+          await tester.pumpWidget(
+            buildWithSection(expanded: expanded, badgeCount: 1000),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('99+'), findsOneWidget);
+
+          final lastItemRect = tester.getRect(find.byType(HiveRailItem).last);
+          final sectionRect = tester.getRect(
+            find.bySemanticsLabel('Workspaces'),
+          );
+          expect(sectionRect.height, 40);
+          expect(sectionRect.top - lastItemRect.bottom, 4);
+        }
       },
     );
   });
