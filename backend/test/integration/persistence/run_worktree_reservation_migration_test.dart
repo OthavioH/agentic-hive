@@ -122,6 +122,6 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 17);
+    expect(await readUserVersion(dbFile), 18);
   });
 }
