@@ -280,9 +280,9 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         return FailureResult(failure);
       }
       ignorePatterns ??= effective.valueOrNull!.ignorePatterns;
+      removeSetting = effective.valueOrNull!.removeTemporaryWorktreesOnFinish;
       if (child == null) {
         fullPermissions = effective.valueOrNull!.fullPermissions;
-        removeSetting = effective.valueOrNull!.removeTemporaryWorktreesOnFinish;
       }
     }
 
@@ -377,9 +377,13 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       final preparing = prepared.reservation != null;
       final temporary = prepared.reservation != null;
       final removeOnFinish =
-          child == null &&
           temporary &&
-          (request.removeWorktreeOnFinish ?? removeSetting);
+          switch (child?.childWorktrees) {
+            null => request.removeWorktreeOnFinish ?? removeSetting,
+            ChildWorktreePolicy.useAppSetting => removeSetting,
+            ChildWorktreePolicy.delete => true,
+            ChildWorktreePolicy.keep => false,
+          };
       var attachmentsWritten = false;
       var rowCreated = false;
       var undone = false;

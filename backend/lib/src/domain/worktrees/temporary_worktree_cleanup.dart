@@ -9,8 +9,8 @@ import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 
-/// Cleans up a run's temporary worktree when a root run finishes cleanly
-/// (ADR 0037).
+/// Applies the ADR 0037 temporary worktree cleanup table to a root run and its
+/// children when the root run finishes.
 ///
 /// Best-effort: never changes the run's status, `finishedAt`, or result, and
 /// never retries.
@@ -37,23 +37,46 @@ final class TemporaryWorktreeCleanup {
   final String Function() _generateId;
   final DateTime Function() _now;
 
-  /// Evaluates ADR 0037 cleanup rules for [runId] and removes its temporary
-  /// worktree when safe.
+  /// Evaluates ADR 0037 cleanup rules for [runId] (a root run) and its
+  /// children, removing temporary worktrees when safe.
   Future<void> cleanUp(String runId) async {
-    final loaded = await _runs.getById(runId);
-    final run = loaded.valueOrNull;
-    if (run == null) return;
-    if (run.parentRunId != null || !run.removeWorktreeOnFinish) return;
+    final run = (await _runs.getById(runId)).valueOrNull;
+    if (run == null || run.parentRunId != null) return;
+    final children = (await _runs.listChildren(runId)).valueOrNull;
+    final removeOwn =
+        run.status == RunStatus.succeeded ||
+        (run.status == RunStatus.cancelled &&
+            children != null &&
+            children.isEmpty);
+    if (removeOwn) await _cleanUpRun(run);
+    for (final child in children ?? const <Run>[]) {
+      if (_childRemoved(parent: run.status, child: child.status)) {
+        await _cleanUpRun(child);
+      }
+    }
+  }
+
+  static bool _childRemoved({
+    required RunStatus parent,
+    required RunStatus child,
+  }) => switch (parent) {
+    RunStatus.succeeded =>
+      child == RunStatus.succeeded ||
+          child == RunStatus.failed ||
+          child == RunStatus.cancelled,
+    RunStatus.failed =>
+      child == RunStatus.succeeded || child == RunStatus.cancelled,
+    RunStatus.cancelled => child == RunStatus.succeeded,
+    _ => false,
+  };
+
+  Future<void> _cleanUpRun(Run run) async {
+    if (!run.removeWorktreeOnFinish) return;
     final path = run.worktreePath;
     final workspaceId = run.workspaceId;
     if (path == null || workspaceId == null) return;
 
-    final shouldRemove =
-        run.status == RunStatus.succeeded ||
-        (run.status == RunStatus.cancelled &&
-            ((await _runs.listChildren(runId)).valueOrNull?.isEmpty ?? false));
-    if (!shouldRemove) return;
-
+    final runId = run.id;
     await _runs.updateWorktreeCleanup(runId, WorktreeCleanupState.pending);
 
     Future<void> skip(WorktreeRemovalSkipReason reason, {String? error}) async {
