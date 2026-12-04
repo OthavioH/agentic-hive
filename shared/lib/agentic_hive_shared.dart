@@ -98,6 +98,7 @@ export 'src/ws/run_unsubscribe_payload.dart';
 export 'src/ws/server_hello_payload.dart';
 export 'src/ws/settings_updated_payload.dart';
 export 'src/ws/skill_auto_install_notice_payload.dart';
+export 'src/ws/usage_limit_threshold_crossed_payload.dart';
 export 'src/ws/workflow_delete_failed_payload.dart';
 export 'src/ws/workflow_deleted_payload.dart';
 export 'src/ws/workflows_changed_payload.dart';

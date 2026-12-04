@@ -7,6 +7,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
@@ -37,12 +39,18 @@ void main() {
       });
 
       final probe = _FakeProbe(HarnessId.antigravity);
+      final detector = UsageThresholdDetector(
+        repository: _InMemoryAnnouncementRepository(),
+      );
+      addTearDown(detector.dispose);
       final service = HarnessUsageService(
         harnessService: harnessService,
         settingsService: settingsService,
         probes: HarnessUsageProbeRegistry([probe]),
+        thresholdDetector: detector,
         now: () => now,
       );
+      addTearDown(service.dispose);
 
       final handler = buildApiHandler(
         statusHandler: StatusHandler(
@@ -153,6 +161,22 @@ final class _FakeSettingsService implements SettingsService {
 
   @override
   Future<void> dispose() => _controller.close();
+}
+
+final class _InMemoryAnnouncementRepository
+    implements UsageLimitAnnouncementRepository {
+  @override
+  Future<Result<bool>> recordIfHigher({
+    required HarnessId harnessId,
+    required String windowId,
+    required String cycleKey,
+    required int threshold,
+    DateTime? resetsAt,
+  }) async => const Success(false);
+
+  @override
+  Future<Result<void>> pruneResetBefore(DateTime now) async =>
+      const Success<void>(null);
 }
 
 final class _FakeHarnessService implements HarnessService {

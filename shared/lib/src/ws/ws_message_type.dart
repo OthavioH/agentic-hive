@@ -83,6 +83,9 @@ abstract final class WsMessageType {
   /// Server → client, broadcast when a workflow deletion finished.
   static const workflowDeleted = 'workflow.deleted';
 
+  /// Server → client, broadcast when a limit window crosses 70/90/100%.
+  static const usageLimitThresholdCrossed = 'usage.threshold_crossed';
+
   /// Server → client, broadcast when a workflow deletion failed.
   static const workflowDeleteFailed = 'workflow.delete.failed';
 }
