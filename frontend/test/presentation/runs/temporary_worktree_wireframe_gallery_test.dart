@@ -308,6 +308,18 @@ void main() {
         'reason': 'uncommittedChanges',
       },
     ),
+    RunEvent(
+      id: 'evt-failed',
+      runId: 'run-1',
+      sequence: 3,
+      type: RunEventType.worktreeRemovalSkipped,
+      createdAt: DateTime.utc(2026, 11, 25, 12, 0, 2),
+      payload: const <String, Object?>{
+        'worktreePath': '/projects/hive/.worktrees/a-very-long-temporary-worktree-folder-name-for-a-fan-out-child-run-0042',
+        'reason': 'removalFailed',
+        'error': r'Access is denied: failed to remove C:\projects\hive\.worktrees\a-very-long-temporary-worktree-folder-name-for-a-fan-out-child-run-0042 (file locked by another process)',
+      },
+    ),
   ];
 
   // Large text is captured at the minimum viewport only.
