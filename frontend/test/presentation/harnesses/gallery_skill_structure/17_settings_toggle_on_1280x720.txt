@@ -28,7 +28,7 @@ SemanticsNode#
          │ actions: scrollDown, scrollToOffset
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
-         │ scrollPosition: 650.0
+         │ scrollPosition: 768.0
          │
          ├─SemanticsNode#
          │   flags: isHidden
@@ -176,6 +176,8 @@ SemanticsNode#
          │
          ├─SemanticsNode#
          │ │ merge boundary ⛔️
+         │ │ flags: isHidden
+         │ │ HIDDEN
          │ │ label: "Gemini CLI"
          │ │
          │ ├─SemanticsNode#
