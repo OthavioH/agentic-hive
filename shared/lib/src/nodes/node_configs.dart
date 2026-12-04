@@ -544,6 +544,19 @@ const int fanOutDefaultConcurrency = 2;
 /// Default maximum number of items of a fan-out node.
 const int fanOutDefaultMaxItems = 20;
 
+/// How a fan-out node handles each child run's temporary git worktree
+/// after the parent run finishes (ADR 0037).
+enum ChildWorktreePolicy {
+  /// Follow the global setting at each child run's start.
+  useAppSetting,
+
+  /// Always mark each child's temporary worktree for removal on finish.
+  delete,
+
+  /// Always keep each child's temporary worktree on finish.
+  keep,
+}
+
 /// Typed configuration for `fan_out` nodes.
 @freezed
 sealed class FanOutNodeConfig with _$FanOutNodeConfig {
@@ -557,6 +570,8 @@ sealed class FanOutNodeConfig with _$FanOutNodeConfig {
     String? nameField,
     @Default(fanOutDefaultConcurrency) int concurrency,
     @Default(fanOutDefaultMaxItems) int maxItems,
+    @Default(ChildWorktreePolicy.useAppSetting)
+    ChildWorktreePolicy childWorktrees,
   }) = _FanOutNodeConfig;
 
   const new _();
