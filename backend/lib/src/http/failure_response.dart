@@ -84,7 +84,8 @@ HttpFailureMapping mapFailureToHttp(Failure failure, {String? requestId}) =>
       UnexpectedFailure() ||
       HarnessAuthenticationFailure() ||
       HarnessRateLimitFailure() ||
-      NodeExecutionFailure() => (
+      NodeExecutionFailure() ||
+      HarnessUsageProbeFailure() => (
         statusCode: 500,
         error: ApiError(
           code: ApiErrorCode.internalError,
