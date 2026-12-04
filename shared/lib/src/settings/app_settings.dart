@@ -16,6 +16,7 @@ sealed class AppSettings with _$AppSettings {
     String? agentsDir,
     @Default(<HarnessId, String>{}) Map<HarnessId, String> harnessOverrides,
     @Default(true) bool autoInstallSkills,
+    @Default(true) bool usageNotifications,
   }) = _AppSettings;
 
   /// Decodes an [AppSettings] object; throws a [FormatException] on a bad

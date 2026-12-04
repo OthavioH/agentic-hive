@@ -5,4 +5,7 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 abstract interface class UsageLimitsRepository {
   /// Fetches usage limits, forcing a live refresh when [refresh] is true.
   Future<Result<HarnessUsageReport>> read({required bool refresh});
+
+  /// Stream of [UsageLimitThresholdCrossed] events from the backend.
+  Stream<UsageLimitThresholdCrossed> watchThresholdCrossings();
 }

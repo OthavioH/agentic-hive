@@ -32,6 +32,7 @@ void main() {
       expect(decoded.agentsDir, isNull);
       expect(decoded.harnessOverrides, isEmpty);
       expect(decoded.autoInstallSkills, isTrue);
+      expect(decoded.usageNotifications, isTrue);
     });
 
     test('round-trips autoInstallSkills false', () {
@@ -42,6 +43,16 @@ void main() {
       );
       final decoded = AppSettings.fromJson(_overTheWire(settings.toJson()));
       expect(decoded.autoInstallSkills, isFalse);
+    });
+
+    test('round-trips usageNotifications false', () {
+      const settings = AppSettings(
+        effectiveAgentsDir: '/data/agents',
+        defaultAgentsDir: '/data/agents',
+        usageNotifications: false,
+      );
+      final decoded = AppSettings.fromJson(_overTheWire(settings.toJson()));
+      expect(decoded.usageNotifications, isFalse);
     });
 
     test('throws FormatException on invalid shape', () {
@@ -74,6 +85,15 @@ void main() {
       expect(decoded.agentsDir, isNull);
       expect(decoded.harnessOverrides, isEmpty);
       expect(decoded.autoInstallSkills, isNull);
+      expect(decoded.usageNotifications, isNull);
+    });
+
+    test('round-trips usageNotifications false', () {
+      const request = UpdateSettingsRequest(usageNotifications: false);
+      final decoded = UpdateSettingsRequest.fromJson(
+        _overTheWire(request.toJson()),
+      );
+      expect(decoded.usageNotifications, isFalse);
     });
 
     test('round-trips autoInstallSkills false', () {

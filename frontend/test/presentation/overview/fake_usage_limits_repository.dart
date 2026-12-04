@@ -15,6 +15,12 @@ final class FakeUsageLimitsRepository implements UsageLimitsRepository {
   Result<HarnessUsageReport> nextResult;
   Completer<Result<HarnessUsageReport>>? pendingCompleter;
   final List<bool> refreshCalls = <bool>[];
+  final StreamController<UsageLimitThresholdCrossed> crossings =
+      StreamController<UsageLimitThresholdCrossed>.broadcast();
+
+  @override
+  Stream<UsageLimitThresholdCrossed> watchThresholdCrossings() =>
+      crossings.stream;
 
   @override
   Future<Result<HarnessUsageReport>> read({required bool refresh}) {

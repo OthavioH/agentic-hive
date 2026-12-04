@@ -36,6 +36,7 @@ final class _FakeSettingsRepository implements SettingsRepository {
   );
   UpdateSettingsRequest? lastRequest;
   Completer<void>? getGate;
+  Completer<void>? updateGate;
   Completer<void>? executionUpdateGate;
   FailureResult<ExecutionSettings>? executionUpdateFailure;
   ExecutionSettings? lastExecution;
@@ -66,6 +67,7 @@ final class _FakeSettingsRepository implements SettingsRepository {
     UpdateSettingsRequest request,
   ) async {
     lastRequest = request;
+    await updateGate?.future;
     return updateResult;
   }
 
@@ -500,6 +502,72 @@ void main() {
               .onPressed,
           isNotNull,
         );
+      },
+    );
+
+    testWidgets(
+      'usageNotifications switch reflects saved value, enables Save, disables '
+      'while saving, and persists false on Save',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final saveGate = Completer<void>();
+        final repo = _FakeSettingsRepository()
+          ..updateGate = saveGate
+          ..updateResult = const Success(
+            AppSettings(
+              effectiveAgentsDir: '/default/agents',
+              defaultAgentsDir: '/default/agents',
+              usageNotifications: false,
+            ),
+          );
+        addTearDown(repo.dispose);
+        final themeStore = _FakeThemePreferenceStore();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(themeStore),
+            ],
+            child: _buildTestApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final switchFinder = find.byKey(
+          const ValueKey<String>('settings_usage_notifications_switch'),
+        );
+        await tester.ensureVisible(switchFinder);
+        final hiveSwitch = tester.widget<HiveSwitch>(switchFinder);
+        expect(hiveSwitch.value, isTrue);
+        expect(hiveSwitch.label, 'Usage limit notifications');
+        expect(
+          find.text('Notify me when a usage limit reaches 70%, 90% or 100%.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: switchFinder,
+            matching: find.byType(HiveInteraction),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<HiveSwitch>(switchFinder).value, isFalse);
+
+        final saveFinder = find.byKey(
+          const ValueKey<String>('settings_save_button'),
+        );
+        await tester.tap(saveFinder);
+        await tester.pump();
+
+        expect(tester.widget<HiveSwitch>(switchFinder).onChanged, isNull);
+
+        saveGate.complete();
+        await tester.pumpAndSettle();
+
+        expect(repo.lastRequest?.usageNotifications, isFalse);
+        expect(tester.widget<HiveSwitch>(switchFinder).onChanged, isNotNull);
       },
     );
   });
