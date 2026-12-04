@@ -33,6 +33,7 @@ final class WsGateway {
     Stream<Pause>? pauseCreated,
     Stream<Pause>? pauseResolved,
     Stream<SkillAutoInstallNotice>? skillAutoInstalls,
+    Stream<UsageLimitThresholdCrossed>? usageThresholdCrossings,
     this._generateId = randomId,
   }) : _ptySessions = ptySessions {
     _harnessUpdatesSubscription = harnessStatusUpdates?.listen(
@@ -51,6 +52,9 @@ final class WsGateway {
     _pauseResolvedSubscription = pauseResolved?.listen(_broadcastPauseResolved);
     _skillAutoInstallsSubscription = skillAutoInstalls?.listen(
       _broadcastSkillAutoInstalled,
+    );
+    _usageThresholdCrossingsSubscription = usageThresholdCrossings?.listen(
+      _broadcastUsageThresholdCrossed,
     );
   }
 
@@ -76,6 +80,8 @@ final class WsGateway {
   StreamSubscription<Pause>? _pauseCreatedSubscription;
   StreamSubscription<Pause>? _pauseResolvedSubscription;
   StreamSubscription<SkillAutoInstallNotice>? _skillAutoInstallsSubscription;
+  StreamSubscription<UsageLimitThresholdCrossed>?
+  _usageThresholdCrossingsSubscription;
 
   void _broadcastSkillAutoInstalled(SkillAutoInstallNotice notice) =>
       _registry.broadcast(
@@ -83,6 +89,15 @@ final class WsGateway {
           type: WsMessageType.skillsAutoInstalled,
           id: _generateId(),
           payload: SkillAutoInstallNoticePayload(notice: notice).toJson(),
+        ),
+      );
+
+  void _broadcastUsageThresholdCrossed(UsageLimitThresholdCrossed crossed) =>
+      _registry.broadcast(
+        WsEnvelope(
+          type: WsMessageType.usageLimitThresholdCrossed,
+          id: _generateId(),
+          payload: crossed.toJson(),
         ),
       );
 
@@ -106,6 +121,8 @@ final class WsGateway {
     _pauseResolvedSubscription = null;
     await _skillAutoInstallsSubscription?.cancel();
     _skillAutoInstallsSubscription = null;
+    await _usageThresholdCrossingsSubscription?.cancel();
+    _usageThresholdCrossingsSubscription = null;
     _pauseResolvedSubscription = null;
   }
 

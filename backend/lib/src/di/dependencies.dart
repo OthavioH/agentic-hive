@@ -31,6 +31,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_instal
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
@@ -79,6 +80,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.d
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_scope_resolver.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_tool_registry.dart';
@@ -850,6 +853,17 @@ Future<void> registerDependencies(
       () => SettingsHandler(di<SettingsService>()),
       dependsOn: [SettingsService],
     )
+    ..registerSingletonWithDependencies<UsageLimitAnnouncementRepository>(
+      () => DriftUsageLimitAnnouncementRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<UsageThresholdDetector>(
+      () => UsageThresholdDetector(
+        repository: di<UsageLimitAnnouncementRepository>(),
+      ),
+      dependsOn: [UsageLimitAnnouncementRepository],
+      dispose: (detector) => detector.dispose(),
+    )
     ..registerSingletonWithDependencies<HarnessUsageService>(
       () => HarnessUsageService(
         harnessService: di<HarnessService>(),
@@ -858,8 +872,10 @@ Future<void> registerDependencies(
           executableLocator: di<ExecutableLocator>(),
           processRunner: di<ProcessRunner>(),
         ),
-      ),
-      dependsOn: [SettingsService],
+        thresholdDetector: di<UsageThresholdDetector>(),
+      )..startBackgroundRefresh(),
+      dependsOn: [SettingsService, UsageThresholdDetector],
+      dispose: (service) => service.dispose(),
     )
     ..registerSingletonWithDependencies<HarnessUsageHandler>(
       () => HarnessUsageHandler(service: di<HarnessUsageService>()),
@@ -897,6 +913,7 @@ Future<void> registerDependencies(
         pauseCreated: di<DriftPauseRepository>().created,
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
+        usageThresholdCrossings: di<UsageThresholdDetector>().crossings,
       ),
       dependsOn: [
         SettingsService,
@@ -904,6 +921,7 @@ Future<void> registerDependencies(
         DriftPauseRepository,
         SkillAutoInstallService,
         RunTranscriptService,
+        UsageThresholdDetector,
       ],
       dispose: (gateway) => gateway.close(),
     )
