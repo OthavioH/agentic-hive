@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/presentation/overview/utils/usage_limits_l
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_section_header.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -232,12 +233,37 @@ class _FocusableMeterState extends State<_FocusableMeter> {
 
   @override
   Widget build(BuildContext context) {
+    final spacing = context.hiveSpacing;
+    final horizontalPad = spacing.space1;
+    final verticalPad = spacing.spaceHalf;
+    final ring = HiveFocusRing(
+      focused: _focused,
+      shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPad,
+          vertical: verticalPad,
+        ),
+        child: widget.child,
+      ),
+    );
+
     return FocusableActionDetector(
       onShowFocusHighlight: (focused) => setState(() => _focused = focused),
-      child: HiveFocusRing(
-        focused: _focused,
-        shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
-        child: widget.child,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final ringWidth =
+              constraints.maxWidth + horizontalPad + horizontalPad;
+          return SizedBox(
+            width: constraints.maxWidth,
+            child: OverflowBox(
+              fit: OverflowBoxFit.deferToChild,
+              minWidth: ringWidth,
+              maxWidth: ringWidth,
+              child: ring,
+            ),
+          );
+        },
       ),
     );
   }

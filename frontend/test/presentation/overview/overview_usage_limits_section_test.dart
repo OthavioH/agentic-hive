@@ -432,6 +432,83 @@ void main() {
     expect(tester.widget<HiveFocusRing>(ringFinder).focused, isTrue);
   });
 
+  testWidgets(
+    'focus ring clears meter content without shifting horizontal alignment',
+    (tester) async {
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseNow,
+            groups: <UsageLimitGroup>[
+              UsageLimitGroup(
+                name: 'Primary Models',
+                windows: <UsageLimitWindow>[
+                  UsageLimitWindow(
+                    id: 'focusable',
+                    durationMinutes: 300,
+                    usedFraction: 0.35,
+                    resetsAt: DateTime.utc(2026, 12, 4, 15),
+                  ),
+                  const UsageLimitWindow(
+                    id: 'plain',
+                    durationMinutes: 10080,
+                    usedFraction: 0.5,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+      final context = tester.element(find.byType(OverviewUsageLimitsSection));
+      final spacing = context.hiveSpacing;
+
+      final focusableMeterFinder = find.byKey(
+        const Key('usage_limits_meter_codex_focusable'),
+      );
+      final plainMeterFinder = find.byKey(
+        const Key('usage_limits_meter_codex_plain'),
+      );
+      final ringFinder = find.ancestor(
+        of: focusableMeterFinder,
+        matching: find.byType(HiveFocusRing),
+      );
+
+      final focusableRect = tester.getRect(focusableMeterFinder);
+      final plainRect = tester.getRect(plainMeterFinder);
+      final headingRect = tester.getRect(find.text('Primary Models'));
+      final ringRect = tester.getRect(ringFinder);
+
+      // Meter stays aligned with the group heading and non-focusable rows.
+      expect(focusableRect.left, plainRect.left);
+      expect(focusableRect.right, plainRect.right);
+      expect(focusableRect.left, headingRect.left);
+
+      // Focus ring extends beyond the meter bounds so rounded corners clear
+      // the glyphs and progress track.
+      expect(
+        focusableRect.left - ringRect.left,
+        greaterThanOrEqualTo(spacing.space1),
+      );
+      expect(
+        ringRect.right - focusableRect.right,
+        greaterThanOrEqualTo(spacing.space1),
+      );
+      expect(
+        focusableRect.top - ringRect.top,
+        greaterThanOrEqualTo(spacing.spaceHalf),
+      );
+      expect(
+        ringRect.bottom - focusableRect.bottom,
+        greaterThanOrEqualTo(spacing.spaceHalf),
+      );
+    },
+  );
+
   testWidgets('text roles follow hierarchy', (tester) async {
     final report = HarnessUsageReport(
       harnesses: <HarnessUsage>[
