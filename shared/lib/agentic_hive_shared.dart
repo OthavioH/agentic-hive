@@ -14,6 +14,7 @@ export 'src/harnesses/harness_info.dart';
 export 'src/harnesses/harness_mcp_status.dart';
 export 'src/harnesses/harness_skill_status.dart';
 export 'src/harnesses/harness_status.dart';
+export 'src/harnesses/harness_usage.dart';
 export 'src/harnesses/model_catalog.dart';
 export 'src/http/api_error.dart';
 export 'src/http/harness_list_response.dart';

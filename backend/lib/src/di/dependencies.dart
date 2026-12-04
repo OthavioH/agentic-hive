@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
@@ -74,6 +75,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart'
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
@@ -847,6 +850,21 @@ Future<void> registerDependencies(
       () => SettingsHandler(di<SettingsService>()),
       dependsOn: [SettingsService],
     )
+    ..registerSingletonWithDependencies<HarnessUsageService>(
+      () => HarnessUsageService(
+        harnessService: di<HarnessService>(),
+        settingsService: di<SettingsService>(),
+        probes: harnessUsageProbes(
+          executableLocator: di<ExecutableLocator>(),
+          processRunner: di<ProcessRunner>(),
+        ),
+      ),
+      dependsOn: [SettingsService],
+    )
+    ..registerSingletonWithDependencies<HarnessUsageHandler>(
+      () => HarnessUsageHandler(service: di<HarnessUsageService>()),
+      dependsOn: [HarnessUsageService],
+    )
     ..registerSingletonWithDependencies<SkillAutoInstallMarkStore>(
       () => MetadataSkillAutoInstallMarkStore(di<MetadataRepository>()),
       dependsOn: [MetadataRepository],
@@ -910,6 +928,7 @@ Future<void> registerDependencies(
           agentsHandler: di<AgentsHandler>(),
           agentsMigrationHandler: di<AgentsMigrationHandler>(),
           harnessesHandler: di<HarnessesHandler>(),
+          harnessUsageHandler: di<HarnessUsageHandler>(),
           modelCatalogHandler: di<ModelCatalogHandler>(),
           workflowHandler: di<WorkflowHandler>(),
           workflowDeletionHandler: di<WorkflowDeletionHandler>(),
@@ -946,6 +965,7 @@ Future<void> registerDependencies(
         WorkspacesHandler,
         WorktreesHandler,
         SettingsHandler,
+        HarnessUsageHandler,
         ExecutionSettingsHandler,
         SkillAutoInstallHandler,
         WsGateway,
