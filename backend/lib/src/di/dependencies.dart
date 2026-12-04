@@ -567,22 +567,6 @@ Future<void> registerDependencies(
       ),
       dependsOn: [ShadowSnapshotService],
     )
-    ..registerSingletonWithDependencies<RunRecoveryService>(
-      () => RunRecoveryService(
-        runs: di<RunRepository>(),
-        checkpoints: di<CheckpointRepository>(),
-        events: di<RunEventRepository>(),
-        worktrees: di<WorktreeService>(),
-        attachments: di<RunAttachmentStore>(),
-      ),
-      dependsOn: [
-        RunRepository,
-        CheckpointRepository,
-        RunEventRepository,
-        WorktreeService,
-      ],
-    )
-    ..registerSingleton<RunPreparationRegistry>(RunPreparationRegistry())
     ..registerSingletonWithDependencies<TemporaryWorktreeCleanup>(
       () => TemporaryWorktreeCleanup(
         runs: di<RunRepository>(),
@@ -599,6 +583,24 @@ Future<void> registerDependencies(
         ActiveRunLookup,
       ],
     )
+    ..registerSingletonWithDependencies<RunRecoveryService>(
+      () => RunRecoveryService(
+        runs: di<RunRepository>(),
+        checkpoints: di<CheckpointRepository>(),
+        events: di<RunEventRepository>(),
+        worktrees: di<WorktreeService>(),
+        attachments: di<RunAttachmentStore>(),
+        worktreeCleanup: di<TemporaryWorktreeCleanup>(),
+      ),
+      dependsOn: [
+        RunRepository,
+        CheckpointRepository,
+        RunEventRepository,
+        WorktreeService,
+        TemporaryWorktreeCleanup,
+      ],
+    )
+    ..registerSingleton<RunPreparationRegistry>(RunPreparationRegistry())
     ..registerSingletonWithDependencies<GraphEngine>(
       () => GraphEngine(
         registry: di<NodeRegistry>(),
