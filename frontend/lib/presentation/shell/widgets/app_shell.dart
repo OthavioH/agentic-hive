@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_controller.d
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_tree.dart';
@@ -206,6 +207,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   children: <Widget>[
                     const WorkspaceSwitcherBar(),
                     SizedBox(height: spacing.space2),
+                    const UsageNotificationHost(),
                     SkillNoticeHost(location: widget.location),
                     Expanded(child: widget.child),
                   ],
