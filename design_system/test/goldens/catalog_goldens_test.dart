@@ -816,6 +816,60 @@ void main() {
           size: const Size(600, 400),
         );
       });
+
+      testWidgets('HiveMeter', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_meter',
+          Builder(
+            builder: (context) => SizedBox(
+              width: 320,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: context.hiveSpacing.space2,
+                children: const <Widget>[
+                  HiveMeter(
+                    value: 0.42,
+                    label: '5-hour',
+                    trailing: '42% · resets in 2 h',
+                    semanticLabel: '5-hour: 42% used, resets in 2 h',
+                  ),
+                  HiveMeter(
+                    value: 0.72,
+                    label: 'Weekly',
+                    trailing: '72% · resets in 4 d',
+                    semanticLabel: 'Weekly: 72% used, resets in 4 d',
+                    tone: HiveFeedbackTone.warning,
+                  ),
+                  HiveMeter(
+                    value: 0.93,
+                    label: '30-day',
+                    trailing: '93% · resets in 9 d',
+                    semanticLabel: '30-day: 93% used, resets in 9 d',
+                    tone: HiveFeedbackTone.danger,
+                  ),
+                  HiveMeter(
+                    value: 1,
+                    label: '5-hour',
+                    trailing: '100% · limit reached',
+                    semanticLabel: '5-hour: 100% used, limit reached',
+                    tone: HiveFeedbackTone.danger,
+                  ),
+                  HiveMeter(
+                    value: 0.3,
+                    label: '5-hour',
+                    trailing: 'Disabled by plan',
+                    semanticLabel: '5-hour: 30% used',
+                    tone: HiveFeedbackTone.warning,
+                    disabled: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          size: const Size(400, 360),
+        );
+      });
     });
   }
 }

@@ -170,3 +170,9 @@ final class HarnessMcpInstallFailure extends Failure {
   /// Creates an MCP installation failure with a safe CLI summary [message].
   const new(super.message);
 }
+
+/// Probing a harness CLI for usage limits failed (`500`).
+final class HarnessUsageProbeFailure extends Failure {
+  /// Creates a usage probe failure with a safe [message].
+  const new(super.message);
+}

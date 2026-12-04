@@ -401,6 +401,31 @@ class Pauses extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Persisted usage limit threshold announcements per harness, window and cycle.
+@DataClassName('UsageLimitAnnouncementRow')
+class UsageLimitAnnouncements extends Table {
+  /// Harness wire name (`antigravity`, `codex`, `claude_code`, etc.).
+  TextColumn get harnessId => text()();
+
+  /// Limit window identifier within the harness.
+  TextColumn get windowId => text()();
+
+  /// Cycle key (`resetsAt` UTC ISO-8601, `resetText`, or empty string).
+  TextColumn get cycleKey => text()();
+
+  /// Highest announced threshold (`70`, `90`, or `100`).
+  IntColumn get threshold => integer()();
+
+  /// Optional UTC ISO-8601 reset timestamp for pruning expired cycles.
+  TextColumn get resetsAt => text().nullable()();
+
+  /// UTC ISO-8601 timestamp when this threshold was announced.
+  TextColumn get announcedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {harnessId, windowId, cycleKey};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -416,6 +441,7 @@ class Pauses extends Table {
     Snapshots,
     Pauses,
     Workspaces,
+    UsageLimitAnnouncements,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -431,7 +457,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -548,6 +574,9 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(runs, runs.worktreeTemporary);
           await m.addColumn(runs, runs.worktreeCleanup);
         }
+      }
+      if (from < 19) {
+        await m.createTable(usageLimitAnnouncements);
       }
     },
     beforeOpen: (details) async {

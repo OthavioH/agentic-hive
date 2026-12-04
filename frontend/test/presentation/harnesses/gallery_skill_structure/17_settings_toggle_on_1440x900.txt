@@ -28,7 +28,7 @@ SemanticsNode#
          │ actions: scrollDown, scrollToOffset
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
-         │ scrollPosition: 470.0
+         │ scrollPosition: 588.0
          │
          ├─SemanticsNode#
          │   flags: isHidden
@@ -119,11 +119,15 @@ SemanticsNode#
          │   label: "Harnesses"
          │
          ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Override auto-detected CLI executable paths when needed.
          │     Leave blank for auto-detection."
          │
          ├─SemanticsNode#
          │ │ merge boundary ⛔️
+         │ │ flags: isHidden
+         │ │ HIDDEN
          │ │ label: "Claude Code"
          │ │
          │ ├─SemanticsNode#
@@ -225,6 +229,14 @@ SemanticsNode#
          │     updates them by itself."
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Usage limit notifications"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me when a usage limit reaches 70%, 90% or 100%."
+         │
+         ├─SemanticsNode#
          │   label: "Permissions"
          │
          ├─SemanticsNode#
@@ -286,6 +298,8 @@ Browse
 Clear
 Install the skill automatically for new harnesses
 The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.
+Usage limit notifications
+Notify me when a usage limit reaches 70%, 90% or 100%.
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).

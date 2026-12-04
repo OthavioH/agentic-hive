@@ -4478,6 +4478,184 @@
       }
     }
   },
+  "overviewSectionUsageLimits": "Usage limits",
+  "@overviewSectionUsageLimits": {
+    "description": "Section header for the harness usage limits section on Overview."
+  },
+  "usageLimitWindowWeekly": "Weekly",
+  "@usageLimitWindowWeekly": {
+    "description": "Label for a 7-day (10080-minute) usage limit window."
+  },
+  "usageLimitWindowDays": "{days}-day",
+  "@usageLimitWindowDays": {
+    "description": "Label for a multi-day usage limit window.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitWindowHours": "{hours}-hour",
+  "@usageLimitWindowHours": {
+    "description": "Label for a multi-hour usage limit window.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitWindowMinutes": "{minutes}-minute",
+  "@usageLimitWindowMinutes": {
+    "description": "Fallback label for a usage limit window measured in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitPercentUsed": "{percent}% used",
+  "@usageLimitPercentUsed": {
+    "description": "Percentage of quota used in a limit window.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInMinutes": "resets in {minutes} min",
+  "@usageLimitResetsInMinutes": {
+    "description": "Relative reset time in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInHours": "resets in {hours} h",
+  "@usageLimitResetsInHours": {
+    "description": "Relative reset time in hours.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInDays": "resets in {days} d",
+  "@usageLimitResetsInDays": {
+    "description": "Relative reset time in days.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsSoon": "resets soon",
+  "@usageLimitResetsSoon": {
+    "description": "Relative reset text when the limit resets in under a minute or is already past."
+  },
+  "usageLimitResetsRaw": "resets {text}",
+  "@usageLimitResetsRaw": {
+    "description": "Unparsed reset text returned by a harness.",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitTrailing": "{percent} · {reset}",
+  "@usageLimitTrailing": {
+    "description": "Trailing text on a usage limit meter combining percent used and reset text.",
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitSemantic": "{harness} {window}: {percent}% used",
+  "@usageLimitSemantic": {
+    "description": "Accessible label for a usage limit meter without reset text.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "window": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitSemanticWithReset": "{harness} {window}: {percent}% used, {reset}",
+  "@usageLimitSemanticWithReset": {
+    "description": "Accessible label for a usage limit meter with reset text.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "window": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitDisabledNote": "Paused until the weekly limit resets",
+  "@usageLimitDisabledNote": {
+    "description": "Note shown beneath a disabled usage limit meter."
+  },
+  "settingsUsageNotificationsLabel": "Usage limit notifications",
+  "@settingsUsageNotificationsLabel": {
+    "description": "Switch label for enabling desktop notifications on usage limit crossings."
+  },
+  "settingsUsageNotificationsHelp": "Notify me when a usage limit reaches 70%, 90% or 100%.",
+  "@settingsUsageNotificationsHelp": {
+    "description": "Helper text under the usage limit notifications switch in Settings."
+  },
+  "usageNotificationTitle": "{harness} usage at {percent}%",
+  "@usageNotificationTitle": {
+    "description": "Title of a desktop notification when a harness usage limit crosses a threshold.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageNotificationBody": "{window} limit, {reset}",
+  "@usageNotificationBody": {
+    "description": "Body of a usage limit desktop notification with relative reset time.",
+    "placeholders": {
+      "window": {
+        "type": "String"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageNotificationBodyNoReset": "{window} limit",
+  "@usageNotificationBodyNoReset": {
+    "description": "Body of a usage limit desktop notification when no reset time is available.",
+    "placeholders": {
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "usageNotificationOpenAction": "Open Overview",
+  "@usageNotificationOpenAction": {
+    "description": "Default action label on Linux desktop notifications to open the Overview screen."
+  },
   "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
   "@settingsRemoveTemporaryWorktreesLabel": {
     "description": "Switch label for deleting temporary worktrees when a run finishes."

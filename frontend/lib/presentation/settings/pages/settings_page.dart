@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/utils/harness_logo.dart';
 import 'package:agentic_hive_frontend/presentation/settings/controllers/settings_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -228,6 +229,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _SkillsSection(
                 state: state,
                 onAutoInstallSkillsChanged: controller.setAutoInstallSkills,
+              ),
+              SizedBox(height: spacing.space3),
+              _NotificationsSection(
+                state: state,
+                onUsageNotificationsChanged: controller.setUsageNotifications,
               ),
               SizedBox(height: spacing.space3),
               _PermissionsSection(
@@ -462,7 +468,7 @@ class _HarnessesSection extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.all(spacing.space1),
                       child: HiveIcon(
-                        _harnessLogo(id),
+                        harnessLogo(id),
                         size: spacing.space3,
                         color: colors.onSurface,
                       ),
@@ -524,13 +530,6 @@ class _HarnessesSection extends StatelessWidget {
       ),
     );
   }
-
-  HiveIconData _harnessLogo(HarnessId id) => switch (id) {
-    HarnessId.claudeCode => HiveIcons.harnessClaudeCode,
-    HarnessId.codex => HiveIcons.harnessCodex,
-    HarnessId.geminiCli => HiveIcons.harnessGeminiCli,
-    HarnessId.antigravity => HiveIcons.harnessAntigravity,
-  };
 
   String _harnessLabel(HarnessId id, AppLocalizations l10n) => switch (id) {
     HarnessId.claudeCode => l10n.settingsHarnessClaudeCode,
@@ -614,6 +613,28 @@ class _SkillsSection extends StatelessWidget {
         helperText: l10n.settingsAutoInstallSkillsHelp,
         value: state.autoInstallSkillsDraft,
         onChanged: state.isSaving ? null : onAutoInstallSkillsChanged,
+      ),
+    );
+  }
+}
+
+class _NotificationsSection extends StatelessWidget {
+  const new({required this.state, required this.onUsageNotificationsChanged});
+
+  final SettingsState state;
+  final ValueChanged<bool> onUsageNotificationsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return HiveCard(
+      child: HiveSwitch(
+        key: const ValueKey<String>('settings_usage_notifications_switch'),
+        label: l10n.settingsUsageNotificationsLabel,
+        helperText: l10n.settingsUsageNotificationsHelp,
+        value: state.usageNotificationsDraft,
+        onChanged: state.isSaving ? null : onUsageNotificationsChanged,
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/skill_row_models.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/utils/harness_logo.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skill_row.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -92,7 +93,7 @@ class HarnessCard extends StatelessWidget {
               HiveInsetPanel(
                 padding: HiveInsetPadding.tight,
                 child: HiveIcon(
-                  _harnessLogo(harness.id),
+                  harnessLogo(harness.id),
                   size: spacing.space3,
                   color: colors.onSurface,
                 ),
@@ -259,13 +260,6 @@ class HarnessCard extends StatelessWidget {
       ),
     );
   }
-
-  HiveIconData _harnessLogo(HarnessId id) => switch (id) {
-    HarnessId.claudeCode => HiveIcons.harnessClaudeCode,
-    HarnessId.codex => HiveIcons.harnessCodex,
-    HarnessId.geminiCli => HiveIcons.harnessGeminiCli,
-    HarnessId.antigravity => HiveIcons.harnessAntigravity,
-  };
 
   String? _acpInstallCommand(HarnessId id) => switch (id) {
     HarnessId.claudeCode => 'npm i -g @agentclientprotocol/claude-agent-acp',

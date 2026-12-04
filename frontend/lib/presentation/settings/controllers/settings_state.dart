@@ -12,6 +12,7 @@ sealed class SettingsState with _$SettingsState {
     required String agentsDirDraft,
     required Map<HarnessId, String> harnessOverridesDraft,
     required bool autoInstallSkillsDraft,
+    required bool usageNotificationsDraft,
     required ExecutionSettings savedExecution,
     required bool fullPermissionsDraft,
     required bool removeTemporaryWorktreesDraft,
@@ -31,6 +32,7 @@ sealed class SettingsState with _$SettingsState {
           settings.harnessOverrides,
         ),
         autoInstallSkillsDraft: settings.autoInstallSkills,
+        usageNotificationsDraft: settings.usageNotifications,
         savedExecution: execution,
         fullPermissionsDraft: execution.fullPermissions ?? false,
         removeTemporaryWorktreesDraft:
@@ -52,6 +54,7 @@ sealed class SettingsState with _$SettingsState {
   bool get hasUnsavedAppChanges {
     if (agentsDirDraft.trim() != saved.effectiveAgentsDir) return true;
     if (autoInstallSkillsDraft != saved.autoInstallSkills) return true;
+    if (usageNotificationsDraft != saved.usageNotifications) return true;
     return !_mapsEqual(normalizedHarnessOverrides, saved.harnessOverrides);
   }
 
@@ -72,6 +75,7 @@ sealed class SettingsState with _$SettingsState {
       agentsDir: agentsDir,
       harnessOverrides: normalizedHarnessOverrides,
       autoInstallSkills: autoInstallSkillsDraft,
+      usageNotifications: usageNotificationsDraft,
     );
   }
 

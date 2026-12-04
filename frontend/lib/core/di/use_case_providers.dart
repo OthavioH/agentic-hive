@@ -5,6 +5,7 @@
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -29,12 +30,14 @@ import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/get_overview_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/watch_overview_events_use_case.dart';
 import 'package:agentic_hive_frontend/domain/pauses/use_cases/answer_pause_use_case.dart';
@@ -156,6 +159,19 @@ GetHarnessesUseCase getHarnessesUseCase(Ref ref) =>
 @riverpod
 GetModelCatalogUseCase getModelCatalogUseCase(Ref ref) =>
     GetModelCatalogUseCase(ref.watch(modelCatalogRepositoryProvider));
+
+/// Provides [GetUsageLimitsUseCase].
+@riverpod
+GetUsageLimitsUseCase getUsageLimitsUseCase(Ref ref) =>
+    GetUsageLimitsUseCase(ref.watch(usageLimitsRepositoryProvider));
+
+/// Provides [WatchUsageLimitThresholdCrossingsUseCase].
+@riverpod
+WatchUsageLimitThresholdCrossingsUseCase
+watchUsageLimitThresholdCrossingsUseCase(Ref ref) =>
+    WatchUsageLimitThresholdCrossingsUseCase(
+      ref.watch(usageLimitsRepositoryProvider),
+    );
 
 /// Provides [RefreshHarnessesUseCase].
 @riverpod

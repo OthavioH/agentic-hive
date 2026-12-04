@@ -88,6 +88,13 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(current.copyWith(autoInstallSkillsDraft: value));
   }
 
+  /// Updates the draft usage limit desktop notifications toggle.
+  void setUsageNotifications(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(usageNotificationsDraft: value));
+  }
+
   /// Updates the draft global full permissions toggle.
   void setFullPermissions(bool value) {
     final current = state.value;
@@ -257,6 +264,10 @@ class SettingsController extends _$SettingsController {
           latest.autoInstallSkillsDraft == atSaveStart.autoInstallSkillsDraft
           ? base.autoInstallSkillsDraft
           : latest.autoInstallSkillsDraft,
+      usageNotificationsDraft:
+          latest.usageNotificationsDraft == atSaveStart.usageNotificationsDraft
+          ? base.usageNotificationsDraft
+          : latest.usageNotificationsDraft,
       fullPermissionsDraft: latest.fullPermissionsDraft,
       removeTemporaryWorktreesDraft: latest.removeTemporaryWorktreesDraft,
       isSaving: latest.isSaving,

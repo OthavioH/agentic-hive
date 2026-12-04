@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
@@ -30,6 +31,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_instal
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
@@ -74,8 +76,12 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart'
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_scope_resolver.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_tool_registry.dart';
@@ -868,6 +874,35 @@ Future<void> registerDependencies(
       () => SettingsHandler(di<SettingsService>()),
       dependsOn: [SettingsService],
     )
+    ..registerSingletonWithDependencies<UsageLimitAnnouncementRepository>(
+      () => DriftUsageLimitAnnouncementRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<UsageThresholdDetector>(
+      () => UsageThresholdDetector(
+        repository: di<UsageLimitAnnouncementRepository>(),
+      ),
+      dependsOn: [UsageLimitAnnouncementRepository],
+      dispose: (detector) => detector.dispose(),
+    )
+    ..registerSingletonWithDependencies<HarnessUsageService>(
+      () => HarnessUsageService(
+        harnessService: di<HarnessService>(),
+        settingsService: di<SettingsService>(),
+        probes: harnessUsageProbes(
+          executableLocator: di<ExecutableLocator>(),
+          processRunner: di<ProcessRunner>(),
+          processLauncher: di<DuplexProcessLauncher>(),
+        ),
+        thresholdDetector: di<UsageThresholdDetector>(),
+      )..startBackgroundRefresh(),
+      dependsOn: [SettingsService, UsageThresholdDetector],
+      dispose: (service) => service.dispose(),
+    )
+    ..registerSingletonWithDependencies<HarnessUsageHandler>(
+      () => HarnessUsageHandler(service: di<HarnessUsageService>()),
+      dependsOn: [HarnessUsageService],
+    )
     ..registerSingletonWithDependencies<SkillAutoInstallMarkStore>(
       () => MetadataSkillAutoInstallMarkStore(di<MetadataRepository>()),
       dependsOn: [MetadataRepository],
@@ -900,6 +935,7 @@ Future<void> registerDependencies(
         pauseCreated: di<DriftPauseRepository>().created,
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
+        usageThresholdCrossings: di<UsageThresholdDetector>().crossings,
       ),
       dependsOn: [
         SettingsService,
@@ -907,6 +943,7 @@ Future<void> registerDependencies(
         DriftPauseRepository,
         SkillAutoInstallService,
         RunTranscriptService,
+        UsageThresholdDetector,
       ],
       dispose: (gateway) => gateway.close(),
     )
@@ -931,6 +968,7 @@ Future<void> registerDependencies(
           agentsHandler: di<AgentsHandler>(),
           agentsMigrationHandler: di<AgentsMigrationHandler>(),
           harnessesHandler: di<HarnessesHandler>(),
+          harnessUsageHandler: di<HarnessUsageHandler>(),
           modelCatalogHandler: di<ModelCatalogHandler>(),
           workflowHandler: di<WorkflowHandler>(),
           workflowDeletionHandler: di<WorkflowDeletionHandler>(),
@@ -967,6 +1005,7 @@ Future<void> registerDependencies(
         WorkspacesHandler,
         WorktreesHandler,
         SettingsHandler,
+        HarnessUsageHandler,
         ExecutionSettingsHandler,
         SkillAutoInstallHandler,
         WsGateway,

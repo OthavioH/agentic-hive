@@ -96,6 +96,6 @@ void main() {
 
     await repo.close();
     await reopened.close();
-    expect(await readUserVersion(dbFile), 18);
+    expect(await readUserVersion(dbFile), 19);
   });
 }

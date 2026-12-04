@@ -380,6 +380,77 @@ void main() {
         );
       },
     );
+
+    test(
+      'usageNotificationsDraft tracks dirty state, sends in update, discards, '
+      'and refreshes on WS when clean or preserves dirty draft',
+      () async {
+        final repo = _FakeSettingsRepository()
+          ..getResult = const Success(initialSettings);
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [settingsRepositoryProvider.overrideWithValue(repo)],
+        );
+        final sub = container.listen(settingsControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+
+        final initial = await container.read(settingsControllerProvider.future);
+        expect(initial.usageNotificationsDraft, isTrue);
+        expect(initial.hasUnsavedChanges, isFalse);
+        expect(initial.toUpdateRequest().usageNotifications, isTrue);
+
+        final notifier = container.read(settingsControllerProvider.notifier)
+          ..setUsageNotifications(false);
+        final dirty = container.read(settingsControllerProvider).requireValue;
+        expect(dirty.usageNotificationsDraft, isFalse);
+        expect(dirty.hasUnsavedChanges, isTrue);
+        expect(dirty.toUpdateRequest().usageNotifications, isFalse);
+
+        // External settings update while dirty keeps the draft.
+        repo.updates.add(initialSettings.copyWith(agentsDir: '/other/agents'));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .usageNotificationsDraft,
+          isFalse,
+        );
+
+        notifier.discard();
+        final reverted = container
+            .read(settingsControllerProvider)
+            .requireValue;
+        expect(reverted.usageNotificationsDraft, isTrue);
+        expect(reverted.hasUnsavedChanges, isFalse);
+
+        notifier.setUsageNotifications(false);
+        repo.updateResult = Success(
+          initialSettings.copyWith(usageNotifications: false),
+        );
+        final saveResult = await notifier.save();
+        expect(saveResult.isSuccess, isTrue);
+        expect(repo.lastRequest?.usageNotifications, isFalse);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .hasUnsavedChanges,
+          isFalse,
+        );
+
+        repo.updates.add(initialSettings.copyWith(usageNotifications: true));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .usageNotificationsDraft,
+          isTrue,
+        );
+      },
+    );
   });
 
   group('SettingsController full permissions', () {
