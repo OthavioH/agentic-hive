@@ -75,6 +75,7 @@ const Map<String, String> _useCases = <String, String>{
       'Keep the legacy question/options shape as a one-question call so '
       'existing prompts and skills keep working, and reject calls that send '
       'both shapes.',
+  'Meter · Danger': 'Weekly',
 };
 
 void main() {

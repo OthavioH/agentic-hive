@@ -211,6 +211,86 @@ WidgetbookComponent metricTileComponent() {
   );
 }
 
+/// `HiveMeter`: neutral, warning, danger, full, disabled, and long-label
+/// states.
+WidgetbookComponent meterComponent() {
+  WidgetbookUseCase useCase(String name, HiveMeter meter) {
+    return WidgetbookUseCase(
+      name: name,
+      builder: (context) => UseCaseFrame(
+        child: SizedBox(width: context.hiveSpacing.space8 * 5, child: meter),
+      ),
+    );
+  }
+
+  return WidgetbookComponent(
+    name: 'HiveMeter',
+    useCases: <WidgetbookUseCase>[
+      useCase(
+        'Meter · Neutral',
+        const HiveMeter(
+          value: 0.42,
+          label: '5-hour',
+          trailing: '42% · resets in 2 h',
+          semanticLabel: '5-hour: 42% used, resets in 2 h',
+        ),
+      ),
+      useCase(
+        'Meter · Warning',
+        const HiveMeter(
+          value: 0.72,
+          label: '5-hour',
+          trailing: '72% · resets in 2 h',
+          semanticLabel: '5-hour: 72% used, resets in 2 h',
+          tone: HiveFeedbackTone.warning,
+        ),
+      ),
+      useCase(
+        'Meter · Danger',
+        const HiveMeter(
+          value: 0.93,
+          label: 'Weekly',
+          trailing: '93% · resets in 4 d',
+          semanticLabel: 'Weekly: 93% used, resets in 4 d',
+          tone: HiveFeedbackTone.danger,
+        ),
+      ),
+      useCase(
+        'Meter · Full (100%)',
+        const HiveMeter(
+          value: 1,
+          label: '30-day',
+          trailing: '100% · limit reached',
+          semanticLabel: '30-day: 100% used, limit reached',
+          tone: HiveFeedbackTone.danger,
+        ),
+      ),
+      useCase(
+        'Meter · Disabled',
+        const HiveMeter(
+          value: 0.3,
+          label: '5-hour',
+          trailing: 'Disabled by plan',
+          semanticLabel: '5-hour: 30% used',
+          tone: HiveFeedbackTone.warning,
+          disabled: true,
+        ),
+      ),
+      useCase(
+        'Meter · Long label',
+        const HiveMeter(
+          value: 0.85,
+          label: 'Claude and GPT models · Weekly',
+          trailing: '85% · resets in 6 d',
+          semanticLabel:
+              'Claude and GPT models, Weekly: 85% used, resets in 6 d',
+          tone: HiveFeedbackTone.warning,
+        ),
+      ),
+    ],
+  );
+}
+
 /// `HiveDiffStat`: typical, zero counts, only one kind, large counts.
 WidgetbookComponent diffStatComponent() {
   WidgetbookUseCase useCase(String name, HiveDiffStat stat) {

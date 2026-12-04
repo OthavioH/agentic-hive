@@ -105,6 +105,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #381 addition:
 - `HiveSuggestionButton`: stateless action button showing a suggested answer in full (`softWrap: true`, no `maxLines`, no ellipsis/clipping) on `surface2` with a `borderSubtle` hairline and `radiusCard` corners so multi-line labels are not clipped, hover/pressed state layer via `hiveStateLayer`, `HiveFocusRing`, `disabledOpacity` when `onPressed` is null, no selected/toggle state, and optional `semanticHint`. `HiveFilterChip` stays single-line.
 
+#408 addition:
+- `HiveMeter`: stateless horizontal meter with a `space1`-high pill track (`surface3`) and fill (`accentMuted`, `tone`, or `borderStrong` when `disabled`, clamped to `[0, 1]` with `NaN` drawn empty), a leading tone icon (`HiveIcon(tone.icon)`) before `label` when `tone != null`, wrapping `label` (`onSurface`) and optional `trailing` (`onSurfaceMuted`, never toned), `Opacity(disabledOpacity)` when disabled, and one merged semantics node (`semanticLabel` with `", disabled"` appended when disabled).
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't
