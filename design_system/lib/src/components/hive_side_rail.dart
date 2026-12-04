@@ -126,10 +126,12 @@ class HiveRailSection {
 
 /// The app's floating pill-shaped navigation rail.
 ///
-/// Collapsed by default (icons only) and expandable to show labels. The Hive
-/// hexagon mark sits on top, the active destination is a filled `accent`
-/// circle, and the background is the app's only gradient: a subtle green to
-/// black vertical fade.
+/// Collapsed by default (icons only) and expandable to show labels. The top
+/// header holds the Hive hexagon mark and the expand/collapse toggle; the
+/// active destination is a filled `accent` circle, and the background is the
+/// app's only gradient: a subtle green to black vertical fade. Optional
+/// [footerDestinations] are pinned at the bottom below a `borderSubtle`
+/// hairline outside the scroll view.
 ///
 /// The expanded state is internal unless [expanded] is given; then the
 /// parent owns it and listens through [onExpandedChanged].
@@ -146,6 +148,7 @@ class HiveSideRail extends StatefulWidget {
     this.initiallyExpanded = false,
     this.onExpandedChanged,
     this.section,
+    this.footerDestinations = const <HiveRailDestination>[],
     super.key,
   });
 
@@ -179,6 +182,10 @@ class HiveSideRail extends StatefulWidget {
   /// Optional section hosted below the destinations.
   final HiveRailSection? section;
 
+  /// Destinations pinned below a `borderSubtle` hairline outside the scroll
+  /// view; indices continue after [destinations].
+  final List<HiveRailDestination> footerDestinations;
+
   @override
   State<HiveSideRail> createState() => _HiveSideRailState();
 }
@@ -188,6 +195,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
   final OverlayPortalController _overlayController = OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
   final Object _tapRegionGroupId = Object();
+  final FocusNode _toggleFocusNode = FocusNode();
   final FocusNode _sectionEntryFocusNode = FocusNode();
   final FocusScopeNode _panelFocusScopeNode = FocusScopeNode();
 
@@ -236,6 +244,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
   void dispose() {
     widget.section?.controller?.removeListener(_onSectionControllerChanged);
     _cancelTimers();
+    _toggleFocusNode.dispose();
     _sectionEntryFocusNode.dispose();
     _panelFocusScopeNode.dispose();
     super.dispose();
@@ -475,10 +484,10 @@ class _HiveSideRailState extends State<HiveSideRail> {
     final motion = context.hiveMotion;
     final expanded = _isExpanded;
     final section = widget.section;
-    // Items are `space6` circles; add the horizontal padding and the hairline
+    // Items are `space5` circles; add the horizontal padding and the hairline
     // border on both sides so they keep their full size.
     final collapsedWidth =
-        spacing.space6 +
+        spacing.space5 +
         spacing.space1 * 2 +
         context.hiveElevation.hairline * 2;
     final expandedWidth = spacing.space8 * 4;
@@ -527,16 +536,43 @@ class _HiveSideRailState extends State<HiveSideRail> {
                     ? CrossAxisAlignment.stretch
                     : CrossAxisAlignment.center,
                 children: <Widget>[
-                  Align(
-                    alignment: expanded
-                        ? Alignment.centerLeft
-                        : Alignment.center,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: spacing.spaceHalf,
-                      ),
-                      child: HiveHexMark(semanticLabel: widget.markLabel),
-                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final mark = HiveHexMark(semanticLabel: widget.markLabel);
+                      final toggle = HiveIconButton(
+                        icon: expanded
+                            ? HiveIcons.collapseRail
+                            : HiveIcons.expandRail,
+                        semanticLabel: expanded
+                            ? widget.collapseLabel
+                            : widget.expandLabel,
+                        focusNode: _toggleFocusNode,
+                        onPressed: _toggle,
+                      );
+                      if (expanded &&
+                          constraints.maxWidth >=
+                              spacing.space5 * 2 + spacing.spaceHalf * 2) {
+                        return Row(
+                          children: <Widget>[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: spacing.spaceHalf,
+                              ),
+                              child: mark,
+                            ),
+                            const Spacer(),
+                            toggle,
+                          ],
+                        );
+                      }
+                      return Column(
+                        children: <Widget>[
+                          mark,
+                          SizedBox(height: spacing.space1),
+                          toggle,
+                        ],
+                      );
+                    },
                   ),
                   SizedBox(height: spacing.space3),
                   Expanded(
@@ -551,7 +587,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                             i < widget.destinations.length;
                             i++
                           ) ...[
-                            if (i > 0) SizedBox(height: spacing.space1),
+                            if (i > 0) SizedBox(height: spacing.spaceHalf),
                             HiveRailItem(
                               icon: widget.destinations[i].icon,
                               label: widget.destinations[i].label,
@@ -564,12 +600,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                             ),
                           ],
                           if (section != null) ...[
-                            SizedBox(height: spacing.space1),
-                            Container(
-                              height: context.hiveElevation.hairline,
-                              color: colors.borderSubtle,
-                            ),
-                            SizedBox(height: spacing.space1),
+                            SizedBox(height: spacing.spaceHalf),
                             _buildSectionEntry(
                               context,
                               section: section,
@@ -580,21 +611,34 @@ class _HiveSideRailState extends State<HiveSideRail> {
                       ),
                     ),
                   ),
-                  SizedBox(height: spacing.space2),
-                  Align(
-                    alignment: expanded
-                        ? Alignment.centerRight
-                        : Alignment.center,
-                    child: HiveIconButton(
-                      icon: expanded
-                          ? HiveIcons.collapseRail
-                          : HiveIcons.expandRail,
-                      semanticLabel: expanded
-                          ? widget.collapseLabel
-                          : widget.expandLabel,
-                      onPressed: _toggle,
+                  if (widget.footerDestinations.isNotEmpty) ...[
+                    SizedBox(height: spacing.space1),
+                    Container(
+                      height: context.hiveElevation.hairline,
+                      color: colors.borderSubtle,
                     ),
-                  ),
+                    SizedBox(height: spacing.space1),
+                    for (
+                      var j = 0;
+                      j < widget.footerDestinations.length;
+                      j++
+                    ) ...[
+                      if (j > 0) SizedBox(height: spacing.spaceHalf),
+                      HiveRailItem(
+                        icon: widget.footerDestinations[j].icon,
+                        label: widget.footerDestinations[j].label,
+                        selected:
+                            widget.destinations.length + j ==
+                            widget.selectedIndex,
+                        expanded: expanded,
+                        badgeCount: widget.footerDestinations[j].badgeCount,
+                        semanticLabel:
+                            widget.footerDestinations[j].semanticLabel,
+                        onPressed: () =>
+                            widget.onSelected(widget.destinations.length + j),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -644,7 +688,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final motion = context.hiveMotion;
-    final diameter = spacing.space6;
+    final diameter = spacing.space5;
     final active = _isPanelOpen || section.pinned;
     final count = section.badgeCount;
     final hasBadge = count != null && count > 0;
