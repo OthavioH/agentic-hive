@@ -80,7 +80,7 @@ void main() {
   );
 }
 
-final class _FakeProbe extends HarnessUsageProbe {
+final class _FakeProbe extends CommandUsageProbe {
   new(this.harnessId)
     : super(executableLocator: _NoopLocator(), processRunner: _NoopRunner());
 

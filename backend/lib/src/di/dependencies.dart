@@ -857,6 +857,7 @@ Future<void> registerDependencies(
         probes: harnessUsageProbes(
           executableLocator: di<ExecutableLocator>(),
           processRunner: di<ProcessRunner>(),
+          processLauncher: di<DuplexProcessLauncher>(),
         ),
       ),
       dependsOn: [SettingsService],

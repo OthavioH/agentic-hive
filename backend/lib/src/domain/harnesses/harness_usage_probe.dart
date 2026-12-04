@@ -14,13 +14,13 @@ abstract base class HarnessUsageProbe {
   /// Creates a harness usage probe.
   new({
     required this._executableLocator,
-    required this._processRunner,
-    this._timeout = defaultHarnessUsageProbeTimeout,
+    this.timeout = defaultHarnessUsageProbeTimeout,
   });
 
   final ExecutableLocator _executableLocator;
-  final ProcessRunner _processRunner;
-  final Duration _timeout;
+
+  /// Time limit for one probe.
+  final Duration timeout;
 
   /// The harness identifier this probe handles.
   HarnessId get harnessId;
@@ -28,11 +28,8 @@ abstract base class HarnessUsageProbe {
   /// Binary name to look up on `PATH` when no override is configured.
   String get executableName;
 
-  /// Arguments passed directly to the executable without a shell.
-  List<String> get arguments;
-
-  /// Parses the CLI's standard output into [UsageLimitGroup]s.
-  Result<List<UsageLimitGroup>> parse(String stdout);
+  /// Probes with an already-resolved [executable].
+  Future<Result<List<UsageLimitGroup>>> probeExecutable(String executable);
 
   /// Runs the usage probe using [executableOverride] if non-blank, otherwise
   /// locating [executableName] on `PATH`.
@@ -51,10 +48,36 @@ abstract base class HarnessUsageProbe {
       );
     }
 
+    return await probeExecutable(executable);
+  }
+}
+
+/// One-shot CLI command probe: runs [arguments] with stdin closed and parses
+/// stdout.
+abstract base class CommandUsageProbe extends HarnessUsageProbe {
+  /// Creates a one-shot command usage probe.
+  new({
+    required super.executableLocator,
+    required this._processRunner,
+    super.timeout,
+  });
+
+  final ProcessRunner _processRunner;
+
+  /// Arguments passed directly to the executable without a shell.
+  List<String> get arguments;
+
+  /// Parses the CLI's standard output into [UsageLimitGroup]s.
+  Result<List<UsageLimitGroup>> parse(String stdout);
+
+  @override
+  Future<Result<List<UsageLimitGroup>>> probeExecutable(
+    String executable,
+  ) async {
     final result = await _processRunner.run(
       executable,
       arguments,
-      timeout: _timeout,
+      timeout: timeout,
     );
 
     if (result.timedOut) {
