@@ -119,6 +119,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         name: 'Data',
         children: <WidgetbookNode>[
           metricTileComponent(),
+          meterComponent(),
           codeBlockComponent(),
           logStreamViewerComponent(),
           transcriptViewComponent(),
