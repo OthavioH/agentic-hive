@@ -117,7 +117,8 @@ abstract final class RunL10n {
       RunEventType.nodeRetried ||
       RunEventType.nodeFallback ||
       RunEventType.snapshotWarning ||
-      RunEventType.warning => HiveBadgeTone.warning,
+      RunEventType.warning ||
+      RunEventType.worktreeRemovalSkipped => HiveBadgeTone.warning,
       RunEventType.runSucceeded ||
       RunEventType.nodeCompleted ||
       RunEventType.snapshotRestored => HiveBadgeTone.success,
@@ -126,7 +127,8 @@ abstract final class RunL10n {
       RunEventType.nodeFailed => HiveBadgeTone.danger,
       RunEventType.runCancelled ||
       RunEventType.checkpointSaved ||
-      RunEventType.snapshotCaptured => HiveBadgeTone.neutral,
+      RunEventType.snapshotCaptured ||
+      RunEventType.worktreeRemoved => HiveBadgeTone.neutral,
     };
   }
 

@@ -22,6 +22,7 @@ import 'package:agentic_hive_backend/src/domain/runs/run_preparation_registry.da
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/snapshot_service.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/temporary_worktree_cleanup.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -247,6 +248,7 @@ final class GraphEngine implements RunCanceller {
     this._logStore,
     this._attachments,
     this._preparations,
+    this._worktreeCleanup,
     this.maxConcurrency = defaultMaxConcurrency,
     this.circuitBreakerThreshold = defaultCircuitBreakerThreshold,
     this.cancelGracePeriod = const Duration(seconds: 10),
@@ -283,6 +285,7 @@ final class GraphEngine implements RunCanceller {
   final RunLogStore? _logStore;
   final RunAttachmentStore? _attachments;
   final RunPreparationRegistry? _preparations;
+  final TemporaryWorktreeCleanup? _worktreeCleanup;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -1880,6 +1883,7 @@ final class GraphEngine implements RunCanceller {
       await _attachments?.deleteRunBestEffort(runId);
     }
     await _emit(runId, eventType, payload: payload);
+    await _worktreeCleanup?.cleanUp(runId);
     return updated;
   }
 

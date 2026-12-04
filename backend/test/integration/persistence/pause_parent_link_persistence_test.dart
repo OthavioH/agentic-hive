@@ -116,7 +116,7 @@ void main() {
     addTearDown(db.close);
 
     final tableInfo = await db.customSelect('PRAGMA table_info(pauses)').get();
-    expect(await readUserVersion(dbFile), 17);
+    expect(await readUserVersion(dbFile), 18);
     final columnNames = tableInfo
         .map((row) => row.read<String>('name'))
         .toSet();
