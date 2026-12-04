@@ -538,12 +538,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                 children: <Widget>[
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final mark = Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: spacing.spaceHalf,
-                        ),
-                        child: HiveHexMark(semanticLabel: widget.markLabel),
-                      );
+                      final mark = HiveHexMark(semanticLabel: widget.markLabel);
                       final toggle = HiveIconButton(
                         icon: expanded
                             ? HiveIcons.collapseRail
@@ -558,7 +553,16 @@ class _HiveSideRailState extends State<HiveSideRail> {
                           constraints.maxWidth >=
                               spacing.space5 * 2 + spacing.spaceHalf * 2) {
                         return Row(
-                          children: <Widget>[mark, const Spacer(), toggle],
+                          children: <Widget>[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: spacing.spaceHalf,
+                              ),
+                              child: mark,
+                            ),
+                            const Spacer(),
+                            toggle,
+                          ],
                         );
                       }
                       return Column(

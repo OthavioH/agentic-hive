@@ -172,6 +172,7 @@ void main() {
       var markRect = tester.getRect(find.byType(HiveHexMark));
       var toggleRect = tester.getRect(find.byType(HiveIconButton));
       var firstItemRect = tester.getRect(find.byType(HiveRailItem).first);
+      expect(tester.getSize(find.byType(HiveHexMark)), const Size(40, 40));
       expect(toggleRect.top, markRect.bottom + 8);
       expect(toggleRect.center.dx, closeTo(markRect.center.dx, 0.01));
       expect(
@@ -187,6 +188,7 @@ void main() {
       markRect = tester.getRect(find.byType(HiveHexMark));
       toggleRect = tester.getRect(find.byType(HiveIconButton));
       firstItemRect = tester.getRect(find.byType(HiveRailItem).first);
+      expect(tester.getSize(find.byType(HiveHexMark)), const Size(40, 40));
       expect(markRect.center.dy, closeTo(toggleRect.center.dy, 0.01));
       expect(markRect.right, lessThanOrEqualTo(toggleRect.left));
       expect(toggleRect.right, closeTo(railRect.right - 8 - 1, 0.01));
