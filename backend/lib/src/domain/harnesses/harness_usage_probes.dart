@@ -1,4 +1,5 @@
 import 'package:agentic_hive_backend/src/domain/harnesses/antigravity_usage_probe.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/claude_code_usage_probe.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/codex_usage_probe.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
@@ -12,6 +13,10 @@ HarnessUsageProbeRegistry harnessUsageProbes({
   required DuplexProcessLauncher processLauncher,
 }) => HarnessUsageProbeRegistry([
   AntigravityUsageProbe(
+    executableLocator: executableLocator,
+    processRunner: processRunner,
+  ),
+  ClaudeCodeUsageProbe(
     executableLocator: executableLocator,
     processRunner: processRunner,
   ),
