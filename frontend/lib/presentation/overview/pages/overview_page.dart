@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/overview/controllers/overview_controller.dart';
+import 'package:agentic_hive_frontend/presentation/overview/controllers/usage_limits_controller.dart';
 import 'package:agentic_hive_frontend/presentation/overview/utils/overview_l10n.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_active_nodes_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_active_runs_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_metrics_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_pending_pauses_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_recent_runs_section.dart';
+import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_usage_limits_section.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -44,13 +46,23 @@ class OverviewPage extends ConsumerWidget {
                   final isRefreshing = ref.watch(
                     overviewControllerProvider.select((s) => s.isRefreshing),
                   );
+                  final isUsageRefreshing = ref.watch(
+                    usageLimitsControllerProvider.select((s) => s.isRefreshing),
+                  );
                   return HiveButton(
                     key: const Key('overview_refresh_button'),
                     label: l10n.overviewRefreshAction,
                     icon: HiveIcons.refresh,
                     variant: HiveButtonVariant.secondary,
-                    loading: isRefreshing,
-                    onPressed: () => unawaited(controller.refresh()),
+                    loading: isRefreshing || isUsageRefreshing,
+                    onPressed: () {
+                      unawaited(controller.refresh());
+                      unawaited(
+                        ref
+                            .read(usageLimitsControllerProvider.notifier)
+                            .refresh(),
+                      );
+                    },
                   );
                 },
               ),
@@ -138,6 +150,20 @@ class _OverviewBody extends ConsumerWidget {
     final announcePendingPauses = ref.watch(
       overviewControllerProvider.select((s) => s.hasPendingPausesChanged),
     );
+    final usageReport = ref.watch(
+      usageLimitsControllerProvider.select((s) => s.report),
+    );
+    final usageLimitsVisible = usageReport.when(
+      loading: () => true,
+      error: (_, _) => false,
+      data: (data) => data.harnesses.isNotEmpty,
+    );
+    final usageLimitsSection = usageLimitsVisible
+        ? OverviewUsageLimitsSection(
+            report: usageReport,
+            now: ref.read(overviewClockConfigProvider).now(),
+          )
+        : null;
 
     if (_isEmptyOperationalState) {
       return Column(
@@ -148,6 +174,7 @@ class _OverviewBody extends ConsumerWidget {
             metrics: snapshot.metrics,
             announcePendingPauses: announcePendingPauses,
           ),
+          ?usageLimitsSection,
           HiveEmptyState(
             icon: HiveIcons.overview,
             title: l10n.overviewEmptyTitle,
@@ -214,7 +241,7 @@ class _OverviewBody extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= twoColumnBreakpoint) {
-          return Row(
+          final columns = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: spacing.space4,
             children: <Widget>[
@@ -240,6 +267,14 @@ class _OverviewBody extends ConsumerWidget {
               ),
             ],
           );
+          if (usageLimitsSection == null) {
+            return columns;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: spacing.space4,
+            children: <Widget>[columns, usageLimitsSection],
+          );
         }
 
         return Column(
@@ -248,6 +283,7 @@ class _OverviewBody extends ConsumerWidget {
           children: <Widget>[
             pendingPausesSection,
             metricsSection,
+            ?usageLimitsSection,
             activeRunsSection,
             activeNodesSection,
             ?recentRunsSection,
