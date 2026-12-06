@@ -25,10 +25,10 @@ SemanticsNode#
        │   label: "Save"
        │
        └─SemanticsNode#
-         │ actions: scrollDown, scrollToOffset
+         │ actions: scrollDown, scrollToOffset, scrollUp
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
-         │ scrollPosition: 768.0
+         │ scrollPosition: 873.0
          │
          ├─SemanticsNode#
          │   flags: isHidden
@@ -201,6 +201,8 @@ SemanticsNode#
          │
          ├─SemanticsNode#
          │ │ merge boundary ⛔️
+         │ │ flags: isHidden
+         │ │ HIDDEN
          │ │ label: "Antigravity"
          │ │
          │ ├─SemanticsNode#
@@ -233,12 +235,50 @@ SemanticsNode#
          │     updates them by itself."
          │
          ├─SemanticsNode#
+         │   label: "Notifications"
+         │
+         ├─SemanticsNode#
          │   actions: tap
          │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
          │   label: "Usage limit notifications"
          │
          ├─SemanticsNode#
          │   label: "Notify me when a usage limit reaches 70%, 90% or 100%."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Run succeeded"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me with a sound when a top-level run finishes
+         │     successfully."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Run failed"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me with a sound when a top-level run fails."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Human asked"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me when a run asks a question (with sound) or
+         │     waits for approval."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Permission requested"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me silently when a harness requests permission to
+         │     use a tool."
          │
          ├─SemanticsNode#
          │   label: "Permissions"
@@ -249,6 +289,8 @@ SemanticsNode#
          │   label: "Full permissions"
          │
          ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Agents use any tool their agent does not deny, without
          │     asking. When off, ACP harnesses ask you and headless harnesses
          │     only edit files and use allowed tools (stricter than before for
@@ -256,10 +298,13 @@ SemanticsNode#
          │
          ├─SemanticsNode#
          │   actions: tap
-         │   flags: hasEnabledState, isEnabled, hasToggledState
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState
+         │   HIDDEN
          │   label: "Delete temporary worktrees when a run finishes"
          │
          └─SemanticsNode#
+             flags: isHidden
+             HIDDEN
              label: "Applies to worktrees a run creates for itself. Worktrees
                with uncommitted changes are kept, and branches are never
                deleted."
@@ -302,8 +347,17 @@ Browse
 Clear
 Install the skill automatically for new harnesses
 The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.
+Notifications
 Usage limit notifications
 Notify me when a usage limit reaches 70%, 90% or 100%.
+Run succeeded
+Notify me with a sound when a top-level run finishes successfully.
+Run failed
+Notify me with a sound when a top-level run fails.
+Human asked
+Notify me when a run asks a question (with sound) or waits for approval.
+Permission requested
+Notify me silently when a harness requests permission to use a tool.
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).

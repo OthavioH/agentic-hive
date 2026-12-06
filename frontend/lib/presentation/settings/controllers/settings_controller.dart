@@ -95,6 +95,36 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(current.copyWith(usageNotificationsDraft: value));
   }
 
+  /// Updates the draft run succeeded notifications toggle.
+  void setRunSucceededNotifications(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(runSucceededNotificationsDraft: value));
+  }
+
+  /// Updates the draft run failed notifications toggle.
+  void setRunFailedNotifications(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(runFailedNotificationsDraft: value));
+  }
+
+  /// Updates the draft human asked notifications toggle.
+  void setHumanAskedNotifications(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(humanAskedNotificationsDraft: value));
+  }
+
+  /// Updates the draft permission requested notifications toggle.
+  void setPermissionRequestedNotifications(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(permissionRequestedNotificationsDraft: value),
+    );
+  }
+
   /// Updates the draft global full permissions toggle.
   void setFullPermissions(bool value) {
     final current = state.value;
@@ -268,6 +298,26 @@ class SettingsController extends _$SettingsController {
           latest.usageNotificationsDraft == atSaveStart.usageNotificationsDraft
           ? base.usageNotificationsDraft
           : latest.usageNotificationsDraft,
+      runSucceededNotificationsDraft:
+          latest.runSucceededNotificationsDraft ==
+              atSaveStart.runSucceededNotificationsDraft
+          ? base.runSucceededNotificationsDraft
+          : latest.runSucceededNotificationsDraft,
+      runFailedNotificationsDraft:
+          latest.runFailedNotificationsDraft ==
+              atSaveStart.runFailedNotificationsDraft
+          ? base.runFailedNotificationsDraft
+          : latest.runFailedNotificationsDraft,
+      humanAskedNotificationsDraft:
+          latest.humanAskedNotificationsDraft ==
+              atSaveStart.humanAskedNotificationsDraft
+          ? base.humanAskedNotificationsDraft
+          : latest.humanAskedNotificationsDraft,
+      permissionRequestedNotificationsDraft:
+          latest.permissionRequestedNotificationsDraft ==
+              atSaveStart.permissionRequestedNotificationsDraft
+          ? base.permissionRequestedNotificationsDraft
+          : latest.permissionRequestedNotificationsDraft,
       fullPermissionsDraft: latest.fullPermissionsDraft,
       removeTemporaryWorktreesDraft: latest.removeTemporaryWorktreesDraft,
       isSaving: latest.isSaving,

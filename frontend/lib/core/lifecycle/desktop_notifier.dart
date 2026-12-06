@@ -6,18 +6,86 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'desktop_notifier.g.dart';
 
+/// Where a click on a desktop notification should take the user.
+@immutable
+sealed class NotificationTarget {
+  /// Creates a [NotificationTarget].
+  const new();
+
+  /// Parses a plugin payload; returns `null` for `null` or unknown payloads.
+  static NotificationTarget? fromPayload(String? payload) => switch (payload) {
+    UsageLimitsNotificationTarget._payload =>
+      const UsageLimitsNotificationTarget(),
+    final String p
+        when p.startsWith(RunNotificationTarget._prefix) &&
+            p.length > RunNotificationTarget._prefix.length =>
+      RunNotificationTarget(p.substring(RunNotificationTarget._prefix.length)),
+    _ => null,
+  };
+
+  /// Plugin payload string for this target.
+  String toPayload();
+}
+
+/// Opens the Overview screen for usage-limit notifications.
+final class UsageLimitsNotificationTarget extends NotificationTarget {
+  /// Creates a [UsageLimitsNotificationTarget].
+  const new();
+
+  static const _payload = 'usage-limits';
+
+  @override
+  String toPayload() => _payload;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is UsageLimitsNotificationTarget;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Opens the run detail screen for [runId].
+final class RunNotificationTarget extends NotificationTarget {
+  /// Creates a [RunNotificationTarget] for [runId].
+  const new(this.runId);
+
+  static const _prefix = 'run:';
+
+  /// Identifier of the target run.
+  final String runId;
+
+  @override
+  String toPayload() => '$_prefix$runId';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RunNotificationTarget && other.runId == runId;
+
+  @override
+  int get hashCode => runId.hashCode;
+}
+
 /// OS-abstracted desktop notifications (ADR 0012).
 abstract interface class DesktopNotifier {
-  /// Shows one OS notification. [openLabel] is the localized default-action
-  /// name (used on Linux).
+  /// Shows one OS notification.
+  ///
+  /// [openLabel] is the localized default-action name (used on Linux).
+  /// When [silent] is `true`, the OS sound is muted on Windows, Linux, and
+  /// macOS. [target] is encoded as the notification payload so clicks can route
+  /// via [activations].
   Future<void> show({
     required String title,
     required String body,
     required String openLabel,
+    bool silent = false,
+    NotificationTarget? target,
   });
 
-  /// Emits once each time the user clicks a notification shown by this app.
-  Stream<void> get activations;
+  /// Emits the clicked notification's [NotificationTarget], or `null` when it
+  /// had none or the payload is unrecognized.
+  Stream<NotificationTarget?> get activations;
 
   /// Releases stream resources.
   Future<void> dispose();
@@ -36,14 +104,14 @@ final class LocalNotificationsDesktopNotifier implements DesktopNotifier {
   static const _windowsGuid = 'b5b49b72-7c9c-4e1e-9a4e-3d5c8c7f1a2b';
 
   final FlutterLocalNotificationsPlugin _plugin;
-  final StreamController<void> _activations =
-      StreamController<void>.broadcast();
+  final StreamController<NotificationTarget?> _activations =
+      StreamController<NotificationTarget?>.broadcast();
   Future<bool?>? _init;
   int _nextId = 1;
   bool _disposed = false;
 
   @override
-  Stream<void> get activations => _activations.stream;
+  Stream<NotificationTarget?> get activations => _activations.stream;
 
   Future<bool?> _ensureInitialized(String openLabel) {
     return _init ??= _plugin
@@ -57,9 +125,11 @@ final class LocalNotificationsDesktopNotifier implements DesktopNotifier {
             linux: LinuxInitializationSettings(defaultActionName: openLabel),
             macOS: const DarwinInitializationSettings(),
           ),
-          onDidReceiveNotificationResponse: (_) {
+          onDidReceiveNotificationResponse: (response) {
             if (!_activations.isClosed) {
-              _activations.add(null);
+              _activations.add(
+                NotificationTarget.fromPayload(response.payload),
+              );
             }
           },
         )
@@ -75,6 +145,8 @@ final class LocalNotificationsDesktopNotifier implements DesktopNotifier {
     required String title,
     required String body,
     required String openLabel,
+    bool silent = false,
+    NotificationTarget? target,
   }) async {
     if (_disposed) return;
     try {
@@ -84,11 +156,14 @@ final class LocalNotificationsDesktopNotifier implements DesktopNotifier {
         id: _nextId++,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
-          windows: WindowsNotificationDetails(),
-          linux: LinuxNotificationDetails(),
-          macOS: DarwinNotificationDetails(),
+        notificationDetails: NotificationDetails(
+          windows: WindowsNotificationDetails(
+            audio: silent ? WindowsNotificationAudio.silent() : null,
+          ),
+          linux: LinuxNotificationDetails(suppressSound: silent),
+          macOS: DarwinNotificationDetails(presentSound: silent ? false : null),
         ),
+        payload: target?.toPayload(),
       );
     } on Object catch (error, stackTrace) {
       debugPrint('Failed to show desktop notification: $error\n$stackTrace');

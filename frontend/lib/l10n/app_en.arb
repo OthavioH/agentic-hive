@@ -4611,6 +4611,10 @@
   "@usageLimitDisabledNote": {
     "description": "Note shown beneath a disabled usage limit meter."
   },
+  "settingsSectionNotifications": "Notifications",
+  "@settingsSectionNotifications": {
+    "description": "Section title for notification toggles in Settings."
+  },
   "settingsUsageNotificationsLabel": "Usage limit notifications",
   "@settingsUsageNotificationsLabel": {
     "description": "Switch label for enabling desktop notifications on usage limit crossings."
@@ -4618,6 +4622,38 @@
   "settingsUsageNotificationsHelp": "Notify me when a usage limit reaches 70%, 90% or 100%.",
   "@settingsUsageNotificationsHelp": {
     "description": "Helper text under the usage limit notifications switch in Settings."
+  },
+  "settingsRunSucceededNotificationsLabel": "Run succeeded",
+  "@settingsRunSucceededNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a top-level run finishes successfully."
+  },
+  "settingsRunSucceededNotificationsHelp": "Notify me with a sound when a top-level run finishes successfully.",
+  "@settingsRunSucceededNotificationsHelp": {
+    "description": "Helper text under the run succeeded notifications switch in Settings."
+  },
+  "settingsRunFailedNotificationsLabel": "Run failed",
+  "@settingsRunFailedNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a top-level run fails."
+  },
+  "settingsRunFailedNotificationsHelp": "Notify me with a sound when a top-level run fails.",
+  "@settingsRunFailedNotificationsHelp": {
+    "description": "Helper text under the run failed notifications switch in Settings."
+  },
+  "settingsHumanAskedNotificationsLabel": "Human asked",
+  "@settingsHumanAskedNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a run asks a question or waits for approval."
+  },
+  "settingsHumanAskedNotificationsHelp": "Notify me when a run asks a question (with sound) or waits for approval.",
+  "@settingsHumanAskedNotificationsHelp": {
+    "description": "Helper text under the human asked notifications switch in Settings."
+  },
+  "settingsPermissionRequestedNotificationsLabel": "Permission requested",
+  "@settingsPermissionRequestedNotificationsLabel": {
+    "description": "Switch label for enabling silent notifications when a harness requests tool permission."
+  },
+  "settingsPermissionRequestedNotificationsHelp": "Notify me silently when a harness requests permission to use a tool.",
+  "@settingsPermissionRequestedNotificationsHelp": {
+    "description": "Helper text under the permission requested notifications switch in Settings."
   },
   "usageNotificationTitle": "{harness} usage at {percent}%",
   "@usageNotificationTitle": {
@@ -4655,6 +4691,38 @@
   "usageNotificationOpenAction": "Open Overview",
   "@usageNotificationOpenAction": {
     "description": "Default action label on Linux desktop notifications to open the Overview screen."
+  },
+  "runSucceededNotificationTitle": "Run succeeded",
+  "@runSucceededNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run succeeds."
+  },
+  "runFailedNotificationTitle": "Run failed",
+  "@runFailedNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run fails."
+  },
+  "runNotificationOpenAction": "Open run",
+  "@runNotificationOpenAction": {
+    "description": "Default action label on Linux desktop notifications to open the run detail screen."
+  },
+  "humanAskedNotificationTitle": "Agentic Hive needs your answer",
+  "@humanAskedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for human input or approval."
+  },
+  "permissionRequestedNotificationTitle": "Permission requested",
+  "@permissionRequestedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for a harness permission request."
+  },
+  "pauseNotificationBody": "{workflowName} — {detail}",
+  "@pauseNotificationBody": {
+    "description": "Body of a desktop notification for a paused run, combining workflow name and pause detail.",
+    "placeholders": {
+      "workflowName": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
   },
   "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
   "@settingsRemoveTemporaryWorktreesLabel": {
