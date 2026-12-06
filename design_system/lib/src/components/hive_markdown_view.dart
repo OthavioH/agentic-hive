@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 /// text with a `borderSubtle` bar; rules and tables `borderSubtle`
 /// hairlines. Links are underlined, show a click cursor and call
 /// [onTapLink]; nothing is opened by the design system. Raw HTML is shown as
-/// text, never interpreted.
+/// text, never interpreted. Images render as muted alt or URL text and are
+/// never fetched.
 ///
 /// The view lays out its blocks in a [Column]; put it in a scroll view for
 /// long documents.
@@ -417,8 +418,12 @@ class _MarkdownRenderer {
           mouseCursor: recognizer == null ? null : SystemMouseCursors.click,
         );
       case 'img':
+        final alt = node.attributes['alt'] ?? '';
+        final label = alt.trim().isNotEmpty
+            ? alt
+            : (node.attributes['src'] ?? '');
         return TextSpan(
-          text: node.attributes['alt'] ?? '',
+          text: label,
           style: style.copyWith(color: colors.onSurfaceMuted),
         );
       case 'input':

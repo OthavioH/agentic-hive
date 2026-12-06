@@ -90,17 +90,17 @@ void main() {
       tester,
     ) async {
       final controller = HiveTranscriptController(
-        initialBlocks: const <HiveTranscriptBlock>[
-          HiveTranscriptMessage(id: 'msg', markdown: 'Hello **world**'),
-          HiveTranscriptThinking(id: 'th', text: 'Considering options'),
-          HiveTranscriptToolCall(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptMessage(id: 'msg', markdown: 'Hello **world**'),
+          const HiveTranscriptThinking(id: 'th', text: 'Considering options'),
+          const HiveTranscriptToolCall(
             id: 'tc',
             name: 'read_file',
             input: 'path: lib/main.dart\nline: 1',
           ),
-          HiveTranscriptToolResult(id: 'tr', text: 'void main() {}'),
-          HiveTranscriptError(id: 'err', message: 'Process timed out'),
-          HiveTranscriptFinalResult(
+          const HiveTranscriptToolResult(id: 'tr', text: 'void main() {}'),
+          const HiveTranscriptError(id: 'err', message: 'Process timed out'),
+          const HiveTranscriptFinalResult(
             id: 'fin',
             statusLabel: 'Succeeded',
             tone: HiveFeedbackTone.success,
@@ -108,7 +108,7 @@ void main() {
               HiveTranscriptMetric(label: 'Duration', value: '12s'),
             ],
           ),
-          HiveTranscriptPlainText(id: 'pt', text: 'stdout line'),
+          const HiveTranscriptPlainText(id: 'pt', text: 'stdout line'),
         ],
       );
       addTearDown(controller.dispose);
@@ -478,8 +478,8 @@ void main() {
       tester,
     ) async {
       final controller = HiveTranscriptController(
-        initialBlocks: const <HiveTranscriptBlock>[
-          HiveTranscriptToolCall(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptToolCall(
             id: 'tc',
             name: 'read_file',
             input: 'path: lib/main.dart\nline: 1',
@@ -530,8 +530,8 @@ void main() {
       tester,
     ) async {
       final controller = HiveTranscriptController(
-        initialBlocks: const <HiveTranscriptBlock>[
-          HiveTranscriptFinalResult(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptFinalResult(
             id: 'fin',
             statusLabel: 'Completed',
             tone: HiveFeedbackTone.success,
@@ -552,8 +552,8 @@ void main() {
       tester,
     ) async {
       final controller = HiveTranscriptController(
-        initialBlocks: const <HiveTranscriptBlock>[
-          HiveTranscriptPlainText(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptPlainText(
             id: 'err',
             text: 'fatal: auth expired',
             stream: HiveLogStream.stderr,
@@ -618,4 +618,441 @@ void main() {
       });
     }
   });
+
+  group('HiveTranscriptToolCall thin row', () {
+    testWidgets(
+      'lays name and preview on one line, is thinner than thinking, and '
+      'hides paths and diffs while collapsed',
+      (tester) async {
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptThinking(id: 'th', text: 'Planning'),
+            HiveTranscriptToolCall(
+              id: 'tc',
+              name: 'read_file',
+              input: 'path: lib/main.dart\nline: 1',
+              paths: <String>['lib/main.dart', 'lib/app.dart'],
+              diffs: <HiveTranscriptDiff>[
+                HiveTranscriptDiff(
+                  path: 'lib/main.dart',
+                  diff: '--- a/lib/main.dart\n+++ b/lib/main.dart\n-old\n+new',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller));
+
+        final nameCenter = tester.getCenter(find.text('read_file')).dy;
+        final previewCenter = tester
+            .getCenter(find.text('path: lib/main.dart'))
+            .dy;
+        expect((nameCenter - previewCenter).abs(), lessThanOrEqualTo(2));
+
+        final thinkingHeader = tester.getSize(
+          find.ancestor(
+            of: find.text('Thinking'),
+            matching: find.byType(HiveInteraction),
+          ),
+        );
+        final toolHeader = tester.getSize(
+          find.ancestor(
+            of: find.text('read_file'),
+            matching: find.byType(HiveInteraction),
+          ),
+        );
+        expect(toolHeader.height, lessThan(thinkingHeader.height));
+
+        expect(find.text('lib/app.dart'), findsNothing);
+        expect(find.text('+new'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'expands to paths, diff with gutter-only tones, and full input body',
+      (tester) async {
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc',
+              name: 'edit_file',
+              input: 'target: lib/main.dart\nmode: patch',
+              paths: <String>['lib/other.dart'],
+              diffs: <HiveTranscriptDiff>[
+                HiveTranscriptDiff(
+                  path: 'lib/main.dart',
+                  diff:
+                      '--- a/lib/main.dart\n+++ b/lib/main.dart\n'
+                      '-old line\n+new line\n context',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, height: 600));
+
+        await tester.tap(find.text('edit_file'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('lib/other.dart'), findsOneWidget);
+        expect(find.text('lib/main.dart'), findsOneWidget);
+        expect(find.text('target: lib/main.dart\nmode: patch'), findsOneWidget);
+
+        // Text stays onSurface; only gutter markers use success/danger.
+        final plusText = tester.widget<Text>(find.text('+new line'));
+        expect(plusText.style?.color, HiveColors.dark.onSurface);
+        final minusText = tester.widget<Text>(find.text('-old line'));
+        expect(minusText.style?.color, HiveColors.dark.onSurface);
+
+        bool hasGutterColor(Finder row, Color color) {
+          final boxes = tester.widgetList<DecoratedBox>(
+            find.descendant(of: row, matching: find.byType(DecoratedBox)),
+          );
+          return boxes.any((b) {
+            final dec = b.decoration;
+            return dec is BoxDecoration && dec.color == color;
+          });
+        }
+
+        final plusRow = find.ancestor(
+          of: find.text('+new line'),
+          matching: find.byType(IntrinsicHeight),
+        );
+        final minusRow = find.ancestor(
+          of: find.text('-old line'),
+          matching: find.byType(IntrinsicHeight),
+        );
+        final headerPlusRow = find.ancestor(
+          of: find.text('+++ b/lib/main.dart'),
+          matching: find.byType(IntrinsicHeight),
+        );
+        final headerMinusRow = find.ancestor(
+          of: find.text('--- a/lib/main.dart'),
+          matching: find.byType(IntrinsicHeight),
+        );
+
+        expect(hasGutterColor(plusRow, HiveColors.dark.success), isTrue);
+        expect(hasGutterColor(minusRow, HiveColors.dark.danger), isTrue);
+        expect(hasGutterColor(headerPlusRow, HiveColors.dark.success), isFalse);
+        expect(hasGutterColor(headerMinusRow, HiveColors.dark.danger), isFalse);
+      },
+    );
+
+    testWidgets('long path ellipsizes on one line with tooltip', (
+      tester,
+    ) async {
+      const longPath =
+          'packages/very_long_feature_module/lib/src/presentation/'
+          'nested/deeply/transcript_entry_mapper.dart';
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptToolCall(
+            id: 'tc',
+            name: 'read_file',
+            input: 'read',
+            paths: <String>[longPath],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, width: 320, height: 400));
+
+      await tester.tap(find.text('read_file'));
+      await tester.pumpAndSettle();
+
+      final pathText = tester.widget<Text>(find.text(longPath));
+      expect(pathText.maxLines, 1);
+      expect(pathText.overflow, TextOverflow.ellipsis);
+
+      final tooltips = tester.widgetList<HiveTooltip>(find.byType(HiveTooltip));
+      expect(tooltips.any((t) => t.message == longPath), isTrue);
+    });
+
+    testWidgets('cuts diffs over 200 lines and toggles Show all', (
+      tester,
+    ) async {
+      final diffLines = <String>[
+        for (var i = 1; i <= 250; i++) '+added line $i',
+      ].join('\n');
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'tc',
+            name: 'edit_file',
+            input: 'patch',
+            diffs: <HiveTranscriptDiff>[
+              HiveTranscriptDiff(path: 'lib/a.dart', diff: diffLines),
+            ],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 600));
+
+      await tester.tap(find.text('edit_file'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Show all (250 lines)'), findsOneWidget);
+      expect(find.text('+added line 250'), findsNothing);
+
+      await tester.ensureVisible(find.text('Show all (250 lines)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all (250 lines)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Show less'), findsOneWidget);
+      expect(find.text('+added line 250'), findsOneWidget);
+    });
+  });
+
+  group('HiveTranscriptUserMessage', () {
+    test('asserts when text is blank and attachments are empty', () {
+      expect(() => HiveTranscriptUserMessage(id: 'x'), throwsAssertionError);
+      expect(
+        () => HiveTranscriptUserMessage(id: 'x', text: '   '),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('renders text bubble, attachments, and attachments-only', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptUserMessage(id: 'u1', text: 'Please check the logs.'),
+          HiveTranscriptUserMessage(
+            id: 'u2',
+            text: 'Here are the files.',
+            attachments: const <String>['error.log', 'trace.json'],
+          ),
+          HiveTranscriptUserMessage(
+            id: 'u3',
+            text: '  ',
+            attachments: const <String>['only-attachment.png'],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 600));
+
+      expect(find.text('Please check the logs.'), findsOneWidget);
+      expect(find.text('Here are the files.'), findsOneWidget);
+      expect(find.byType(HiveReadOnlyChip), findsNWidgets(3));
+      expect(find.text('only-attachment.png'), findsOneWidget);
+      expect(find.text('  '), findsNothing);
+    });
+
+    testWidgets('cuts user message over 200 lines and toggles Show all', (
+      tester,
+    ) async {
+      final lines = <String>[for (var i = 1; i <= 250; i++) 'user line $i']
+          .join('\n');
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptUserMessage(id: 'u-cut', text: lines),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 600));
+
+      expect(find.text('Show all (250 lines)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Show all (250 lines)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all (250 lines)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Show less'), findsOneWidget);
+    });
+  });
+
+  group('HiveTranscriptPlan', () {
+    testWidgets('renders status icons and semantics, and handles empty items', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptPlan(
+            id: 'p1',
+            title: 'Implementation plan',
+            items: <HiveTranscriptPlanItem>[
+              HiveTranscriptPlanItem(
+                text: 'Run tests',
+                status: HiveTranscriptPlanStatus.completed,
+                statusLabel: 'Completed',
+              ),
+              HiveTranscriptPlanItem(
+                text: 'Update widgets',
+                status: HiveTranscriptPlanStatus.inProgress,
+                statusLabel: 'In progress',
+              ),
+              HiveTranscriptPlanItem(
+                text: 'Commit changes',
+                status: HiveTranscriptPlanStatus.pending,
+                statusLabel: 'Pending',
+              ),
+            ],
+          ),
+          const HiveTranscriptPlan(
+            id: 'p2',
+            title: 'Empty plan',
+            items: <HiveTranscriptPlanItem>[],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(_view(controller, height: 600));
+
+        expect(find.text('Implementation plan'), findsOneWidget);
+        expect(find.text('Empty plan'), findsOneWidget);
+
+        final icons = tester.widgetList<HiveIcon>(find.byType(HiveIcon));
+        expect(icons.any((i) => i.icon == HiveIcons.check), isTrue);
+        expect(icons.any((i) => i.icon == HiveIcons.play), isTrue);
+        expect(icons.any((i) => i.icon == HiveIcons.clock), isTrue);
+
+        expect(find.bySemanticsLabel('Completed: Run tests'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('In progress: Update widgets'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Pending: Commit changes'),
+          findsOneWidget,
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
+  });
+
+  group('HiveTranscriptEditedFiles', () {
+    testWidgets('lists paths with ellipsis/tooltip and renders empty header', (
+      tester,
+    ) async {
+      const longPath =
+          'packages/very_long_feature_module/lib/src/presentation/'
+          'nested/deeply/edited_file_name.dart';
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptEditedFiles(
+            id: 'ef1',
+            title: 'Edited files',
+            paths: <String>['lib/a.dart', longPath],
+          ),
+          const HiveTranscriptEditedFiles(
+            id: 'ef2',
+            title: 'No files edited',
+            paths: <String>[],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, width: 320, height: 400));
+
+      expect(find.text('Edited files'), findsOneWidget);
+      expect(find.text('No files edited'), findsOneWidget);
+      expect(find.text('lib/a.dart'), findsOneWidget);
+
+      final pathText = tester.widget<Text>(find.text(longPath));
+      expect(pathText.maxLines, 1);
+      expect(pathText.overflow, TextOverflow.ellipsis);
+
+      final tooltips = tester.widgetList<HiveTooltip>(find.byType(HiveTooltip));
+      expect(tooltips.any((t) => t.message == longPath), isTrue);
+    });
+  });
+
+  group('HiveTranscriptDivider', () {
+    testWidgets('renders label centered between two hairlines', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          const HiveTranscriptDivider(
+            id: 'd1',
+            label: 'Harness changed to Codex',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+
+      expect(find.text('Harness changed to Codex'), findsOneWidget);
+
+      final hairlines = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(HiveTranscriptView),
+              matching: find.byType(Container),
+            ),
+          )
+          .where(
+            (c) =>
+                c.constraints?.maxHeight == HiveElevation.dark.hairline &&
+                c.color == HiveColors.dark.borderSubtle,
+          );
+      expect(hairlines.length, 2);
+    });
+  });
+
+  group('HiveTranscriptSlot', () {
+    testWidgets('fires child callback and preserves state across upsert', (
+      tester,
+    ) async {
+      var pressed = 0;
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptSlot(
+            id: 'slot-1',
+            child: _CounterSlot(onPressed: () => pressed++),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+
+      expect(find.text('Count: 0'), findsOneWidget);
+      await tester.tap(find.text('Increment'));
+      await tester.pump();
+      expect(pressed, 1);
+      expect(find.text('Count: 1'), findsOneWidget);
+
+      controller.upsert(
+        const HiveTranscriptMessage(id: 'm-after', markdown: 'Streamed reply'),
+      );
+      await tester.pump();
+      expect(find.text('Count: 1'), findsOneWidget);
+    });
+  });
+}
+
+class _CounterSlot extends StatefulWidget {
+  const new({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_CounterSlot> createState() => _CounterSlotState();
+}
+
+class _CounterSlotState extends State<_CounterSlot> {
+  int _count = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Text('Count: $_count'),
+        HiveButton(
+          label: 'Increment',
+          onPressed: () {
+            setState(() => _count++);
+            widget.onPressed();
+          },
+        ),
+      ],
+    );
+  }
 }
