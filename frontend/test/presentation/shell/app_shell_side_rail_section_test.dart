@@ -28,6 +28,7 @@ import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_t
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -252,6 +253,7 @@ Widget _mountShellApp({
   required _FakePinStore pinStore,
   required DateTime fixedNow,
   _FakeExpandedStore? expandedStore,
+  String initialLocation = '/overview',
   void Function(String path)? onRoute,
 }) {
   final harnessRepo = ScriptedHarnessRepository();
@@ -283,7 +285,7 @@ Widget _mountShellApp({
   );
 
   final router = GoRouter(
-    initialLocation: '/overview',
+    initialLocation: initialLocation,
     routes: <RouteBase>[
       ShellRoute(
         builder: (context, state, child) =>
@@ -301,6 +303,29 @@ Widget _mountShellApp({
             builder: (context, state) {
               onRoute?.call(state.uri.path);
               return Center(child: Text('Run ${state.pathParameters['id']}'));
+            },
+          ),
+          GoRoute(
+            path: '/settings',
+            builder: (context, state) {
+              onRoute?.call(state.uri.path);
+              return const Center(child: Text('Settings Page'));
+            },
+            routes: <RouteBase>[
+              GoRoute(
+                path: 'general',
+                builder: (context, state) {
+                  onRoute?.call(state.uri.path);
+                  return const Center(child: Text('Settings General Page'));
+                },
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/settingsx',
+            builder: (context, state) {
+              onRoute?.call(state.uri.path);
+              return const Center(child: Text('SettingsX Page'));
             },
           ),
         ],
@@ -688,6 +713,334 @@ void main() {
         tester.widget<HiveSideRail>(find.byType(HiveSideRail)).expanded,
         isFalse,
       );
+    });
+  });
+
+  group('AppShell footer Settings', () {
+    testWidgets('places Settings in pinned footer outside the scroll view', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      final railFinder = find.byType(HiveSideRail);
+      final railScrollFinder = find.descendant(
+        of: railFinder,
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(
+        find.descendant(
+          of: railScrollFinder,
+          matching: find.bySemanticsLabel(l10n.navSettings),
+        ),
+        findsNothing,
+      );
+
+      final rail = tester.widget<HiveSideRail>(railFinder);
+      expect(rail.destinations.map((d) => d.label).toList(), <String>[
+        l10n.navOverview,
+        l10n.navWorkflows,
+        l10n.navRuns,
+        l10n.navPauses,
+        l10n.navAgents,
+        l10n.navHarnesses,
+      ]);
+      expect(rail.section?.label, l10n.navWorkspaces);
+      expect(rail.footerDestinations, hasLength(1));
+      final footer = rail.footerDestinations.single;
+      expect(footer.label, l10n.navSettings);
+      expect(footer.badgeCount, isNull);
+      expect(footer.semanticLabel, isNull);
+
+      final workspacesRect = tester.getRect(
+        find.descendant(
+          of: railFinder,
+          matching: find.bySemanticsLabel(l10n.navWorkspaces),
+        ),
+      );
+      final settingsRect = tester.getRect(
+        find.descendant(
+          of: railFinder,
+          matching: find.bySemanticsLabel(l10n.navSettings),
+        ),
+      );
+      expect(settingsRect.top, greaterThan(workspacesRect.bottom));
+    });
+
+    testWidgets('tapping footer Settings navigates to /settings', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      final recordedRoutes = <String>[];
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+          onRoute: recordedRoutes.add,
+        ),
+      );
+      await pumpShell(tester);
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HiveSideRail),
+          matching: find.bySemanticsLabel(l10n.navSettings),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(recordedRoutes, contains('/settings'));
+      expect(recordedRoutes.last, '/settings');
+    });
+
+    testWidgets('highlights Settings on /settings and sub-routes only', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+          initialLocation: '/settings',
+        ),
+      );
+      await pumpShell(tester);
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
+        6,
+      );
+      final settingsItem = tester.widget<HiveRailItem>(
+        find.byWidgetPredicate(
+          (w) => w is HiveRailItem && w.label == l10n.navSettings,
+        ),
+      );
+      expect(settingsItem.selected, isTrue);
+      final otherSelected = tester.widgetList<HiveRailItem>(
+        find.byWidgetPredicate(
+          (w) => w is HiveRailItem && w.label != l10n.navSettings && w.selected,
+        ),
+      );
+      expect(otherSelected, isEmpty);
+
+      // Sub-route /settings/general also selects Settings.
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+          initialLocation: '/settings/general',
+        ),
+      );
+      await pumpShell(tester);
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
+        6,
+      );
+
+      // /settingsx must NOT match /settings.
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+          initialLocation: '/settingsx',
+        ),
+      );
+      await pumpShell(tester);
+      expect(
+        tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
+        isNull,
+      );
+    });
+
+    testWidgets(
+      'short viewport 1280x480 keeps header and footer pinned while scrolling',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final deps = buildPopulatedDeps(withActiveRuns: false);
+        await tester.pumpWidget(
+          _mountShellApp(
+            workspaceRepo: deps.workspaceRepo,
+            runsRepo: deps.runsRepo,
+            pinStore: deps.pinStore,
+            fixedNow: fixedNow,
+          ),
+        );
+        await pumpShell(tester);
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(AppShell)),
+        )!;
+        final railFinder = find.byType(HiveSideRail);
+        final markFinder = find.descendant(
+          of: railFinder,
+          matching: find.byType(HiveHexMark),
+        );
+        final toggleFinder = find.bySemanticsLabel(l10n.railCollapseTooltip);
+        final settingsFinder = find.descendant(
+          of: railFinder,
+          matching: find.bySemanticsLabel(l10n.navSettings),
+        );
+        final overviewFinder = find.descendant(
+          of: railFinder,
+          matching: find.bySemanticsLabel(l10n.navOverview),
+        );
+
+        final markBefore = tester.getRect(markFinder);
+        final toggleBefore = tester.getRect(toggleFinder);
+        final settingsBefore = tester.getRect(settingsFinder);
+        final overviewBefore = tester.getRect(overviewFinder);
+
+        await tester.drag(
+          find
+              .descendant(
+                of: railFinder,
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+          const Offset(0, -200),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(markFinder), markBefore);
+        expect(tester.getRect(toggleFinder), toggleBefore);
+        expect(tester.getRect(settingsFinder), settingsBefore);
+        expect(settingsBefore.bottom, lessThanOrEqualTo(480));
+        expect(
+          tester.getRect(overviewFinder).top,
+          lessThan(overviewBefore.top),
+        );
+      },
+    );
+
+    testWidgets('Workspaces flyout and pinned panel do not block Settings', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps();
+      final recordedRoutes = <String>[];
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          fixedNow: fixedNow,
+          onRoute: recordedRoutes.add,
+        ),
+      );
+      await pumpShell(tester);
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      final settingsFinder = find.descendant(
+        of: find.byType(HiveSideRail),
+        matching: find.bySemanticsLabel(l10n.navSettings),
+      );
+
+      // Unpinned flyout open -> tap Settings.
+      await tester.tap(find.bySemanticsLabel('Workspaces, 3 active runs'));
+      await pumpShell(tester);
+      expect(find.byType(SideRailTree), findsOneWidget);
+
+      await tester.tap(settingsFinder);
+      await pumpShell(tester);
+      if (recordedRoutes.last != '/settings') {
+        await tester.tap(settingsFinder);
+        await pumpShell(tester);
+      }
+      expect(recordedRoutes.last, '/settings');
+
+      // Pinned panel open -> tap Settings navigates to /settings.
+      await tester.tap(find.bySemanticsLabel('Workspaces, 3 active runs'));
+      await pumpShell(tester);
+      await tester.tap(find.bySemanticsLabel('Pin panel'));
+      await pumpShell(tester);
+      expect(find.byType(SideRailTree), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HiveSideRail),
+          matching: find.bySemanticsLabel(l10n.navOverview),
+        ),
+      );
+      await pumpShell(tester);
+      expect(recordedRoutes.last, '/overview');
+
+      await tester.tap(settingsFinder);
+      await pumpShell(tester);
+      expect(recordedRoutes.last, '/settings');
+    });
+
+    testWidgets('toggles rail from top header via keyboard', (tester) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      final expandedStore = _FakeExpandedStore();
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          expandedStore: expandedStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      final toggleFinder = find.bySemanticsLabel(l10n.railCollapseTooltip);
+      final overviewFinder = find.descendant(
+        of: find.byType(HiveSideRail),
+        matching: find.bySemanticsLabel(l10n.navOverview),
+      );
+      expect(
+        tester.getRect(toggleFinder).bottom,
+        lessThanOrEqualTo(tester.getRect(overviewFinder).top),
+      );
+
+      final toggleButton = tester.widget<HiveIconButton>(
+        find.ancestor(of: toggleFinder, matching: find.byType(HiveIconButton)),
+      );
+      toggleButton.focusNode!.requestFocus();
+      await tester.pump();
+      expect(toggleButton.focusNode!.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await pumpShell(tester);
+
+      expect(expandedStore.saved, <bool>[false]);
+      expect(find.bySemanticsLabel(l10n.railExpandTooltip), findsOneWidget);
     });
   });
 }
