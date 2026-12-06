@@ -18,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
+import '../../support/shell_page_asserts.dart';
 import '../workspace/fake_workspace_repository.dart';
 
 final class _FakeSelectionStore implements WorkspaceSelectionStore {
@@ -597,4 +598,69 @@ void main() {
       expect(find.text('detail:run-prep-nav'), findsOneWidget);
     },
   );
+
+  group('RunsPage shell wireframe layout', () {
+    testWidgets(
+      'wraps in HivePage with space3 inset, no page panel, and surface1 cards',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final repo = _FakeRunRepository()..seedMixed();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              runRepositoryProvider.overrideWithValue(repo),
+              workflowRepositoryProvider.overrideWithValue(
+                _FakeWorkflowRepository(),
+              ),
+              ..._workspaceOverrides(),
+            ],
+            child: _buildRouterHost(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expectHivePageInset(tester, find.byType(HivePageHeader));
+        expectNoPagePanel(tester, find.byType(HivePageHeader));
+
+        final card = tester.widget<HiveCard>(
+          find.byKey(const Key('run_card_run-active')),
+        );
+        expect(card.surface, HiveCardSurface.surface1);
+      },
+    );
+
+    testWidgets('renders without overflow at 800x700 with 1.5 text scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeRunRepository()..seedMixed();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(repo),
+            workflowRepositoryProvider.overrideWithValue(
+              _FakeWorkflowRepository(),
+            ),
+            ..._workspaceOverrides(),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(800, 700),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: _buildRouterHost(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

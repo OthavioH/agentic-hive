@@ -20,7 +20,6 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final spacing = context.hiveSpacing;
     final asyncState = ref.watch(settingsControllerProvider);
     final currentState = asyncState.value;
     final canAct =
@@ -29,8 +28,7 @@ class SettingsPage extends ConsumerWidget {
         !currentState.isSaving;
     final isSaving = currentState?.isSaving ?? false;
 
-    return Padding(
-      padding: EdgeInsets.all(spacing.space3),
+    return HivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

@@ -21,12 +21,10 @@ class HarnessesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final spacing = context.hiveSpacing;
     final asyncState = ref.watch(harnessesControllerProvider);
     final isRefreshingAll = asyncState.value?.isRefreshingAll ?? false;
 
-    return Padding(
-      padding: EdgeInsets.all(spacing.space3),
+    return HivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
