@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
 import 'scripted_workflow_repository.dart';
 
 Widget _buildRouterHost({required List<String> navigatedPaths}) {
@@ -994,6 +995,71 @@ void main() {
         isTrue,
         reason: 'Retry button was not focused within 10 Tabs',
       );
+    });
+  });
+
+  group('WorkflowsPage shell wireframe layout', () {
+    testWidgets(
+      'wraps in HivePage with space3 inset, no page panel, and surface1 cards',
+      (tester) async {
+        final repo = ScriptedWorkflowRepository()..items.add(_workflow());
+        await _pump(tester, repo);
+
+        expectHivePageInset(tester, find.byType(HivePageHeader));
+        expectNoPagePanel(tester, find.byType(HivePageHeader));
+
+        final card = tester.widget<HiveCard>(
+          find.byKey(const Key('workflow_card_wf-1')),
+        );
+        expect(card.surface, HiveCardSurface.surface1);
+      },
+    );
+
+    testWidgets('loading state has HivePage and no page-level surface1 panel', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final repo = ScriptedWorkflowRepository()..listGate = gate;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(navigatedPaths: <String>[]),
+        ),
+      );
+      await tester.pump();
+
+      expectNoPagePanel(tester, find.byType(HiveSpinner));
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('renders without overflow at 800x700 with 1.5 text scale', (
+      tester,
+    ) async {
+      final repo = ScriptedWorkflowRepository()..items.add(_workflow());
+      tester.view.physicalSize = const Size(800, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(800, 700),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: _buildRouterHost(navigatedPaths: <String>[]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }

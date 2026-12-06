@@ -32,96 +32,99 @@ class OverviewPage extends ConsumerWidget {
     );
     final controller = ref.read(overviewControllerProvider.notifier);
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(spacing.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          HivePageHeader(
-            title: l10n.navOverview,
-            subtitle: l10n.overviewPageSubtitle,
-            actions: <Widget>[
-              Consumer(
-                builder: (context, ref, _) {
-                  final isRefreshing = ref.watch(
-                    overviewControllerProvider.select((s) => s.isRefreshing),
-                  );
-                  final isUsageRefreshing = ref.watch(
-                    usageLimitsControllerProvider.select((s) => s.isRefreshing),
-                  );
-                  return HiveButton(
-                    key: const Key('overview_refresh_button'),
-                    label: l10n.overviewRefreshAction,
-                    icon: HiveIcons.refresh,
-                    variant: HiveButtonVariant.secondary,
-                    loading: isRefreshing || isUsageRefreshing,
-                    onPressed: () {
-                      unawaited(controller.refresh());
-                      unawaited(
-                        ref
-                            .read(usageLimitsControllerProvider.notifier)
-                            .refresh(),
-                      );
-                    },
-                  );
-                },
-              ),
-            ],
-          ),
-          Consumer(
-            builder: (context, ref, _) {
-              final refreshFailure = ref.watch(
-                overviewControllerProvider.select((s) => s.refreshFailure),
-              );
-              if (refreshFailure == null) return const SizedBox.shrink();
-              return Padding(
-                padding: EdgeInsets.only(bottom: spacing.space3),
-                child: HiveBanner(
-                  tone: HiveFeedbackTone.danger,
-                  title: l10n.overviewLoadErrorTitle,
-                  message: OverviewL10n.localizeFailure(l10n, refreshFailure),
-                  actions: <Widget>[
-                    HiveButton(
-                      label: l10n.overviewRetryAction,
+    return HivePage(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            HivePageHeader(
+              title: l10n.navOverview,
+              subtitle: l10n.overviewPageSubtitle,
+              actions: <Widget>[
+                Consumer(
+                  builder: (context, ref, _) {
+                    final isRefreshing = ref.watch(
+                      overviewControllerProvider.select((s) => s.isRefreshing),
+                    );
+                    final isUsageRefreshing = ref.watch(
+                      usageLimitsControllerProvider.select(
+                        (s) => s.isRefreshing,
+                      ),
+                    );
+                    return HiveButton(
+                      key: const Key('overview_refresh_button'),
+                      label: l10n.overviewRefreshAction,
+                      icon: HiveIcons.refresh,
                       variant: HiveButtonVariant.secondary,
-                      size: HiveButtonSize.small,
-                      onPressed: () => unawaited(controller.refresh()),
-                    ),
-                  ],
-                  onDismiss: controller.dismissRefreshFailure,
-                  dismissSemanticLabel: l10n.overviewDismissAction,
-                  liveRegion: true,
+                      loading: isRefreshing || isUsageRefreshing,
+                      onPressed: () {
+                        unawaited(controller.refresh());
+                        unawaited(
+                          ref
+                              .read(usageLimitsControllerProvider.notifier)
+                              .refresh(),
+                        );
+                      },
+                    );
+                  },
                 ),
-              );
-            },
-          ),
-          snapshot.when(
-            loading: () => Padding(
-              padding: EdgeInsets.symmetric(vertical: spacing.space8),
-              child: Center(
-                child: HiveSpinner(
-                  size: spacing.space4,
-                  color: context.hiveColors.accent,
+              ],
+            ),
+            Consumer(
+              builder: (context, ref, _) {
+                final refreshFailure = ref.watch(
+                  overviewControllerProvider.select((s) => s.refreshFailure),
+                );
+                if (refreshFailure == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: EdgeInsets.only(bottom: spacing.space3),
+                  child: HiveBanner(
+                    tone: HiveFeedbackTone.danger,
+                    title: l10n.overviewLoadErrorTitle,
+                    message: OverviewL10n.localizeFailure(l10n, refreshFailure),
+                    actions: <Widget>[
+                      HiveButton(
+                        label: l10n.overviewRetryAction,
+                        variant: HiveButtonVariant.secondary,
+                        size: HiveButtonSize.small,
+                        onPressed: () => unawaited(controller.refresh()),
+                      ),
+                    ],
+                    onDismiss: controller.dismissRefreshFailure,
+                    dismissSemanticLabel: l10n.overviewDismissAction,
+                    liveRegion: true,
+                  ),
+                );
+              },
+            ),
+            snapshot.when(
+              loading: () => Padding(
+                padding: EdgeInsets.symmetric(vertical: spacing.space8),
+                child: Center(
+                  child: HiveSpinner(
+                    size: spacing.space4,
+                    color: context.hiveColors.accent,
+                  ),
                 ),
               ),
-            ),
-            error: (error, _) => HiveEmptyState(
-              icon: HiveIcons.alert,
-              title: l10n.overviewLoadErrorTitle,
-              message: OverviewL10n.localizeError(l10n, error),
-              action: HiveButton(
-                key: const Key('overview_error_retry_button'),
-                label: l10n.overviewRetryAction,
-                onPressed: () => unawaited(controller.refresh()),
+              error: (error, _) => HiveEmptyState(
+                icon: HiveIcons.alert,
+                title: l10n.overviewLoadErrorTitle,
+                message: OverviewL10n.localizeError(l10n, error),
+                action: HiveButton(
+                  key: const Key('overview_error_retry_button'),
+                  label: l10n.overviewRetryAction,
+                  onPressed: () => unawaited(controller.refresh()),
+                ),
+              ),
+              data: (data) => _OverviewBody(
+                snapshot: data,
+                controller: controller,
+                twoColumnBreakpoint: _twoColumnBreakpoint,
               ),
             ),
-            data: (data) => _OverviewBody(
-              snapshot: data,
-              controller: controller,
-              twoColumnBreakpoint: _twoColumnBreakpoint,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

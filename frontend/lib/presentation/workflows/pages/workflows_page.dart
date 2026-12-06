@@ -185,249 +185,264 @@ class _WorkflowsPageState extends ConsumerState<WorkflowsPage> {
     final stateAsync = ref.watch(workflowsListControllerProvider);
     final deleteState = ref.watch(workflowDeleteControllerProvider);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface1,
-        borderRadius: context.hiveRadii.panel,
-        border: Border.all(
-          color: colors.borderSubtle,
-          width: context.hiveElevation.hairline,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(spacing.space4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            HivePageHeader(
-              title: l10n.navWorkflows,
-              subtitle: l10n.workflowsPageSubtitle,
-              actions: <Widget>[
-                HiveButton(
-                  key: const Key('workflows_new_button'),
-                  label: l10n.workflowsNewAction,
-                  icon: HiveIcons.add,
-                  onPressed: () => unawaited(_showCreateDialog(context)),
-                ),
-              ],
+    return HivePage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          HivePageHeader(
+            title: l10n.navWorkflows,
+            subtitle: l10n.workflowsPageSubtitle,
+            actions: <Widget>[
+              HiveButton(
+                key: const Key('workflows_new_button'),
+                label: l10n.workflowsNewAction,
+                icon: HiveIcons.add,
+                onPressed: () => unawaited(_showCreateDialog(context)),
+              ),
+            ],
+          ),
+          if (deleteState.notice case final notice?) ...<Widget>[
+            HiveFadeIn(
+              key: ObjectKey(notice),
+              child: WorkflowDeleteNoticeBanner(
+                notice: notice,
+                onDismiss: ref
+                    .read(workflowDeleteControllerProvider.notifier)
+                    .dismissNotice,
+                onRetry: () => _retryDelete(context, notice),
+                onReload: () => _reloadFailedDelete(context, notice),
+              ),
             ),
-            if (deleteState.notice case final notice?) ...<Widget>[
-              HiveFadeIn(
-                key: ObjectKey(notice),
-                child: WorkflowDeleteNoticeBanner(
-                  notice: notice,
-                  onDismiss: ref
-                      .read(workflowDeleteControllerProvider.notifier)
-                      .dismissNotice,
-                  onRetry: () => _retryDelete(context, notice),
-                  onReload: () => _reloadFailedDelete(context, notice),
+            SizedBox(height: spacing.space2),
+          ],
+          Expanded(
+            child: stateAsync.when(
+              loading: () => Center(
+                child: HiveSpinner(size: spacing.space4, color: colors.accent),
+              ),
+              error: (error, _) => HiveEmptyState(
+                icon: HiveIcons.alert,
+                title: l10n.workflowsLoadErrorTitle,
+                message: WorkflowL10n.localizeError(l10n, error),
+                action: HiveButton(
+                  label: l10n.workflowsRetryAction,
+                  icon: HiveIcons.refresh,
+                  onPressed: () => unawaited(
+                    ref
+                        .read(workflowsListControllerProvider.notifier)
+                        .refresh(),
+                  ),
                 ),
               ),
-              SizedBox(height: spacing.space2),
-            ],
-            Expanded(
-              child: stateAsync.when(
-                loading: () => Center(
-                  child: HiveSpinner(
-                    size: spacing.space4,
-                    color: colors.accent,
-                  ),
-                ),
-                error: (error, _) => HiveEmptyState(
-                  icon: HiveIcons.alert,
-                  title: l10n.workflowsLoadErrorTitle,
-                  message: WorkflowL10n.localizeError(l10n, error),
-                  action: HiveButton(
-                    label: l10n.workflowsRetryAction,
-                    icon: HiveIcons.refresh,
-                    onPressed: () => unawaited(
-                      ref
-                          .read(workflowsListControllerProvider.notifier)
-                          .refresh(),
+              data: (listState) {
+                if (listState.workflows.isEmpty) {
+                  return HiveFadeIn(
+                    child: HiveEmptyState(
+                      icon: HiveIcons.workflows,
+                      title: l10n.workflowsEmptyTitle,
+                      message: l10n.workflowsEmptyDescription,
+                      action: HiveButton(
+                        label: l10n.workflowsNewAction,
+                        icon: HiveIcons.add,
+                        onPressed: () => unawaited(_showCreateDialog(context)),
+                      ),
                     ),
-                  ),
-                ),
-                data: (listState) {
-                  if (listState.workflows.isEmpty) {
-                    return HiveFadeIn(
-                      child: HiveEmptyState(
-                        icon: HiveIcons.workflows,
-                        title: l10n.workflowsEmptyTitle,
-                        message: l10n.workflowsEmptyDescription,
-                        action: HiveButton(
-                          label: l10n.workflowsNewAction,
-                          icon: HiveIcons.add,
-                          onPressed: () =>
-                              unawaited(_showCreateDialog(context)),
-                        ),
-                      ),
-                    );
-                  }
+                  );
+                }
 
-                  final filtered = listState.filteredWorkflows;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      HiveTextField(
-                        key: const Key('workflows_search_field'),
-                        label: l10n.workflowsSearchLabel,
-                        hint: l10n.workflowsSearchHint,
-                        controller: _searchController,
-                        onChanged: (value) => ref
-                            .read(workflowsListControllerProvider.notifier)
-                            .setSearchQuery(value),
-                      ),
-                      if (listState.actionFailure != null) ...<Widget>[
-                        SizedBox(height: spacing.space2),
-                        HiveBadge(
-                          label: WorkflowL10n.localizeFailure(
-                            l10n,
-                            listState.actionFailure!,
-                          ),
-                          tone: HiveBadgeTone.danger,
-                          icon: HiveIcons.alert,
+                final filtered = listState.filteredWorkflows;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    HiveTextField(
+                      key: const Key('workflows_search_field'),
+                      label: l10n.workflowsSearchLabel,
+                      hint: l10n.workflowsSearchHint,
+                      controller: _searchController,
+                      onChanged: (value) => ref
+                          .read(workflowsListControllerProvider.notifier)
+                          .setSearchQuery(value),
+                    ),
+                    if (listState.actionFailure != null) ...<Widget>[
+                      SizedBox(height: spacing.space2),
+                      HiveBadge(
+                        label: WorkflowL10n.localizeFailure(
+                          l10n,
+                          listState.actionFailure!,
                         ),
-                      ],
-                      SizedBox(height: spacing.space3),
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? HiveEmptyState(
-                                icon: HiveIcons.search,
-                                title: l10n.workflowsSearchEmptyTitle,
-                                message: l10n.workflowsSearchEmptyDescription,
-                                action: HiveButton(
-                                  label: l10n.workflowsClearSearchAction,
-                                  variant: HiveButtonVariant.secondary,
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    ref
-                                        .read(
-                                          workflowsListControllerProvider
-                                              .notifier,
-                                        )
-                                        .setSearchQuery('');
-                                  },
-                                ),
-                              )
-                            : ListView.separated(
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) =>
-                                    SizedBox(height: spacing.space2),
-                                itemBuilder: (context, index) {
-                                  final controller = ref.read(
-                                    workflowsListControllerProvider.notifier,
-                                  );
-                                  final summary = filtered[index];
-                                  final deletion = deleteState
-                                      .progress[workflowKeyOf(summary)];
-                                  final isDeleting =
-                                      summary.deleting || deletion != null;
-                                  // Disabled while duplicating or deleting.
-                                  final isBusy =
-                                      listState.busyWorkflowId == summary.id ||
-                                      isDeleting;
-                                  final deletingReason = isDeleting
-                                      ? l10n.workflowsActionUnavailableDeleting
-                                      : null;
-                                  final formattedDate = DateFormat.yMMMd()
-                                      .add_Hm()
-                                      .format(summary.updatedAt.toLocal());
-                                  final hasErrors = summary.hasValidationErrors;
-                                  final isWorkspaceScope =
-                                      summary.scope is WorkspaceScope;
-                                  final scopeLabel = isWorkspaceScope
-                                      ? l10n.workflowsScopeWorkspaceBadge
-                                      : l10n.workflowsScopeGlobalBadge;
-                                  final statusLabel = hasErrors
-                                      ? l10n.workflowsStatusInvalid
-                                      : l10n.workflowsStatusValid;
-                                  final statusTone = hasErrors
-                                      ? HiveBadgeTone.danger
-                                      : HiveBadgeTone.success;
+                        tone: HiveBadgeTone.danger,
+                        icon: HiveIcons.alert,
+                      ),
+                    ],
+                    SizedBox(height: spacing.space3),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? HiveEmptyState(
+                              icon: HiveIcons.search,
+                              title: l10n.workflowsSearchEmptyTitle,
+                              message: l10n.workflowsSearchEmptyDescription,
+                              action: HiveButton(
+                                label: l10n.workflowsClearSearchAction,
+                                variant: HiveButtonVariant.secondary,
+                                onPressed: () {
+                                  _searchController.clear();
+                                  ref
+                                      .read(
+                                        workflowsListControllerProvider
+                                            .notifier,
+                                      )
+                                      .setSearchQuery('');
+                                },
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) =>
+                                  SizedBox(height: spacing.space2),
+                              itemBuilder: (context, index) {
+                                final controller = ref.read(
+                                  workflowsListControllerProvider.notifier,
+                                );
+                                final summary = filtered[index];
+                                final deletion = deleteState
+                                    .progress[workflowKeyOf(summary)];
+                                final isDeleting =
+                                    summary.deleting || deletion != null;
+                                // Disabled while duplicating or deleting.
+                                final isBusy =
+                                    listState.busyWorkflowId == summary.id ||
+                                    isDeleting;
+                                final deletingReason = isDeleting
+                                    ? l10n.workflowsActionUnavailableDeleting
+                                    : null;
+                                final formattedDate = DateFormat.yMMMd()
+                                    .add_Hm()
+                                    .format(summary.updatedAt.toLocal());
+                                final hasErrors = summary.hasValidationErrors;
+                                final isWorkspaceScope =
+                                    summary.scope is WorkspaceScope;
+                                final scopeLabel = isWorkspaceScope
+                                    ? l10n.workflowsScopeWorkspaceBadge
+                                    : l10n.workflowsScopeGlobalBadge;
+                                final statusLabel = hasErrors
+                                    ? l10n.workflowsStatusInvalid
+                                    : l10n.workflowsStatusValid;
+                                final statusTone = hasErrors
+                                    ? HiveBadgeTone.danger
+                                    : HiveBadgeTone.success;
 
-                                  return HiveCard(
-                                    key: Key('workflow_card_${summary.id}'),
-                                    surface: HiveCardSurface.surface2,
-                                    busy: isDeleting,
-                                    statusLabel: isDeleting
-                                        ? workflowDeletingLabel(l10n, deletion)
-                                        : null,
-                                    semanticLabel: l10n.workflowsOpenAction(
-                                      summary.name,
-                                    ),
-                                    onPressed: isBusy
-                                        ? null
-                                        : () => WorkflowEditorRoute(
-                                            id: summary.id,
-                                            workspaceId:
-                                                summary.scope.workspaceIdOrNull,
-                                          ).go(context),
-                                    child: Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: <Widget>[
-                                              Row(
-                                                children: <Widget>[
-                                                  Flexible(
-                                                    child: Text(
-                                                      summary.name,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: typography
-                                                          .titleSmall
-                                                          .copyWith(
-                                                            color: colors
-                                                                .onSurface,
-                                                          ),
-                                                    ),
+                                return HiveCard(
+                                  key: Key('workflow_card_${summary.id}'),
+                                  busy: isDeleting,
+                                  statusLabel: isDeleting
+                                      ? workflowDeletingLabel(l10n, deletion)
+                                      : null,
+                                  semanticLabel: l10n.workflowsOpenAction(
+                                    summary.name,
+                                  ),
+                                  onPressed: isBusy
+                                      ? null
+                                      : () => WorkflowEditorRoute(
+                                          id: summary.id,
+                                          workspaceId:
+                                              summary.scope.workspaceIdOrNull,
+                                        ).go(context),
+                                  child: Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Row(
+                                              children: <Widget>[
+                                                Flexible(
+                                                  child: Text(
+                                                    summary.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: typography.titleSmall
+                                                        .copyWith(
+                                                          color:
+                                                              colors.onSurface,
+                                                        ),
                                                   ),
-                                                  SizedBox(
-                                                    width: spacing.space2,
-                                                  ),
-                                                  HiveBadge(
-                                                    label: statusLabel,
-                                                    tone: statusTone,
-                                                  ),
-                                                  SizedBox(
-                                                    width: spacing.space1,
-                                                  ),
-                                                  HiveBadge(
-                                                    key: Key(
-                                                      'scope_${summary.id}',
-                                                    ),
-                                                    label: scopeLabel,
-                                                    tone: isWorkspaceScope
-                                                        ? HiveBadgeTone
-                                                              .accentMuted
-                                                        : HiveBadgeTone.neutral,
-                                                  ),
-                                                ],
-                                              ),
-                                              if (isDeleting) ...<Widget>[
-                                                SizedBox(
-                                                  height: spacing.spaceHalf,
                                                 ),
-                                                WorkflowDeletingBadge(
-                                                  workflowId: summary.id,
-                                                  progress: deletion,
+                                                SizedBox(width: spacing.space2),
+                                                HiveBadge(
+                                                  label: statusLabel,
+                                                  tone: statusTone,
+                                                ),
+                                                SizedBox(width: spacing.space1),
+                                                HiveBadge(
+                                                  key: Key(
+                                                    'scope_${summary.id}',
+                                                  ),
+                                                  label: scopeLabel,
+                                                  tone: isWorkspaceScope
+                                                      ? HiveBadgeTone
+                                                            .accentMuted
+                                                      : HiveBadgeTone.neutral,
                                                 ),
                                               ],
-                                              if (summary.description != null &&
-                                                  summary
-                                                      .description!
-                                                      .isNotEmpty) ...<Widget>[
-                                                SizedBox(
-                                                  height: spacing.spaceHalf,
+                                            ),
+                                            if (isDeleting) ...<Widget>[
+                                              SizedBox(
+                                                height: spacing.spaceHalf,
+                                              ),
+                                              WorkflowDeletingBadge(
+                                                workflowId: summary.id,
+                                                progress: deletion,
+                                              ),
+                                            ],
+                                            if (summary.description != null &&
+                                                summary
+                                                    .description!
+                                                    .isNotEmpty) ...<Widget>[
+                                              SizedBox(
+                                                height: spacing.spaceHalf,
+                                              ),
+                                              Text(
+                                                summary.description!,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: typography.bodySmall
+                                                    .copyWith(
+                                                      color:
+                                                          colors.onSurfaceMuted,
+                                                    ),
+                                              ),
+                                            ],
+                                            SizedBox(height: spacing.space1),
+                                            Wrap(
+                                              spacing: spacing.space2,
+                                              runSpacing: spacing.spaceHalf,
+                                              children: <Widget>[
+                                                Text(
+                                                  l10n.workflowsNodeCount(
+                                                    summary.nodeCount,
+                                                  ),
+                                                  style: typography.bodySmall
+                                                      .copyWith(
+                                                        color: colors
+                                                            .onSurfaceMuted,
+                                                      ),
                                                 ),
                                                 Text(
-                                                  summary.description!,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                                  l10n.workflowsEdgeCount(
+                                                    summary.edgeCount,
+                                                  ),
+                                                  style: typography.bodySmall
+                                                      .copyWith(
+                                                        color: colors
+                                                            .onSurfaceMuted,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  l10n.workflowsUpdatedLabel(
+                                                    formattedDate,
+                                                  ),
                                                   style: typography.bodySmall
                                                       .copyWith(
                                                         color: colors
@@ -435,113 +450,73 @@ class _WorkflowsPageState extends ConsumerState<WorkflowsPage> {
                                                       ),
                                                 ),
                                               ],
-                                              SizedBox(height: spacing.space1),
-                                              Wrap(
-                                                spacing: spacing.space2,
-                                                runSpacing: spacing.spaceHalf,
-                                                children: <Widget>[
-                                                  Text(
-                                                    l10n.workflowsNodeCount(
-                                                      summary.nodeCount,
-                                                    ),
-                                                    style: typography.bodySmall
-                                                        .copyWith(
-                                                          color: colors
-                                                              .onSurfaceMuted,
-                                                        ),
-                                                  ),
-                                                  Text(
-                                                    l10n.workflowsEdgeCount(
-                                                      summary.edgeCount,
-                                                    ),
-                                                    style: typography.bodySmall
-                                                        .copyWith(
-                                                          color: colors
-                                                              .onSurfaceMuted,
-                                                        ),
-                                                  ),
-                                                  Text(
-                                                    l10n.workflowsUpdatedLabel(
-                                                      formattedDate,
-                                                    ),
-                                                    style: typography.bodySmall
-                                                        .copyWith(
-                                                          color: colors
-                                                              .onSurfaceMuted,
-                                                        ),
-                                                  ),
-                                                ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      SizedBox(width: spacing.space2),
+                                      HiveIconButton(
+                                        key: Key('run_workflow_${summary.id}'),
+                                        icon: HiveIcons.play,
+                                        semanticLabel: l10n.workflowsRunAction,
+                                        disabledReason: deletingReason,
+                                        onPressed: isBusy
+                                            ? null
+                                            : () => unawaited(
+                                                _showStartRunDialog(
+                                                  context,
+                                                  summary.id,
+                                                ),
                                               ),
-                                            ],
-                                          ),
+                                      ),
+                                      SizedBox(width: spacing.space1),
+                                      HiveIconButton(
+                                        key: Key(
+                                          'duplicate_workflow_${summary.id}',
                                         ),
-                                        SizedBox(width: spacing.space2),
-                                        HiveIconButton(
-                                          key: Key(
-                                            'run_workflow_${summary.id}',
-                                          ),
-                                          icon: HiveIcons.play,
-                                          semanticLabel:
-                                              l10n.workflowsRunAction,
-                                          disabledReason: deletingReason,
-                                          onPressed: isBusy
-                                              ? null
-                                              : () => unawaited(
-                                                  _showStartRunDialog(
-                                                    context,
-                                                    summary.id,
-                                                  ),
+                                        icon: HiveIcons.copy,
+                                        semanticLabel:
+                                            l10n.workflowsDuplicateAction,
+                                        disabledReason: deletingReason,
+                                        onPressed: isBusy
+                                            ? null
+                                            : () => unawaited(
+                                                controller.duplicateWorkflow(
+                                                  summary.id,
+                                                  scope: summary.scope,
                                                 ),
+                                              ),
+                                      ),
+                                      SizedBox(width: spacing.space1),
+                                      HiveIconButton(
+                                        key: Key(
+                                          'delete_workflow_${summary.id}',
                                         ),
-                                        SizedBox(width: spacing.space1),
-                                        HiveIconButton(
-                                          key: Key(
-                                            'duplicate_workflow_${summary.id}',
-                                          ),
-                                          icon: HiveIcons.copy,
-                                          semanticLabel:
-                                              l10n.workflowsDuplicateAction,
-                                          disabledReason: deletingReason,
-                                          onPressed: isBusy
-                                              ? null
-                                              : () => unawaited(
-                                                  controller.duplicateWorkflow(
-                                                    summary.id,
-                                                    scope: summary.scope,
-                                                  ),
+                                        icon: HiveIcons.delete,
+                                        semanticLabel:
+                                            l10n.workflowsDeleteAction,
+                                        disabledReason: deletingReason,
+                                        onPressed: isBusy
+                                            ? null
+                                            : () => unawaited(
+                                                _confirmDelete(
+                                                  context,
+                                                  summary,
                                                 ),
-                                        ),
-                                        SizedBox(width: spacing.space1),
-                                        HiveIconButton(
-                                          key: Key(
-                                            'delete_workflow_${summary.id}',
-                                          ),
-                                          icon: HiveIcons.delete,
-                                          semanticLabel:
-                                              l10n.workflowsDeleteAction,
-                                          disabledReason: deletingReason,
-                                          onPressed: isBusy
-                                              ? null
-                                              : () => unawaited(
-                                                  _confirmDelete(
-                                                    context,
-                                                    summary,
-                                                  ),
-                                                ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                                              ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

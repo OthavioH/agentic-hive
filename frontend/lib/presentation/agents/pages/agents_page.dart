@@ -102,8 +102,7 @@ class AgentsPage extends ConsumerWidget {
       }
     }
 
-    return Padding(
-      padding: EdgeInsets.all(spacing.space3),
+    return HivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
 import 'package:agentic_hive_frontend/domain/workflows/workflow_deletion_update.dart';
@@ -16,11 +18,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
+
 final class _FakeWorkflowRepository implements WorkflowRepository {
   final DateTime now = DateTime.utc(2026, 11, 20, 12);
   int saveCalls = 0;
   int getCalls = 0;
   Result<WorkflowResponse>? saveOverride;
+  Completer<void>? getGate;
+  Result<WorkflowResponse>? getOverride;
 
   Workflow stored = Workflow(
     id: 'wf-1',
@@ -48,6 +54,12 @@ final class _FakeWorkflowRepository implements WorkflowRepository {
     DefinitionScope scope = const GlobalScope(),
   }) async {
     getCalls++;
+    if (getGate != null) {
+      await getGate!.future;
+    }
+    if (getOverride case final override?) {
+      return override;
+    }
     return Success(WorkflowResponse(workflow: stored, validation: validation));
   }
 
@@ -165,9 +177,11 @@ void main() {
     expect(find.text(l10n.editorIssueEmptyNodes), findsOneWidget);
 
     // Add node from palette -> becomes dirty, selects node, shows inspector.
-    await tester.tap(
-      find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+    final commandItem = find.byKey(
+      const Key('palette_item_${NodeTypeId.command}'),
     );
+    await tester.ensureVisible(commandItem);
+    await tester.tap(commandItem);
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.editorUnsavedBadge), findsOneWidget);
@@ -207,9 +221,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // Add a node from palette (automatically selected).
-    await tester.tap(
-      find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+    final commandItem = find.byKey(
+      const Key('palette_item_${NodeTypeId.command}'),
     );
+    await tester.ensureVisible(commandItem);
+    await tester.tap(commandItem);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('canvas_node_node_1')), findsOneWidget);
 
@@ -255,13 +271,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Add two nodes: node_1 at (120, 120) and node_2 at (380, 120).
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+      final commandItem = find.byKey(
+        const Key('palette_item_${NodeTypeId.command}'),
       );
+      await tester.ensureVisible(commandItem);
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
-      );
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
 
       final container = ProviderScope.containerOf(
@@ -363,13 +379,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Add 2 nodes without connecting them -> node_2 is unreachable warning.
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+      final commandItem = find.byKey(
+        const Key('palette_item_${NodeTypeId.command}'),
       );
+      await tester.ensureVisible(commandItem);
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
-      );
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
 
       // Select node_1 first so node_2 is not selected.
@@ -419,9 +435,11 @@ void main() {
         tester.element(find.byType(WorkflowEditorPage)),
       )!;
 
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+      final commandItem = find.byKey(
+        const Key('palette_item_${NodeTypeId.command}'),
       );
+      await tester.ensureVisible(commandItem);
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
 
       // 1. Tap Overview in side rail while dirty -> HiveDialog appears;
@@ -479,9 +497,11 @@ void main() {
         tester.element(find.byType(WorkflowEditorPage)),
       )!;
 
-      await tester.tap(
-        find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+      final commandItem = find.byKey(
+        const Key('palette_item_${NodeTypeId.command}'),
       );
+      await tester.ensureVisible(commandItem);
+      await tester.tap(commandItem);
       await tester.pumpAndSettle();
 
       repo.saveOverride = const FailureResult(
@@ -528,9 +548,11 @@ void main() {
       tester.element(find.byType(WorkflowEditorPage)),
     )!;
 
-    await tester.tap(
-      find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+    final commandItem = find.byKey(
+      const Key('palette_item_${NodeTypeId.command}'),
     );
+    await tester.ensureVisible(commandItem);
+    await tester.tap(commandItem);
     await tester.pumpAndSettle();
 
     repo.saveOverride = const FailureResult(
@@ -645,9 +667,11 @@ void main() {
         expect(save.right, moreOrLessEquals(toolbar.right - spacing.space3));
         expect(save.center.dy, moreOrLessEquals(toolbar.center.dy));
 
-        await tester.tap(
-          find.byKey(const Key('palette_item_${NodeTypeId.command}')),
+        final commandItem = find.byKey(
+          const Key('palette_item_${NodeTypeId.command}'),
         );
+        await tester.ensureVisible(commandItem);
+        await tester.tap(commandItem);
         await tester.pumpAndSettle();
 
         final dirtyToolbar = tester.getRect(
@@ -667,7 +691,7 @@ void main() {
 
   testWidgets('narrow toolbar ellipsizes long name and keeps Save visible with '
       'save-failure badge', (tester) async {
-    tester.view.physicalSize = const Size(900, 800);
+    tester.view.physicalSize = const Size(960, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -721,6 +745,103 @@ void main() {
     expect(
       nameRect.width,
       lessThanOrEqualTo((toolbar.width - 2 * spacing.space3) / 2 + 0.01),
+    );
+  });
+
+  group('WorkflowEditorPage shell wireframe layout', () {
+    testWidgets('loading state wraps in HivePage without surface1 panel', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final gate = Completer<void>();
+      final repo = _FakeWorkflowRepository()..getGate = gate;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: _buildEditorHost(),
+        ),
+      );
+      await tester.pump();
+
+      expectNoPagePanel(tester, find.byType(HiveSpinner));
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('error state wraps in HivePage without surface1 panel', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeWorkflowRepository()
+        ..getOverride = const FailureResult(NetworkFailure('offline'));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: _buildEditorHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expectNoPagePanel(tester, find.byType(HiveEmptyState));
+    });
+
+    testWidgets(
+      'success state keeps surface1 on toolbar and canvas inside HivePage',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              workflowRepositoryProvider.overrideWithValue(
+                _FakeWorkflowRepository(),
+              ),
+            ],
+            child: _buildEditorHost(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final pageFinder = find.byType(HivePage);
+        expect(pageFinder, findsOneWidget);
+        final pageElement = tester.element(pageFinder);
+        final colors = pageElement.hiveColors;
+        final spacing = pageElement.hiveSpacing;
+
+        final toolbarFinder = find.byKey(const Key('editor_toolbar'));
+        expect(
+          tester.getTopLeft(toolbarFinder) - tester.getTopLeft(pageFinder),
+          Offset(spacing.space3, spacing.space3),
+        );
+
+        final toolbarBox = tester.widget<DecoratedBox>(toolbarFinder);
+        final toolbarDecoration = toolbarBox.decoration as BoxDecoration;
+        expect(toolbarDecoration.color, colors.surface1);
+
+        final canvasAncestors = find.descendant(
+          of: pageFinder,
+          matching: find.ancestor(
+            of: find.byType(DragTarget<String>),
+            matching: find.byType(DecoratedBox),
+          ),
+        );
+        final hasSurface1Canvas = tester
+            .widgetList<DecoratedBox>(canvasAncestors)
+            .any(
+              (box) =>
+                  box.decoration is BoxDecoration &&
+                  (box.decoration as BoxDecoration).color == colors.surface1,
+            );
+        expect(hasSurface1Canvas, isTrue);
+      },
     );
   });
 }

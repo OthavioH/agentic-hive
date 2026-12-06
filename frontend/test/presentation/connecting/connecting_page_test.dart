@@ -342,5 +342,15 @@ void main() {
       await tester.pump(tick);
       expect(find.text(l10n.connectingNextRetryIn(0)), findsOneWidget);
     });
+
+    testWidgets('does not wrap in HivePage', (tester) async {
+      final fake = _FakeBackendClient();
+      await tester.pumpWidget(
+        ProviderScope(overrides: _baseOverrides(fake), child: _buildTestApp()),
+      );
+      await tester.pump();
+
+      expect(find.byType(HivePage), findsNothing);
+    });
   });
 }

@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
 import 'fake_pause_repository.dart';
 
 final class _FakePeriodicTimer implements Timer {
@@ -699,4 +700,13 @@ void main() {
       expect(find.text('Blue-Green migration'), findsOneWidget);
     },
   );
+
+  testWidgets('PausesPage wraps in HivePage with space3 inset', (tester) async {
+    configureDesktop(tester);
+    final repo = FakePauseRepository();
+    await pumpPausesPage(tester, repo);
+    await tester.pumpAndSettle();
+
+    expectHivePageInset(tester, find.byType(HivePageHeader));
+  });
 }
