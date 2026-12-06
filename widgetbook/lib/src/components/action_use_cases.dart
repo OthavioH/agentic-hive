@@ -545,6 +545,22 @@ WidgetbookComponent railItemComponent() {
                 ),
               ),
             ),
+      WidgetbookUseCase(
+        name: 'Expanded · Long label · Badge 99+',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 4,
+            child: const HiveRailItem(
+              icon: HiveIcons.pauses,
+              label: 'Pauses waiting for a human answer across every workflow',
+              semanticLabel: 'Pauses, 128 pending',
+              badgeCount: 128,
+              expanded: true,
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
     ],
   );
 }
@@ -557,6 +573,10 @@ const List<HiveRailDestination> railDestinations = <HiveRailDestination>[
   HiveRailDestination(icon: HiveIcons.pauses, label: 'Pauses'),
   HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
   HiveRailDestination(icon: HiveIcons.harnesses, label: 'Harnesses'),
+];
+
+/// Footer destinations pinned below the rail hairline (Settings, index 6).
+const List<HiveRailDestination> railFooterDestinations = <HiveRailDestination>[
   HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
 ];
 
@@ -574,7 +594,30 @@ const List<HiveRailDestination> railDestinationsWithBadge =
       ),
       HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
       HiveRailDestination(icon: HiveIcons.harnesses, label: 'Harnesses'),
-      HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
+    ];
+
+/// [railDestinations] with an overlong Harnesses label for truncation checks.
+const List<HiveRailDestination> railDestinationsWithLongLabels =
+    <HiveRailDestination>[
+      HiveRailDestination(icon: HiveIcons.overview, label: 'Overview'),
+      HiveRailDestination(icon: HiveIcons.workflows, label: 'Workflows'),
+      HiveRailDestination(icon: HiveIcons.runs, label: 'Runs'),
+      HiveRailDestination(icon: HiveIcons.pauses, label: 'Pauses'),
+      HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
+      HiveRailDestination(
+        icon: HiveIcons.harnesses,
+        label: 'Harnesses and every configured command-line harness',
+      ),
+    ];
+
+/// [railFooterDestinations] with an overlong Settings label for truncation
+/// checks.
+const List<HiveRailDestination> railFooterDestinationsWithLongLabel =
+    <HiveRailDestination>[
+      HiveRailDestination(
+        icon: HiveIcons.settings,
+        label: 'Settings and application preferences',
+      ),
     ];
 
 /// `HiveSideRail`: collapsed, expanded and an interactive shell.
@@ -583,6 +626,8 @@ WidgetbookComponent sideRailComponent() {
     BuildContext context, {
     required bool expanded,
     List<HiveRailDestination> destinations = railDestinations,
+    List<HiveRailDestination> footerDestinations = railFooterDestinations,
+    int selectedIndex = 1,
     HiveRailSection? section,
   }) {
     return Padding(
@@ -591,7 +636,8 @@ WidgetbookComponent sideRailComponent() {
         height: context.hiveSpacing.space8 * 10,
         child: HiveSideRail(
           destinations: destinations,
-          selectedIndex: 1,
+          footerDestinations: footerDestinations,
+          selectedIndex: selectedIndex,
           onSelected: (_) {},
           initiallyExpanded: expanded,
           markLabel: 'Agentic Hive',
@@ -666,24 +712,61 @@ WidgetbookComponent sideRailComponent() {
         ),
       ),
       WidgetbookUseCase(
-        name: 'Collapsed · Pauses badge',
+        name: 'Collapsed · Badges 3 and 99+',
         builder: (context) => Align(
           alignment: Alignment.centerLeft,
           child: rail(
             context,
             expanded: false,
             destinations: railDestinationsWithBadge,
+            section: staticSection(badgeCount: 128),
           ),
         ),
       ),
       WidgetbookUseCase(
-        name: 'Expanded · Pauses badge',
+        name: 'Expanded · Badges 3 and 99+',
         builder: (context) => Align(
           alignment: Alignment.centerLeft,
           child: rail(
             context,
             expanded: true,
             destinations: railDestinationsWithBadge,
+            section: staticSection(badgeCount: 128),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Footer active',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: false,
+            selectedIndex: railDestinations.length,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Expanded · Footer active',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            selectedIndex: railDestinations.length,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Expanded · Long labels',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            destinations: railDestinationsWithLongLabels,
+            footerDestinations: railFooterDestinationsWithLongLabel,
+            section: staticSection(),
           ),
         ),
       ),
@@ -861,7 +944,10 @@ class _RailShellState extends State<_RailShell> {
   @override
   Widget build(BuildContext context) {
     final spacing = context.hiveSpacing;
-    final destination = railDestinations[_selected];
+    final destination = <HiveRailDestination>[
+      ...railDestinations,
+      ...railFooterDestinations,
+    ][_selected];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -869,6 +955,7 @@ class _RailShellState extends State<_RailShell> {
           padding: EdgeInsets.all(spacing.space2),
           child: HiveSideRail(
             destinations: railDestinations,
+            footerDestinations: railFooterDestinations,
             selectedIndex: _selected,
             onSelected: (i) => setState(() => _selected = i),
             markLabel: 'Agentic Hive',
@@ -937,6 +1024,7 @@ class _RailSectionShowcaseState extends State<_RailSectionShowcase> {
               ),
               HiveRailDestination(icon: HiveIcons.runs, label: 'Runs'),
             ],
+            footerDestinations: railFooterDestinations,
             selectedIndex: _selected,
             onSelected: (i) => setState(() => _selected = i),
             markLabel: 'Agentic Hive',
