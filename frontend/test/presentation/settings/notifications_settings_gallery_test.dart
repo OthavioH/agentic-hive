@@ -20,23 +20,37 @@ import 'package:path/path.dart' as p;
 
 const String _captureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
 
-const _switchKey = ValueKey<String>('settings_usage_notifications_switch');
+const _allSwitchKeys = <String>[
+  'settings_usage_notifications_switch',
+  'settings_run_succeeded_notifications_switch',
+  'settings_run_failed_notifications_switch',
+  'settings_human_asked_notifications_switch',
+  'settings_permission_requested_notifications_switch',
+];
+const _runFailedSwitchKey = ValueKey<String>(
+  'settings_run_failed_notifications_switch',
+);
+const _permissionRequestedSwitchKey = ValueKey<String>(
+  'settings_permission_requested_notifications_switch',
+);
 const _saveKey = ValueKey<String>('settings_save_button');
 const _boundaryKey = ValueKey<String>('gallery_boundary');
 
-enum _State { on, off, saving }
+enum _State {
+  allOn('all-on'),
+  mixedOff('mixed-off'),
+  saving('saving');
+
+  new(this.slug);
+  final String slug;
+}
 
 final class _SettingsRepo implements SettingsRepository {
-  new(this.cell);
-
-  final _State cell;
-
   @override
-  Future<Result<AppSettings>> getSettings() async => Success(
+  Future<Result<AppSettings>> getSettings() async => const Success(
     AppSettings(
       effectiveAgentsDir: '/home/user/.agents/agents',
       defaultAgentsDir: '/home/user/.agents/agents',
-      usageNotifications: cell != _State.off,
     ),
   );
 
@@ -134,8 +148,8 @@ void main() {
           '${size.width.toInt()}x${size.height.toInt()}_${theme.key}';
 
       for (final cell in _State.values) {
-        if (textScale > 1 && cell != _State.on) continue;
-        final name = 'settings-usage-notifications-${cell.name}$suffix';
+        if (textScale > 1 && cell != _State.allOn) continue;
+        final name = 'settings-notifications-${cell.slug}$suffix';
 
         testWidgets('gallery cell $name', (tester) async {
           tester.view
@@ -147,9 +161,7 @@ void main() {
             ProviderScope(
               retry: (_, _) => null,
               overrides: [
-                settingsRepositoryProvider.overrideWithValue(
-                  _SettingsRepo(cell),
-                ),
+                settingsRepositoryProvider.overrideWithValue(_SettingsRepo()),
                 themePreferenceStoreProvider.overrideWithValue(_ThemeStore()),
               ],
               child: _app(
@@ -161,23 +173,47 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await tester.ensureVisible(find.byKey(_switchKey));
-          await tester.pumpAndSettle();
-
-          if (cell == _State.saving) {
+          if (cell == _State.mixedOff || cell == _State.saving) {
+            await tester.ensureVisible(find.byKey(_runFailedSwitchKey));
             await tester.tap(
               find.descendant(
-                of: find.byKey(_switchKey),
+                of: find.byKey(_runFailedSwitchKey),
                 matching: find.byType(HiveInteraction),
               ),
             );
             await tester.pumpAndSettle();
+            await tester.ensureVisible(
+              find.byKey(_permissionRequestedSwitchKey),
+            );
+            await tester.tap(
+              find.descendant(
+                of: find.byKey(_permissionRequestedSwitchKey),
+                matching: find.byType(HiveInteraction),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              tester.widget<HiveButton>(find.byKey(_saveKey)).onPressed,
+              isNotNull,
+            );
+          }
+
+          await tester.ensureVisible(find.byKey(_permissionRequestedSwitchKey));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Notifications'));
+          await tester.pumpAndSettle();
+
+          if (cell == _State.saving) {
             await tester.tap(find.byKey(_saveKey));
             await tester.pump();
-            expect(
-              tester.widget<HiveSwitch>(find.byKey(_switchKey)).onChanged,
-              isNull,
-            );
+            for (final key in _allSwitchKeys) {
+              expect(
+                tester
+                    .widget<HiveSwitch>(find.byKey(ValueKey<String>(key)))
+                    .onChanged,
+                isNull,
+              );
+            }
           }
 
           await _capture(tester, name);

@@ -17,6 +17,10 @@ sealed class AppSettings with _$AppSettings {
     @Default(<HarnessId, String>{}) Map<HarnessId, String> harnessOverrides,
     @Default(true) bool autoInstallSkills,
     @Default(true) bool usageNotifications,
+    @Default(true) bool runSucceededNotifications,
+    @Default(true) bool runFailedNotifications,
+    @Default(true) bool humanAskedNotifications,
+    @Default(true) bool permissionRequestedNotifications,
   }) = _AppSettings;
 
   /// Decodes an [AppSettings] object; throws a [FormatException] on a bad

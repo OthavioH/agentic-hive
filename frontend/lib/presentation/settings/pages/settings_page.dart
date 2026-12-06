@@ -234,6 +234,14 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _NotificationsSection(
                 state: state,
                 onUsageNotificationsChanged: controller.setUsageNotifications,
+                onRunSucceededNotificationsChanged:
+                    controller.setRunSucceededNotifications,
+                onRunFailedNotificationsChanged:
+                    controller.setRunFailedNotifications,
+                onHumanAskedNotificationsChanged:
+                    controller.setHumanAskedNotifications,
+                onPermissionRequestedNotificationsChanged:
+                    controller.setPermissionRequestedNotifications,
               ),
               SizedBox(height: spacing.space3),
               _PermissionsSection(
@@ -619,22 +627,85 @@ class _SkillsSection extends StatelessWidget {
 }
 
 class _NotificationsSection extends StatelessWidget {
-  const new({required this.state, required this.onUsageNotificationsChanged});
+  const new({
+    required this.state,
+    required this.onUsageNotificationsChanged,
+    required this.onRunSucceededNotificationsChanged,
+    required this.onRunFailedNotificationsChanged,
+    required this.onHumanAskedNotificationsChanged,
+    required this.onPermissionRequestedNotificationsChanged,
+  });
 
   final SettingsState state;
   final ValueChanged<bool> onUsageNotificationsChanged;
+  final ValueChanged<bool> onRunSucceededNotificationsChanged;
+  final ValueChanged<bool> onRunFailedNotificationsChanged;
+  final ValueChanged<bool> onHumanAskedNotificationsChanged;
+  final ValueChanged<bool> onPermissionRequestedNotificationsChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
 
     return HiveCard(
-      child: HiveSwitch(
-        key: const ValueKey<String>('settings_usage_notifications_switch'),
-        label: l10n.settingsUsageNotificationsLabel,
-        helperText: l10n.settingsUsageNotificationsHelp,
-        value: state.usageNotificationsDraft,
-        onChanged: state.isSaving ? null : onUsageNotificationsChanged,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _SectionHeader(title: l10n.settingsSectionNotifications),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>('settings_usage_notifications_switch'),
+            label: l10n.settingsUsageNotificationsLabel,
+            helperText: l10n.settingsUsageNotificationsHelp,
+            value: state.usageNotificationsDraft,
+            onChanged: state.isSaving ? null : onUsageNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_run_succeeded_notifications_switch',
+            ),
+            label: l10n.settingsRunSucceededNotificationsLabel,
+            helperText: l10n.settingsRunSucceededNotificationsHelp,
+            value: state.runSucceededNotificationsDraft,
+            onChanged: state.isSaving
+                ? null
+                : onRunSucceededNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_run_failed_notifications_switch',
+            ),
+            label: l10n.settingsRunFailedNotificationsLabel,
+            helperText: l10n.settingsRunFailedNotificationsHelp,
+            value: state.runFailedNotificationsDraft,
+            onChanged: state.isSaving ? null : onRunFailedNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_human_asked_notifications_switch',
+            ),
+            label: l10n.settingsHumanAskedNotificationsLabel,
+            helperText: l10n.settingsHumanAskedNotificationsHelp,
+            value: state.humanAskedNotificationsDraft,
+            onChanged: state.isSaving ? null : onHumanAskedNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_permission_requested_notifications_switch',
+            ),
+            label: l10n.settingsPermissionRequestedNotificationsLabel,
+            helperText: l10n.settingsPermissionRequestedNotificationsHelp,
+            value: state.permissionRequestedNotificationsDraft,
+            onChanged: state.isSaving
+                ? null
+                : onPermissionRequestedNotificationsChanged,
+          ),
+        ],
       ),
     );
   }
