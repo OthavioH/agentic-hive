@@ -332,6 +332,283 @@ void main() {
 
       await expectLater(result, throwsA(isA<AcpRpcError>()));
     });
+
+    test('initialize exposes typed capabilities', () async {
+      final result = client.initialize(clientName: 'n', clientVersion: '1');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'protocolVersion': 1,
+        'agentCapabilities': {
+          'loadSession': true,
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+          'promptCapabilities': {'image': true, 'embeddedContext': true},
+        },
+      });
+
+      final parsed = await result;
+      expect(parsed.capabilities.loadSession, isTrue);
+      expect(parsed.capabilities.resumeSession, isTrue);
+      expect(parsed.capabilities.promptImage, isTrue);
+      expect(parsed.capabilities.promptEmbeddedContext, isTrue);
+    });
+
+    test(
+      'initialize with empty agentCapabilities gives all-false capabilities',
+      () async {
+        final result1 = client.initialize(clientName: 'n', clientVersion: '1');
+        final request1 = await pipe.nextMessage();
+        pipe.reply(request1['id']! as int, {
+          'protocolVersion': 1,
+          'agentCapabilities': <String, Object?>{},
+        });
+        final parsed1 = await result1;
+        expect(parsed1.capabilities.loadSession, isFalse);
+        expect(parsed1.capabilities.resumeSession, isFalse);
+        expect(parsed1.capabilities.promptImage, isFalse);
+        expect(parsed1.capabilities.promptEmbeddedContext, isFalse);
+
+        final result2 = client.initialize(clientName: 'n', clientVersion: '1');
+        final request2 = await pipe.nextMessage();
+        pipe.reply(request2['id']! as int, {'protocolVersion': 1});
+        final parsed2 = await result2;
+        expect(parsed2.capabilities.loadSession, isFalse);
+        expect(parsed2.capabilities.resumeSession, isFalse);
+        expect(parsed2.capabilities.promptImage, isFalse);
+        expect(parsed2.capabilities.promptEmbeddedContext, isFalse);
+      },
+    );
+
+    test('partial / wrong-typed capabilities are false', () async {
+      final result1 = client.initialize(clientName: 'n', clientVersion: '1');
+      final request1 = await pipe.nextMessage();
+      pipe.reply(request1['id']! as int, {
+        'protocolVersion': 1,
+        'agentCapabilities': {
+          'loadSession': 'yes',
+          'sessionCapabilities': {'resume': null},
+          'promptCapabilities': {'image': true},
+        },
+      });
+      final parsed1 = await result1;
+      expect(parsed1.capabilities.loadSession, isFalse);
+      expect(parsed1.capabilities.resumeSession, isFalse);
+      expect(parsed1.capabilities.promptImage, isTrue);
+      expect(parsed1.capabilities.promptEmbeddedContext, isFalse);
+
+      final result2 = client.initialize(clientName: 'n', clientVersion: '1');
+      final request2 = await pipe.nextMessage();
+      pipe.reply(request2['id']! as int, {
+        'protocolVersion': 1,
+        'agentCapabilities': {'promptCapabilities': 'x'},
+      });
+      final parsed2 = await result2;
+      expect(parsed2.capabilities.promptImage, isFalse);
+      expect(parsed2.capabilities.promptEmbeddedContext, isFalse);
+    });
+
+    test('resumeSession sends session/resume with sessionId, cwd, mcpServers, dirs', () async {
+      final result = client.resumeSession(
+        sessionId: 's-old',
+        cwd: '/work',
+        mcpServers: const [
+          AcpStdioMcpServer(name: 'hive', command: 'hive-mcp'),
+        ],
+        additionalDirectories: const ['/extra'],
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['method'], 'session/resume');
+      expect(request['params'], {
+        'sessionId': 's-old',
+        'cwd': '/work',
+        'mcpServers': [
+          {
+            'name': 'hive',
+            'command': 'hive-mcp',
+            'args': <String>[],
+            'env': <Object?>[],
+          },
+        ],
+        'additionalDirectories': ['/extra'],
+      });
+      pipe.reply(request['id']! as int, {
+        'configOptions': [
+          {'id': 'model', 'name': 'Model'},
+        ],
+      });
+
+      final resumed = await result;
+      expect(resumed.sessionId, 's-old');
+      expect(resumed.configOptions.map((o) => o.id), ['model']);
+    });
+
+    test('loadSession sends session/load and omits additionalDirectories when empty', () async {
+      final result = client.loadSession(sessionId: 's-old', cwd: '/work');
+
+      final request = await pipe.nextMessage();
+      expect(request['method'], 'session/load');
+      expect(request['params'], {
+        'sessionId': 's-old',
+        'cwd': '/work',
+        'mcpServers': <Object?>[],
+      });
+      pipe.reply(request['id']! as int, {
+        'configOptions': [
+          {'id': 'mode', 'name': 'Mode'},
+        ],
+      });
+
+      final loaded = await result;
+      expect(loaded.sessionId, 's-old');
+      expect(loaded.configOptions.map((o) => o.id), ['mode']);
+    });
+
+    test('resumeSession error reply is AcpRpcError', () async {
+      final result = client.resumeSession(sessionId: 's-old', cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.replyError(request['id']! as int, -32601, 'Method not found');
+
+      await expectLater(
+        result,
+        throwsA(isA<AcpRpcError>().having((e) => e.code, 'code', -32601)),
+      );
+    });
+
+    test('loadSession non-map result is AcpRpcError', () async {
+      final result = client.loadSession(sessionId: 's-old', cwd: '/work');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, 'oops');
+
+      await expectLater(
+        result,
+        throwsA(
+          isA<AcpRpcError>().having(
+            (e) => e.message,
+            'message',
+            'Malformed session/load response',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'loadSession forwards history session/update notifications on updates',
+      () async {
+        final updates = <AcpSessionUpdate>[];
+        final subscription = client.updates.listen(updates.add);
+
+        final result = client.loadSession(sessionId: 's-old', cwd: '/work');
+        final request = await pipe.nextMessage();
+        pipe
+          ..notify('session/update', {
+            'sessionId': 's-old',
+            'update': {
+              'sessionUpdate': 'agent_message_chunk',
+              'content': {'type': 'text', 'text': 'history'},
+            },
+          })
+          ..reply(request['id']! as int, <String, Object?>{});
+
+        await result;
+        await Future<void>.delayed(Duration.zero);
+        expect(updates.single, isA<AcpMessageChunk>());
+        expect((updates.single as AcpMessageChunk).text, 'history');
+        await subscription.cancel();
+      },
+    );
+
+    test('prompt sends text then content blocks', () async {
+      final result = client.prompt(
+        sessionId: 's1',
+        text: 'look',
+        content: const [
+          AcpImageBlock(data: 'aGk=', mimeType: 'image/png'),
+          AcpTextResourceBlock(
+            uri: 'file:///a.txt',
+            text: 'hi',
+            mimeType: 'text/plain',
+          ),
+          AcpBlobResourceBlock(
+            uri: 'file:///a.pdf',
+            blob: 'JVBE',
+            mimeType: 'application/pdf',
+          ),
+        ],
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['params'], {
+        'sessionId': 's1',
+        'prompt': [
+          {'type': 'text', 'text': 'look'},
+          {'type': 'image', 'data': 'aGk=', 'mimeType': 'image/png'},
+          {
+            'type': 'resource',
+            'resource': {
+              'uri': 'file:///a.txt',
+              'text': 'hi',
+              'mimeType': 'text/plain',
+            },
+          },
+          {
+            'type': 'resource',
+            'resource': {
+              'uri': 'file:///a.pdf',
+              'blob': 'JVBE',
+              'mimeType': 'application/pdf',
+            },
+          },
+        ],
+      });
+      pipe.reply(request['id']! as int, {'stopReason': 'end_turn'});
+      await result;
+    });
+
+    test('prompt with only content blocks has no text block', () async {
+      final result = client.prompt(
+        sessionId: 's1',
+        content: const [
+          AcpImageBlock(
+            data: 'aGk=',
+            mimeType: 'image/png',
+            uri: 'file:///img.png',
+          ),
+          AcpTextBlock('after'),
+        ],
+      );
+
+      final request = await pipe.nextMessage();
+      expect(request['params'], {
+        'sessionId': 's1',
+        'prompt': [
+          {
+            'type': 'image',
+            'data': 'aGk=',
+            'mimeType': 'image/png',
+            'uri': 'file:///img.png',
+          },
+          {'type': 'text', 'text': 'after'},
+        ],
+      });
+      pipe.reply(request['id']! as int, {'stopReason': 'end_turn'});
+      await result;
+    });
+
+    test('prompt with neither text nor content throws ArgumentError and writes '
+        'nothing', () async {
+      expect(() => client.prompt(sessionId: 's1'), throwsArgumentError);
+
+      final valid = client.prompt(sessionId: 's1', text: 'after');
+      final request = await pipe.nextMessage();
+      expect(request['params'], {
+        'sessionId': 's1',
+        'prompt': [
+          {'type': 'text', 'text': 'after'},
+        ],
+      });
+      pipe.reply(request['id']! as int, {'stopReason': 'end_turn'});
+      await valid;
+    });
   });
 
   group('session/update', () {
@@ -476,6 +753,116 @@ void main() {
         'content': {'type': 'text', 'text': 'me'},
       });
       expect(update, isA<AcpUnknownUpdate>());
+    });
+
+    test('tool_call parses content, diff, terminal and locations', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 't1',
+        'content': [
+          {
+            'type': 'content',
+            'content': {'type': 'text', 'text': 'out'},
+          },
+          {'type': 'diff', 'path': '/a.dart', 'oldText': 'x', 'newText': 'y'},
+          {'type': 'diff', 'path': '/new.dart', 'newText': 'z'},
+          {'type': 'terminal', 'terminalId': 'term1'},
+          {'type': 'weird'},
+        ],
+        'locations': [
+          {'path': '/a.dart', 'line': 3},
+          {'path': '/b.dart'},
+        ],
+      });
+
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.content, hasLength(5));
+      expect(tool.content![0], isA<AcpToolCallContentBlock>());
+      expect((tool.content![0] as AcpToolCallContentBlock).text, 'out');
+      final diff1 = tool.content![1] as AcpToolCallDiff;
+      expect(diff1.path, '/a.dart');
+      expect(diff1.oldText, 'x');
+      expect(diff1.newText, 'y');
+      final diff2 = tool.content![2] as AcpToolCallDiff;
+      expect(diff2.path, '/new.dart');
+      expect(diff2.oldText, isNull);
+      expect(diff2.newText, 'z');
+      final term = tool.content![3] as AcpToolCallTerminal;
+      expect(term.terminalId, 'term1');
+      expect(tool.content![4], isA<AcpToolCallUnknownContent>());
+
+      expect(tool.locations, hasLength(2));
+      expect(tool.locations![0].path, '/a.dart');
+      expect(tool.locations![0].line, 3);
+      expect(tool.locations![1].path, '/b.dart');
+      expect(tool.locations![1].line, isNull);
+    });
+
+    test('tool_call_update without content/locations has null content and locations', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 't1',
+        'status': 'completed',
+      });
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.content, isNull);
+      expect(tool.locations, isNull);
+    });
+
+    test('tool_call_update with content: [] has an empty list', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 't1',
+        'content': <Object?>[],
+      });
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.content, isEmpty);
+      expect(tool.locations, isNull);
+    });
+
+    test('malformed content and location entries are skipped', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 't1',
+        'content': [
+          'str',
+          {'type': 'diff'},
+          {'type': 'diff', 'path': '/p', 'newText': 'n'},
+        ],
+        'locations': [
+          {'line': 1},
+          5,
+          {'path': '/ok'},
+        ],
+      });
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.content, hasLength(1));
+      expect((tool.content!.single as AcpToolCallDiff).path, '/p');
+      expect(tool.locations, hasLength(1));
+      expect(tool.locations!.single.path, '/ok');
+    });
+
+    test('non-list content is null', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 't1',
+        'content': 'x',
+      });
+      final tool = update as AcpToolCallUpdate;
+      expect(tool.content, isNull);
+    });
+
+    test('plan with partial entries', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'plan',
+        'entries': [
+          {'content': 'Only content'},
+        ],
+      });
+      final plan = update as AcpPlanUpdate;
+      expect(plan.entries.single.content, 'Only content');
+      expect(plan.entries.single.priority, isNull);
+      expect(plan.entries.single.status, isNull);
     });
   });
 
