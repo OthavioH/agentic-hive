@@ -22,52 +22,52 @@ SemanticsNode#
        │   │   flags: isButton, hasEnabledState, isEnabled
        │   │   label: "Collapse navigation rail"
        │   │
+       │   ├─SemanticsNode#
+       │   │ │ flags: hasImplicitScrolling
+       │   │ │ scrollExtentMin: 0.0
+       │   │ │ scrollPosition: 0.0
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isSelected, isButton, hasEnabledState, isEnabled,
+       │   │ │     hasSelectedState
+       │   │ │   label: "Overview"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "Workflows"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "Runs"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "Pauses"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "Agents"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "Harnesses"
+       │   │ │
+       │   │ └─SemanticsNode#
+       │   │     actions: focus, tap
+       │   │     flags: isButton, hasEnabledState, isEnabled, isFocusable,
+       │   │       hasSelectedState
+       │   │     label: "Workspaces"
+       │   │
        │   └─SemanticsNode#
-       │     │ flags: hasImplicitScrolling
-       │     │ scrollExtentMin: 0.0
-       │     │ scrollPosition: 0.0
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isSelected, isButton, hasEnabledState, isEnabled,
-       │     │     hasSelectedState
-       │     │   label: "Overview"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Workflows"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Runs"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Pauses"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Agents"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Harnesses"
-       │     │
-       │     ├─SemanticsNode#
-       │     │   actions: tap
-       │     │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │     │   label: "Settings"
-       │     │
-       │     └─SemanticsNode#
-       │         actions: focus, tap
-       │         flags: isButton, hasEnabledState, isEnabled, isFocusable,
-       │           hasSelectedState
-       │         label: "Workspaces"
+       │       actions: tap
+       │       flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │       label: "Settings"
        │
        ├─SemanticsNode#
        │   label: "No workspace registered"
@@ -101,8 +101,8 @@ Runs
 Pauses
 Agents
 Harnesses
-Settings
 Workspaces
+Settings
 No workspace registered
 Workspaces
 Agentic Hive tools need an update for Claude Code, Codex.
