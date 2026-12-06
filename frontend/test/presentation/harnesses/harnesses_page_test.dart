@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
+
 final class _FakeHarnessRepository implements HarnessRepository {
   Completer<Result<List<HarnessInfo>>>? pendingGet;
   Completer<Result<List<HarnessInfo>>>? pendingRefreshAll;
@@ -608,5 +610,24 @@ void main() {
         );
       },
     );
+
+    testWidgets('wraps in HivePage with space3 inset', (tester) async {
+      await tester.binding.setSurfaceSize(desktopSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final repo = _FakeHarnessRepository()
+        ..getResult = Success(<HarnessInfo>[...allFiveStates]);
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [harnessRepositoryProvider.overrideWithValue(repo)],
+          child: _buildTestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expectHivePageInset(tester, find.byType(HivePageHeader));
+    });
   });
 }

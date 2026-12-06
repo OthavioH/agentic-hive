@@ -83,6 +83,7 @@ const Map<String, String> _useCases = <String, String>{
       'existing prompts and skills keep working, and reject calls that send '
       'both shapes.',
   'Meter · Danger': 'Weekly',
+  'HivePage': 'Nightly dependency audit',
 };
 
 void main() {

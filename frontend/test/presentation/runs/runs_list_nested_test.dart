@@ -547,5 +547,33 @@ void main() {
       expect(find.text('Failed'), findsWidgets);
       expect(find.text('Running'), findsWidgets);
     });
+
+    testWidgets('expanded parent and nested child cards use surface1', (
+      tester,
+    ) async {
+      final repo = _FakeRunRepository()
+        ..items.addAll(<RunSummary>[
+          _run(id: 'p1', status: RunStatus.running),
+          _run(
+            id: 'c1',
+            parentRunId: 'p1',
+            parentNodeId: 'fan',
+            startedAt: DateTime.utc(2026, 11, 21, 10, 1),
+          ),
+        ]);
+      await pumpRunsPage(tester, repo);
+
+      await tester.tap(find.byKey(const Key('run_children_toggle_p1')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HiveCard>(find.byKey(const Key('run_card_p1'))).surface,
+        HiveCardSurface.surface1,
+      );
+      expect(
+        tester.widget<HiveCard>(find.byKey(const Key('run_card_c1'))).surface,
+        HiveCardSurface.surface1,
+      );
+    });
   });
 }

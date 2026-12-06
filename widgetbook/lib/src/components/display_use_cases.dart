@@ -521,6 +521,59 @@ WidgetbookComponent hexMarkComponent() {
   );
 }
 
+/// `HivePage`: fixed header over a scrolling list of `surface1` cards.
+WidgetbookComponent pageComponent() {
+  const names = <String>[
+    'Release checklist',
+    'Nightly dependency audit',
+    'Spec to tickets',
+    'Code review',
+    'Goal Creation',
+    'Docs refresh',
+  ];
+  return WidgetbookComponent(
+    name: 'HivePage',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Fixed header · Scrolling list',
+        builder: (context) {
+          final spacing = context.hiveSpacing;
+          final typography = context.hiveTypography;
+          return HivePage(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const HivePageHeader(
+                  title: 'Workflows',
+                  subtitle: 'Reusable graphs of agents and steps.',
+                  actions: <Widget>[
+                    HiveButton(
+                      label: 'New workflow',
+                      icon: HiveIcons.add,
+                      onPressed: _noop,
+                    ),
+                  ],
+                ),
+                SizedBox(height: spacing.space3),
+                Expanded(
+                  child: ListView.separated(
+                    itemCount: names.length,
+                    separatorBuilder: (_, _) =>
+                        SizedBox(height: spacing.space2),
+                    itemBuilder: (_, i) => HiveCard(
+                      child: Text(names[i], style: typography.labelLarge),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ],
+  );
+}
+
 /// `HivePageHeader`: title, subtitle, actions, long title.
 WidgetbookComponent pageHeaderComponent() {
   Widget frame(BuildContext context, Widget child) => Padding(

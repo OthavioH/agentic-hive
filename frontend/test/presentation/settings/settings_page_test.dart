@@ -17,6 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
+
 final class _FakeSettingsRepository implements SettingsRepository {
   Result<AppSettings> getResult = const Success(
     AppSettings(
@@ -979,6 +981,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+    });
+
+    testWidgets('wraps in HivePage with space3 inset', (tester) async {
+      await pumpPage(tester);
+      expectHivePageInset(tester, find.byType(HivePageHeader));
     });
   });
 }

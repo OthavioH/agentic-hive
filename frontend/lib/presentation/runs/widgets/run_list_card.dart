@@ -57,7 +57,6 @@ class RunListCard extends StatelessWidget {
       padding: EdgeInsets.only(left: indented ? spacing.space8 : 0),
       child: HiveCard(
         key: Key('run_card_${run.id}'),
-        surface: HiveCardSurface.surface2,
         semanticLabel: '${run.workflowName} - $statusLabel',
         onPressed: onOpen,
         child: Row(

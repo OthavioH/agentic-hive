@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
 import '../pauses/fake_pause_repository.dart';
 import 'fake_overview_repository.dart';
 import 'fake_usage_limits_repository.dart';
@@ -1044,10 +1045,7 @@ void main() {
         final metrics = tester.getRect(find.byType(OverviewMetricsSection));
         final empty = tester.getRect(find.byType(HiveEmptyState));
         final scrollView = find.byType(SingleChildScrollView);
-        final space4 = Theme.of(tester.element(scrollView))
-            .extension<HiveSpacing>()!
-            .space4;
-        final contentWidth = tester.getSize(scrollView).width - 2 * space4;
+        final contentWidth = tester.getSize(scrollView).width;
 
         expect(metrics.width, contentWidth);
         expect(empty.width, contentWidth);
@@ -1106,10 +1104,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final scrollView = find.byType(SingleChildScrollView);
-        final space4 = Theme.of(tester.element(scrollView))
-            .extension<HiveSpacing>()!
-            .space4;
-        final contentWidth = tester.getSize(scrollView).width - 2 * space4;
+        final contentWidth = tester.getSize(scrollView).width;
         final metrics = tester.getRect(find.byType(OverviewMetricsSection));
         final rightSection = tester.getRect(
           find.byType(variant.rightSectionType),
@@ -1297,6 +1292,31 @@ void main() {
       expect(find.text('Usage limits'), findsNothing);
     },
   );
+
+  testWidgets(
+    'OverviewPage wraps in HivePage with single space3 inset (no double pad)',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository();
+      final pauseRepo = FakePauseRepository();
+      await pumpOverviewPage(tester, overviewRepo, pauseRepo);
+      await tester.pumpAndSettle();
+
+      expectHivePageInset(tester, find.byType(HivePageHeader));
+    },
+  );
+
+  testWidgets('OverviewPage renders without overflow at 800x700', (
+    tester,
+  ) async {
+    configureSize(tester, const Size(800, 700));
+    final overviewRepo = FakeOverviewRepository();
+    final pauseRepo = FakePauseRepository();
+    await pumpOverviewPage(tester, overviewRepo, pauseRepo);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final class _FakePeriodicTimer implements Timer {

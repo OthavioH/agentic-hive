@@ -268,22 +268,12 @@ class _WorkflowEditorPageState extends ConsumerState<WorkflowEditorPage>
     );
     final stateAsync = ref.watch(editorProvider);
 
-    return stateAsync.when(
-      loading: () => DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface1,
-          borderRadius: context.hiveRadii.panel,
-        ),
-        child: Center(
+    return HivePage(
+      child: stateAsync.when(
+        loading: () => Center(
           child: HiveSpinner(size: spacing.space4, color: colors.accent),
         ),
-      ),
-      error: (error, _) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface1,
-          borderRadius: context.hiveRadii.panel,
-        ),
-        child: HiveEmptyState(
+        error: (error, _) => HiveEmptyState(
           icon: HiveIcons.alert,
           title: l10n.editorLoadErrorTitle,
           message: WorkflowL10n.localizeError(l10n, error),
@@ -293,157 +283,158 @@ class _WorkflowEditorPageState extends ConsumerState<WorkflowEditorPage>
             onPressed: () => const WorkflowsRoute().go(context),
           ),
         ),
-      ),
-      data: (editorState) {
-        final controller = ref.read(editorProvider.notifier);
-        final errorCount = editorState.validation.issues
-            .where((i) => i.severity == WorkflowValidationSeverity.error)
-            .length;
-        final warningCount = editorState.validation.issues
-            .where((i) => i.severity == WorkflowValidationSeverity.warning)
-            .length;
+        data: (editorState) {
+          final controller = ref.read(editorProvider.notifier);
+          final errorCount = editorState.validation.issues
+              .where((i) => i.severity == WorkflowValidationSeverity.error)
+              .length;
+          final warningCount = editorState.validation.issues
+              .where((i) => i.severity == WorkflowValidationSeverity.warning)
+              .length;
 
-        final errorNodeIds = <String>{
-          for (final issue in editorState.validation.issues)
-            if (issue.severity == WorkflowValidationSeverity.error &&
-                issue.nodeId != null)
-              issue.nodeId!,
-        };
-        final warningNodeIds = <String>{
-          for (final issue in editorState.validation.issues)
-            if (issue.severity == WorkflowValidationSeverity.warning &&
-                issue.nodeId != null)
-              issue.nodeId!,
-        };
-        final errorEdgeIds = <String>{
-          for (final issue in editorState.validation.issues)
-            if (issue.severity == WorkflowValidationSeverity.error &&
-                issue.edgeId != null)
-              issue.edgeId!,
-        };
-        final warningEdgeIds = <String>{
-          for (final issue in editorState.validation.issues)
-            if (issue.severity == WorkflowValidationSeverity.warning &&
-                issue.edgeId != null)
-              issue.edgeId!,
-        };
+          final errorNodeIds = <String>{
+            for (final issue in editorState.validation.issues)
+              if (issue.severity == WorkflowValidationSeverity.error &&
+                  issue.nodeId != null)
+                issue.nodeId!,
+          };
+          final warningNodeIds = <String>{
+            for (final issue in editorState.validation.issues)
+              if (issue.severity == WorkflowValidationSeverity.warning &&
+                  issue.nodeId != null)
+                issue.nodeId!,
+          };
+          final errorEdgeIds = <String>{
+            for (final issue in editorState.validation.issues)
+              if (issue.severity == WorkflowValidationSeverity.error &&
+                  issue.edgeId != null)
+                issue.edgeId!,
+          };
+          final warningEdgeIds = <String>{
+            for (final issue in editorState.validation.issues)
+              if (issue.severity == WorkflowValidationSeverity.warning &&
+                  issue.edgeId != null)
+                issue.edgeId!,
+          };
 
-        return Shortcuts(
-          shortcuts: const <ShortcutActivator, Intent>{
-            SingleActivator(LogicalKeyboardKey.delete): _DeleteSelectedIntent(),
-            SingleActivator(LogicalKeyboardKey.backspace):
-                _DeleteSelectedIntent(),
-            SingleActivator(LogicalKeyboardKey.keyS, control: true):
-                _SaveWorkflowIntent(),
-          },
-          child: Actions(
-            actions: <Type, Action<Intent>>{
-              _DeleteSelectedIntent: _DeleteSelectedAction(
-                controller.deleteSelected,
-              ),
-              _SaveWorkflowIntent: CallbackAction<_SaveWorkflowIntent>(
-                onInvoke: (_) {
-                  unawaited(controller.save());
-                  return null;
-                },
-              ),
+          return Shortcuts(
+            shortcuts: const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.delete):
+                  _DeleteSelectedIntent(),
+              SingleActivator(LogicalKeyboardKey.backspace):
+                  _DeleteSelectedIntent(),
+              SingleActivator(LogicalKeyboardKey.keyS, control: true):
+                  _SaveWorkflowIntent(),
             },
-            child: Focus(
-              focusNode: _editorFocusNode,
-              autofocus: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  _buildToolbar(
-                    context: context,
-                    l10n: l10n,
-                    colors: colors,
-                    spacing: spacing,
-                    typography: typography,
-                    elevation: elevation,
-                    editorState: editorState,
-                    controller: controller,
-                    errorCount: errorCount,
-                    warningCount: warningCount,
-                  ),
-                  SizedBox(height: spacing.space2),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final palette = NodePalette(
-                          onInsertNode: (typeId) {
-                            _editorFocusNode.requestFocus();
-                            controller.addNode(
-                              typeId: typeId,
-                              defaultLabel: resolveNodeTypeLabel(
-                                context,
-                                l10n,
-                                typeId,
-                              ),
-                            );
-                          },
-                        );
-                        final canvas = _buildCanvas(
-                          context: context,
-                          l10n: l10n,
-                          colors: colors,
-                          spacing: spacing,
-                          typography: typography,
-                          elevation: elevation,
-                          editorState: editorState,
-                          controller: controller,
-                          errorNodeIds: errorNodeIds,
-                          warningNodeIds: warningNodeIds,
-                          errorEdgeIds: errorEdgeIds,
-                          warningEdgeIds: warningEdgeIds,
-                        );
-                        final inspector = WorkflowInspectorPanel(
-                          state: editorState,
-                          onUpdateMetadata: controller.updateWorkflowMetadata,
-                          onUpdateNodeLabel: controller.updateNodeLabel,
-                          onUpdateNodeConfig: controller.updateNodeConfig,
-                          onChangeNodeType: controller.changeNodeType,
-                          onToggleEntryNode: controller.setEntryNode,
-                          onDeleteNode: controller.deleteNode,
-                          onUpdateEdge: controller.updateEdge,
-                          onDeleteEdge: controller.deleteEdge,
-                          onFocusIssue: controller.focusIssue,
-                        );
+            child: Actions(
+              actions: <Type, Action<Intent>>{
+                _DeleteSelectedIntent: _DeleteSelectedAction(
+                  controller.deleteSelected,
+                ),
+                _SaveWorkflowIntent: CallbackAction<_SaveWorkflowIntent>(
+                  onInvoke: (_) {
+                    unawaited(controller.save());
+                    return null;
+                  },
+                ),
+              },
+              child: Focus(
+                focusNode: _editorFocusNode,
+                autofocus: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _buildToolbar(
+                      context: context,
+                      l10n: l10n,
+                      colors: colors,
+                      spacing: spacing,
+                      typography: typography,
+                      elevation: elevation,
+                      editorState: editorState,
+                      controller: controller,
+                      errorCount: errorCount,
+                      warningCount: warningCount,
+                    ),
+                    SizedBox(height: spacing.space2),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final palette = NodePalette(
+                            onInsertNode: (typeId) {
+                              _editorFocusNode.requestFocus();
+                              controller.addNode(
+                                typeId: typeId,
+                                defaultLabel: resolveNodeTypeLabel(
+                                  context,
+                                  l10n,
+                                  typeId,
+                                ),
+                              );
+                            },
+                          );
+                          final canvas = _buildCanvas(
+                            context: context,
+                            l10n: l10n,
+                            colors: colors,
+                            spacing: spacing,
+                            typography: typography,
+                            elevation: elevation,
+                            editorState: editorState,
+                            controller: controller,
+                            errorNodeIds: errorNodeIds,
+                            warningNodeIds: warningNodeIds,
+                            errorEdgeIds: errorEdgeIds,
+                            warningEdgeIds: warningEdgeIds,
+                          );
+                          final inspector = WorkflowInspectorPanel(
+                            state: editorState,
+                            onUpdateMetadata: controller.updateWorkflowMetadata,
+                            onUpdateNodeLabel: controller.updateNodeLabel,
+                            onUpdateNodeConfig: controller.updateNodeConfig,
+                            onChangeNodeType: controller.changeNodeType,
+                            onToggleEntryNode: controller.setEntryNode,
+                            onDeleteNode: controller.deleteNode,
+                            onUpdateEdge: controller.updateEdge,
+                            onDeleteEdge: controller.deleteEdge,
+                            onFocusIssue: controller.focusIssue,
+                          );
 
-                        final minDesktopWidth =
-                            spacing.space8 * 12 + spacing.space2 * 2;
-                        if (constraints.maxWidth < minDesktopWidth) {
+                          final minDesktopWidth =
+                              spacing.space8 * 12 + spacing.space2 * 2;
+                          if (constraints.maxWidth < minDesktopWidth) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Flexible(flex: 2, child: palette),
+                                SizedBox(width: spacing.space2),
+                                Expanded(flex: 3, child: canvas),
+                                SizedBox(width: spacing.space2),
+                                Flexible(flex: 3, child: inspector),
+                              ],
+                            );
+                          }
+
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              Flexible(flex: 2, child: palette),
+                              palette,
                               SizedBox(width: spacing.space2),
-                              Expanded(flex: 3, child: canvas),
+                              Expanded(child: canvas),
                               SizedBox(width: spacing.space2),
-                              Flexible(flex: 3, child: inspector),
+                              inspector,
                             ],
                           );
-                        }
-
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            palette,
-                            SizedBox(width: spacing.space2),
-                            Expanded(child: canvas),
-                            SizedBox(width: spacing.space2),
-                            inspector,
-                          ],
-                        );
-                      },
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
