@@ -21,21 +21,46 @@ import 'package:material_ui/material_ui.dart';
 import '../overview/fake_usage_limits_repository.dart';
 
 final class _FakeDesktopNotifier implements DesktopNotifier {
-  final List<({String title, String body, String openLabel})> shown =
-      <({String title, String body, String openLabel})>[];
-  final StreamController<void> activationsController =
-      StreamController<void>.broadcast();
+  final List<
+    ({
+      String title,
+      String body,
+      String openLabel,
+      bool silent,
+      NotificationTarget? target,
+    })
+  >
+  shown =
+      <
+        ({
+          String title,
+          String body,
+          String openLabel,
+          bool silent,
+          NotificationTarget? target,
+        })
+      >[];
+  final StreamController<NotificationTarget?> activationsController =
+      StreamController<NotificationTarget?>.broadcast();
 
   @override
-  Stream<void> get activations => activationsController.stream;
+  Stream<NotificationTarget?> get activations => activationsController.stream;
 
   @override
   Future<void> show({
     required String title,
     required String body,
     required String openLabel,
+    bool silent = false,
+    NotificationTarget? target,
   }) async {
-    shown.add((title: title, body: body, openLabel: openLabel));
+    shown.add((
+      title: title,
+      body: body,
+      openLabel: openLabel,
+      silent: silent,
+      target: target,
+    ));
   }
 
   @override
@@ -210,6 +235,8 @@ void main() {
     expect(notifier.shown.single.title, 'Claude Code usage at 93%');
     expect(notifier.shown.single.body, '5-hour limit, resets in 2 h');
     expect(notifier.shown.single.openLabel, 'Open Overview');
+    expect(notifier.shown.single.silent, isFalse);
+    expect(notifier.shown.single.target, const UsageLimitsNotificationTarget());
   });
 
   testWidgets('formats null resetsAt, >100% clamp, weekly, and resets soon', (
@@ -320,7 +347,7 @@ void main() {
         SettingsRoute.path,
       );
 
-      notifier.activationsController.add(null);
+      notifier.activationsController.add(const UsageLimitsNotificationTarget());
       await tester.pumpAndSettle();
 
       expect(windowService.showAndFocusCalls, 1);
@@ -331,12 +358,25 @@ void main() {
     },
   );
 
+  testWidgets('ignores activations for other targets', (tester) async {
+    final router = await pumpHost(tester);
+    expect(router.routeInformationProvider.value.uri.path, SettingsRoute.path);
+
+    notifier.activationsController
+      ..add(const RunNotificationTarget('r1'))
+      ..add(null);
+    await tester.pumpAndSettle();
+
+    expect(windowService.showAndFocusCalls, 0);
+    expect(router.routeInformationProvider.value.uri.path, SettingsRoute.path);
+  });
+
   testWidgets('activation after dispose does not crash', (tester) async {
     await pumpHost(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
 
-    notifier.activationsController.add(null);
+    notifier.activationsController.add(const UsageLimitsNotificationTarget());
     await tester.pump();
     expect(windowService.showAndFocusCalls, 0);
   });

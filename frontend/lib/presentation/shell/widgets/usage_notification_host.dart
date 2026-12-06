@@ -26,7 +26,7 @@ class UsageNotificationHost extends ConsumerStatefulWidget {
 
 class _UsageNotificationHostState extends ConsumerState<UsageNotificationHost> {
   StreamSubscription<UsageLimitThresholdCrossed>? _crossingSub;
-  StreamSubscription<void>? _activationSub;
+  StreamSubscription<NotificationTarget?>? _activationSub;
 
   @override
   void initState() {
@@ -34,10 +34,13 @@ class _UsageNotificationHostState extends ConsumerState<UsageNotificationHost> {
     _subscribeCrossings(
       ref.read(watchUsageLimitThresholdCrossingsUseCaseProvider),
     );
-    _activationSub = ref
-        .read(desktopNotifierProvider)
-        .activations
-        .listen((_) => unawaited(_onActivated()));
+    _activationSub = ref.read(desktopNotifierProvider).activations.listen((
+      target,
+    ) {
+      if (target is UsageLimitsNotificationTarget) {
+        unawaited(_onActivated());
+      }
+    });
   }
 
   void _subscribeCrossings(WatchUsageLimitThresholdCrossingsUseCase useCase) {
@@ -67,6 +70,7 @@ class _UsageNotificationHostState extends ConsumerState<UsageNotificationHost> {
             title: l10n.usageNotificationTitle(harness, percent),
             body: body,
             openLabel: l10n.usageNotificationOpenAction,
+            target: const UsageLimitsNotificationTarget(),
           );
     }
   }
