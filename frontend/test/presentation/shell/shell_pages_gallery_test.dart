@@ -70,8 +70,8 @@ Future<void> _loadFonts() async {
 String _galleryPath(String name) {
   final inFrontend = Directory('test/presentation/shell').existsSync();
   final dir = inFrontend
-      ? 'test/presentation/shell/gallery_shell_pages'
-      : 'frontend/test/presentation/shell/gallery_shell_pages';
+      ? 'test/presentation/shell/gallery_shell_pages_styled'
+      : 'frontend/test/presentation/shell/gallery_shell_pages_styled';
   Directory(dir).createSync(recursive: true);
   return '$dir/$name.png';
 }
