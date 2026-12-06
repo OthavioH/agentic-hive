@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
@@ -46,7 +45,6 @@ void main() {
   AcpHarnessNode buildNode(String harness, DuplexProcessLauncher launcher) =>
       switch (harness) {
         'antigravity' => AntigravityNode(
-          sessionGate: AcpSessionGate(),
           processLauncher: launcher,
           resultContract: const FileResultContract(),
           agentPromptResolver: const ToolAgentResolver(),
@@ -249,33 +247,5 @@ void main() {
         message: 'agy not found',
       ),
     );
-  });
-
-  test('Antigravity probe is not blocked by a held AcpSessionGate', () async {
-    final gate = AcpSessionGate();
-    final release = await gate.acquire();
-    try {
-      final cfg = acpFixtureConfig('antigravity');
-      final launcher = RedirectingDuplexLauncher(
-        writeScenario(side, {
-          'configOptions': cfg.configOptions,
-          'configOptionsAfter': cfg.configOptionsAfter,
-        }),
-      );
-      final node = AntigravityNode(
-        sessionGate: gate,
-        processLauncher: launcher,
-        resultContract: const FileResultContract(),
-        agentPromptResolver: const ToolAgentResolver(),
-      );
-
-      final response = await node
-          .readModelCatalog(workingDirectory: workspace.path)
-          .timeout(const Duration(seconds: 30));
-
-      expect(response, isA<ModelCatalogAvailable>());
-    } finally {
-      release?.call();
-    }
   });
 }

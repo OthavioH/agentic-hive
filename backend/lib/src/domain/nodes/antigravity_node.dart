@@ -1,9 +1,7 @@
 import 'dart:convert';
 
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -11,14 +9,10 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 final class AntigravityNode extends AcpHarnessNode {
   /// Creates an Antigravity CLI harness node.
   const new({
-    required this.sessionGate,
     required super.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
   });
-
-  /// Backend-wide gate ensuring only one active Antigravity session at a time.
-  final AcpSessionGate sessionGate;
 
   static final RegExp _authPattern = RegExp(
     r'\b(not authenticated|sign in required|authentication failed|'
@@ -74,16 +68,6 @@ final class AntigravityNode extends AcpHarnessNode {
   // shortcut: unverified category, update from the #339 findings.
   @override
   String get reasoningLevelCategory => 'thought_level';
-
-  @override
-  Future<void Function()?> acquireSession(NodeExecutionContext context) =>
-      sessionGate.acquire(
-        cancelSignal: context.cancelSignal,
-        onQueued: () => context.onOutput?.call(
-          'stderr',
-          'Waiting for Antigravity: another session is active.',
-        ),
-      );
 
   static final RegExp _suffixedModelPattern = RegExp(
     r'^(.+)-(low|medium|high|xhigh)$',

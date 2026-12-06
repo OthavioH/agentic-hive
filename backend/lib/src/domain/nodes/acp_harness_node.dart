@@ -133,11 +133,6 @@ abstract base class AcpHarnessNode extends HarnessNode {
   /// one of [AcpConfigOption.knownCategories].
   String get reasoningLevelCategory;
 
-  /// Waits for this harness's session slot; `null` when the attempt was
-  /// cancelled while waiting. No limit by default.
-  Future<void Function()?> acquireSession(NodeExecutionContext context) async =>
-      () {};
-
   @override
   HarnessOutputAnalysis parseOutput(ProcessExecutionResult result) =>
       analyzeCliOutput(
@@ -319,172 +314,157 @@ abstract base class AcpHarnessNode extends HarnessNode {
         ),
       );
     }
-    final release = await acquireSession(context);
-    if (release == null) {
-      return const FailureResult(
-        NodeExecutionFailure(
-          'The run was cancelled before the ACP session started.',
-        ),
+    final config = HarnessNodeConfig.fromJson(context.config);
+    final directories = accessDirectories(context, resultFilePath);
+    final started = await processLauncher.start(
+      ProcessInvocation(
+        executable: executable,
+        arguments: <String>[
+          ...buildLaunchArguments(
+            resultsDir: directories.resultsDir,
+            attachmentsDir: directories.attachmentsDir,
+          ),
+          ...config.extraArgs,
+        ],
+        workingDirectory: workingDirectory,
+        environment: environment,
+        runId: context.runId,
+        nodeId: context.nodeId,
+      ),
+    );
+    if (started case FailureResult<DuplexProcess>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final process = started.valueOrNull!;
+    final tools = HarnessNode.resolveToolLists(
+      allowedTools: allowedTools,
+      deniedTools: deniedTools,
+    );
+
+    final timeoutSeconds = config.timeoutSeconds;
+    final deadline = _Deadline(
+      timeoutSeconds != null ? Duration(seconds: timeoutSeconds) : null,
+    );
+    // Completed once no choice can reach the agent any more.
+    final abandoned = Completer<void>();
+    void abandon() {
+      if (!abandoned.isCompleted) abandoned.complete();
+    }
+
+    FutureOr<Map<String, Object?>> decide(AcpPermissionRequest request) {
+      final reply = answerPermission(
+        request,
+        fullPermissions: context.fullPermissions,
+        allowedTools: tools.allowed,
+        deniedTools: tools.denied,
+        resultsDir: directories.resultsDir,
+      );
+      if (reply != null) return reply;
+      final ask = context.requestPermission;
+      if (ask == null) return rejectPermission(request);
+      if (abandoned.isCompleted) return AcpPermissionRequest.cancelled();
+      return _askHuman(
+        () => ask(toPermissionRequest(request, harness: harnessId)),
+        deadline: deadline,
+        abandoned: abandoned.future,
       );
     }
+
+    final client = AcpClient(
+      input: process.stdout,
+      output: process.stdin,
+      onAgentRequest: (request) => switch (request) {
+        AcpPermissionRequest() => decide(request),
+        AcpQuestionRequest() => AcpQuestionRequest.declined(),
+        AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
+      },
+    );
+    // Subscribed before the first request: broadcast streams drop early
+    // lines.
+    final logFilter = AcpLogFilter();
+    final linesLogged = client.rawLines.forEach((raw) {
+      final line = logFilter.filter(raw);
+      if (line != null) context.onOutput?.call('stdout', line);
+    });
+    final stderr = StringBuffer();
+    final stderrDone = Completer<void>();
+    final stderrLines = const Utf8Decoder(allowMalformed: true)
+        .bind(process.stderr)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            context.onOutput?.call('stderr', line);
+            if (stderr.length + line.length < _maxStderrLength) {
+              stderr.writeln(line);
+            }
+          },
+          onError: (Object _) {},
+          onDone: stderrDone.complete,
+        );
+    // `settled` lets the engine go on to its own kill once the turn is over.
+    final stop = Completer<void>();
+    final settled = Completer<void>();
+    final unregister = context.cancelSignal?.onCancel(() {
+      stop.complete();
+      return settled.future;
+    });
+
     try {
-      final config = HarnessNodeConfig.fromJson(context.config);
-      final directories = accessDirectories(context, resultFilePath);
-      final started = await processLauncher.start(
-        ProcessInvocation(
-          executable: executable,
-          arguments: <String>[
-            ...buildLaunchArguments(
+      final turn =
+          await _driveSession(
+            context,
+            config: config,
+            client: client,
+            process: process,
+            workingDirectory: workingDirectory,
+            prompt: '$prompt\n\n$_askHumanNote',
+            mcpServers: <AcpStdioMcpServer>[
+              if (mcpCommand != null)
+                AcpStdioMcpServer(
+                  name: 'hive',
+                  command: mcpCommand,
+                  args: mcpArguments,
+                  env: environment,
+                ),
+            ],
+            additionalDirectories: buildAdditionalDirectories(
               resultsDir: directories.resultsDir,
               attachmentsDir: directories.attachmentsDir,
             ),
-            ...config.extraArgs,
-          ],
-          workingDirectory: workingDirectory,
-          environment: environment,
-          runId: context.runId,
-          nodeId: context.nodeId,
-        ),
-      );
-      if (started case FailureResult<DuplexProcess>(:final failure)) {
+            deadline: deadline,
+            stop: stop.future,
+            onCancel: abandon,
+          ).whenComplete(() {
+            abandon();
+            settled.complete();
+          });
+
+      // Never by closing stdin: only the confirmed tree kill ends an attempt.
+      final killed = await process.killTree();
+      if (killed case FailureResult<void>(:final failure)) {
         return FailureResult(failure);
       }
-      final process = started.valueOrNull!;
-      final tools = HarnessNode.resolveToolLists(
-        allowedTools: allowedTools,
-        deniedTools: deniedTools,
+      await stderrDone.future.timeout(_drainTimeout, onTimeout: () {});
+
+      final note = turn.note;
+      if (note != null) context.onOutput?.call('stderr', note);
+      final failure = turn.failure;
+      if (failure != null) return FailureResult(failure);
+      return Success(
+        ProcessExecutionResult(
+          exitCode: turn.exitCode,
+          stderr: '$stderr${note ?? ''}',
+          timedOut: turn.timedOut,
+        ),
       );
-
-      final timeoutSeconds = config.timeoutSeconds;
-      final deadline = _Deadline(
-        timeoutSeconds != null ? Duration(seconds: timeoutSeconds) : null,
-      );
-      // Completed once no choice can reach the agent any more.
-      final abandoned = Completer<void>();
-      void abandon() {
-        if (!abandoned.isCompleted) abandoned.complete();
-      }
-
-      FutureOr<Map<String, Object?>> decide(AcpPermissionRequest request) {
-        final reply = answerPermission(
-          request,
-          fullPermissions: context.fullPermissions,
-          allowedTools: tools.allowed,
-          deniedTools: tools.denied,
-          resultsDir: directories.resultsDir,
-        );
-        if (reply != null) return reply;
-        final ask = context.requestPermission;
-        if (ask == null) return rejectPermission(request);
-        if (abandoned.isCompleted) return AcpPermissionRequest.cancelled();
-        return _askHuman(
-          () => ask(toPermissionRequest(request, harness: harnessId)),
-          deadline: deadline,
-          abandoned: abandoned.future,
-        );
-      }
-
-      final client = AcpClient(
-        input: process.stdout,
-        output: process.stdin,
-        onAgentRequest: (request) => switch (request) {
-          AcpPermissionRequest() => decide(request),
-          AcpQuestionRequest() => AcpQuestionRequest.declined(),
-          AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
-        },
-      );
-      // Subscribed before the first request: broadcast streams drop early
-      // lines.
-      final logFilter = AcpLogFilter();
-      final linesLogged = client.rawLines.forEach((raw) {
-        final line = logFilter.filter(raw);
-        if (line != null) context.onOutput?.call('stdout', line);
-      });
-      final stderr = StringBuffer();
-      final stderrDone = Completer<void>();
-      final stderrLines = const Utf8Decoder(allowMalformed: true)
-          .bind(process.stderr)
-          .transform(const LineSplitter())
-          .listen(
-            (line) {
-              context.onOutput?.call('stderr', line);
-              if (stderr.length + line.length < _maxStderrLength) {
-                stderr.writeln(line);
-              }
-            },
-            onError: (Object _) {},
-            onDone: stderrDone.complete,
-          );
-      // `settled` lets the engine go on to its own kill once the turn is over.
-      final stop = Completer<void>();
-      final settled = Completer<void>();
-      final unregister = context.cancelSignal?.onCancel(() {
-        stop.complete();
-        return settled.future;
-      });
-
-      try {
-        final turn =
-            await _driveSession(
-              context,
-              config: config,
-              client: client,
-              process: process,
-              workingDirectory: workingDirectory,
-              prompt: '$prompt\n\n$_askHumanNote',
-              mcpServers: <AcpStdioMcpServer>[
-                if (mcpCommand != null)
-                  AcpStdioMcpServer(
-                    name: 'hive',
-                    command: mcpCommand,
-                    args: mcpArguments,
-                    env: environment,
-                  ),
-              ],
-              additionalDirectories: buildAdditionalDirectories(
-                resultsDir: directories.resultsDir,
-                attachmentsDir: directories.attachmentsDir,
-              ),
-              deadline: deadline,
-              stop: stop.future,
-              onCancel: abandon,
-            ).whenComplete(() {
-              abandon();
-              settled.complete();
-            });
-
-        // Never by closing stdin: only the confirmed tree kill ends an attempt.
-        final killed = await process.killTree();
-        if (killed case FailureResult<void>(:final failure)) {
-          return FailureResult(failure);
-        }
-        await stderrDone.future.timeout(_drainTimeout, onTimeout: () {});
-
-        final note = turn.note;
-        if (note != null) context.onOutput?.call('stderr', note);
-        final failure = turn.failure;
-        if (failure != null) return FailureResult(failure);
-        return Success(
-          ProcessExecutionResult(
-            exitCode: turn.exitCode,
-            stderr: '$stderr${note ?? ''}',
-            timedOut: turn.timedOut,
-          ),
-        );
-      } finally {
-        unregister?.call();
-        deadline.cancel();
-        // A no-op unless something above threw.
-        await process.killTree();
-        await client.close();
-        await linesLogged;
-        await stderrLines.cancel();
-      }
     } finally {
-      // After the inner finally confirmed the tree kill (ADR 0009).
-      // shortcut: an unconfirmed kill still frees the slot so one stuck agy
-      // cannot block every later run; revisit if orphans show up.
-      release();
+      unregister?.call();
+      deadline.cancel();
+      // A no-op unless something above threw.
+      await process.killTree();
+      await client.close();
+      await linesLogged;
+      await stderrLines.cancel();
     }
   }
 
