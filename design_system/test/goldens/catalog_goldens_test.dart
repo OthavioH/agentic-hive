@@ -73,6 +73,75 @@ void main() {
         );
       });
 
+      testWidgets('HiveSideRail footer collapsed', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_side_rail_footer_collapsed',
+          SizedBox(
+            height: 400,
+            child: HiveSideRail(
+              destinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.overview,
+                  label: 'Overview',
+                ),
+                HiveRailDestination(
+                  icon: HiveIcons.workflows,
+                  label: 'Workflows',
+                ),
+              ],
+              footerDestinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.settings,
+                  label: 'Settings',
+                ),
+              ],
+              selectedIndex: 2,
+              onSelected: (_) {},
+              markLabel: 'Agentic Hive',
+              expandLabel: 'Expand',
+              collapseLabel: 'Collapse',
+            ),
+          ),
+          size: const Size(320, 440),
+        );
+      });
+
+      testWidgets('HiveSideRail footer expanded', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_side_rail_footer_expanded',
+          SizedBox(
+            height: 400,
+            child: HiveSideRail(
+              destinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.overview,
+                  label: 'Overview',
+                ),
+                HiveRailDestination(
+                  icon: HiveIcons.workflows,
+                  label: 'Workflows',
+                ),
+              ],
+              footerDestinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.settings,
+                  label: 'Settings',
+                ),
+              ],
+              selectedIndex: 2,
+              onSelected: (_) {},
+              initiallyExpanded: true,
+              markLabel: 'Agentic Hive',
+              expandLabel: 'Expand',
+              collapseLabel: 'Collapse',
+            ),
+          ),
+          size: const Size(320, 440),
+        );
+      });
+
       testWidgets('HiveSideRail section collapsed', (tester) async {
         await pumpAndMatch(
           tester,

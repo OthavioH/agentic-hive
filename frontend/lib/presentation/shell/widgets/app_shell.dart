@@ -136,6 +136,17 @@ class _AppShellState extends ConsumerState<AppShell> {
           widget.location == spec.path ||
           widget.location.startsWith('${spec.path}/'),
     );
+    // Settings is last in `specs`; it is pinned in the footer and keeps
+    // index 6.
+    final railDestinations = <HiveRailDestination>[
+      for (final spec in specs)
+        HiveRailDestination(
+          icon: spec.icon,
+          label: spec.label,
+          badgeCount: spec.badgeCount,
+          semanticLabel: spec.semanticLabel,
+        ),
+    ];
 
     return Scaffold(
       body: SafeArea(
@@ -151,15 +162,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                       .read(sideRailExpandedControllerProvider.notifier)
                       .setExpanded(value),
                 ),
-                destinations: <HiveRailDestination>[
-                  for (final spec in specs)
-                    HiveRailDestination(
-                      icon: spec.icon,
-                      label: spec.label,
-                      badgeCount: spec.badgeCount,
-                      semanticLabel: spec.semanticLabel,
-                    ),
-                ],
+                destinations: railDestinations.sublist(0, specs.length - 1),
+                footerDestinations: railDestinations.sublist(specs.length - 1),
                 selectedIndex: matchedIndex >= 0 ? matchedIndex : null,
                 onSelected: (index) => specs[index].navigate(context),
                 markLabel: l10n.appTitle,

@@ -669,5 +669,64 @@ void main() {
 
       expect(find.byType(HiveTitleBar), findsNothing);
     });
+
+    testWidgets(
+      'custom title bar does not overlap rail toggle and footer Settings '
+      'navigates',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final fakeClient = _FakeBackendClient(statusResult: okStatus);
+        final windowService = _FakeWindowLifecycleService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              backendClientProvider.overrideWithValue(fakeClient),
+              backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
+              windowLifecycleServiceProvider.overrideWithValue(windowService),
+              trayServiceProvider.overrideWithValue(_FakeTrayService()),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+              ...skillOverrides(),
+            ],
+            child: const HiveApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n = l10nFrom(tester);
+        final titleBarRect = tester.getRect(find.byType(HiveTitleBar));
+        final toggleFinder = find.bySemanticsLabel(l10n.railCollapseTooltip);
+        expect(
+          titleBarRect.bottom,
+          lessThanOrEqualTo(tester.getRect(toggleFinder).top),
+        );
+
+        await tester.tap(toggleFinder);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(l10n.railExpandTooltip), findsOneWidget);
+        expect(windowService.startDraggingCount, 0);
+        expect(windowService.toggleMaximizeCount, 0);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HiveSideRail),
+            matching: find.bySemanticsLabel(l10n.navSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsPage), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HiveSideRail),
+            matching: find.bySemanticsLabel(l10n.navOverview),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(OverviewPage), findsOneWidget);
+      },
+    );
   });
 }

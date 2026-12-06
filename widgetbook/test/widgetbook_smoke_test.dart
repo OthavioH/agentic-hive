@@ -12,6 +12,13 @@ const Map<String, String> _useCases = <String, String>{
   'Primary · Default': 'Run workflow',
   'Collapsed (default)': '',
   'Interactive shell': 'Nothing in Overview yet',
+  'Expanded · Footer active': 'Settings',
+  'Collapsed · Footer active': '',
+  'Expanded · Badges 3 and 99+': '99+',
+  'Collapsed · Badges 3 and 99+': '99+',
+  'Expanded · Long labels': 'Settings and application preferences',
+  'Expanded · Long label · Badge 99+': '99+',
+  'With section · Expanded · Badge': 'Workspaces',
   'Search input': 'Search by id, name, description or tag',
   'Mono prompt (filled)': 'Prompt',
   'Tag editor': 'design-system',
@@ -235,6 +242,25 @@ void main() {
     await tester.pump(HiveMotionTokens.standard.short);
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('interactive shell selects the pinned footer destination', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HiveWidgetbook());
+    await tester.pump();
+
+    final node = find.text('Interactive shell').first;
+    await tester.ensureVisible(node);
+    await tester.pump();
+    await tester.tap(node);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byType(HiveRailItem).last);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Nothing in Settings yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
