@@ -4704,6 +4704,26 @@
   "@runNotificationOpenAction": {
     "description": "Default action label on Linux desktop notifications to open the run detail screen."
   },
+  "humanAskedNotificationTitle": "Agentic Hive needs your answer",
+  "@humanAskedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for human input or approval."
+  },
+  "permissionRequestedNotificationTitle": "Permission requested",
+  "@permissionRequestedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for a harness permission request."
+  },
+  "pauseNotificationBody": "{workflowName} — {detail}",
+  "@pauseNotificationBody": {
+    "description": "Body of a desktop notification for a paused run, combining workflow name and pause detail.",
+    "placeholders": {
+      "workflowName": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
   "@settingsRemoveTemporaryWorktreesLabel": {
     "description": "Switch label for deleting temporary worktrees when a run finishes."

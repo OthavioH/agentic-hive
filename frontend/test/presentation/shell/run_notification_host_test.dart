@@ -254,6 +254,33 @@ void main() {
     createdAt: now,
   );
 
+  Pause pause(
+    PauseKind kind,
+    String runId, {
+    String? parentRunId,
+    List<Question> questions = const <Question>[],
+    String? title,
+    String? instructions,
+    Object? proposal,
+    PermissionRequest? permissionRequest,
+    String workflowName = 'Flow',
+  }) => Pause(
+    id: 'pause-$runId',
+    runId: runId,
+    nodeId: 'n1',
+    kind: kind,
+    status: PauseStatus.pending,
+    workflowName: workflowName,
+    nodeLabel: 'Node 1',
+    createdAt: now,
+    parentRunId: parentRunId,
+    questions: questions,
+    title: title,
+    instructions: instructions,
+    proposal: proposal,
+    permissionRequest: permissionRequest,
+  );
+
   setUp(() {
     notifier = _FakeDesktopNotifier();
     soundPlayer = _FakeNotificationSoundPlayer();
@@ -523,5 +550,298 @@ void main() {
     notifier.activationsController.add(const RunNotificationTarget('r1'));
     await tester.pump();
     expect(windowService.showAndFocusCalls, 0);
+  });
+
+  testWidgets(
+    'notifies silently with humanAsked sound for askHuman on top-level and '
+    'child runs',
+    (tester) async {
+      await pumpHost(tester);
+
+      overviewRepo
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'r1',
+            questions: const <Question>[Question(question: 'What now?')],
+          ),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'c1',
+            parentRunId: 'p1',
+            questions: const <Question>[Question(question: 'What now?')],
+          ),
+        );
+      await tester.pumpAndSettle();
+
+      expect(notifier.shown, hasLength(2));
+      for (final (i, runId) in <String>['r1', 'c1'].indexed) {
+        expect(notifier.shown[i].title, 'Agentic Hive needs your answer');
+        expect(notifier.shown[i].body, 'Flow — What now?');
+        expect(notifier.shown[i].openLabel, 'Open run');
+        expect(notifier.shown[i].silent, isTrue);
+        expect(notifier.shown[i].target, RunNotificationTarget(runId));
+      }
+      expect(soundPlayer.played, <NotificationSound>[
+        NotificationSound.humanAsked,
+        NotificationSound.humanAsked,
+      ]);
+    },
+  );
+
+  testWidgets('notifies silently without sound for humanApproval with title, '
+      'instructions, or proposal', (tester) async {
+    await pumpHost(tester);
+
+    overviewRepo
+      ..emitPauseCreated(
+        pause(PauseKind.humanApproval, 'r1', title: 'Review plan'),
+      )
+      ..emitPauseCreated(
+        pause(
+          PauseKind.humanApproval,
+          'c1',
+          parentRunId: 'p1',
+          instructions: 'Check the diff',
+        ),
+      )
+      ..emitPauseCreated(
+        pause(PauseKind.humanApproval, 'r2', proposal: const {'a': 1}),
+      );
+    await tester.pumpAndSettle();
+
+    expect(notifier.shown, hasLength(3));
+    expect(notifier.shown[0].title, 'Agentic Hive needs your answer');
+    expect(notifier.shown[0].body, 'Flow — Review plan');
+    expect(notifier.shown[0].silent, isTrue);
+    expect(notifier.shown[0].target, const RunNotificationTarget('r1'));
+    expect(notifier.shown[1].body, 'Flow — Check the diff');
+    expect(notifier.shown[1].target, const RunNotificationTarget('c1'));
+    expect(notifier.shown[2].body, 'Flow — {"a":1}');
+    expect(notifier.shown[2].target, const RunNotificationTarget('r2'));
+    expect(soundPlayer.played, isEmpty);
+  });
+
+  testWidgets(
+    'notifies silently without sound for permissionRequest on top-level and '
+    'child runs',
+    (tester) async {
+      await pumpHost(tester);
+
+      const req = PermissionRequest(
+        harness: HarnessId.claudeCode,
+        toolTitle: 'Run shell',
+        toolKind: 'execute',
+      );
+      overviewRepo
+        ..emitPauseCreated(
+          pause(PauseKind.permissionRequest, 'r1', permissionRequest: req),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.permissionRequest,
+            'c1',
+            parentRunId: 'p1',
+            permissionRequest: req,
+          ),
+        );
+      await tester.pumpAndSettle();
+
+      expect(notifier.shown, hasLength(2));
+      for (final (i, runId) in <String>['r1', 'c1'].indexed) {
+        expect(notifier.shown[i].title, 'Permission requested');
+        expect(notifier.shown[i].body, 'Flow — Run shell');
+        expect(notifier.shown[i].openLabel, 'Open run');
+        expect(notifier.shown[i].silent, isTrue);
+        expect(notifier.shown[i].target, RunNotificationTarget(runId));
+      }
+      expect(soundPlayer.played, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'collapses whitespace, truncates at 120 chars, and omits blank detail',
+    (tester) async {
+      await pumpHost(tester);
+
+      overviewRepo
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'r1',
+            questions: <Question>[
+              Question(question: 'line1\n\n   line2\t${'x' * 300}'),
+            ],
+          ),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'r2',
+            questions: const <Question>[Question(question: '   ')],
+          ),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.permissionRequest,
+            'r3',
+            permissionRequest: const PermissionRequest(
+              harness: HarnessId.codex,
+              toolTitle: '',
+              toolKind: 'execute',
+            ),
+          ),
+        )
+        ..emitPauseCreated(pause(PauseKind.humanApproval, 'r4'));
+      await tester.pumpAndSettle();
+
+      expect(notifier.shown, hasLength(4));
+      expect(notifier.shown[0].body, startsWith('Flow — line1 line2'));
+      expect(notifier.shown[0].body, isNot(contains('\n')));
+      expect(notifier.shown[0].body.characters.length, 120);
+      expect(notifier.shown[0].body, endsWith('…'));
+      expect(notifier.shown[1].body, 'Flow');
+      expect(notifier.shown[2].body, 'Flow');
+      expect(notifier.shown[3].body, 'Flow');
+    },
+  );
+
+  testWidgets(
+    'gates humanAsked and permissionRequested toggles independently',
+    (tester) async {
+      settingsRepo.getResult = const Success(
+        AppSettings(
+          effectiveAgentsDir: '/default/agents',
+          defaultAgentsDir: '/default/agents',
+          humanAskedNotifications: false,
+        ),
+      );
+      await pumpHost(tester);
+
+      overviewRepo
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'r1',
+            questions: const <Question>[Question(question: 'Q?')],
+          ),
+        )
+        ..emitPauseCreated(
+          pause(PauseKind.humanApproval, 'r2', title: 'Approve'),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.permissionRequest,
+            'r3',
+            permissionRequest: const PermissionRequest(
+              harness: HarnessId.claudeCode,
+              toolTitle: 'Run shell',
+              toolKind: 'execute',
+            ),
+          ),
+        );
+      await tester.pumpAndSettle();
+
+      expect(notifier.shown, hasLength(1));
+      expect(notifier.shown.single.title, 'Permission requested');
+      expect(soundPlayer.played, isEmpty);
+
+      settingsRepo.getResult = const Success(
+        AppSettings(
+          effectiveAgentsDir: '/default/agents',
+          defaultAgentsDir: '/default/agents',
+          permissionRequestedNotifications: false,
+        ),
+      );
+      overviewRepo
+        ..emitPauseCreated(
+          pause(
+            PauseKind.permissionRequest,
+            'r4',
+            permissionRequest: const PermissionRequest(
+              harness: HarnessId.claudeCode,
+              toolTitle: 'Run shell',
+              toolKind: 'execute',
+            ),
+          ),
+        )
+        ..emitPauseCreated(
+          pause(
+            PauseKind.askHuman,
+            'r5',
+            questions: const <Question>[Question(question: 'Q2?')],
+          ),
+        );
+      await tester.pumpAndSettle();
+
+      expect(notifier.shown, hasLength(2));
+      expect(notifier.shown.last.title, 'Agentic Hive needs your answer');
+      expect(soundPlayer.played, <NotificationSound>[
+        NotificationSound.humanAsked,
+      ]);
+    },
+  );
+
+  testWidgets('ignores reconnect sync and pause resolved events', (
+    tester,
+  ) async {
+    await pumpHost(tester);
+
+    overviewRepo
+      ..emitReconnectSync()
+      ..emitPauseResolved(
+        pause(
+          PauseKind.askHuman,
+          'r1',
+          questions: const <Question>[Question(question: 'Q?')],
+        ),
+      );
+    await tester.pumpAndSettle();
+
+    expect(notifier.shown, isEmpty);
+    expect(soundPlayer.played, isEmpty);
+  });
+
+  testWidgets('clicking askHuman notification focuses window and opens run', (
+    tester,
+  ) async {
+    final router = await pumpHost(tester);
+    overviewRepo.emitPauseCreated(
+      pause(
+        PauseKind.askHuman,
+        'r1',
+        questions: const <Question>[Question(question: 'What now?')],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    notifier.activationsController.add(const RunNotificationTarget('r1'));
+    await tester.pumpAndSettle();
+
+    expect(windowService.showAndFocusCalls, 1);
+    expect(router.routeInformationProvider.value.uri.path, '/runs/r1');
+  });
+
+  testWidgets('does nothing on pauseCreated when GetSettings fails', (
+    tester,
+  ) async {
+    await pumpHost(tester);
+    settingsRepo.getResult = const FailureResult<AppSettings>(
+      NetworkFailure('offline'),
+    );
+
+    overviewRepo.emitPauseCreated(
+      pause(
+        PauseKind.askHuman,
+        'r1',
+        questions: const <Question>[Question(question: 'What now?')],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(notifier.shown, isEmpty);
+    expect(soundPlayer.played, isEmpty);
   });
 }
