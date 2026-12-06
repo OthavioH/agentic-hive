@@ -105,6 +105,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         name: 'Layout',
         children: <WidgetbookNode>[
           titleBarComponent(),
+          pageComponent(),
           pageHeaderComponent(),
           cardComponent(),
           insetPanelComponent(),

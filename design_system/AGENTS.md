@@ -108,6 +108,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #408 addition:
 - `HiveMeter`: stateless horizontal meter with a `space1`-high pill track (`surface3`) and fill (`accentMuted`, `tone`, or `borderStrong` when `disabled`, clamped to `[0, 1]` with `NaN` drawn empty), a leading tone icon (`HiveIcon(tone.icon)`) before `label` when `tone != null`, wrapping `label` (`onSurface`) and optional `trailing` (`onSurfaceMuted`, never toned), `Opacity(disabledOpacity)` when disabled, and one merged semantics node (`semanticLabel` with `", disabled"` appended when disabled).
 
+#488 addition:
+- `HivePage`: single-slot page root for every page inside the app shell (ADR 0039). Insets `child` by `space3` on all sides and draws no background, border, radius or elevation; passes the shell's bounded height through (no scroll view, no header slot, no `scrollable` flag), so pages compose their own `HivePageHeader` and decide their own scrolling. Adds no semantics node or focus stop. Cards placed directly in it use `HiveCardSurface.surface1`. No `hive_lints` rule enforces it; code review does.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't
