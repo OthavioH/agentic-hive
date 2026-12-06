@@ -4692,6 +4692,18 @@
   "@usageNotificationOpenAction": {
     "description": "Default action label on Linux desktop notifications to open the Overview screen."
   },
+  "runSucceededNotificationTitle": "Run succeeded",
+  "@runSucceededNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run succeeds."
+  },
+  "runFailedNotificationTitle": "Run failed",
+  "@runFailedNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run fails."
+  },
+  "runNotificationOpenAction": "Open run",
+  "@runNotificationOpenAction": {
+    "description": "Default action label on Linux desktop notifications to open the run detail screen."
+  },
   "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
   "@settingsRemoveTemporaryWorktreesLabel": {
     "description": "Switch label for deleting temporary worktrees when a run finishes."
