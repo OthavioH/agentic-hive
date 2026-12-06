@@ -53,6 +53,23 @@ class AppShellRoute extends ShellRouteData {
   }
 }
 
+/// Wraps [child] in the Hive page transition animation.
+Page<void> _hivePage(BuildContext context, GoRouterState state, Widget child) {
+  final motion = context.hiveMotion;
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: motion.long,
+    reverseTransitionDuration: motion.medium,
+    transitionsBuilder: (context, animation, secondary, child) =>
+        HivePageTransition(
+          animation: animation,
+          secondaryAnimation: secondary,
+          child: child,
+        ),
+  );
+}
+
 /// Typed route for `/overview`.
 class OverviewRoute extends GoRouteData with $OverviewRoute {
   /// Creates an [OverviewRoute].
@@ -62,8 +79,8 @@ class OverviewRoute extends GoRouteData with $OverviewRoute {
   static const String path = '/overview';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      const OverviewPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const OverviewPage());
 }
 
 /// Typed route for `/workflows`.
@@ -75,8 +92,8 @@ class WorkflowsRoute extends GoRouteData with $WorkflowsRoute {
   static const String path = '/workflows';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      const WorkflowsPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const WorkflowsPage());
 }
 
 /// Typed route for `/workflows/:id`.
@@ -94,8 +111,11 @@ class WorkflowEditorRoute extends GoRouteData with $WorkflowEditorRoute {
   final String? workspaceId;
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      WorkflowEditorPage(workflowId: id, workspaceId: workspaceId);
+  Page<void> buildPage(BuildContext context, GoRouterState state) => _hivePage(
+    context,
+    state,
+    WorkflowEditorPage(workflowId: id, workspaceId: workspaceId),
+  );
 
   @override
   FutureOr<bool> onExit(BuildContext context, GoRouterState state) {
@@ -133,7 +153,8 @@ class RunsRoute extends GoRouteData with $RunsRoute {
   static const String path = '/runs';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) => const RunsPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const RunsPage());
 }
 
 /// Typed route for `/runs/:id`.
@@ -148,8 +169,8 @@ class RunDetailRoute extends GoRouteData with $RunDetailRoute {
   final String id;
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      RunDetailPage(runId: id);
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, RunDetailPage(runId: id));
 }
 
 /// Typed route for `/pauses`.
@@ -161,7 +182,8 @@ class PausesRoute extends GoRouteData with $PausesRoute {
   static const String path = '/pauses';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) => const PausesPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const PausesPage());
 }
 
 /// Typed route for `/agents`.
@@ -173,7 +195,8 @@ class AgentsRoute extends GoRouteData with $AgentsRoute {
   static const String path = '/agents';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) => const AgentsPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const AgentsPage());
 }
 
 /// Typed route for `/harnesses`.
@@ -185,8 +208,8 @@ class HarnessesRoute extends GoRouteData with $HarnessesRoute {
   static const String path = '/harnesses';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      const HarnessesPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const HarnessesPage());
 }
 
 /// Typed route for `/settings`.
@@ -198,8 +221,8 @@ class SettingsRoute extends GoRouteData with $SettingsRoute {
   static const String path = '/settings';
 
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      const SettingsPage();
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const SettingsPage());
 }
 
 /// Typed route for `/connecting`, shown outside the shell.
