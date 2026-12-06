@@ -33,6 +33,10 @@ void main() {
       expect(decoded.harnessOverrides, isEmpty);
       expect(decoded.autoInstallSkills, isTrue);
       expect(decoded.usageNotifications, isTrue);
+      expect(decoded.runSucceededNotifications, isTrue);
+      expect(decoded.runFailedNotifications, isTrue);
+      expect(decoded.humanAskedNotifications, isTrue);
+      expect(decoded.permissionRequestedNotifications, isTrue);
     });
 
     test('round-trips autoInstallSkills false', () {
@@ -53,6 +57,36 @@ void main() {
       );
       final decoded = AppSettings.fromJson(_overTheWire(settings.toJson()));
       expect(decoded.usageNotifications, isFalse);
+    });
+
+    test('round-trips run-activity notification flags as false and mixed', () {
+      const allFalse = AppSettings(
+        effectiveAgentsDir: '/data/agents',
+        defaultAgentsDir: '/data/agents',
+        runSucceededNotifications: false,
+        runFailedNotifications: false,
+        humanAskedNotifications: false,
+        permissionRequestedNotifications: false,
+      );
+      final decodedAllFalse = AppSettings.fromJson(
+        _overTheWire(allFalse.toJson()),
+      );
+      expect(decodedAllFalse.runSucceededNotifications, isFalse);
+      expect(decodedAllFalse.runFailedNotifications, isFalse);
+      expect(decodedAllFalse.humanAskedNotifications, isFalse);
+      expect(decodedAllFalse.permissionRequestedNotifications, isFalse);
+
+      const mixed = AppSettings(
+        effectiveAgentsDir: '/data/agents',
+        defaultAgentsDir: '/data/agents',
+        runFailedNotifications: false,
+        permissionRequestedNotifications: false,
+      );
+      final decodedMixed = AppSettings.fromJson(_overTheWire(mixed.toJson()));
+      expect(decodedMixed.runSucceededNotifications, isTrue);
+      expect(decodedMixed.runFailedNotifications, isFalse);
+      expect(decodedMixed.humanAskedNotifications, isTrue);
+      expect(decodedMixed.permissionRequestedNotifications, isFalse);
     });
 
     test('throws FormatException on invalid shape', () {
@@ -86,6 +120,10 @@ void main() {
       expect(decoded.harnessOverrides, isEmpty);
       expect(decoded.autoInstallSkills, isNull);
       expect(decoded.usageNotifications, isNull);
+      expect(decoded.runSucceededNotifications, isNull);
+      expect(decoded.runFailedNotifications, isNull);
+      expect(decoded.humanAskedNotifications, isNull);
+      expect(decoded.permissionRequestedNotifications, isNull);
     });
 
     test('round-trips usageNotifications false', () {
@@ -94,6 +132,22 @@ void main() {
         _overTheWire(request.toJson()),
       );
       expect(decoded.usageNotifications, isFalse);
+    });
+
+    test('round-trips run-activity notification flags as false', () {
+      const request = UpdateSettingsRequest(
+        runSucceededNotifications: false,
+        runFailedNotifications: false,
+        humanAskedNotifications: false,
+        permissionRequestedNotifications: false,
+      );
+      final decoded = UpdateSettingsRequest.fromJson(
+        _overTheWire(request.toJson()),
+      );
+      expect(decoded.runSucceededNotifications, isFalse);
+      expect(decoded.runFailedNotifications, isFalse);
+      expect(decoded.humanAskedNotifications, isFalse);
+      expect(decoded.permissionRequestedNotifications, isFalse);
     });
 
     test('round-trips autoInstallSkills false', () {

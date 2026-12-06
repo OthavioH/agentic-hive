@@ -235,6 +235,9 @@ SemanticsNode#
          │     updates them by itself."
          │
          ├─SemanticsNode#
+         │   label: "Notifications"
+         │
+         ├─SemanticsNode#
          │   actions: tap
          │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
          │   label: "Usage limit notifications"
@@ -243,14 +246,64 @@ SemanticsNode#
          │   label: "Notify me when a usage limit reaches 70%, 90% or 100%."
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Run succeeded"
+         │
+         ├─SemanticsNode#
+         │   label: "Notify me with a sound when a top-level run finishes
+         │     successfully."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Run failed"
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
+         │   label: "Notify me with a sound when a top-level run fails."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState,
+         │     isToggled
+         │   HIDDEN
+         │   label: "Human asked"
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
+         │   label: "Notify me when a run asks a question (with sound) or
+         │     waits for approval."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState,
+         │     isToggled
+         │   HIDDEN
+         │   label: "Permission requested"
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
+         │   label: "Notify me silently when a harness requests permission to
+         │     use a tool."
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Permissions"
          │
          ├─SemanticsNode#
          │   actions: tap
-         │   flags: hasEnabledState, isEnabled, hasToggledState
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState
+         │   HIDDEN
          │   label: "Full permissions"
          │
          ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Agents use any tool their agent does not deny, without
          │     asking. When off, ACP harnesses ask you and headless harnesses
          │     only edit files and use allowed tools (stricter than before for
@@ -307,8 +360,17 @@ Browse
 Clear
 Install the skill automatically for new harnesses
 The first time Agentic Hive finds a harness, it installs the agentic-hive skill and the Hive MCP server for it. It never updates them by itself.
+Notifications
 Usage limit notifications
 Notify me when a usage limit reaches 70%, 90% or 100%.
+Run succeeded
+Notify me with a sound when a top-level run finishes successfully.
+Run failed
+Notify me with a sound when a top-level run fails.
+Human asked
+Notify me when a run asks a question (with sound) or waits for approval.
+Permission requested
+Notify me silently when a harness requests permission to use a tool.
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).

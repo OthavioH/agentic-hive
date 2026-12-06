@@ -571,6 +571,319 @@ void main() {
         expect(tester.widget<HiveSwitch>(switchFinder).onChanged, isNotNull);
       },
     );
+
+    testWidgets(
+      'notifications section renders header and five switches in order',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final repo = _FakeSettingsRepository();
+        addTearDown(repo.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+            ],
+            child: _buildTestApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Notifications'), findsOneWidget);
+
+        const specs = <(String key, String label, String help)>[
+          (
+            'settings_usage_notifications_switch',
+            'Usage limit notifications',
+            'Notify me when a usage limit reaches 70%, 90% or 100%.',
+          ),
+          (
+            'settings_run_succeeded_notifications_switch',
+            'Run succeeded',
+            'Notify me with a sound when a top-level run finishes '
+                'successfully.',
+          ),
+          (
+            'settings_run_failed_notifications_switch',
+            'Run failed',
+            'Notify me with a sound when a top-level run fails.',
+          ),
+          (
+            'settings_human_asked_notifications_switch',
+            'Human asked',
+            'Notify me when a run asks a question (with sound) or waits for '
+                'approval.',
+          ),
+          (
+            'settings_permission_requested_notifications_switch',
+            'Permission requested',
+            'Notify me silently when a harness requests permission to use a '
+                'tool.',
+          ),
+        ];
+
+        var previousDy = double.negativeInfinity;
+        for (final (key, label, help) in specs) {
+          final finder = find.byKey(ValueKey<String>(key));
+          await tester.ensureVisible(finder);
+          final widget = tester.widget<HiveSwitch>(finder);
+          expect(widget.label, label);
+          expect(widget.helperText, help);
+          expect(widget.value, isTrue);
+          final dy = tester.getTopLeft(finder).dy;
+          expect(dy, greaterThan(previousDy));
+          previousDy = dy;
+        }
+      },
+    );
+
+    testWidgets(
+      'tapping each run-activity switch enables Save/Discard and Discard '
+      'restores true',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final repo = _FakeSettingsRepository();
+        addTearDown(repo.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+            ],
+            child: _buildTestApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        const keys = <String>[
+          'settings_run_succeeded_notifications_switch',
+          'settings_run_failed_notifications_switch',
+          'settings_human_asked_notifications_switch',
+          'settings_permission_requested_notifications_switch',
+        ];
+        final saveFinder = find.byKey(
+          const ValueKey<String>('settings_save_button'),
+        );
+        final discardFinder = find.byKey(
+          const ValueKey<String>('settings_discard_button'),
+        );
+
+        for (final key in keys) {
+          final switchFinder = find.byKey(ValueKey<String>(key));
+          await tester.ensureVisible(switchFinder);
+          await tester.tap(
+            find.descendant(
+              of: switchFinder,
+              matching: find.byType(HiveInteraction),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.widget<HiveSwitch>(switchFinder).value, isFalse);
+          expect(tester.widget<HiveButton>(saveFinder).onPressed, isNotNull);
+          expect(tester.widget<HiveButton>(discardFinder).onPressed, isNotNull);
+
+          await tester.tap(discardFinder);
+          await tester.pumpAndSettle();
+          expect(tester.widget<HiveSwitch>(switchFinder).value, isTrue);
+        }
+      },
+    );
+
+    testWidgets(
+      'toggling all four run-activity switches off disables all five during '
+      'Save and sends false values',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final saveGate = Completer<void>();
+        final repo = _FakeSettingsRepository()
+          ..updateGate = saveGate
+          ..updateResult = const Success(
+            AppSettings(
+              effectiveAgentsDir: '/default/agents',
+              defaultAgentsDir: '/default/agents',
+              runSucceededNotifications: false,
+              runFailedNotifications: false,
+              humanAskedNotifications: false,
+              permissionRequestedNotifications: false,
+            ),
+          );
+        addTearDown(repo.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+            ],
+            child: _buildTestApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        const newKeys = <String>[
+          'settings_run_succeeded_notifications_switch',
+          'settings_run_failed_notifications_switch',
+          'settings_human_asked_notifications_switch',
+          'settings_permission_requested_notifications_switch',
+        ];
+        for (final key in newKeys) {
+          final finder = find.byKey(ValueKey<String>(key));
+          await tester.ensureVisible(finder);
+          await tester.tap(
+            find.descendant(of: finder, matching: find.byType(HiveInteraction)),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('settings_save_button')),
+        );
+        await tester.pump();
+
+        for (final key in <String>[
+          'settings_usage_notifications_switch',
+          ...newKeys,
+        ]) {
+          expect(
+            tester
+                .widget<HiveSwitch>(find.byKey(ValueKey<String>(key)))
+                .onChanged,
+            isNull,
+          );
+        }
+
+        saveGate.complete();
+        await tester.pumpAndSettle();
+
+        expect(repo.lastRequest?.runSucceededNotifications, isFalse);
+        expect(repo.lastRequest?.runFailedNotifications, isFalse);
+        expect(repo.lastRequest?.humanAskedNotifications, isFalse);
+        expect(repo.lastRequest?.permissionRequestedNotifications, isFalse);
+      },
+    );
+
+    testWidgets(
+      'notifications switches are accessible, focus in order, and toggle via '
+      'Space and Enter',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final semantics = tester.ensureSemantics();
+        final repo = _FakeSettingsRepository();
+        addTearDown(repo.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+            ],
+            child: _buildTestApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+        const keysAndLabels = <(String key, String label)>[
+          ('settings_usage_notifications_switch', 'Usage limit notifications'),
+          ('settings_run_succeeded_notifications_switch', 'Run succeeded'),
+          ('settings_run_failed_notifications_switch', 'Run failed'),
+          ('settings_human_asked_notifications_switch', 'Human asked'),
+          (
+            'settings_permission_requested_notifications_switch',
+            'Permission requested',
+          ),
+        ];
+
+        for (final (key, label) in keysAndLabels) {
+          final finder = find.byKey(ValueKey<String>(key));
+          await tester.ensureVisible(finder);
+          final semanticsFinder = find.bySemanticsLabel(label);
+          expect(semanticsFinder, findsOneWidget);
+          final node = tester.getSemantics(semanticsFinder);
+          expect(node.flagsCollection.isToggled, ui.Tristate.isTrue);
+        }
+
+        FocusNode focusFor(String key) => Focus.of(
+          tester.element(
+            find.descendant(
+              of: find.byKey(ValueKey<String>(key)),
+              matching: find.byType(HiveFocusRing),
+            ),
+          ),
+        );
+
+        final firstSwitch = find.byKey(
+          ValueKey<String>(keysAndLabels.first.$1),
+        );
+        await tester.ensureVisible(firstSwitch);
+        focusFor(keysAndLabels.first.$1).requestFocus();
+        await tester.pump();
+        expect(focusFor(keysAndLabels.first.$1).hasPrimaryFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(tester.widget<HiveSwitch>(firstSwitch).value, isFalse);
+
+        for (var i = 1; i < keysAndLabels.length; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(focusFor(keysAndLabels[i].$1).hasPrimaryFocus, isTrue);
+        }
+
+        final lastSwitch = find.byKey(ValueKey<String>(keysAndLabels.last.$1));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tester.widget<HiveSwitch>(lastSwitch).value, isFalse);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'notifications section does not overflow at 800x700 with textScale 2',
+      (tester) async {
+        tester.view
+          ..physicalSize = const ui.Size(800, 700)
+          ..devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final repo = _FakeSettingsRepository();
+        addTearDown(repo.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(repo),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+            ],
+            child: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: _buildTestApp(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(
+            const ValueKey<String>(
+              'settings_permission_requested_notifications_switch',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('SettingsPage remove temporary worktrees', () {

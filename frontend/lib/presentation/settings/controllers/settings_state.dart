@@ -13,6 +13,10 @@ sealed class SettingsState with _$SettingsState {
     required Map<HarnessId, String> harnessOverridesDraft,
     required bool autoInstallSkillsDraft,
     required bool usageNotificationsDraft,
+    required bool runSucceededNotificationsDraft,
+    required bool runFailedNotificationsDraft,
+    required bool humanAskedNotificationsDraft,
+    required bool permissionRequestedNotificationsDraft,
     required ExecutionSettings savedExecution,
     required bool fullPermissionsDraft,
     required bool removeTemporaryWorktreesDraft,
@@ -33,6 +37,11 @@ sealed class SettingsState with _$SettingsState {
         ),
         autoInstallSkillsDraft: settings.autoInstallSkills,
         usageNotificationsDraft: settings.usageNotifications,
+        runSucceededNotificationsDraft: settings.runSucceededNotifications,
+        runFailedNotificationsDraft: settings.runFailedNotifications,
+        humanAskedNotificationsDraft: settings.humanAskedNotifications,
+        permissionRequestedNotificationsDraft:
+            settings.permissionRequestedNotifications,
         savedExecution: execution,
         fullPermissionsDraft: execution.fullPermissions ?? false,
         removeTemporaryWorktreesDraft:
@@ -55,6 +64,19 @@ sealed class SettingsState with _$SettingsState {
     if (agentsDirDraft.trim() != saved.effectiveAgentsDir) return true;
     if (autoInstallSkillsDraft != saved.autoInstallSkills) return true;
     if (usageNotificationsDraft != saved.usageNotifications) return true;
+    if (runSucceededNotificationsDraft != saved.runSucceededNotifications) {
+      return true;
+    }
+    if (runFailedNotificationsDraft != saved.runFailedNotifications) {
+      return true;
+    }
+    if (humanAskedNotificationsDraft != saved.humanAskedNotifications) {
+      return true;
+    }
+    if (permissionRequestedNotificationsDraft !=
+        saved.permissionRequestedNotifications) {
+      return true;
+    }
     return !_mapsEqual(normalizedHarnessOverrides, saved.harnessOverrides);
   }
 
@@ -76,6 +98,10 @@ sealed class SettingsState with _$SettingsState {
       harnessOverrides: normalizedHarnessOverrides,
       autoInstallSkills: autoInstallSkillsDraft,
       usageNotifications: usageNotificationsDraft,
+      runSucceededNotifications: runSucceededNotificationsDraft,
+      runFailedNotifications: runFailedNotificationsDraft,
+      humanAskedNotifications: humanAskedNotificationsDraft,
+      permissionRequestedNotifications: permissionRequestedNotificationsDraft,
     );
   }
 
