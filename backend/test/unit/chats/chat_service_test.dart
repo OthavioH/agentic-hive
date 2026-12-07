@@ -15,6 +15,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
@@ -24,6 +25,8 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../../support/fake_acp_support.dart';
 
 void main() {
   late Directory tempDir;
@@ -109,6 +112,8 @@ void main() {
       agents: agentService,
       harnesses: harnessService,
       executionSettings: executionSettings,
+      sessions: ChatSessionManager(chats: chatRepo, profiles: const []),
+      agentPrompts: const ToolAgentResolver(),
       generateId: () => 'chat-${++nextId}',
       now: () => now,
     );
@@ -335,6 +340,42 @@ void main() {
       expect(badTarget.failureOrNull, isA<ValidationFailure>());
     },
   );
+
+  test('sendMessage with blank text fails ValidationFailure', () async {
+    final chat = (await service.create(const CreateChatRequest())).valueOrNull!;
+    final res = await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: '   '),
+    );
+    expect(res.failureOrNull, isA<ValidationFailure>());
+  });
+
+  test('sendMessage while a turn is active fails ConflictFailure', () async {
+    final chat = (await service.create(const CreateChatRequest())).valueOrNull!;
+    await chatRepo.startTurn(
+      chat.id,
+      turn: ChatTurn(
+        id: 't-active',
+        chatId: chat.id,
+        sequence: 1,
+        status: ChatTurnStatus.running,
+        startedAt: now,
+      ),
+      userMessage: ChatBlockUserMessage(
+        id: 'b-1',
+        sequence: 1,
+        turnId: 't-active',
+        createdAt: now,
+        text: 'Running',
+      ),
+      now: now,
+    );
+    final res = await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Second'),
+    );
+    expect(res.failureOrNull, isA<ConflictFailure>());
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {

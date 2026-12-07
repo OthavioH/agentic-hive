@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
@@ -30,12 +31,14 @@ final class WsGateway {
     Stream<RunEvent>? runEvents,
     Stream<RunOutputPayload>? runOutputs,
     PtySessionRegistry? ptySessions,
+    ChatSessionManager? chatSessions,
     Stream<Pause>? pauseCreated,
     Stream<Pause>? pauseResolved,
     Stream<SkillAutoInstallNotice>? skillAutoInstalls,
     Stream<UsageLimitThresholdCrossed>? usageThresholdCrossings,
     this._generateId = randomId,
-  }) : _ptySessions = ptySessions {
+  }) : _ptySessions = ptySessions,
+       _chatSessions = chatSessions {
     _harnessUpdatesSubscription = harnessStatusUpdates?.listen(
       _broadcastHarnessStatus,
     );
@@ -56,6 +59,7 @@ final class WsGateway {
     _usageThresholdCrossingsSubscription = usageThresholdCrossings?.listen(
       _broadcastUsageThresholdCrossed,
     );
+    _chatEventsSubscription = chatSessions?.events.listen(_broadcastChatEvent);
   }
 
   static final _log = Logger('ws');
@@ -70,6 +74,7 @@ final class WsGateway {
   final Duration _pingInterval;
   final String _serverVersion;
   final PtySessionRegistry? _ptySessions;
+  final ChatSessionManager? _chatSessions;
   final String Function() _generateId;
   StreamSubscription<HarnessInfo>? _harnessUpdatesSubscription;
   StreamSubscription<AppSettings>? _settingsUpdatesSubscription;
@@ -82,6 +87,7 @@ final class WsGateway {
   StreamSubscription<SkillAutoInstallNotice>? _skillAutoInstallsSubscription;
   StreamSubscription<UsageLimitThresholdCrossed>?
   _usageThresholdCrossingsSubscription;
+  StreamSubscription<ChatEventPayload>? _chatEventsSubscription;
 
   void _broadcastSkillAutoInstalled(SkillAutoInstallNotice notice) =>
       _registry.broadcast(
@@ -100,6 +106,14 @@ final class WsGateway {
           payload: crossed.toJson(),
         ),
       );
+
+  void _broadcastChatEvent(ChatEventPayload event) => _registry.broadcast(
+    WsEnvelope(
+      type: WsMessageType.chatEvent,
+      id: _generateId(),
+      payload: event.toJson(),
+    ),
+  );
 
   /// Releases subscriptions held by the gateway.
   Future<void> close() async {
@@ -123,6 +137,8 @@ final class WsGateway {
     _skillAutoInstallsSubscription = null;
     await _usageThresholdCrossingsSubscription?.cancel();
     _usageThresholdCrossingsSubscription = null;
+    await _chatEventsSubscription?.cancel();
+    _chatEventsSubscription = null;
     _pauseResolvedSubscription = null;
   }
 
@@ -301,6 +317,10 @@ final class WsGateway {
         unawaited(_handlePtyInput(connection, envelope));
       case WsMessageType.ptyResize:
         unawaited(_handlePtyResize(connection, envelope));
+      case WsMessageType.chatViewed:
+        _handleChatPresence(connection, envelope, viewed: true);
+      case WsMessageType.chatClosed:
+        _handleChatPresence(connection, envelope, viewed: false);
       default:
         _sendError(
           connection,
@@ -588,6 +608,33 @@ final class WsGateway {
     }
   }
 
+  void _handleChatPresence(
+    WsConnection connection,
+    WsEnvelope envelope, {
+    required bool viewed,
+  }) {
+    final ChatPresencePayload payload;
+    try {
+      payload = ChatPresencePayload.fromJson(envelope.payload);
+      if (payload.chatId.trim().isEmpty) {
+        throw const FormatException('Field "chatId" must not be blank.');
+      }
+    } on FormatException catch (e) {
+      _sendError(
+        connection,
+        WsErrorCode.invalidMessage,
+        e.message,
+        replyTo: envelope.id,
+      );
+      return;
+    }
+    if (viewed) {
+      _chatSessions?.viewed(payload.chatId, connection.id);
+    } else {
+      _chatSessions?.closed(payload.chatId, connection.id);
+    }
+  }
+
   void _sendError(
     WsConnection connection,
     String code,
@@ -606,6 +653,7 @@ final class WsGateway {
   );
 
   void _onDone(WsConnection connection) {
+    _chatSessions?.viewerGone(connection.id);
     _registry.remove(connection.id);
     _log.info(
       LogEvent(

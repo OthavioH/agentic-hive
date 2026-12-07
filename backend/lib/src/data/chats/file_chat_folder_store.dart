@@ -37,8 +37,13 @@ final class FileChatFolderStore implements ChatFolderStore {
   Future<Result<void>> deleteChat(String chatId) async {
     try {
       final dir = Directory(_path.join(_chatsDir, chatId));
-      if (dir.existsSync()) {
-        dir.deleteSync(recursive: true);
+      for (var i = 0; dir.existsSync(); i++) {
+        try {
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          if (i >= 10) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
       }
       return const Success<void>(null);
     } on Object catch (error) {
