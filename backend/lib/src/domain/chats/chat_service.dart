@@ -1,0 +1,459 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
+import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
+import 'package:agentic_hive_backend/src/util/ids.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Domain service for creating, listing, configuring, renaming, and deleting
+/// [Chat]s.
+final class ChatService {
+  /// Creates a chat service.
+  new({
+    required this._chats,
+    required this._folders,
+    required this._workspaces,
+    required this._worktrees,
+    required this._agents,
+    required this._harnesses,
+    required this._executionSettings,
+    String Function()? generateId,
+    DateTime Function()? now,
+  }) : _generateId = generateId ?? randomId,
+       _now = now ?? _utcNow;
+
+  static DateTime _utcNow() => DateTime.now().toUtc();
+
+  final ChatRepository _chats;
+  final ChatFolderStore _folders;
+  final WorkspaceRepository _workspaces;
+  final WorktreeService _worktrees;
+  final AgentService _agents;
+  final HarnessService _harnesses;
+  final ExecutionSettingsService _executionSettings;
+  final String Function() _generateId;
+  final DateTime Function() _now;
+
+  /// Lists chats ordered by `lastUsedAt` descending, optionally filtered to
+  /// [workspaceId], with `folderMissing` computed from disk.
+  Future<Result<List<Chat>>> list({String? workspaceId}) async {
+    final res = await _chats.list(workspaceId: workspaceId);
+    return res.map(
+      (items) => [for (final chat in items) _withFolderStatus(chat)],
+    );
+  }
+
+  /// Loads chat [id] and its history, with `folderMissing` computed from disk.
+  Future<Result<ChatDetail>> get(String id) async {
+    final res = await _chats.getDetail(id);
+    return res.map(
+      (detail) => detail.copyWith(chat: _withFolderStatus(detail.chat)),
+    );
+  }
+
+  /// Computes the default settings preset for a new chat in [workspaceId] (or
+  /// global when null).
+  Future<Result<ChatPreset>> preset({String? workspaceId}) async {
+    final availableResult = await _availableAcpHarnesses();
+    if (availableResult case FailureResult<List<HarnessInfo>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final available = availableResult.valueOrNull!;
+    final availableIds = {for (final h in available) h.id};
+
+    final lastResult = await _chats.mostRecentlyUsed();
+    if (lastResult case FailureResult<Chat?>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final last = lastResult.valueOrNull;
+
+    HarnessId? harnessId;
+    String? model;
+    String? effort;
+    if (last != null && availableIds.contains(last.harnessId)) {
+      harnessId = last.harnessId;
+      model = last.model;
+      effort = last.effort;
+    } else if (available.isNotEmpty) {
+      harnessId = available.first.id;
+    }
+
+    String? agentId;
+    if (last?.agentId case final candidate?) {
+      final agentResult = await _agents.getById(
+        candidate,
+        scope: _scopeFor(workspaceId),
+      );
+      if (agentResult.isSuccess) {
+        agentId = candidate;
+      }
+    }
+
+    final fullPermsResult = await _defaultFullPermissions(workspaceId);
+    if (fullPermsResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    return Success(
+      ChatPreset(
+        harnessId: harnessId,
+        model: model,
+        effort: effort,
+        agentId: agentId,
+        fullPermissions: fullPermsResult.valueOrNull!,
+      ),
+    );
+  }
+
+  /// Creates a new chat from [request], resolving defaults from [preset] and
+  /// creating the scratch folder or worktree as needed.
+  Future<Result<Chat>> create(CreateChatRequest request) async {
+    final workspaceId = request.workspaceId;
+    if (workspaceId == null && request.target != null) {
+      return const FailureResult(
+        ValidationFailure('A target cannot be specified without a workspace.'),
+      );
+    }
+
+    final availableResult = await _availableAcpHarnesses();
+    if (availableResult case FailureResult<List<HarnessInfo>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final available = availableResult.valueOrNull!;
+    final availableIds = {for (final h in available) h.id};
+
+    final presetResult = await preset(workspaceId: workspaceId);
+    if (presetResult case FailureResult<ChatPreset>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final defaults = presetResult.valueOrNull!;
+
+    final harnessId = request.harnessId ?? defaults.harnessId;
+    if (harnessId == null) {
+      return const FailureResult(
+        ValidationFailure(
+          'No harness with a working ACP harness adapter is available.',
+        ),
+      );
+    }
+    if (!availableIds.contains(harnessId)) {
+      return FailureResult(
+        ValidationFailure(
+          'Harness "${harnessId.displayName}" does not have a working ACP '
+          'harness adapter.',
+        ),
+      );
+    }
+
+    final sameHarnessAsPreset = harnessId == defaults.harnessId;
+    // shortcut: model/effort stored unvalidated; validated when the session starts in #501/#505
+    final model =
+        request.model ?? (sameHarnessAsPreset ? defaults.model : null);
+    final effort =
+        request.effort ?? (sameHarnessAsPreset ? defaults.effort : null);
+    final agentId = request.agentId ?? defaults.agentId;
+    final fullPermissions = request.fullPermissions ?? defaults.fullPermissions;
+
+    if (agentId != null) {
+      final agentCheck = await _validateAgent(
+        agentId,
+        scope: _scopeFor(workspaceId),
+      );
+      if (agentCheck case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+
+    final id = _generateId();
+    final ChatTargetKind targetKind;
+    final String targetPath;
+    final String? worktreeId;
+    var createdScratch = false;
+
+    if (workspaceId == null) {
+      final scratchResult = await _folders.createScratch(id);
+      if (scratchResult case FailureResult<String>(:final failure)) {
+        return FailureResult(failure);
+      }
+      targetKind = ChatTargetKind.scratch;
+      targetPath = scratchResult.valueOrNull!;
+      worktreeId = null;
+      createdScratch = true;
+    } else {
+      final wsResult = await _workspaces.getById(workspaceId);
+      if (wsResult case FailureResult<Workspace>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final workspace = wsResult.valueOrNull!;
+      final resolved = await _resolveWorkspaceTarget(
+        workspace,
+        id,
+        request.target ?? const RunTarget.primary(),
+      );
+      if (resolved case FailureResult<
+        ({ChatTargetKind kind, String path, String? worktreeId})
+      >(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final target = resolved.valueOrNull!;
+      targetKind = target.kind;
+      targetPath = target.path;
+      worktreeId = target.worktreeId;
+    }
+
+    final now = _now();
+    final chat = Chat(
+      id: id,
+      title: '',
+      workspaceId: workspaceId,
+      targetKind: targetKind,
+      targetPath: targetPath,
+      worktreeId: worktreeId,
+      harnessId: harnessId,
+      model: model,
+      effort: effort,
+      agentId: agentId,
+      fullPermissions: fullPermissions,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    );
+
+    final created = await _chats.create(chat);
+    if (created.isFailure && createdScratch) {
+      await _folders.deleteChatBestEffort(id);
+    }
+    return created;
+  }
+
+  /// Renames chat [id]; updates `updatedAt` only and works even if the folder
+  /// is missing.
+  Future<Result<Chat>> rename(String id, RenameChatRequest request) async {
+    final title = request.title.trim();
+    if (title.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Field "title" must not be blank.'),
+      );
+    }
+    final res = await _chats.rename(id, title: title, updatedAt: _now());
+    return res.map(_withFolderStatus);
+  }
+
+  /// Replaces the harness, model, effort, agent, and permission settings of
+  /// chat [id].
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  ) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final existing = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(existing);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull!) {
+      return const FailureResult(
+        ConflictFailure('Cannot change chat settings while a turn is running.'),
+      );
+    }
+
+    final availableResult = await _availableAcpHarnesses();
+    if (availableResult case FailureResult<List<HarnessInfo>>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final availableIds = {for (final h in availableResult.valueOrNull!) h.id};
+    if (!availableIds.contains(request.harnessId)) {
+      return FailureResult(
+        ValidationFailure(
+          'Harness "${request.harnessId.displayName}" does not have a working '
+          'ACP harness adapter.',
+        ),
+      );
+    }
+
+    if (request.agentId case final agentId?) {
+      final agentCheck = await _validateAgent(
+        agentId,
+        scope: _scopeFor(existing.workspaceId),
+      );
+      if (agentCheck case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+
+    // shortcut: model/effort stored unvalidated; validated when the session starts in #501/#505
+    final updated = await _chats.updateSettings(
+      id,
+      harnessId: request.harnessId,
+      model: request.model,
+      effort: request.effort,
+      agentId: request.agentId,
+      fullPermissions: request.fullPermissions,
+      now: _now(),
+    );
+    return updated.map(_withFolderStatus);
+  }
+
+  /// Deletes chat [id] and its backend-managed folder, leaving any workspace
+  /// checkout or git worktree untouched.
+  Future<Result<void>> delete(String id) async {
+    // #501 stops any running turn (confirmed exit) before this.
+    final deleted = await _chats.delete(id);
+    if (deleted.isSuccess) {
+      await _folders.deleteChatBestEffort(id);
+    }
+    return deleted;
+  }
+
+  /// Marks any `running` or `waiting` turns from a previous backend process as
+  /// `interrupted`.
+  Future<Result<int>> markInterruptedTurns() =>
+      _chats.markActiveTurnsInterrupted(now: _now());
+
+  /// Verifies that [chat]'s target folder exists on disk, returning
+  /// [ChatFolderMissingFailure] otherwise.
+  Result<Chat> requireFolder(Chat chat) {
+    if (!Directory(chat.targetPath).existsSync()) {
+      return FailureResult(
+        ChatFolderMissingFailure(
+          "This chat's folder no longer exists. History is read-only.",
+          path: chat.targetPath,
+        ),
+      );
+    }
+    return Success(chat);
+  }
+
+  Chat _withFolderStatus(Chat chat) =>
+      chat.copyWith(folderMissing: !Directory(chat.targetPath).existsSync());
+
+  DefinitionScope _scopeFor(String? workspaceId) =>
+      workspaceId == null ? const GlobalScope() : WorkspaceScope(workspaceId);
+
+  Future<Result<List<HarnessInfo>>> _availableAcpHarnesses() async {
+    final result = await _harnesses.listHarnesses();
+    return result.map(
+      (list) => [
+        for (final info in list)
+          if (info.adapterStatus == HarnessAdapterStatus.acpInUse) info,
+      ],
+    );
+  }
+
+  Future<Result<bool>> _defaultFullPermissions(String? workspaceId) async {
+    if (workspaceId != null) {
+      final res = await _executionSettings.effectiveFor(workspaceId);
+      return res.map((effective) => effective.fullPermissions);
+    }
+    final res = await _executionSettings.getGlobal();
+    return res.map((global) => global.fullPermissions ?? false);
+  }
+
+  Future<Result<void>> _validateAgent(
+    String agentId, {
+    required DefinitionScope scope,
+  }) async {
+    final res = await _agents.getById(agentId, scope: scope);
+    return switch (res) {
+      Success() => const Success<void>(null),
+      FailureResult(:final failure) when failure is NotFoundFailure =>
+        FailureResult(ValidationFailure(failure.message)),
+      FailureResult(:final failure) => FailureResult(failure),
+    };
+  }
+
+  Future<Result<({ChatTargetKind kind, String path, String? worktreeId})>>
+  _resolveWorkspaceTarget(
+    Workspace workspace,
+    String chatId,
+    RunTarget target,
+  ) async {
+    switch (target) {
+      case RunTargetPrimary():
+        if (!workspace.isGit) {
+          return Success((
+            kind: ChatTargetKind.primaryCheckout,
+            path: workspace.rootPath,
+            worktreeId: null,
+          ));
+        }
+        final found = await _worktrees.find(workspace, primaryWorktreeId);
+        if (found case FailureResult<Worktree?>(:final failure)) {
+          return FailureResult(failure);
+        }
+        return Success((
+          kind: ChatTargetKind.primaryCheckout,
+          path: found.valueOrNull?.path ?? workspace.rootPath,
+          worktreeId: null,
+        ));
+      case RunTargetWorktree(:final worktreeId):
+        if (!workspace.isGit) {
+          return const FailureResult(
+            ValidationFailure(
+              'Cannot target a worktree in a non-git workspace.',
+            ),
+          );
+        }
+        final found = await _worktrees.find(workspace, worktreeId);
+        if (found case FailureResult<Worktree?>(:final failure)) {
+          return FailureResult(failure);
+        }
+        final worktree = found.valueOrNull;
+        if (worktree == null) {
+          return FailureResult(
+            NotFoundFailure('Worktree "$worktreeId" not found.'),
+          );
+        }
+        return Success((
+          kind: ChatTargetKind.worktree,
+          path: worktree.path,
+          worktreeId: worktree.id,
+        ));
+      case RunTargetNewWorktree(:final name, :final branch, :final baseBranch):
+        if (!workspace.isGit) {
+          return const FailureResult(
+            ValidationFailure(
+              'Cannot create a worktree in a non-git workspace.',
+            ),
+          );
+        }
+        final prefix = chatId.substring(0, math.min(8, chatId.length));
+        final created = await _worktrees.create(
+          workspace,
+          CreateWorktreeRequest(
+            name: name ?? 'chat-$prefix',
+            branch: branch,
+            baseBranch: baseBranch,
+          ),
+        );
+        if (created case FailureResult<Worktree>(:final failure)) {
+          return FailureResult(failure);
+        }
+        final worktree = created.valueOrNull!;
+        return Success((
+          kind: ChatTargetKind.worktree,
+          path: worktree.path,
+          worktreeId: worktree.id,
+        ));
+    }
+  }
+}
