@@ -329,5 +329,154 @@ void main() {
         ),
       ]);
     });
+
+    test('selectorsLocked is true while isSending is true', () async {
+      final completer = Completer<Result<ChatTurn>>();
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      )..sendCompleter = completer;
+      addTearDown(repo.dispose);
+      final container = ProviderContainer.test(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+      )..listen(activeChatControllerProvider('c1'), (_, _) {});
+
+      await container.read(activeChatControllerProvider('c1').future);
+      final notifier = container.read(
+        activeChatControllerProvider('c1').notifier,
+      );
+
+      final sendFuture = notifier.send('Hello');
+      final during = container
+          .read(activeChatControllerProvider('c1'))
+          .requireValue;
+      expect(during.isSending, isTrue);
+      expect(during.selectorsLocked, isTrue);
+
+      completer.complete(
+        Success<ChatTurn>(
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.running,
+            startedAt: now,
+          ),
+        ),
+      );
+      await sendFuture;
+    });
+
+    test(
+      'updateSettings sets sendError on failure and clears on success',
+      () async {
+        final detail = makeDetail();
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
+        );
+        addTearDown(repo.dispose);
+        final container = ProviderContainer.test(
+          overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+        )..listen(activeChatControllerProvider('c1'), (_, _) {});
+
+        await container.read(activeChatControllerProvider('c1').future);
+        final notifier = container.read(
+          activeChatControllerProvider('c1').notifier,
+        );
+
+        const err = ConflictFailure(
+          'Cannot change chat settings while a turn is running.',
+        );
+        repo.updateSettingsResult = const FailureResult<Chat>(err);
+        final failRes = await notifier.updateSettings(
+          const UpdateChatSettingsRequest(
+            harnessId: HarnessId.codex,
+            fullPermissions: false,
+          ),
+        );
+        expect(failRes.isFailure, isTrue);
+        expect(
+          container
+              .read(activeChatControllerProvider('c1'))
+              .requireValue
+              .sendError,
+          err,
+        );
+
+        repo.updateSettingsResult = null;
+        final okRes = await notifier.updateSettings(
+          const UpdateChatSettingsRequest(
+            harnessId: HarnessId.codex,
+            fullPermissions: false,
+          ),
+        );
+        expect(okRes.isSuccess, isTrue);
+        final state = container
+            .read(activeChatControllerProvider('c1'))
+            .requireValue;
+        expect(state.sendError, isNull);
+        expect(state.detail.chat.harnessId, HarnessId.codex);
+      },
+    );
+
+    test(
+      'blockUpserted divider event inserts divider in sequence order',
+      () async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[
+                ChatTurn(
+                  id: 't1',
+                  chatId: 'c1',
+                  sequence: 1,
+                  status: ChatTurnStatus.completed,
+                  startedAt: now,
+                ),
+              ],
+              blocks: <ChatBlock>[
+                ChatBlock.userMessage(
+                  id: 'b1',
+                  sequence: 1,
+                  createdAt: now,
+                  turnId: 't1',
+                  text: 'Hi',
+                ),
+                ChatBlock.userMessage(
+                  id: 'b3',
+                  sequence: 3,
+                  createdAt: now,
+                  turnId: 't2',
+                  text: 'Next',
+                ),
+              ],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        final container = ProviderContainer.test(
+          overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+        )..listen(activeChatControllerProvider('c1'), (_, _) {});
+
+        await container.read(activeChatControllerProvider('c1').future);
+        final divider = ChatBlock.divider(
+          id: 'd2',
+          sequence: 2,
+          createdAt: now,
+          kind: ChatDividerKind.sessionRestored,
+        );
+        repo.eventsController.add(
+          ChatEventPayload.blockUpserted(chatId: 'c1', block: divider),
+        );
+        await pumpEventQueue();
+
+        final blocks = container
+            .read(activeChatControllerProvider('c1'))
+            .requireValue
+            .detail
+            .blocks;
+        expect(blocks.map((b) => b.id), ['b1', 'd2', 'b3']);
+      },
+    );
   });
 }

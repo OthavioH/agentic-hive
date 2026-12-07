@@ -568,6 +568,96 @@ void main() {
       expect(ctx.launcher.invocations, isEmpty);
     },
   );
+
+  test('PUT settings returns 409 during running turn and broadcasts divider on '
+      'agent switch', () async {
+    await startWithScenario({
+      'steps': [
+        {'hangUntilCancel': true},
+      ],
+    });
+    final agentsDir = Directory(configFor(dataDir).agentsDir)
+      ..createSync(recursive: true);
+    File(p.join(agentsDir.path, 'reviewer.md')).writeAsStringSync(
+      '---\nname: Reviewer\ndescription: Reviews code\n---\nReview prompt.\n',
+    );
+    final chat = await createChat();
+
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    ws.sendText(
+      WsEnvelope(
+        type: WsMessageType.chatViewed,
+        id: 'v-1',
+        payload: ChatPresencePayload(chatId: chat.id).toJson(),
+      ).encode(),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final sendRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(const SendChatMessageRequest(text: 'Hang').toJson()),
+    );
+    expect(sendRes.statusCode, 202);
+
+    // Running turn -> 409 conflict.
+    final conflictRes = await http.put(
+      '/api/v1/chats/${chat.id}/settings',
+      body: jsonEncode(
+        const UpdateChatSettingsRequest(
+          harnessId: HarnessId.claudeCode,
+          agentId: 'reviewer',
+          fullPermissions: false,
+        ).toJson(),
+      ),
+    );
+    expect(conflictRes.statusCode, 409);
+    expect(ApiError.fromJson(conflictRes.json).code, ApiErrorCode.conflict);
+
+    // Cancel the hanging turn and wait for it to finish.
+    final cancelRes = await http.post('/api/v1/chats/${chat.id}/stop');
+    expect(cancelRes.statusCode, 200);
+    await collectUntilFinished(ws, chat.id);
+
+    // Switch agent -> 200, broadcasts blockUpserted divider over WS, and
+    // appears in GET /chats/<id>.
+    final switchRes = await http.put(
+      '/api/v1/chats/${chat.id}/settings',
+      body: jsonEncode(
+        const UpdateChatSettingsRequest(
+          harnessId: HarnessId.claudeCode,
+          agentId: 'reviewer',
+          fullPermissions: false,
+        ).toJson(),
+      ),
+    );
+    expect(switchRes.statusCode, 200);
+
+    ChatBlockDivider? wsDivider;
+    for (var i = 0; i < 10; i++) {
+      final env = await ws.next();
+      if (env.type != WsMessageType.chatEvent) continue;
+      final payload = ChatEventPayload.fromJson(env.payload);
+      if (payload case ChatEventBlockUpserted(:final block)) {
+        if (block is ChatBlockDivider) {
+          wsDivider = block;
+          break;
+        }
+      }
+    }
+    expect(wsDivider, isNotNull);
+    expect(wsDivider!.kind, ChatDividerKind.agentChanged);
+    expect(wsDivider.label, 'Reviewer');
+
+    final detailRes = await http.get('/api/v1/chats/${chat.id}');
+    expect(detailRes.statusCode, 200);
+    final detail = ChatDetail.fromJson(
+      jsonDecode(detailRes.body) as Map<String, Object?>,
+    );
+    expect(detail.blocks.whereType<ChatBlockDivider>(), contains(wsDivider));
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {
