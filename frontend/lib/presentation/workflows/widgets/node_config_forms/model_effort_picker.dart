@@ -24,6 +24,7 @@ class ModelEffortPicker extends ConsumerStatefulWidget {
     required this.modelLabel,
     required this.effortLabel,
     this.modelErrorText,
+    this.enabled = true,
     super.key,
   });
 
@@ -50,6 +51,9 @@ class ModelEffortPicker extends ConsumerStatefulWidget {
 
   /// Optional external validation error for the Model field.
   final String? modelErrorText;
+
+  /// Whether user edits are enabled.
+  final bool enabled;
 
   @override
   ConsumerState<ModelEffortPicker> createState() => _ModelEffortPickerState();
@@ -199,7 +203,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
               icon: HiveIcons.alert,
             ),
         ],
-        onChanged: isBusy
+        onChanged: !widget.enabled || isBusy
             ? null
             : (newModel) {
                 final nextEffort =
@@ -235,7 +239,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
               icon: HiveIcons.alert,
             ),
         ],
-        onChanged: isBusy || disableEffortNoLevels
+        onChanged: !widget.enabled || isBusy || disableEffortNoLevels
             ? null
             : (newEffort) => widget.onChanged(storedModel, newEffort),
       );
@@ -247,6 +251,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
         hint: l10n.nodeConfigHarnessDefaultHint,
         errorText: widget.modelErrorText,
         controller: _modelController,
+        enabled: widget.enabled,
         onChanged: (value) => widget.onChanged(
           _nullIfEmpty(value),
           _nullIfEmpty(_effortController.text),
@@ -257,6 +262,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
         label: widget.effortLabel,
         hint: l10n.nodeConfigHarnessDefaultHint,
         controller: _effortController,
+        enabled: widget.enabled,
         onChanged: (value) => widget.onChanged(
           _nullIfEmpty(_modelController.text),
           _nullIfEmpty(value),

@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// In-memory [ChatRepository] fake for Riverpod, widget, and flow tests.
+final class FakeChatRepository implements ChatRepository {
+  /// Creates a [FakeChatRepository].
+  new({
+    List<Chat> initialChats = const <Chat>[],
+    Map<String, ChatDetail> initialDetails = const <String, ChatDetail>{},
+    ChatPreset? initialPreset,
+  }) : chats = List<Chat>.of(initialChats),
+       details = Map<String, ChatDetail>.of(initialDetails),
+       preset =
+           initialPreset ??
+           const ChatPreset(
+             harnessId: HarnessId.claudeCode,
+             fullPermissions: false,
+           );
+
+  /// Stored chats returned by [listChats] when [listResult] is null.
+  final List<Chat> chats;
+
+  /// Stored chat details keyed by chat id.
+  final Map<String, ChatDetail> details;
+
+  /// Default preset returned by [getPreset] when [presetResult] is null.
+  ChatPreset preset;
+
+  /// Broadcast controller backing [watchEvents].
+  final StreamController<ChatEventPayload> eventsController =
+      StreamController<ChatEventPayload>.broadcast();
+
+  /// Optional forced results for testing error/loading paths.
+  Result<List<Chat>>? listResult;
+  Result<ChatPreset>? presetResult;
+  Result<Chat>? createResult;
+  Result<ChatDetail>? getChatResult;
+  Result<Chat>? renameResult;
+  Result<Chat>? updateSettingsResult;
+  Result<ChatTurn>? sendResult;
+  Result<ChatTurn>? stopResult;
+  Result<ChatTurn>? retryResult;
+  Result<void>? deleteResult;
+
+  /// Optional completer to hold [deleteChat] in flight.
+  Completer<Result<void>>? deleteCompleter;
+
+  /// Optional completer to hold [sendMessage] in flight.
+  Completer<Result<ChatTurn>>? sendCompleter;
+
+  /// Optional completer to hold [stopTurn] in flight.
+  Completer<Result<ChatTurn>>? stopCompleter;
+
+  /// Recorded calls.
+  final List<String?> listCalls = <String?>[];
+  final List<String?> presetCalls = <String?>[];
+  final List<CreateChatRequest> createCalls = <CreateChatRequest>[];
+  final List<String> getChatCalls = <String>[];
+  final List<({String id, String title})> renameCalls =
+      <({String id, String title})>[];
+  final List<({String id, UpdateChatSettingsRequest request})>
+  updateSettingsCalls = <({String id, UpdateChatSettingsRequest request})>[];
+  final List<({String id, String text})> sendCalls =
+      <({String id, String text})>[];
+  final List<String> stopCalls = <String>[];
+  final List<String> retryCalls = <String>[];
+  final List<String> deleteCalls = <String>[];
+  final List<({String chatId, bool viewed})> viewedCalls =
+      <({String chatId, bool viewed})>[];
+
+  int _seq = 0;
+
+  @override
+  Future<Result<List<Chat>>> listChats({String? workspaceId}) async {
+    listCalls.add(workspaceId);
+    if (listResult != null) return listResult!;
+    if (workspaceId == null) return Success<List<Chat>>(List<Chat>.of(chats));
+    if (workspaceId == '__none__') {
+      return Success<List<Chat>>(
+        chats.where((c) => c.workspaceId == null).toList(),
+      );
+    }
+    return Success<List<Chat>>(
+      chats.where((c) => c.workspaceId == workspaceId).toList(),
+    );
+  }
+
+  @override
+  Future<Result<ChatPreset>> getPreset({String? workspaceId}) async {
+    presetCalls.add(workspaceId);
+    if (presetResult != null) return presetResult!;
+    return Success<ChatPreset>(preset);
+  }
+
+  @override
+  Future<Result<Chat>> createChat(CreateChatRequest request) async {
+    createCalls.add(request);
+    if (createResult != null) return createResult!;
+    final now = DateTime.utc(2026, 12, 7, 10, 0, ++_seq);
+    final id = 'chat-$_seq';
+    final targetKind = switch (request.target) {
+      RunTargetNewWorktree() || RunTargetWorktree() => ChatTargetKind.worktree,
+      RunTargetPrimary() =>
+        request.workspaceId == null
+            ? ChatTargetKind.scratch
+            : ChatTargetKind.primaryCheckout,
+      null =>
+        request.workspaceId == null
+            ? ChatTargetKind.scratch
+            : ChatTargetKind.primaryCheckout,
+    };
+    final chat = Chat(
+      id: id,
+      title: 'New chat',
+      workspaceId: request.workspaceId,
+      targetKind: targetKind,
+      targetPath: '/tmp/$id',
+      harnessId: request.harnessId ?? HarnessId.claudeCode,
+      model: request.model,
+      effort: request.effort,
+      agentId: request.agentId,
+      fullPermissions: request.fullPermissions ?? false,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    );
+    chats.insert(0, chat);
+    details[id] = ChatDetail(
+      chat: chat,
+      turns: const <ChatTurn>[],
+      blocks: const <ChatBlock>[],
+      attachments: const <ChatAttachment>[],
+    );
+    return Success<Chat>(chat);
+  }
+
+  @override
+  Future<Result<ChatDetail>> getChat(String id) async {
+    getChatCalls.add(id);
+    if (getChatResult != null) return getChatResult!;
+    final detail = details[id];
+    if (detail == null) {
+      return FailureResult<ChatDetail>(NotFoundFailure('Chat $id not found'));
+    }
+    return Success<ChatDetail>(detail);
+  }
+
+  @override
+  Future<Result<Chat>> renameChat(String id, String title) async {
+    renameCalls.add((id: id, title: title));
+    if (renameResult != null) return renameResult!;
+    final index = chats.indexWhere((c) => c.id == id);
+    if (index < 0) {
+      return FailureResult<Chat>(NotFoundFailure('Chat $id not found'));
+    }
+    final updated = chats[index].copyWith(title: title);
+    chats[index] = updated;
+    if (details[id] case final detail?) {
+      details[id] = detail.copyWith(chat: updated);
+    }
+    return Success<Chat>(updated);
+  }
+
+  @override
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  ) async {
+    updateSettingsCalls.add((id: id, request: request));
+    if (updateSettingsResult != null) return updateSettingsResult!;
+    final index = chats.indexWhere((c) => c.id == id);
+    if (index < 0) {
+      return FailureResult<Chat>(NotFoundFailure('Chat $id not found'));
+    }
+    final updated = chats[index].copyWith(
+      harnessId: request.harnessId,
+      model: request.model,
+      effort: request.effort,
+      agentId: request.agentId,
+      fullPermissions: request.fullPermissions,
+    );
+    chats[index] = updated;
+    if (details[id] case final detail?) {
+      details[id] = detail.copyWith(chat: updated);
+    }
+    return Success<Chat>(updated);
+  }
+
+  @override
+  Future<Result<ChatTurn>> sendMessage(String id, String text) async {
+    sendCalls.add((id: id, text: text));
+    if (sendCompleter != null) return await sendCompleter!.future;
+    if (sendResult != null) return sendResult!;
+    final turn = ChatTurn(
+      id: 'turn-${++_seq}',
+      chatId: id,
+      sequence: _seq,
+      status: ChatTurnStatus.running,
+      startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
+    );
+    return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<ChatTurn>> stopTurn(String id) async {
+    stopCalls.add(id);
+    if (stopCompleter != null) return await stopCompleter!.future;
+    if (stopResult != null) return stopResult!;
+    final turn = ChatTurn(
+      id: 'turn-${++_seq}',
+      chatId: id,
+      sequence: _seq,
+      status: ChatTurnStatus.cancelled,
+      startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
+    );
+    return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<ChatTurn>> retryTurn(String id) async {
+    retryCalls.add(id);
+    if (retryResult != null) return retryResult!;
+    final turn = ChatTurn(
+      id: 'turn-${++_seq}',
+      chatId: id,
+      sequence: _seq,
+      status: ChatTurnStatus.running,
+      startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
+    );
+    return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<void>> deleteChat(String id) async {
+    deleteCalls.add(id);
+    if (deleteCompleter != null) return await deleteCompleter!.future;
+    if (deleteResult != null) return deleteResult!;
+    chats.removeWhere((c) => c.id == id);
+    details.remove(id);
+    return const Success<void>(null);
+  }
+
+  @override
+  Stream<ChatEventPayload> watchEvents() => eventsController.stream;
+
+  @override
+  Future<void> setViewed(String chatId, {required bool viewed}) async {
+    viewedCalls.add((chatId: chatId, viewed: viewed));
+  }
+
+  /// Releases the event stream controller.
+  Future<void> dispose() => eventsController.close();
+}

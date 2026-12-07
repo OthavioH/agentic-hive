@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/agents/pages/agents_page.dart';
+import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_frontend/presentation/connecting/pages/connecting_page.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/pages/harnesses_page.dart';
 import 'package:agentic_hive_frontend/presentation/overview/pages/overview_page.dart';
@@ -25,6 +26,8 @@ part 'app_routes.g.dart';
 @TypedShellRoute<AppShellRoute>(
   routes: <TypedRoute<RouteData>>[
     TypedGoRoute<OverviewRoute>(path: OverviewRoute.path),
+    TypedGoRoute<NewChatRoute>(path: NewChatRoute.path),
+    TypedGoRoute<ChatRoute>(path: ChatRoute.path),
     TypedGoRoute<WorkflowsRoute>(
       path: WorkflowsRoute.path,
       routes: <TypedRoute<RouteData>>[
@@ -81,6 +84,38 @@ class OverviewRoute extends GoRouteData with $OverviewRoute {
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>
       _hivePage(context, state, const OverviewPage());
+}
+
+/// Typed route for `/chats/new`.
+class NewChatRoute extends GoRouteData with $NewChatRoute {
+  /// Creates a [NewChatRoute].
+  const new();
+
+  /// Route path.
+  static const String path = '/chats/new';
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      _hivePage(context, state, const ChatPage());
+}
+
+/// Typed route for `/chats/:id`.
+class ChatRoute extends GoRouteData with $ChatRoute {
+  /// Creates a [ChatRoute].
+  const new({required this.id});
+
+  /// Route path.
+  static const String path = '/chats/:id';
+
+  /// Chat identifier.
+  final String id;
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) => _hivePage(
+    context,
+    state,
+    ChatPage(key: ValueKey<String>(id), chatId: id),
+  );
 }
 
 /// Typed route for `/workflows`.

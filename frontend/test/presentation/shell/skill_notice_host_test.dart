@@ -1,6 +1,7 @@
 import 'package:agentic_hive_frontend/core/backend/app_version_provider.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -24,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../harnesses/scripted_harness_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
@@ -175,6 +177,7 @@ void main() {
             ),
             harnessRepositoryProvider.overrideWithValue(harnessRepo),
             skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             outdatedBannerStoreProvider.overrideWithValue(
               MemoryOutdatedBannerStore(),
             ),
@@ -228,6 +231,7 @@ void main() {
             ),
             harnessRepositoryProvider.overrideWithValue(harnessRepo),
             skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             outdatedBannerStoreProvider.overrideWithValue(
               MemoryOutdatedBannerStore(),
             ),
@@ -275,6 +279,7 @@ void main() {
             ),
             harnessRepositoryProvider.overrideWithValue(harnessRepo),
             skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             outdatedBannerStoreProvider.overrideWithValue(
               MemoryOutdatedBannerStore(),
             ),
