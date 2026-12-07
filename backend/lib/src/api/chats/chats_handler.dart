@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
@@ -22,8 +24,14 @@ final class ChatsHandler {
       ..post('/<id>/messages', _sendMessage)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/retry', _retry)
+      ..get('/<id>/attachments/<attachmentId>', _attachment)
       ..delete('/<id>', _delete);
   }
+
+  /// Maximum request body size for `POST /api/v1/chats/<id>/messages`:
+  /// base64 of 25 MiB plus 1 MiB for message text and JSON overhead.
+  static const int maxSendMessageBodyBytes =
+      (ChatAttachmentLimits.maxTotalBytes + 2) ~/ 3 * 4 + 1024 * 1024;
 
   final ChatService _service;
   late final Router _router;
@@ -79,7 +87,11 @@ final class ChatsHandler {
   }
 
   Future<Response> _sendMessage(Request request, String id) async {
-    final parsed = await _readBody(request, SendChatMessageRequest.fromJson);
+    final parsed = await _readBody(
+      request,
+      SendChatMessageRequest.fromJson,
+      maxBytes: maxSendMessageBodyBytes,
+    );
     if (parsed.error != null) return parsed.error!;
     return _mapResult(
       request,
@@ -93,6 +105,28 @@ final class ChatsHandler {
 
   Future<Response> _retry(Request request, String id) async =>
       _mapResult(request, await _service.retry(id), 202);
+
+  Future<Response> _attachment(
+    Request request,
+    String id,
+    String attachmentId,
+  ) async {
+    final result = await _service.attachmentFile(id, attachmentId);
+    return switch (result) {
+      Success<({ChatAttachment attachment, String path})>(:final value) =>
+        Response.ok(
+          File(value.path).openRead(),
+          headers: {
+            'content-type': value.attachment.mimeType,
+            'content-length': '${value.attachment.sizeBytes}',
+          },
+        ),
+      FailureResult<({ChatAttachment attachment, String path})>(
+        :final failure,
+      ) =>
+        failureResponse(request, failure),
+    };
+  }
 
   Future<Response> _delete(Request request, String id) async {
     final result = await _service.delete(id);
@@ -115,9 +149,54 @@ final class ChatsHandler {
 
   Future<({T? value, Response? error})> _readBody<T>(
     Request request,
-    T Function(JsonMap) fromJson,
-  ) async {
-    final raw = await request.readAsString();
+    T Function(JsonMap) fromJson, {
+    int? maxBytes,
+  }) async {
+    final String raw;
+    if (maxBytes == null) {
+      raw = await request.readAsString();
+    } else {
+      final contentLength = request.contentLength;
+      if (contentLength != null && contentLength > maxBytes) {
+        return (
+          value: null,
+          error: errorResponse(
+            request,
+            400,
+            code: ApiErrorCode.badRequest,
+            message: 'Request body exceeds $maxBytes bytes.',
+          ),
+        );
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in request.read()) {
+        if (builder.length + chunk.length > maxBytes) {
+          return (
+            value: null,
+            error: errorResponse(
+              request,
+              400,
+              code: ApiErrorCode.badRequest,
+              message: 'Request body exceeds $maxBytes bytes.',
+            ),
+          );
+        }
+        builder.add(chunk);
+      }
+      try {
+        raw = utf8.decode(builder.takeBytes());
+      } on FormatException catch (e) {
+        return (
+          value: null,
+          error: errorResponse(
+            request,
+            400,
+            code: ApiErrorCode.badRequest,
+            message: e.message,
+          ),
+        );
+      }
+    }
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, Object?>) {

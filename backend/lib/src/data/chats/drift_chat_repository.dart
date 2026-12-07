@@ -285,6 +285,8 @@ final class DriftChatRepository implements ChatRepository {
     required ChatTurn turn,
     required ChatBlockUserMessage userMessage,
     required DateTime now,
+    List<(ChatAttachment attachment, String storedFileName)> attachments =
+        const [],
   }) async {
     try {
       return await _db.transaction(() async {
@@ -322,9 +324,30 @@ final class DriftChatRepository implements ChatRepository {
                 updatedAt: stamp,
               ),
             );
-        final derivedTitle = chatRow.title.isEmpty
-            ? chatTitleFromMessage(userMessage.text)
-            : chatRow.title;
+        for (final (att, storedFileName) in attachments) {
+          await _db
+              .into(_db.chatAttachments)
+              .insert(
+                ChatAttachmentsCompanion.insert(
+                  id: att.id,
+                  chatId: att.chatId,
+                  blockId: Value(att.blockId),
+                  storedFileName: storedFileName,
+                  fileName: att.fileName,
+                  mimeType: att.mimeType,
+                  sizeBytes: att.sizeBytes,
+                  kind: att.kind.name,
+                  createdAt: att.createdAt.toUtc().toIso8601String(),
+                ),
+              );
+        }
+        var derivedTitle = chatRow.title;
+        if (derivedTitle.isEmpty) {
+          derivedTitle = chatTitleFromMessage(userMessage.text);
+          if (derivedTitle.isEmpty && attachments.isNotEmpty) {
+            derivedTitle = chatTitleFromMessage(attachments.first.$1.fileName);
+          }
+        }
         await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
           ChatsCompanion(
             title: Value(derivedTitle),
@@ -338,6 +361,28 @@ final class DriftChatRepository implements ChatRepository {
       return FailureResult(
         PersistenceFailure(
           'Failed to start turn "${turn.id}" for chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<List<(ChatAttachment, String storedFileName)>>>
+  listAttachmentFiles(String chatId) async {
+    try {
+      final rows =
+          await (_db.select(_db.chatAttachments)
+                ..where((r) => r.chatId.equals(chatId))
+                ..orderBy([(r) => OrderingTerm.asc(r.createdAt)]))
+              .get();
+      return Success([
+        for (final r in rows) (_attachmentFromRow(r), r.storedFileName),
+      ]);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to list attachments for chat "$chatId".',
           cause: error,
         ),
       );

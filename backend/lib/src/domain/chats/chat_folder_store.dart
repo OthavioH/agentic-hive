@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:logging/logging.dart';
@@ -12,6 +14,32 @@ abstract interface class ChatFolderStore {
 
   /// Creates `<chatsDir>/<chatId>/scratch` recursively and returns its path.
   Future<Result<String>> createScratch(String chatId);
+
+  /// Returns `<chatsDir>/<chatId>/attachments`.
+  String attachmentsDir(String chatId);
+
+  /// Creates `<chatsDir>/<chatId>/attachments` recursively and returns its
+  /// path.
+  Future<Result<String>> createAttachmentsDir(String chatId);
+
+  /// Writes [files] under `<chatsDir>/<chatId>/attachments` with `flush: true`.
+  ///
+  /// On failure, deletes only the files written by this call and returns a
+  /// `PersistenceFailure`.
+  Future<Result<void>> writeAttachments(
+    String chatId,
+    List<(String storedFileName, Uint8List bytes)> files,
+  );
+
+  /// Deletes [storedFileNames] under `<chatsDir>/<chatId>/attachments`; logs
+  /// failures and never throws.
+  Future<void> deleteAttachmentFilesBestEffort(
+    String chatId,
+    List<String> storedFileNames,
+  );
+
+  /// Lists chat directory names under `<chatsDir>`, or empty when missing.
+  Future<Result<List<String>>> listChatIds();
 
   /// Deletes `<chatsDir>/<chatId>` recursively (no-op if absent).
   Future<Result<void>> deleteChat(String chatId);

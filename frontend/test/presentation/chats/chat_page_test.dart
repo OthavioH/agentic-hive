@@ -10,9 +10,9 @@ import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dar
 import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
 import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/model_catalog_repository.dart';
-import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
@@ -340,14 +340,14 @@ void main() {
           chatId: 'c1',
         );
         container.read(chatComposerControllerProvider('c1').notifier)
-          ..setAttachments(<RunAttachmentDraft>[
-            RunAttachmentDraft(
+          ..setAttachments(<ChatAttachmentDraft>[
+            ChatAttachmentDraft(
               fileName: 'spec.png',
               mimeType: 'image/png',
               bytes: Uint8List.fromList(<int>[1, 2, 3]),
             ),
           ])
-          ..setAttachmentError('Unsupported file type')
+          ..setAttachmentError(ChatAttachmentRejection.unsupported)
           ..setDropActive(true);
         await tester.pumpAndSettle();
 

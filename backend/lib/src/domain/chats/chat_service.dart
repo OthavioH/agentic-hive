@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
@@ -12,8 +14,11 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Domain service for creating, listing, configuring, renaming, and deleting
 /// [Chat]s.
@@ -324,11 +329,19 @@ final class ChatService {
     String id,
     SendChatMessageRequest request,
   ) async {
-    if (request.text.trim().isEmpty) {
+    if (request.text.trim().isEmpty && request.attachments.isEmpty) {
       return const FailureResult(
-        ValidationFailure('Field "text" must not be blank.'),
+        ValidationFailure('A message needs text or at least one attachment.'),
       );
     }
+
+    final decodedResult = decodeChatAttachments(request.attachments);
+    if (decodedResult case FailureResult<List<DecodedChatAttachment>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final decoded = decodedResult.valueOrNull!;
 
     final existingResult = await _chats.getById(id);
     if (existingResult case FailureResult<Chat>(:final failure)) {
@@ -356,11 +369,49 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    return await _sessions.send(
+    final stamp = _now();
+    final attDir = _folders.attachmentsDir(id);
+    final attachments = <(ChatAttachment, String)>[];
+    final rows = <(ChatAttachment, String)>[];
+    final filesToWrite = <(String, Uint8List)>[];
+    final storedNames = <String>[];
+
+    for (final item in decoded) {
+      final attId = _generateId();
+      final storedName = '$attId.${item.extension}';
+      final att = ChatAttachment(
+        id: attId,
+        chatId: id,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+        sizeBytes: item.bytes.length,
+        kind: item.kind,
+        createdAt: stamp,
+      );
+      attachments.add((att, p.join(attDir, storedName)));
+      rows.add((att, storedName));
+      filesToWrite.add((storedName, item.bytes));
+      storedNames.add(storedName);
+    }
+
+    if (filesToWrite.isNotEmpty) {
+      final written = await _folders.writeAttachments(id, filesToWrite);
+      if (written case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+
+    final sent = await _sessions.send(
       chat,
       request.text,
       agentPrompt: promptResult.valueOrNull,
+      attachments: attachments,
+      newAttachmentRows: rows,
     );
+    if (sent.isFailure && storedNames.isNotEmpty) {
+      await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
+    }
+    return sent;
   }
 
   /// Stops the active turn in chat [id].
@@ -414,12 +465,103 @@ final class ChatService {
       return FailureResult(failure);
     }
 
+    final attachments = <(ChatAttachment, String)>[];
+    if (lastUser.attachmentIds.isNotEmpty) {
+      final filesResult = await _chats.listAttachmentFiles(id);
+      if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final wanted = lastUser.attachmentIds.toSet();
+      final attDir = _folders.attachmentsDir(id);
+      for (final (att, storedName) in filesResult.valueOrNull!) {
+        if (wanted.contains(att.id)) {
+          attachments.add((att, p.join(attDir, storedName)));
+        }
+      }
+    }
+
     return await _sessions.send(
       detail.chat,
       lastUser.text,
       agentPrompt: promptResult.valueOrNull,
-      attachmentIds: lastUser.attachmentIds,
+      attachments: attachments,
     );
+  }
+
+  /// Resolves the attachment metadata and on-disk file path for
+  /// [attachmentId] in chat [chatId].
+  Future<Result<({ChatAttachment attachment, String path})>> attachmentFile(
+    String chatId,
+    String attachmentId,
+  ) async {
+    final chatResult = await _chats.getById(chatId);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final filesResult = await _chats.listAttachmentFiles(chatId);
+    if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final match = filesResult.valueOrNull!
+        .where((entry) => entry.$1.id == attachmentId)
+        .firstOrNull;
+    if (match == null) {
+      return FailureResult(
+        NotFoundFailure(
+          'Attachment "$attachmentId" not found in chat "$chatId".',
+        ),
+      );
+    }
+    final (att, storedName) = match;
+    final path = p.join(_folders.attachmentsDir(chatId), storedName);
+    if (!File(path).existsSync()) {
+      return FailureResult(
+        NotFoundFailure('Attachment "$attachmentId" file is missing on disk.'),
+      );
+    }
+    return Success((attachment: att, path: path));
+  }
+
+  /// Best-effort startup sweep that deletes `<chatsDir>/<id>` folders for
+  /// chats no longer present in the database. Never throws.
+  Future<void> sweepOrphanFolders() async {
+    final log = Logger('chats');
+    try {
+      final idsResult = await _folders.listChatIds();
+      if (idsResult case FailureResult<List<String>>(:final failure)) {
+        log.warning(
+          LogEvent(
+            'chats.orphan_sweep_list_failed',
+            fields: {'error': failure.message},
+          ),
+        );
+        return;
+      }
+      for (final id in idsResult.valueOrNull!) {
+        final chatResult = await _chats.getById(id);
+        switch (chatResult) {
+          case Success<Chat>():
+            continue;
+          case FailureResult<Chat>(failure: NotFoundFailure()):
+            await _folders.deleteChatBestEffort(id);
+          case FailureResult<Chat>(:final failure):
+            log.warning(
+              LogEvent(
+                'chats.orphan_sweep_check_failed',
+                fields: {'chatId': id, 'error': failure.message},
+              ),
+            );
+        }
+      }
+    } on Object catch (error) {
+      log.warning(
+        LogEvent('chats.orphan_sweep_failed', fields: {'error': '$error'}),
+      );
+    }
   }
 
   Future<Result<String?>> _resolveAgentPrompt(Chat chat) async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
@@ -112,7 +113,11 @@ void main() {
       agents: agentService,
       harnesses: harnessService,
       executionSettings: executionSettings,
-      sessions: ChatSessionManager(chats: chatRepo, profiles: const []),
+      sessions: ChatSessionManager(
+        chats: chatRepo,
+        folders: folderStore,
+        profiles: const [],
+      ),
       agentPrompts: const ToolAgentResolver(),
       generateId: () => 'chat-${++nextId}',
       now: () => now,
@@ -376,6 +381,51 @@ void main() {
     );
     expect(res.failureOrNull, isA<ConflictFailure>());
   });
+
+  test(
+    'sendMessage with invalid attachment batch leaves no attachments dir',
+    () async {
+      final chat = (await service.create(const CreateChatRequest()))
+          .valueOrNull!;
+      final pngBase64 = base64Encode([
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        0x00,
+        0x00,
+        0x00,
+        0x0D,
+      ]);
+      final res = await service.sendMessage(
+        chat.id,
+        SendChatMessageRequest(
+          text: 'Check',
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'good.png',
+              mimeType: 'image/png',
+              data: pngBase64,
+            ),
+            const ChatAttachmentPayload(
+              fileName: 'bad.txt',
+              mimeType: 'text/plain',
+              data: 'not-base64!!!',
+            ),
+          ],
+        ),
+      );
+      expect(res.failureOrNull, isA<ValidationFailure>());
+      expect(
+        Directory(folderStore.attachmentsDir(chat.id)).existsSync(),
+        isFalse,
+      );
+    },
+  );
 }
 
 final class _FakeHarnessService implements HarnessService {

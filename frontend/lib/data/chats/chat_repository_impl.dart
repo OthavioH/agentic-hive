@@ -48,8 +48,14 @@ final class ChatRepositoryImpl implements ChatRepository {
   ) => _remoteDataSource.updateSettings(id, request);
 
   @override
-  Future<Result<ChatTurn>> sendMessage(String id, String text) =>
-      _remoteDataSource.sendMessage(id, SendChatMessageRequest(text: text));
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) => _remoteDataSource.sendMessage(
+    id,
+    SendChatMessageRequest(text: text, attachments: attachments),
+  );
 
   @override
   Future<Result<ChatTurn>> stopTurn(String id) =>

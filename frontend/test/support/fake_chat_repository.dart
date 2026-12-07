@@ -65,6 +65,8 @@ final class FakeChatRepository implements ChatRepository {
   updateSettingsCalls = <({String id, UpdateChatSettingsRequest request})>[];
   final List<({String id, String text})> sendCalls =
       <({String id, String text})>[];
+  final List<List<ChatAttachmentPayload>> sendAttachmentsCalls =
+      <List<ChatAttachmentPayload>>[];
   final List<String> stopCalls = <String>[];
   final List<String> retryCalls = <String>[];
   final List<String> deleteCalls = <String>[];
@@ -190,8 +192,13 @@ final class FakeChatRepository implements ChatRepository {
   }
 
   @override
-  Future<Result<ChatTurn>> sendMessage(String id, String text) async {
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) async {
     sendCalls.add((id: id, text: text));
+    sendAttachmentsCalls.add(attachments);
     if (sendCompleter != null) return await sendCompleter!.future;
     if (sendResult != null) return sendResult!;
     final turn = ChatTurn(

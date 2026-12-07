@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
+import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_settings_selectors.dart';
@@ -6,6 +11,10 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _PasteIntent extends Intent {
+  const new();
+}
 
 /// Composer bar with harness/model/effort/agent selectors, staged attachment
 /// chips, attachment error banner, message input, and Send/Stop button.
@@ -81,8 +90,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Called when the user selects an agent.
   final ValueChanged<String?> onAgentChanged;
 
-  /// Called with the message text when sending.
-  final ValueChanged<String> onSend;
+  /// Called with the message text and staged attachments when sending.
+  final void Function(String text, List<ChatAttachmentDraft> attachments)
+  onSend;
 
   /// Called when clicking Stop while a turn is active.
   final VoidCallback onStop;
@@ -93,14 +103,90 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 
 class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _inputFocusNode = FocusNode();
+  StreamSubscription<AttachmentDropEvent>? _dropSub;
+  int _pastedCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _dropSub = ref
+        .read(attachmentInputSourceProvider)
+        .drops
+        .listen(_onDropEvent);
+  }
 
   @override
   void dispose() {
+    unawaited(_dropSub?.cancel());
     _textController.dispose();
+    _inputFocusNode.dispose();
     super.dispose();
   }
 
-  void _submitIfReady(ChatComposerState composer) {
+  void _onDropEvent(AttachmentDropEvent event) {
+    if (!mounted || widget.readOnly) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final notifier = ref.read(
+      chatComposerControllerProvider(widget.chatKey).notifier,
+    );
+    switch (event) {
+      case AttachmentDragEntered():
+        notifier.setDropActive(true);
+      case AttachmentDragExited():
+        notifier.setDropActive(false);
+      case AttachmentFilesDropped(:final files):
+        notifier
+          ..setDropActive(false)
+          ..addCandidates(files);
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    if (widget.readOnly || widget.offline || widget.isSending) return;
+    final files = await ref.read(attachmentInputSourceProvider).pickFiles();
+    if (!mounted || files.isEmpty) return;
+    ref
+        .read(chatComposerControllerProvider(widget.chatKey).notifier)
+        .addCandidates(files);
+  }
+
+  Future<void> _paste() async {
+    if (widget.readOnly) return;
+    final bytes = await ref
+        .read(attachmentInputSourceProvider)
+        .readClipboardImage();
+    if (!mounted) return;
+    if (bytes == null) {
+      final focusContext = _inputFocusNode.context;
+      if (focusContext != null && focusContext.mounted) {
+        Actions.maybeInvoke<PasteTextIntent>(
+          focusContext,
+          const PasteTextIntent(SelectionChangedCause.keyboard),
+        );
+      }
+      return;
+    }
+
+    final l10n = AppLocalizations.of(context)!;
+    final mime = sniffImageMimeType(bytes);
+    final ext = mime == null ? 'png' : extensionForMime(mime);
+    final fileName = l10n.startRunPastedImageName(++_pastedCount, ext);
+    ref
+        .read(chatComposerControllerProvider(widget.chatKey).notifier)
+        .addCandidates(<RunAttachmentCandidate>[
+          RunAttachmentCandidate(
+            fileName: fileName,
+            sizeBytes: bytes.length,
+            bytes: bytes,
+          ),
+        ]);
+  }
+
+  void _submitIfReady(
+    ChatComposerState composer,
+    ChatComposerController composerNotifier,
+  ) {
     if (widget.isTurnActive ||
         widget.isSending ||
         widget.offline ||
@@ -109,9 +195,20 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
     }
     final text = _textController.text;
     if (text.trim().isEmpty && composer.attachments.isEmpty) return;
+    final attachments = List<ChatAttachmentDraft>.of(composer.attachments);
     _textController.clear();
-    widget.onSend(text);
+    composerNotifier.clear();
+    widget.onSend(text, attachments);
   }
+
+  String _errorMessage(
+    AppLocalizations l10n,
+    ChatAttachmentRejection rejection,
+  ) => switch (rejection) {
+    ChatAttachmentRejection.tooLarge => l10n.chatAttachmentTooLarge,
+    ChatAttachmentRejection.unsupported => l10n.chatAttachmentUnsupported,
+    ChatAttachmentRejection.limits => l10n.chatAttachmentLimits,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +260,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
             key: const Key('chat_attachment_error_banner'),
             tone: HiveFeedbackTone.danger,
             density: HiveBannerDensity.compact,
-            title: error,
+            title: _errorMessage(l10n, error),
           ),
           SizedBox(height: spacing.space1),
         ],
@@ -174,36 +271,55 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
               key: const Key('chat_attach_button'),
               icon: HiveIcons.add,
               semanticLabel: l10n.chatAttachFiles,
-              disabledReason: l10n.chatAttachmentsUnavailableReason,
-              // shortcut: picker/paste/drop + chat validation land in #504
-              onPressed: null,
+              onPressed: widget.readOnly || widget.offline || widget.isSending
+                  ? null
+                  : () => unawaited(_pickFiles()),
             ),
             SizedBox(width: spacing.space2),
             Expanded(
-              child: Focus(
-                onKeyEvent: (node, event) {
-                  if (event is! KeyDownEvent) return KeyEventResult.ignored;
-                  if (event.logicalKey != LogicalKeyboardKey.enter &&
-                      event.logicalKey != LogicalKeyboardKey.numpadEnter) {
-                    return KeyEventResult.ignored;
-                  }
-                  if (HardwareKeyboard.instance.isShiftPressed) {
-                    return KeyEventResult.ignored;
-                  }
-                  if (_textController.value.composing.isValid) {
-                    return KeyEventResult.ignored;
-                  }
-                  _submitIfReady(composer);
-                  return KeyEventResult.handled;
+              child: Shortcuts(
+                shortcuts: const <ShortcutActivator, Intent>{
+                  SingleActivator(LogicalKeyboardKey.keyV, control: true):
+                      _PasteIntent(),
+                  SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+                      _PasteIntent(),
                 },
-                child: HiveTextArea(
-                  key: const Key('chat_composer_input'),
-                  controller: _textController,
-                  semanticLabel: l10n.chatComposerHint,
-                  hintText: l10n.chatComposerHint,
-                  enabled: !widget.readOnly,
-                  minLines: 1,
-                  maxLines: 4,
+                child: Actions(
+                  actions: <Type, Action<Intent>>{
+                    _PasteIntent: CallbackAction<_PasteIntent>(
+                      onInvoke: (_) {
+                        unawaited(_paste());
+                        return null;
+                      },
+                    ),
+                  },
+                  child: Focus(
+                    onKeyEvent: (node, event) {
+                      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                      if (event.logicalKey != LogicalKeyboardKey.enter &&
+                          event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+                        return KeyEventResult.ignored;
+                      }
+                      if (HardwareKeyboard.instance.isShiftPressed) {
+                        return KeyEventResult.ignored;
+                      }
+                      if (_textController.value.composing.isValid) {
+                        return KeyEventResult.ignored;
+                      }
+                      _submitIfReady(composer, composerNotifier);
+                      return KeyEventResult.handled;
+                    },
+                    child: HiveTextArea(
+                      key: const Key('chat_composer_input'),
+                      controller: _textController,
+                      focusNode: _inputFocusNode,
+                      semanticLabel: l10n.chatComposerHint,
+                      hintText: l10n.chatComposerHint,
+                      enabled: !widget.readOnly,
+                      minLines: 1,
+                      maxLines: 4,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -234,7 +350,9 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
                   key: const Key('chat_send_button'),
                   label: widget.isSending ? l10n.chatSending : l10n.chatSend,
                   loading: widget.isSending,
-                  onPressed: canSend ? () => _submitIfReady(composer) : null,
+                  onPressed: canSend
+                      ? () => _submitIfReady(composer, composerNotifier)
+                      : null,
                 );
               },
             ),

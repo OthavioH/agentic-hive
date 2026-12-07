@@ -190,5 +190,48 @@ void main() {
       expect(detail.turns, hasLength(1));
       expect(detail.turns.single.status, ChatTurnStatus.completed);
     });
+
+    test('blockUpserted merges new attachments and deduplicates by id', () {
+      final existingAtt = ChatAttachment(
+        id: 'att-1',
+        chatId: 'c1',
+        blockId: 'b1',
+        fileName: 'a.png',
+        mimeType: 'image/png',
+        sizeBytes: 10,
+        kind: ChatAttachmentKind.image,
+        createdAt: now,
+      );
+      final newAtt = ChatAttachment(
+        id: 'att-2',
+        chatId: 'c1',
+        blockId: 'b2',
+        fileName: 'b.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 20,
+        kind: ChatAttachmentKind.document,
+        createdAt: now,
+      );
+      final detail = baseDetail().copyWith(
+        attachments: <ChatAttachment>[existingAtt],
+      );
+
+      final updated = applyChatEvent(
+        detail,
+        ChatEventPayload.blockUpserted(
+          chatId: 'c1',
+          block: ChatBlock.userMessage(
+            id: 'b2',
+            sequence: 2,
+            createdAt: now,
+            text: '',
+            attachmentIds: const <String>['att-1', 'att-2'],
+          ),
+          attachments: <ChatAttachment>[existingAtt, newAtt],
+        ),
+      );
+
+      expect(updated.attachments, <ChatAttachment>[existingAtt, newAtt]);
+    });
   });
 }

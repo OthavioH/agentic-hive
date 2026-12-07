@@ -93,7 +93,7 @@ Result<List<DecodedRunAttachment>> decodeRunAttachments(
       );
     }
 
-    final detected = _sniffImageType(bytes);
+    final detected = sniffImageType(bytes);
     if (detected == null || detected.mimeType != payload.mimeType) {
       return FailureResult(
         ValidationFailure(
@@ -122,7 +122,9 @@ Result<List<DecodedRunAttachment>> decodeRunAttachments(
   return Success(decoded);
 }
 
-({String mimeType, String extension})? _sniffImageType(Uint8List bytes) {
+/// Sniffs the image signature of [bytes] and returns its MIME type and
+/// canonical extension, or `null` if [bytes] is not a supported image.
+({String mimeType, String extension})? sniffImageType(Uint8List bytes) {
   if (_matchesPrefix(bytes, const [
     0x89,
     0x50,

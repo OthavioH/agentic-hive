@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/agentic_hive_backend.dart';
 import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
@@ -36,6 +37,7 @@ import 'package:agentic_hive_backend/src/ws/connection_registry.dart';
 import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
+import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 import '../../support/fake_acp_support.dart';
@@ -53,7 +55,13 @@ void main() {
   late String socketPath;
   final now = DateTime.utc(2026, 12, 6, 12);
 
-  Future<({ChatSessionManager manager, RedirectingDuplexLauncher launcher})>
+  Future<
+    ({
+      ChatSessionManager manager,
+      RedirectingDuplexLauncher launcher,
+      ChatsHandler chatsHandler,
+    })
+  >
   startWithScenario(Map<String, Object?> scenario) async {
     dataDir = (await createShortTempDir()).path;
     scenarioDir = Directory(p.join(dataDir, 'scenario'))..createSync();
@@ -76,6 +84,7 @@ void main() {
     );
     final manager = ChatSessionManager(
       chats: chatRepo,
+      folders: folderStore,
       profiles: [
         ClaudeCodeAcpNode(
           processLauncher: launcher,
@@ -124,6 +133,7 @@ void main() {
       chatSessions: manager,
     );
 
+    final chatsHandler = ChatsHandler(service: chatService);
     final handler = buildApiHandler(
       statusHandler: StatusHandler(
         databaseHealthCheck: DriftDatabaseHealthCheck(db),
@@ -134,7 +144,7 @@ void main() {
       shutdownHandler: ShutdownHandler(onShutdown: () async {}),
       webSocketHandler: gateway.handler,
       workspacesHandler: WorkspacesHandler(service: wsService),
-      chatsHandler: ChatsHandler(service: chatService),
+      chatsHandler: chatsHandler,
     );
 
     server = BackendServer(
@@ -156,7 +166,7 @@ void main() {
       await deleteFolder(Directory(dataDir));
     });
     http = openClient(config.socketPath);
-    return (manager: manager, launcher: launcher);
+    return (manager: manager, launcher: launcher, chatsHandler: chatsHandler);
   }
 
   Future<Chat> createChat() async {
@@ -426,6 +436,138 @@ void main() {
     );
     expect(res.statusCode, 403);
   });
+
+  test('POST messages supports attachment-only send and GET attachment serves '
+      'bytes', () async {
+    await startWithScenario({
+      'steps': <Object?>[
+        {
+          'update': <String, Object?>{
+            'sessionUpdate': 'agent_message_chunk',
+            'content': <String, Object?>{'type': 'text', 'text': 'Seen'},
+          },
+        },
+        {'stopReason': 'end_turn'},
+      ],
+    });
+    final chat = await createChat();
+
+    // Empty text without attachments -> 400.
+    final emptyRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(const SendChatMessageRequest().toJson()),
+    );
+    expect(emptyRes.statusCode, 400);
+
+    final txtBytes = utf8.encode('hello attachment');
+    final res = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'shot.txt',
+              mimeType: 'text/plain',
+              data: base64Encode(txtBytes),
+            ),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(res.statusCode, 202);
+
+    // Wait for turn to finish so DB and file are settled.
+    late ChatDetail detail;
+    for (var i = 0; i < 40; i++) {
+      final detailRes = await http.get('/api/v1/chats/${chat.id}');
+      detail = ChatDetail.fromJson(
+        jsonDecode(detailRes.body) as Map<String, Object?>,
+      );
+      if (detail.turns.isNotEmpty && !detail.turns.last.status.isActive) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(detail.attachments, hasLength(1));
+    final att = detail.attachments.single;
+    final userBlock = detail.blocks.whereType<ChatBlockUserMessage>().single;
+    expect(att.blockId, userBlock.id);
+    expect(userBlock.attachmentIds, [att.id]);
+    expect(detail.chat.title, 'shot.txt');
+
+    final getAtt = await http.get(
+      '/api/v1/chats/${chat.id}/attachments/${att.id}',
+    );
+    expect(getAtt.statusCode, 200);
+    expect(getAtt.headers.value('content-type'), 'text/plain');
+    expect(getAtt.body, 'hello attachment');
+
+    final missingAtt = await http.get(
+      '/api/v1/chats/${chat.id}/attachments/does-not-exist',
+    );
+    expect(missingAtt.statusCode, 404);
+  });
+
+  test(
+    'POST messages rejects body exceeding maxSendMessageBodyBytes with 400',
+    () async {
+      final ctx = await startWithScenario({'steps': <Object?>[]});
+      final chat = await createChat();
+      const limit = ChatsHandler.maxSendMessageBodyBytes;
+
+      // 1. Content-Length exceeding the cap is rejected before reading the
+      // body.
+      final contentLengthRes = await ctx.chatsHandler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost/${chat.id}/messages'),
+          headers: {'content-length': '${limit + 1}'},
+        ),
+      );
+      expect(contentLengthRes.statusCode, 400);
+      final contentLengthErr = ApiError.fromJson(
+        jsonDecode(await contentLengthRes.readAsString()) as JsonMap,
+      );
+      expect(contentLengthErr.code, ApiErrorCode.badRequest);
+      expect(contentLengthErr.message, 'Request body exceeds $limit bytes.');
+
+      // 2. Streamed body without Content-Length exceeding the cap is rejected
+      // once the BytesBuilder passes the limit.
+      final chunk = Uint8List(1024 * 1024);
+      final chunkCount = (limit ~/ chunk.length) + 2;
+      final streamedRes = await ctx.chatsHandler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost/${chat.id}/messages'),
+          body: Stream<List<int>>.fromIterable(
+            List<List<int>>.filled(chunkCount, chunk),
+          ),
+        ),
+      );
+      expect(streamedRes.statusCode, 400);
+      final streamedErr = ApiError.fromJson(
+        jsonDecode(await streamedRes.readAsString()) as JsonMap,
+      );
+      expect(streamedErr.code, ApiErrorCode.badRequest);
+      expect(streamedErr.message, 'Request body exceeds $limit bytes.');
+
+      // 3. Invalid UTF-8 bytes inside the cap return 400 bad_request.
+      final badUtf8Res = await ctx.chatsHandler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost/${chat.id}/messages'),
+          body: Stream<List<int>>.value(const <int>[0xC3, 0x28]),
+        ),
+      );
+      expect(badUtf8Res.statusCode, 400);
+      final badUtf8Err = ApiError.fromJson(
+        jsonDecode(await badUtf8Res.readAsString()) as JsonMap,
+      );
+      expect(badUtf8Err.code, ApiErrorCode.badRequest);
+
+      expect(ctx.launcher.invocations, isEmpty);
+    },
+  );
 }
 
 final class _FakeHarnessService implements HarnessService {

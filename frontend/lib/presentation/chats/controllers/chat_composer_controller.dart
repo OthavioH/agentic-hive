@@ -1,3 +1,4 @@
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -9,25 +10,25 @@ part 'chat_composer_controller.g.dart';
 final class ChatComposerState {
   /// Creates a [ChatComposerState].
   const new({
-    this.attachments = const <RunAttachmentDraft>[],
+    this.attachments = const <ChatAttachmentDraft>[],
     this.dropActive = false,
     this.attachmentError,
   });
 
   /// Staged attachment drafts.
-  final List<RunAttachmentDraft> attachments;
+  final List<ChatAttachmentDraft> attachments;
 
   /// Whether a file drag is hovering over the chat drop zone.
   final bool dropActive;
 
-  /// Compact danger banner text for an invalid attachment, if any.
-  final String? attachmentError;
+  /// First validation rejection from the latest attachment batch, if any.
+  final ChatAttachmentRejection? attachmentError;
 
   /// Returns a copy with updated fields.
   ChatComposerState copyWith({
-    List<RunAttachmentDraft>? attachments,
+    List<ChatAttachmentDraft>? attachments,
     bool? dropActive,
-    String? Function()? attachmentError,
+    ChatAttachmentRejection? Function()? attachmentError,
   }) => ChatComposerState(
     attachments: attachments ?? this.attachments,
     dropActive: dropActive ?? this.dropActive,
@@ -44,14 +45,27 @@ class ChatComposerController extends _$ChatComposerController {
   ChatComposerState build(String chatKey) => const ChatComposerState();
 
   /// Replaces the staged attachments list.
-  void setAttachments(List<RunAttachmentDraft> attachments) {
+  void setAttachments(List<ChatAttachmentDraft> attachments) {
     state = state.copyWith(attachments: attachments);
+  }
+
+  /// Validates and appends [candidates], setting
+  /// [ChatComposerState.attachmentError] to the first rejection or clearing it
+  /// when all succeed.
+  void addCandidates(List<RunAttachmentCandidate> candidates) {
+    if (candidates.isEmpty) return;
+    final res = addChatAttachments(state.attachments, candidates);
+    state = state.copyWith(
+      attachments: <ChatAttachmentDraft>[...state.attachments, ...res.accepted],
+      attachmentError: () =>
+          res.rejected.isEmpty ? null : res.rejected.first.$2,
+    );
   }
 
   /// Removes the attachment at [index].
   void removeAttachmentAt(int index) {
     if (index < 0 || index >= state.attachments.length) return;
-    final next = List<RunAttachmentDraft>.of(state.attachments)
+    final next = List<ChatAttachmentDraft>.of(state.attachments)
       ..removeAt(index);
     state = state.copyWith(attachments: next);
   }
@@ -61,8 +75,13 @@ class ChatComposerController extends _$ChatComposerController {
     state = state.copyWith(dropActive: active);
   }
 
-  /// Sets or clears the attachment validation error message.
-  void setAttachmentError(String? error) {
+  /// Sets or clears the attachment validation error.
+  void setAttachmentError(ChatAttachmentRejection? error) {
     state = state.copyWith(attachmentError: () => error);
+  }
+
+  /// Clears staged attachments, drop state, and attachment error.
+  void clear() {
+    state = const ChatComposerState();
   }
 }

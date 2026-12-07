@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_list_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_options_provider.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
@@ -246,15 +247,19 @@ class NewChatController extends _$NewChatController {
     );
   }
 
-  /// Creates the chat, sends [text], and upserts the chat into the list.
-  Future<Result<Chat>> start(String text) async {
+  /// Creates the chat, sends [text] and [attachments], and upserts the chat
+  /// into the list.
+  Future<Result<Chat>> start(
+    String text, {
+    List<ChatAttachmentDraft> attachments = const [],
+  }) async {
     final current = state.asData?.value;
     if (current == null) {
       return const FailureResult<Chat>(
         UnexpectedFailure('New chat draft is not ready.'),
       );
     }
-    if (text.trim().isEmpty) {
+    if (text.trim().isEmpty && attachments.isEmpty) {
       return const FailureResult<Chat>(
         ValidationFailure('Message cannot be empty.'),
       );
@@ -300,7 +305,11 @@ class NewChatController extends _$NewChatController {
     }
 
     final chat = (createResult as Success<Chat>).value;
-    final sendResult = await ref.read(sendChatMessageProvider)(chat.id, text);
+    final sendResult = await ref.read(sendChatMessageProvider)(
+      chat.id,
+      text,
+      attachments: [for (final d in attachments) d.toPayload()],
+    );
     if (!ref.mounted) return Success<Chat>(chat);
 
     ref.read(chatListControllerProvider.notifier).upsert(chat);

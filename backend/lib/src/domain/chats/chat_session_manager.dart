@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
@@ -17,9 +19,11 @@ import 'package:logging/logging.dart';
 
 /// Manages long-lived ACP agent processes and turn execution for chats.
 final class ChatSessionManager {
-  /// Creates a session manager backed by [_chats] and the given ACP profiles.
+  /// Creates a session manager backed by [_chats], [_folders], and the given
+  /// ACP profiles.
   new({
     required this._chats,
+    required this._folders,
     required List<AcpHarnessProfile> profiles,
     this._idleTimeout = const Duration(minutes: 30),
     this._cancelGrace = const Duration(seconds: 10),
@@ -36,6 +40,7 @@ final class ChatSessionManager {
   static DateTime _utcNow() => DateTime.now().toUtc();
 
   final ChatRepository _chats;
+  final ChatFolderStore _folders;
   final Map<HarnessId, AcpHarnessProfile> _profiles;
   final Duration _idleTimeout;
   final Duration _cancelGrace;
@@ -65,7 +70,9 @@ final class ChatSessionManager {
     Chat chat,
     String text, {
     String? agentPrompt,
-    List<String> attachmentIds = const [],
+    List<(ChatAttachment attachment, String path)> attachments = const [],
+    List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
+        const [],
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
       return const FailureResult(ConflictFailure('Chat session is closing.'));
@@ -112,7 +119,7 @@ final class ChatSessionManager {
       turnId: turn.id,
       createdAt: stamp,
       text: text,
-      attachmentIds: attachmentIds,
+      attachmentIds: [for (final (att, _) in attachments) att.id],
     );
 
     final started = await _chats.startTurn(
@@ -120,6 +127,10 @@ final class ChatSessionManager {
       turn: turn,
       userMessage: userMessage,
       now: stamp,
+      attachments: [
+        for (final (att, storedFileName) in newAttachmentRows)
+          (att.copyWith(blockId: userMessage.id), storedFileName),
+      ],
     );
     if (started case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
@@ -142,7 +153,16 @@ final class ChatSessionManager {
     );
 
     _emit(ChatEventPayload.turnStarted(chatId: chat.id, turn: turn));
-    _emit(ChatEventPayload.blockUpserted(chatId: chat.id, block: userMessage));
+    _emit(
+      ChatEventPayload.blockUpserted(
+        chatId: chat.id,
+        block: userMessage,
+        attachments: [
+          for (final (att, _) in attachments)
+            att.copyWith(blockId: userMessage.id),
+        ],
+      ),
+    );
 
     unawaited(
       _runTurn(
@@ -151,6 +171,7 @@ final class ChatSessionManager {
         activeTurn: activeTurn,
         text: text,
         agentPrompt: agentPrompt,
+        attachments: attachments,
       ),
     );
 
@@ -261,6 +282,7 @@ final class ChatSessionManager {
     required _ActiveTurn activeTurn,
     required String text,
     required String? agentPrompt,
+    required List<(ChatAttachment attachment, String path)> attachments,
   }) async {
     var session = _sessions[chat.id];
     if (session != null && session.killing != null) {
@@ -285,13 +307,18 @@ final class ChatSessionManager {
       if (!activeTurn.stopRequested) {
         final sessionId = session.sessionId;
         if (sessionId == null) {
-          await session.client.initialize(
+          final init = await session.client.initialize(
             clientName: 'agentic-hive',
             clientVersion: backendVersion,
           );
+          session.capabilities = init.capabilities;
+          // Granted for every session: a live session cannot gain a folder
+          // when a later turn first attaches files.
           final created = await session.client.newSession(
             cwd: chat.targetPath,
-            additionalDirectories: profile.buildAdditionalDirectories(),
+            additionalDirectories: profile.buildAdditionalDirectories(
+              attachmentsDir: _folders.attachmentsDir(chat.id),
+            ),
           );
           session.sessionId = created.sessionId;
           await profile.configureSession(
@@ -312,13 +339,16 @@ final class ChatSessionManager {
         if (activeTurn.stopRequested) {
           status = ChatTurnStatus.cancelled;
         } else {
-          final promptText =
-              isFreshSession && agentPrompt != null && agentPrompt.isNotEmpty
-              ? '$agentPrompt\n\n$text'
-              : text;
+          final prompt = await _buildPrompt(
+            text: text,
+            agentPrompt: isFreshSession ? agentPrompt : null,
+            attachments: attachments,
+            capabilities: session.capabilities,
+          );
           await session.client.prompt(
             sessionId: session.sessionId!,
-            text: promptText,
+            text: prompt.text,
+            content: prompt.content,
           );
           status = activeTurn.stopRequested
               ? ChatTurnStatus.cancelled
@@ -434,14 +464,85 @@ final class ChatSessionManager {
     }
   }
 
+  Future<({String? text, List<AcpContentBlock> content})> _buildPrompt({
+    required String text,
+    required String? agentPrompt,
+    required List<(ChatAttachment attachment, String path)> attachments,
+    required AcpAgentCapabilities? capabilities,
+  }) async {
+    final content = <AcpContentBlock>[];
+    final fallback = <(ChatAttachment attachment, String path)>[];
+    final canImage = capabilities?.promptImage ?? false;
+    final canEmbedded = capabilities?.promptEmbeddedContext ?? false;
+
+    for (final (att, path) in attachments) {
+      final uri = Uri.file(path).toString();
+      if (att.kind == ChatAttachmentKind.image && canImage) {
+        final bytes = await File(path).readAsBytes();
+        content.add(
+          AcpImageBlock(
+            data: base64Encode(bytes),
+            mimeType: att.mimeType,
+            uri: uri,
+          ),
+        );
+      } else if (att.mimeType == ChatAttachmentLimits.pdfMimeType &&
+          canEmbedded) {
+        final bytes = await File(path).readAsBytes();
+        content.add(
+          AcpBlobResourceBlock(
+            uri: uri,
+            blob: base64Encode(bytes),
+            mimeType: att.mimeType,
+          ),
+        );
+      } else if (att.mimeType == ChatAttachmentLimits.textMimeType &&
+          canEmbedded) {
+        final fileText = await File(path).readAsString();
+        content.add(
+          AcpTextResourceBlock(
+            uri: uri,
+            text: fileText,
+            mimeType: att.mimeType,
+          ),
+        );
+      } else {
+        fallback.add((att, path));
+      }
+    }
+
+    final fallbackLines = [
+      for (final (att, path) in fallback) '- $path (${att.fileName})',
+    ].join('\n');
+    final fallbackSection =
+        '## Chat attachments\n'
+        'Open these files with your file-reading tool:\n'
+        '$fallbackLines';
+    final parts = <String>[
+      if (agentPrompt != null && agentPrompt.isNotEmpty) agentPrompt,
+      if (text.isNotEmpty) text,
+      if (fallback.isNotEmpty) fallbackSection,
+    ];
+    final joined = parts.join('\n\n');
+    return (text: joined.isEmpty ? null : joined, content: content);
+  }
+
   Future<_LiveSession> _spawnSession(
     Chat chat,
     AcpHarnessProfile profile,
   ) async {
+    // Granted for every session: a live session cannot gain a folder when a
+    // later turn first attaches files.
+    final attDirResult = await _folders.createAttachmentsDir(chat.id);
+    if (attDirResult case FailureResult<String>(:final failure)) {
+      throw _SpawnFailed(failure.message);
+    }
     final started = await profile.processLauncher.start(
       ProcessInvocation(
         executable: profile.executable,
-        arguments: profile.buildLaunchArguments(),
+        arguments: profile.buildLaunchArguments(
+          attachmentsDir: attDirResult.valueOrNull,
+        ),
         workingDirectory: chat.targetPath,
         runId: 'chat:${chat.id}',
         nodeId: 'chat',
@@ -730,6 +831,7 @@ final class _LiveSession {
   StreamSubscription<AcpSessionUpdate>? updatesSub;
   StreamSubscription<String>? stderrSub;
   String? sessionId;
+  AcpAgentCapabilities? capabilities;
   String? lastStderrLine;
   Timer? idleTimer;
   Future<Result<void>>? killing;

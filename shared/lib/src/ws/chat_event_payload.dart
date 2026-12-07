@@ -1,3 +1,4 @@
+import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
@@ -50,6 +51,7 @@ sealed class ChatEventPayload with _$ChatEventPayload {
   const factory blockUpserted({
     required String chatId,
     required ChatBlock block,
+    @Default(<ChatAttachment>[]) List<ChatAttachment> attachments,
   }) = ChatEventBlockUpserted;
 
   /// A turn has finished.

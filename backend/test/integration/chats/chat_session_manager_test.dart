@@ -62,6 +62,7 @@ void main() {
     Duration cancelGrace = const Duration(seconds: 10),
   }) => ChatSessionManager(
     chats: chatRepo,
+    folders: folderStore,
     profiles: [
       ClaudeCodeAcpNode(
         processLauncher: launcher,
@@ -722,6 +723,257 @@ void main() {
       expect(isProcessAlive(pid), isFalse);
     },
   );
+
+  test('12. attachments use native ACP blocks when supported and fallback '
+      'otherwise', () async {
+    final pngBytes = <int>[
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0x00,
+      0x00,
+      0x00,
+      0x0D,
+    ];
+    final pdfBytes = utf8.encode('%PDF-1.7\nhello');
+    final txtBytes = utf8.encode('plain text');
+
+    // Case A: full capabilities (image + embeddedContext), empty text.
+    final launcherFull = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'agentCapabilities': {
+          'promptCapabilities': {'image': true, 'embeddedContext': true},
+        },
+        'steps': <Object?>[
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgrFull = makeManager(launcherFull);
+    addTearDown(mgrFull.dispose);
+
+    final chatA = await insertChat();
+    final attDirA = folderStore.attachmentsDir(chatA.id);
+    Directory(attDirA).createSync(recursive: true);
+    final pngPathA = p.join(attDirA, 'a1.png');
+    final pdfPathA = p.join(attDirA, 'a2.pdf');
+    final txtPathA = p.join(attDirA, 'a3.txt');
+    File(pngPathA).writeAsBytesSync(pngBytes);
+    File(pdfPathA).writeAsBytesSync(pdfBytes);
+    File(txtPathA).writeAsBytesSync(txtBytes);
+
+    final attPng = ChatAttachment(
+      id: 'a1',
+      chatId: chatA.id,
+      fileName: 'shot.png',
+      mimeType: 'image/png',
+      sizeBytes: pngBytes.length,
+      kind: ChatAttachmentKind.image,
+      createdAt: now,
+    );
+    final attPdf = ChatAttachment(
+      id: 'a2',
+      chatId: chatA.id,
+      fileName: 'doc.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: pdfBytes.length,
+      kind: ChatAttachmentKind.document,
+      createdAt: now,
+    );
+    final attTxt = ChatAttachment(
+      id: 'a3',
+      chatId: chatA.id,
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      sizeBytes: txtBytes.length,
+      kind: ChatAttachmentKind.document,
+      createdAt: now,
+    );
+
+    final doneFull = mgrFull.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chatA.id,
+    );
+    await mgrFull.send(
+      chatA,
+      '',
+      attachments: [(attPng, pngPathA), (attPdf, pdfPathA), (attTxt, txtPathA)],
+      newAttachmentRows: [
+        (attPng, 'a1.png'),
+        (attPdf, 'a2.pdf'),
+        (attTxt, 'a3.txt'),
+      ],
+    );
+    await doneFull;
+
+    final promptFull = jsonDecode(
+      File(p.join(chatA.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final blocksFull = promptFull['prompt']! as List<Object?>;
+    // Empty text + all native blocks => no text block.
+    expect(blocksFull, hasLength(3));
+    expect((blocksFull[0]! as Map)['type'], 'image');
+    expect((blocksFull[0]! as Map)['data'], base64Encode(pngBytes));
+    expect((blocksFull[0]! as Map)['mimeType'], 'image/png');
+    expect((blocksFull[1]! as Map)['type'], 'resource');
+    expect(
+      ((blocksFull[1]! as Map)['resource']! as Map)['blob'],
+      base64Encode(pdfBytes),
+    );
+    expect((blocksFull[2]! as Map)['type'], 'resource');
+    expect(((blocksFull[2]! as Map)['resource']! as Map)['text'], 'plain text');
+    await mgrFull.end(chatA.id);
+
+    // Case B: empty capabilities => fallback text + additionalDirectories.
+    final launcherNone = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'steps': <Object?>[
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgrNone = makeManager(launcherNone);
+    addTearDown(mgrNone.dispose);
+    final targetB = (await folderStore.createScratch('c-2')).valueOrNull!;
+    final chatB = Chat(
+      id: 'c-2',
+      title: '',
+      targetKind: ChatTargetKind.scratch,
+      targetPath: targetB,
+      harnessId: HarnessId.claudeCode,
+      fullPermissions: false,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    );
+    await chatRepo.create(chatB);
+    final attDirB = folderStore.attachmentsDir(chatB.id);
+    Directory(attDirB).createSync(recursive: true);
+    final pdfPathB = p.join(attDirB, 'b1.pdf');
+    File(pdfPathB).writeAsBytesSync(pdfBytes);
+    final attPdfB = ChatAttachment(
+      id: 'b1',
+      chatId: chatB.id,
+      fileName: 'spec.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: pdfBytes.length,
+      kind: ChatAttachmentKind.document,
+      createdAt: now,
+    );
+    final doneNone = mgrNone.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chatB.id,
+    );
+    await mgrNone.send(
+      chatB,
+      'Read this',
+      attachments: [(attPdfB, pdfPathB)],
+      newAttachmentRows: [(attPdfB, 'b1.pdf')],
+    );
+    await doneNone;
+
+    final sessionNew = jsonDecode(
+      File(p.join(chatB.targetPath, 'session_new.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(
+      sessionNew['additionalDirectories'],
+      contains(folderStore.attachmentsDir(chatB.id)),
+    );
+    final promptNone = jsonDecode(
+      File(p.join(chatB.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final textBlock = ((promptNone['prompt']! as List).single as Map)['text'];
+    expect(textBlock, contains('Read this'));
+    expect(textBlock, contains('## Chat attachments'));
+    expect(textBlock, contains('- $pdfPathB (spec.pdf)'));
+    await mgrNone.end(chatB.id);
+
+    // Case C: mixed capabilities (image only) => image block + pdf fallback.
+    final launcherMixed = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'agentCapabilities': {
+          'promptCapabilities': {'image': true, 'embeddedContext': false},
+        },
+        'steps': <Object?>[
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgrMixed = makeManager(launcherMixed);
+    addTearDown(mgrMixed.dispose);
+    final targetC = (await folderStore.createScratch('c-3')).valueOrNull!;
+    final chatC = Chat(
+      id: 'c-3',
+      title: '',
+      targetKind: ChatTargetKind.scratch,
+      targetPath: targetC,
+      harnessId: HarnessId.claudeCode,
+      fullPermissions: false,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    );
+    await chatRepo.create(chatC);
+    final attDirC = folderStore.attachmentsDir(chatC.id);
+    Directory(attDirC).createSync(recursive: true);
+    final pngPathC = p.join(attDirC, 'c1.png');
+    final pdfPathC = p.join(attDirC, 'c2.pdf');
+    File(pngPathC).writeAsBytesSync(pngBytes);
+    File(pdfPathC).writeAsBytesSync(pdfBytes);
+    final attPngC = attPng.copyWith(id: 'c1', chatId: chatC.id);
+    final attPdfC = attPdf.copyWith(id: 'c2', chatId: chatC.id);
+
+    final doneMixed = mgrMixed.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chatC.id,
+    );
+    await mgrMixed.send(
+      chatC,
+      'Mixed',
+      attachments: [(attPngC, pngPathC), (attPdfC, pdfPathC)],
+      newAttachmentRows: [(attPngC, 'c1.png'), (attPdfC, 'c2.pdf')],
+    );
+    await doneMixed;
+
+    final promptMixed = jsonDecode(
+      File(p.join(chatC.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final blocksMixed = promptMixed['prompt']! as List<Object?>;
+    expect(blocksMixed, hasLength(2));
+    expect((blocksMixed[0]! as Map)['type'], 'text');
+    expect((blocksMixed[0]! as Map)['text'], contains('## Chat attachments'));
+    expect((blocksMixed[1]! as Map)['type'], 'image');
+
+    // Retry re-sends the same attachments without duplicating DB rows.
+    await chatRepo.finishTurn(
+      (await chatRepo.getDetail(chatC.id)).valueOrNull!.turns.last.id,
+      ChatTurnStatus.failed,
+      finishedAt: now,
+      errorMessage: 'boom',
+    );
+    final retryDone = mgrMixed.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chatC.id,
+    );
+    // Test retry via mgrMixed with newAttachmentRows: const [] (matching
+    // ChatService.retry).
+    await mgrMixed.send(
+      chatC,
+      'Mixed',
+      attachments: [(attPngC, pngPathC), (attPdfC, pdfPathC)],
+    );
+    await retryDone;
+    final detailAfterRetry = (await chatRepo.getDetail(chatC.id)).valueOrNull!;
+    expect(detailAfterRetry.attachments, hasLength(2));
+    await mgrMixed.end(chatC.id);
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {

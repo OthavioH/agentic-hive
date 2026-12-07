@@ -321,4 +321,59 @@ void main() {
     expect(detail.turns[2].status, ChatTurnStatus.completed);
     expect(detail.turns[2].finishedAt, t2);
   });
+
+  test(
+    'startTurn with attachments persists rows, derives title, and lists files',
+    () async {
+      await repo.create(makeChat('c-att'));
+      final att1 = ChatAttachment(
+        id: 'att-1',
+        chatId: 'c-att',
+        blockId: 'b-1',
+        fileName: 'report.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 120,
+        kind: ChatAttachmentKind.document,
+        createdAt: t0,
+      );
+      final att2 = ChatAttachment(
+        id: 'att-2',
+        chatId: 'c-att',
+        blockId: 'b-1',
+        fileName: 'shot.png',
+        mimeType: 'image/png',
+        sizeBytes: 240,
+        kind: ChatAttachmentKind.image,
+        createdAt: t1,
+      );
+
+      final result = await repo.startTurn(
+        'c-att',
+        turn: ChatTurn(
+          id: 't-1',
+          chatId: 'c-att',
+          sequence: 1,
+          status: ChatTurnStatus.running,
+          startedAt: t0,
+        ),
+        userMessage: ChatBlockUserMessage(
+          id: 'b-1',
+          sequence: 1,
+          turnId: 't-1',
+          createdAt: t0,
+          text: '',
+          attachmentIds: const ['att-1', 'att-2'],
+        ),
+        now: t0,
+        attachments: [(att2, 'att-2.png'), (att1, 'att-1.pdf')],
+      );
+      expect(result.isSuccess, isTrue);
+
+      final chat = (await repo.getById('c-att')).valueOrNull!;
+      expect(chat.title, 'shot.png');
+
+      final listed = (await repo.listAttachmentFiles('c-att')).valueOrNull!;
+      expect(listed, [(att1, 'att-1.pdf'), (att2, 'att-2.png')]);
+    },
+  );
 }
