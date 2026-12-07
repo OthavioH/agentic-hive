@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -36,6 +37,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../harnesses/scripted_harness_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
@@ -281,6 +283,7 @@ Widget _mountShellApp({
       outdatedBannerStoreProvider.overrideWithValue(
         MemoryOutdatedBannerStore(),
       ),
+      chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
     ],
   );
 
@@ -751,6 +754,7 @@ void main() {
       final rail = tester.widget<HiveSideRail>(railFinder);
       expect(rail.destinations.map((d) => d.label).toList(), <String>[
         l10n.navOverview,
+        l10n.navNewChat,
         l10n.navWorkflows,
         l10n.navRuns,
         l10n.navPauses,
@@ -832,7 +836,7 @@ void main() {
       final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
       expect(
         tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
-        6,
+        7,
       );
       final settingsItem = tester.widget<HiveRailItem>(
         find.byWidgetPredicate(
@@ -860,7 +864,7 @@ void main() {
       await pumpShell(tester);
       expect(
         tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
-        6,
+        7,
       );
 
       // /settingsx must NOT match /settings.

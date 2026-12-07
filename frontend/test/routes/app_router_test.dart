@@ -9,17 +9,20 @@ import 'package:agentic_hive_frontend/core/lifecycle/backend_launcher.dart';
 import 'package:agentic_hive_frontend/core/lifecycle/tray_service.dart';
 import 'package:agentic_hive_frontend/core/lifecycle/window_lifecycle_service.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_frontend/presentation/connecting/pages/connecting_page.dart';
 import 'package:agentic_hive_frontend/presentation/error/pages/route_error_page.dart';
 import 'package:agentic_hive_frontend/presentation/overview/pages/overview_page.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/pages/pauses_page.dart';
 import 'package:agentic_hive_frontend/presentation/runs/pages/run_detail_page.dart';
 import 'package:agentic_hive_frontend/presentation/runs/pages/runs_page.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/app_shell.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/pages/workflows_page.dart';
 import 'package:agentic_hive_frontend/routes/app_router_provider.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
@@ -34,6 +37,7 @@ import '../presentation/harnesses/scripted_harness_repository.dart';
 import '../presentation/pauses/fake_pause_repository.dart';
 import '../presentation/skills/memory_outdated_banner_store.dart';
 import '../presentation/skills/scripted_skill_notice_repository.dart';
+import '../support/fake_chat_repository.dart';
 
 final class _FakeWebSocketSession implements BackendWebSocketSession {
   final StreamController<WsEnvelope> _messages =
@@ -254,6 +258,7 @@ void main() {
           skillNoticeRepositoryProvider.overrideWithValue(
             ScriptedSkillNoticeRepository(),
           ),
+          chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
           outdatedBannerStoreProvider.overrideWithValue(
             MemoryOutdatedBannerStore(),
           ),
@@ -442,6 +447,7 @@ void main() {
           skillNoticeRepositoryProvider.overrideWithValue(
             ScriptedSkillNoticeRepository(),
           ),
+          chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
           outdatedBannerStoreProvider.overrideWithValue(
             MemoryOutdatedBannerStore(),
           ),
@@ -497,6 +503,7 @@ void main() {
           skillNoticeRepositoryProvider.overrideWithValue(
             ScriptedSkillNoticeRepository(),
           ),
+          chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
           outdatedBannerStoreProvider.overrideWithValue(
             MemoryOutdatedBannerStore(),
           ),
@@ -518,5 +525,108 @@ void main() {
     container.read(appRouterProvider).go(PausesRoute.path);
     await tester.pumpAndSettle();
     expect(find.byType(PausesPage), findsOneWidget);
+  });
+
+  group('chat routes', () {
+    testWidgets(
+      '/chats/new resolves to ChatPage(chatId: null) and /chats/c1 to ChatPage(chatId: c1)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        final now = DateTime.utc(2026, 12, 7, 10);
+        final chat = Chat(
+          id: 'c1',
+          title: 'First chat',
+          targetKind: ChatTargetKind.scratch,
+          targetPath: '/tmp/c1',
+          harnessId: HarnessId.claudeCode,
+          fullPermissions: false,
+          createdAt: now,
+          updatedAt: now,
+          lastUsedAt: now,
+        );
+        final chatRepo = FakeChatRepository(
+          initialChats: <Chat>[chat],
+          initialDetails: <String, ChatDetail>{
+            'c1': ChatDetail(
+              chat: chat,
+              turns: const <ChatTurn>[],
+              blocks: const <ChatBlock>[],
+              attachments: const <ChatAttachment>[],
+            ),
+          },
+        );
+        addTearDown(chatRepo.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              backendClientProvider.overrideWithValue(_FakeBackendClient()),
+              harnessRepositoryProvider.overrideWithValue(
+                ScriptedHarnessRepository(),
+              ),
+              skillNoticeRepositoryProvider.overrideWithValue(
+                ScriptedSkillNoticeRepository(),
+              ),
+              outdatedBannerStoreProvider.overrideWithValue(
+                MemoryOutdatedBannerStore(),
+              ),
+              chatRepositoryProvider.overrideWithValue(chatRepo),
+            ],
+            child: const HiveApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HiveApp)),
+        );
+        final router = container.read(appRouterProvider)..go(NewChatRoute.path);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChatPage>(find.byType(ChatPage)).chatId, isNull);
+
+        router.go(const ChatRoute(id: 'c1').location);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChatPage>(find.byType(ChatPage)).chatId, 'c1');
+      },
+    );
+
+    testWidgets('tapping New Chat in rail navigates to /chats/new', (
+      tester,
+    ) async {
+      final chatRepo = FakeChatRepository();
+      addTearDown(chatRepo.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            backendClientProvider.overrideWithValue(_FakeBackendClient()),
+            harnessRepositoryProvider.overrideWithValue(
+              ScriptedHarnessRepository(),
+            ),
+            skillNoticeRepositoryProvider.overrideWithValue(
+              ScriptedSkillNoticeRepository(),
+            ),
+            outdatedBannerStoreProvider.overrideWithValue(
+              MemoryOutdatedBannerStore(),
+            ),
+            chatRepositoryProvider.overrideWithValue(chatRepo),
+          ],
+          child: const HiveApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
+      await tester.tap(find.bySemanticsLabel(l10n.navNewChat));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ChatPage), findsOneWidget);
+      expect(tester.widget<ChatPage>(find.byType(ChatPage)).chatId, isNull);
+    });
   });
 }

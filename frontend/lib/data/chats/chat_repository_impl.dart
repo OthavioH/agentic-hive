@@ -1,0 +1,79 @@
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/chats/chats_remote_data_source.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Callback that sends a [WsEnvelope] over the active backend WebSocket.
+typedef ChatWsSender = Future<Result<void>> Function(WsEnvelope envelope);
+
+/// [ChatRepository] backed by [ChatsRemoteDataSource] and live WebSocket
+/// frames.
+final class ChatRepositoryImpl implements ChatRepository {
+  /// Creates a [ChatRepositoryImpl].
+  new({
+    required this._remoteDataSource,
+    required this._eventsStream,
+    required this._sendEnvelope,
+  });
+
+  final ChatsRemoteDataSource _remoteDataSource;
+  final Stream<ChatEventPayload> _eventsStream;
+  final ChatWsSender _sendEnvelope;
+  int _presenceSeq = 0;
+
+  @override
+  Future<Result<List<Chat>>> listChats({String? workspaceId}) =>
+      _remoteDataSource.listChats(workspaceId: workspaceId);
+
+  @override
+  Future<Result<ChatPreset>> getPreset({String? workspaceId}) =>
+      _remoteDataSource.getPreset(workspaceId: workspaceId);
+
+  @override
+  Future<Result<Chat>> createChat(CreateChatRequest request) =>
+      _remoteDataSource.createChat(request);
+
+  @override
+  Future<Result<ChatDetail>> getChat(String id) =>
+      _remoteDataSource.getChat(id);
+
+  @override
+  Future<Result<Chat>> renameChat(String id, String title) =>
+      _remoteDataSource.renameChat(id, RenameChatRequest(title: title));
+
+  @override
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  ) => _remoteDataSource.updateSettings(id, request);
+
+  @override
+  Future<Result<ChatTurn>> sendMessage(String id, String text) =>
+      _remoteDataSource.sendMessage(id, SendChatMessageRequest(text: text));
+
+  @override
+  Future<Result<ChatTurn>> stopTurn(String id) =>
+      _remoteDataSource.stopTurn(id);
+
+  @override
+  Future<Result<ChatTurn>> retryTurn(String id) =>
+      _remoteDataSource.retryTurn(id);
+
+  @override
+  Future<Result<void>> deleteChat(String id) =>
+      _remoteDataSource.deleteChat(id);
+
+  @override
+  Stream<ChatEventPayload> watchEvents() => _eventsStream;
+
+  @override
+  Future<void> setViewed(String chatId, {required bool viewed}) async {
+    await _sendEnvelope(
+      WsEnvelope(
+        id: 'chat-presence-${++_presenceSeq}',
+        type: viewed ? WsMessageType.chatViewed : WsMessageType.chatClosed,
+        payload: ChatPresencePayload(chatId: chatId).toJson(),
+      ),
+    );
+  }
+}
