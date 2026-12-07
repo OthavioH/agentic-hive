@@ -36,6 +36,11 @@ SemanticsNode#
        │   │ ├─SemanticsNode#
        │   │ │   actions: tap
        │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "New Chat"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
        │   │ │   label: "Workflows"
        │   │ │
        │   │ ├─SemanticsNode#
@@ -98,6 +103,7 @@ SemanticsNode#
 
 --- texts ---
 Overview
+New Chat
 Workflows
 Runs
 Pauses

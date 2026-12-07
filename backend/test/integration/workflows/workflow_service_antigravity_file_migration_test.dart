@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/workflows/file_workspace_workflow_repository.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
@@ -69,11 +68,10 @@ void main() {
     final registry = NodeRegistry()
       ..register(
         NodeDescriptors.antigravity,
-        () => AntigravityNode(
-          sessionGate: AcpSessionGate(),
-          processLauncher: const _FakeProcessLauncher(),
-          resultContract: const _FakeResultContract(),
-          agentPromptResolver: const _FakeAgentPromptResolver(),
+        () => const AntigravityNode(
+          processLauncher: _FakeProcessLauncher(),
+          resultContract: _FakeResultContract(),
+          agentPromptResolver: _FakeAgentPromptResolver(),
         ),
       );
     final now = DateTime.utc(2026, 12, 2, 12);

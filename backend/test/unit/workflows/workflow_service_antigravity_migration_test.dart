@@ -1,6 +1,5 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
@@ -81,11 +80,10 @@ void main() {
     final registry = NodeRegistry()
       ..register(
         NodeDescriptors.antigravity,
-        () => AntigravityNode(
-          sessionGate: AcpSessionGate(),
-          processLauncher: const _FakeProcessLauncher(),
-          resultContract: const _FakeResultContract(),
-          agentPromptResolver: const _FakeAgentPromptResolver(),
+        () => const AntigravityNode(
+          processLauncher: _FakeProcessLauncher(),
+          resultContract: _FakeResultContract(),
+          agentPromptResolver: _FakeAgentPromptResolver(),
         ),
       )
       ..register(

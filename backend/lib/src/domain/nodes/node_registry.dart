@@ -1,7 +1,6 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/fan_out_node.dart';
@@ -50,7 +49,6 @@ final class NodeRegistry {
     List<HarnessAdapterDetector> adapterDetectors = const [],
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
-    final antigravityGate = AcpSessionGate();
     final registry = NodeRegistry();
     registry
       ..register(NodeDescriptors.claudeCode, () {
@@ -100,7 +98,6 @@ final class NodeRegistry {
       ..register(
         NodeDescriptors.antigravity,
         () => AntigravityNode(
-          sessionGate: antigravityGate,
           processLauncher: acpProcessLauncher,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,

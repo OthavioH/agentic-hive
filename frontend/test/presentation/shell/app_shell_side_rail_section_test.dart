@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -28,6 +29,7 @@ import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_t
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -36,6 +38,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../harnesses/scripted_harness_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
@@ -253,6 +256,8 @@ Widget _mountShellApp({
   required _FakePinStore pinStore,
   required DateTime fixedNow,
   _FakeExpandedStore? expandedStore,
+  FakeChatRepository? chatRepo,
+  double textScale = 1.0,
   String initialLocation = '/overview',
   void Function(String path)? onRoute,
 }) {
@@ -280,6 +285,9 @@ Widget _mountShellApp({
       skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
       outdatedBannerStoreProvider.overrideWithValue(
         MemoryOutdatedBannerStore(),
+      ),
+      chatRepositoryProvider.overrideWithValue(
+        chatRepo ?? FakeChatRepository(),
       ),
     ],
   );
@@ -345,6 +353,11 @@ Widget _mountShellApp({
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
     ),
   );
 }
@@ -751,6 +764,7 @@ void main() {
       final rail = tester.widget<HiveSideRail>(railFinder);
       expect(rail.destinations.map((d) => d.label).toList(), <String>[
         l10n.navOverview,
+        l10n.navNewChat,
         l10n.navWorkflows,
         l10n.navRuns,
         l10n.navPauses,
@@ -832,7 +846,7 @@ void main() {
       final l10n = AppLocalizations.of(tester.element(find.byType(AppShell)))!;
       expect(
         tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
-        6,
+        7,
       );
       final settingsItem = tester.widget<HiveRailItem>(
         find.byWidgetPredicate(
@@ -860,7 +874,7 @@ void main() {
       await pumpShell(tester);
       expect(
         tester.widget<HiveSideRail>(find.byType(HiveSideRail)).selectedIndex,
-        6,
+        7,
       );
 
       // /settingsx must NOT match /settings.
@@ -1042,5 +1056,107 @@ void main() {
       expect(expandedStore.saved, <bool>[false]);
       expect(find.bySemanticsLabel(l10n.railExpandTooltip), findsOneWidget);
     });
+
+    for (final spec in const <({Size size, double textScale})>[
+      (size: Size(1280, 800), textScale: 1.0),
+      (size: Size(1024, 720), textScale: 1.0),
+      (size: Size(1024, 720), textScale: 1.5),
+    ]) {
+      testWidgets(
+        'Chats rail section and items are visible inside ${spec.size} '
+        '(${spec.textScale}x)',
+        (tester) async {
+          await tester.binding.setSurfaceSize(spec.size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final deps = buildPopulatedDeps(withActiveRuns: false);
+          deps.pinStore.pinned = true;
+          final chatRepo = FakeChatRepository(
+            initialChats: <Chat>[
+              Chat(
+                id: 'c1',
+                title: 'Chat One',
+                workspaceId: 'ws-1',
+                targetKind: ChatTargetKind.primaryCheckout,
+                targetPath: '/repos/hive-core',
+                harnessId: HarnessId.claudeCode,
+                fullPermissions: false,
+                latestTurnStatus: ChatTurnStatus.running,
+                createdAt: fixedNow,
+                updatedAt: fixedNow,
+                lastUsedAt: fixedNow,
+              ),
+              Chat(
+                id: 'c2',
+                title: 'Chat Two',
+                workspaceId: 'ws-1',
+                targetKind: ChatTargetKind.primaryCheckout,
+                targetPath: '/repos/hive-core',
+                harnessId: HarnessId.claudeCode,
+                fullPermissions: false,
+                createdAt: fixedNow,
+                updatedAt: fixedNow,
+                lastUsedAt: fixedNow,
+              ),
+              Chat(
+                id: 'c3',
+                title: 'Chat Three',
+                workspaceId: 'ws-1',
+                targetKind: ChatTargetKind.primaryCheckout,
+                targetPath: '/repos/hive-core',
+                harnessId: HarnessId.claudeCode,
+                fullPermissions: false,
+                createdAt: fixedNow,
+                updatedAt: fixedNow,
+                lastUsedAt: fixedNow,
+              ),
+            ],
+          );
+          addTearDown(chatRepo.dispose);
+
+          await tester.pumpWidget(
+            _mountShellApp(
+              workspaceRepo: deps.workspaceRepo,
+              runsRepo: deps.runsRepo,
+              pinStore: deps.pinStore,
+              expandedStore: _FakeExpandedStore()
+                ..expanded = spec.textScale == 1.0,
+              chatRepo: chatRepo,
+              textScale: spec.textScale,
+              fixedNow: fixedNow,
+            ),
+          );
+          await pumpShell(tester);
+
+          final filterFinder = find.byKey(
+            const Key('chats_rail_workspace_filter'),
+          );
+          final itemFinder = find.byKey(
+            const ValueKey<String>('chat_rail_item_c1'),
+          );
+          expect(filterFinder, findsOneWidget);
+          expect(itemFinder, findsOneWidget);
+          expect(
+            tester.getRect(filterFinder).bottom,
+            lessThanOrEqualTo(spec.size.height),
+          );
+          expect(
+            tester.getRect(itemFinder).bottom,
+            lessThanOrEqualTo(spec.size.height),
+          );
+
+          final renameFinder = find.byKey(
+            const ValueKey<String>('chat_rail_rename_c1'),
+          );
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(location: tester.getCenter(renameFinder));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }

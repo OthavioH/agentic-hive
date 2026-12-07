@@ -67,4 +67,8 @@ abstract final class ApiErrorCode {
 
   /// The WebSocket upgrade request was malformed (`400`).
   static const invalidWebSocketHandshake = 'invalid_websocket_handshake';
+
+  /// The chat's target folder no longer exists on disk (`409`);
+  /// `details.path` holds the missing folder path.
+  static const chatFolderMissing = 'chat_folder_missing';
 }

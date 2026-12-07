@@ -1,0 +1,62 @@
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Contract for reading, mutating, and streaming chats from the backend.
+abstract interface class ChatRepository {
+  /// Lists chats, optionally filtered to [workspaceId].
+  Future<Result<List<Chat>>> listChats({String? workspaceId});
+
+  /// Returns the default preset for a new chat in [workspaceId].
+  Future<Result<ChatPreset>> getPreset({String? workspaceId});
+
+  /// Creates a new chat from [request].
+  Future<Result<Chat>> createChat(CreateChatRequest request);
+
+  /// Fetches full history and metadata for chat [id].
+  Future<Result<ChatDetail>> getChat(String id);
+
+  /// Renames chat [id] to [title].
+  Future<Result<Chat>> renameChat(String id, String title);
+
+  /// Updates harness/model/effort/agent/permissions settings for chat [id].
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  );
+
+  /// Sends a user message [text] and optional [attachments] to chat [id].
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  });
+
+  /// Requests stopping the active turn in chat [id].
+  Future<Result<ChatTurn>> stopTurn(String id);
+
+  /// Retries the latest failed turn in chat [id].
+  Future<Result<ChatTurn>> retryTurn(String id);
+
+  /// Answers a pending permission request [requestId] in chat [id].
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    String optionId,
+  );
+
+  /// Answers a pending question [questionId] in chat [id].
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    List<String> answers,
+  );
+
+  /// Deletes chat [id].
+  Future<Result<void>> deleteChat(String id);
+
+  /// Broadcast stream of live chat events from the backend WebSocket.
+  Stream<ChatEventPayload> watchEvents();
+
+  /// Reports whether [chatId] is currently viewed in the UI.
+  Future<void> setViewed(String chatId, {required bool viewed});
+}

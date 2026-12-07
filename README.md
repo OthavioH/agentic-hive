@@ -125,7 +125,7 @@ See [ADR 0033](docs/adrs/0033-acp-harness-mode.md) and [ADR 0034](docs/adrs/0034
 - **`extraArgs` break.** Flags that only work in headless mode (for example print-mode or output-format flags) now fail with the CLI's own error on ACP attempts. Remove them from those nodes.
 - **Adapters (optional, recommended).** `npm i -g @agentclientprotocol/claude-agent-acp` (>= 0.113.0) and `npm i -g @agentclientprotocol/codex-acp` (>= 2.12.1). They need Node. The hive never installs them and never runs them through `npx`. Missing or outdated → headless, shown on the Harnesses page.
 - **Antigravity needs `agy` 1.5.0 or later** and now always runs through `agy acp`; there is no stream-json fallback. Old run transcripts still render.
-- **One Antigravity session at a time** across the backend; other attempts wait in a FIFO queue ("Waiting for Antigravity" in the node log), and waiting is not counted toward the node timeout. Each Antigravity attempt takes about 8-9 s to start.
+- **Antigravity sessions run concurrently** (ADR 0042). Each Antigravity attempt takes about 8-9 s to start.
 
 ## Development
 

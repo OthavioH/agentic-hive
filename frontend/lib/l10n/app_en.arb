@@ -4712,6 +4712,15 @@
   "@permissionRequestedNotificationTitle": {
     "description": "Title of a desktop notification when a workflow run pauses for a harness permission request."
   },
+  "chatUsageLimitNotificationTitle": "{harness} usage limit reached",
+  "@chatUsageLimitNotificationTitle": {
+    "description": "Title of a desktop notification when a chat turn fails due to a harness usage limit.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
   "pauseNotificationBody": "{workflowName} — {detail}",
   "@pauseNotificationBody": {
     "description": "Body of a desktop notification for a paused run, combining workflow name and pause detail.",
@@ -4810,5 +4819,324 @@
         "type": "String"
       }
     }
+  },
+  "navNewChat": "New Chat",
+  "@navNewChat": {
+    "description": "Navigation rail destination label for starting a new chat."
+  },
+  "chatsSectionTitle": "Chats",
+  "@chatsSectionTitle": {
+    "description": "Collapsible section title for chats inside the Workspaces rail panel."
+  },
+  "chatsFilterAll": "All workspaces",
+  "@chatsFilterAll": {
+    "description": "Workspace filter option showing chats across all workspaces."
+  },
+  "chatsFilterNoWorkspace": "No workspace",
+  "@chatsFilterNoWorkspace": {
+    "description": "Workspace filter option showing scratch chats without a workspace."
+  },
+  "chatsEmpty": "No chats yet",
+  "@chatsEmpty": {
+    "description": "Empty state copy in the side-rail Chats section when no chats exist."
+  },
+  "chatsEmptyFiltered": "No chats in this workspace",
+  "@chatsEmptyFiltered": {
+    "description": "Empty state copy in the side-rail Chats section when the workspace filter has no matches."
+  },
+  "chatsLoadError": "Couldn't load chats",
+  "@chatsLoadError": {
+    "description": "Error banner message in the side-rail Chats section."
+  },
+  "chatsRetry": "Retry",
+  "@chatsRetry": {
+    "description": "Retry action label in the side-rail Chats error banner."
+  },
+  "chatsStoppingTurn": "Stopping turn…",
+  "@chatsStoppingTurn": {
+    "description": "Spinner tooltip/semantic label while deleting a chat with an active turn."
+  },
+  "chatsStatusRunning": "Chat turn running",
+  "@chatsStatusRunning": {
+    "description": "Semantic label for the running status dot on a chat row."
+  },
+  "chatsStatusWaiting": "Chat waiting for input",
+  "@chatsStatusWaiting": {
+    "description": "Semantic label for the waiting status dot on a chat row."
+  },
+  "chatsStatusInterrupted": "Chat turn interrupted or failed",
+  "@chatsStatusInterrupted": {
+    "description": "Semantic label for the interrupted/failed status dot on a chat row."
+  },
+  "chatRenameAction": "Rename chat",
+  "@chatRenameAction": {
+    "description": "Tooltip and semantic label for the rename chat icon button."
+  },
+  "chatDeleteAction": "Delete chat",
+  "@chatDeleteAction": {
+    "description": "Tooltip and semantic label for the delete chat icon button."
+  },
+  "chatRenameDialogTitle": "Rename chat",
+  "@chatRenameDialogTitle": {
+    "description": "Title of the rename chat dialog."
+  },
+  "chatTitleLabel": "Title",
+  "@chatTitleLabel": {
+    "description": "Label for the chat title text field in the rename dialog."
+  },
+  "chatSaveAction": "Save",
+  "@chatSaveAction": {
+    "description": "Confirm button label in the rename chat dialog."
+  },
+  "chatDeleteConfirmTitle": "Delete chat?",
+  "@chatDeleteConfirmTitle": {
+    "description": "Title of the delete chat confirmation dialog."
+  },
+  "chatDeleteConfirmMessage": "This stops any running turn and removes the chat history and attachments. Any worktree is kept.",
+  "@chatDeleteConfirmMessage": {
+    "description": "Body copy of the delete chat confirmation dialog."
+  },
+  "chatDeleteConfirmAction": "Delete chat",
+  "@chatDeleteConfirmAction": {
+    "description": "Destructive confirm button label in the delete chat dialog."
+  },
+  "chatLoading": "Loading chat…",
+  "@chatLoading": {
+    "description": "Semantics announcement while loading a chat."
+  },
+  "chatLoadErrorTitle": "Couldn't load chat",
+  "@chatLoadErrorTitle": {
+    "description": "Empty-state title when loading a chat fails."
+  },
+  "chatUntitled": "New chat",
+  "@chatUntitled": {
+    "description": "Fallback title in the chat header when a chat has no title yet."
+  },
+  "chatWelcomeTitle": "Start a chat",
+  "@chatWelcomeTitle": {
+    "description": "Heading on the empty New Chat welcome screen."
+  },
+  "chatWelcomeSubtitle": "Ask a harness directly, attach files, or switch models mid-chat.",
+  "@chatWelcomeSubtitle": {
+    "description": "Subtitle on the empty New Chat welcome screen."
+  },
+  "chatComposerHint": "Message…",
+  "@chatComposerHint": {
+    "description": "Placeholder text inside the chat message composer."
+  },
+  "chatWorkspaceLabel": "Workspace",
+  "@chatWorkspaceLabel": {
+    "description": "Label for the workspace selector on the new chat screen."
+  },
+  "chatTargetLabel": "Target",
+  "@chatTargetLabel": {
+    "description": "Label for the run target selector on the new chat screen."
+  },
+  "chatTargetScratch": "No workspace (scratch folder)",
+  "@chatTargetScratch": {
+    "description": "Option label for a scratch chat with no workspace."
+  },
+  "chatTargetPrimary": "Primary checkout",
+  "@chatTargetPrimary": {
+    "description": "Option label targeting the workspace's primary checkout."
+  },
+  "chatTargetExistingWorktree": "Existing worktree",
+  "@chatTargetExistingWorktree": {
+    "description": "Option label targeting an existing workspace worktree."
+  },
+  "chatTargetNewWorktree": "New worktree",
+  "@chatTargetNewWorktree": {
+    "description": "Option label creating a new worktree for the chat."
+  },
+  "chatWorktreeLabel": "Worktree",
+  "@chatWorktreeLabel": {
+    "description": "Label for selecting an existing worktree."
+  },
+  "chatHarnessLabel": "Harness",
+  "@chatHarnessLabel": {
+    "description": "Label for the harness selector in the chat composer."
+  },
+  "chatModelLabel": "Model",
+  "@chatModelLabel": {
+    "description": "Label for the model selector in the chat composer."
+  },
+  "chatEffortLabel": "Effort",
+  "@chatEffortLabel": {
+    "description": "Label for the effort selector in the chat composer."
+  },
+  "chatAgentLabel": "Agent",
+  "@chatAgentLabel": {
+    "description": "Label for the agent selector in the chat composer."
+  },
+  "chatNoAgent": "No Agent",
+  "@chatNoAgent": {
+    "description": "Option label for running a chat without an agent."
+  },
+  "chatHarnessDefault": "Harness default",
+  "@chatHarnessDefault": {
+    "description": "Option label for using the harness's default model or effort."
+  },
+  "chatFullPermissions": "Full permissions",
+  "@chatFullPermissions": {
+    "description": "Label for the full permissions switch in chat header and welcome."
+  },
+  "chatAttachFiles": "Attach files",
+  "@chatAttachFiles": {
+    "description": "Tooltip and semantic label for the attach files button."
+  },
+  "chatSend": "Send",
+  "@chatSend": {
+    "description": "Primary send button label in the chat composer."
+  },
+  "chatStop": "Stop",
+  "@chatStop": {
+    "description": "Stop button label in the chat composer while a turn is active."
+  },
+  "chatSending": "Sending…",
+  "@chatSending": {
+    "description": "Loading label on the send button while sending a message."
+  },
+  "chatStopping": "Stopping…",
+  "@chatStopping": {
+    "description": "Loading label on the stop button while stopping a turn."
+  },
+  "chatRunning": "Running…",
+  "@chatRunning": {
+    "description": "Status label announced and shown while a chat turn is running."
+  },
+  "chatRetry": "Retry",
+  "@chatRetry": {
+    "description": "Retry button label on a failed turn banner."
+  },
+  "chatSelectorLockedReason": "Cannot change while a turn is running",
+  "@chatSelectorLockedReason": {
+    "description": "Tooltip reason explaining why chat selectors are disabled during an active turn."
+  },
+  "chatHarnessUnavailableHint": "{harness} needs {adapter} to chat. Install it from Harnesses.",
+  "@chatHarnessUnavailableHint": {
+    "description": "Helper text under the harness selector naming an unavailable ACP harness.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "adapter": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFolderMissing": "This chat's folder no longer exists. History is read-only.",
+  "@chatFolderMissing": {
+    "description": "Warning banner shown when a chat's target folder is missing on disk."
+  },
+  "chatTurnCancelled": "Turn cancelled",
+  "@chatTurnCancelled": {
+    "description": "Info banner shown after a turn is cancelled."
+  },
+  "chatTurnInterrupted": "Turn interrupted by backend restart",
+  "@chatTurnInterrupted": {
+    "description": "Warning banner shown when a turn was interrupted by a backend restart."
+  },
+  "chatOffline": "Reconnecting to backend…",
+  "@chatOffline": {
+    "description": "Warning banner shown when the backend WebSocket is disconnected."
+  },
+  "chatPermissionRequested": "Permission requested",
+  "@chatPermissionRequested": {
+    "description": "Title of the inline permission request card in the chat transcript."
+  },
+  "chatQuestionFromAgent": "Question from agent",
+  "@chatQuestionFromAgent": {
+    "description": "Title of the inline question card in the chat transcript."
+  },
+  "chatSubmit": "Submit",
+  "@chatSubmit": {
+    "description": "Submit button label on the inline question card."
+  },
+  "chatDividerSwitchedTo": "Switched to {harness}",
+  "@chatDividerSwitchedTo": {
+    "description": "Transcript divider label when switching harnesses.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerAgentChanged": "Agent changed to {agent}",
+  "@chatDividerAgentChanged": {
+    "description": "Transcript divider label when switching to a named agent.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerAgentCleared": "Agent cleared",
+  "@chatDividerAgentCleared": {
+    "description": "Transcript divider label when clearing the selected agent."
+  },
+  "chatDividerSessionRestored": "Session restored",
+  "@chatDividerSessionRestored": {
+    "description": "Transcript divider label when a chat session is restored."
+  },
+  "chatEditedFilesTitle": "Edited files",
+  "@chatEditedFilesTitle": {
+    "description": "Header label for the edited files block in the chat transcript."
+  },
+  "chatPlanTitle": "Plan",
+  "@chatPlanTitle": {
+    "description": "Header label for the plan block in the chat transcript."
+  },
+  "chatPlanPending": "Pending",
+  "@chatPlanPending": {
+    "description": "Label for a pending item in a chat plan block."
+  },
+  "chatPlanInProgress": "In progress",
+  "@chatPlanInProgress": {
+    "description": "Label for an in-progress item in a chat plan block."
+  },
+  "chatPlanCompleted": "Completed",
+  "@chatPlanCompleted": {
+    "description": "Label for a completed item in a chat plan block."
+  },
+  "chatDropCaption": "Drop images or documents to attach",
+  "@chatDropCaption": {
+    "description": "Overlay caption shown when dragging files onto the chat drop zone."
+  },
+  "chatAttachmentTooLarge": "Attachment exceeds 10 MiB limit",
+  "@chatAttachmentTooLarge": {
+    "description": "Validation error shown when a chat attachment is too large."
+  },
+  "chatAttachmentUnsupported": "Unsupported file type",
+  "@chatAttachmentUnsupported": {
+    "description": "Validation error shown when a chat attachment has an unsupported type."
+  },
+  "chatAttachmentLimits": "Up to 10 attachments (25 MiB total) per message",
+  "@chatAttachmentLimits": {
+    "description": "Helper text describing chat attachment limits."
+  },
+  "chatRemoveAttachment": "Remove {name}",
+  "@chatRemoveAttachment": {
+    "description": "Semantic label for removing a staged chat attachment chip.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatNewWorktreeDialogTitle": "New worktree",
+  "@chatNewWorktreeDialogTitle": {
+    "description": "Title of the dialog for naming a new worktree branch."
+  },
+  "chatNewWorktreeBranchLabel": "Branch name (optional)",
+  "@chatNewWorktreeBranchLabel": {
+    "description": "Label for the optional branch name field in the new worktree dialog."
+  },
+  "chatCreate": "Create",
+  "@chatCreate": {
+    "description": "Confirm button label in the new worktree dialog."
+  },
+  "chatCancel": "Cancel",
+  "@chatCancel": {
+    "description": "Cancel button label in chat dialogs."
   }
 }

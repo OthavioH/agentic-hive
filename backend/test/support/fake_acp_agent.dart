@@ -22,12 +22,14 @@ Future<void> main(List<String> args) async {
   final lines = StreamIterator<String>(
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
+  var promptIndex = 0;
   while (await lines.moveNext()) {
     final message = jsonDecode(lines.current) as Map<String, Object?>;
     final id = message['id'];
     final params = message['params'];
     switch (message['method']) {
       case 'initialize':
+        _append('initialize.jsonl', params);
         final error = scenario['initializeError'];
         if (error != null) {
           await _send(<String, Object?>{'id': id, 'error': error});
@@ -37,7 +39,8 @@ Future<void> main(List<String> args) async {
           'id': id,
           'result': <String, Object?>{
             'protocolVersion': 1,
-            'agentCapabilities': <String, Object?>{},
+            'agentCapabilities':
+                scenario['agentCapabilities'] ?? <String, Object?>{},
             '_meta': <String, Object?>{'tier': 'pro'},
           },
         });
@@ -51,7 +54,45 @@ Future<void> main(List<String> args) async {
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'sessionId': 'sess-1',
+            'sessionId': scenario['sessionId'] ?? 'sess-1',
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/resume':
+        _append('session_resume.jsonl', params);
+        final resumeError = scenario['resumeError'];
+        if (resumeError != null) {
+          await _send(<String, Object?>{'id': id, 'error': resumeError});
+          break;
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/load':
+        _append('session_load.jsonl', params);
+        final loadError = scenario['loadError'];
+        if (loadError != null) {
+          await _send(<String, Object?>{'id': id, 'error': loadError});
+          break;
+        }
+        final loadSessionId =
+            (params! as Map<String, Object?>)['sessionId'] ?? 'sess-1';
+        for (final item
+            in (scenario['loadHistory'] as List<Object?>?) ?? const []) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': loadSessionId,
+              'update': item,
+            },
+          });
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
             'configOptions': scenario['configOptions'] ?? <Object?>[],
           },
         });
@@ -78,7 +119,13 @@ Future<void> main(List<String> args) async {
         });
       case 'session/prompt':
         _record('prompt.json', params);
-        await _runSteps(scenario['steps']! as List<Object?>, id, lines);
+        _append('prompts.jsonl', params);
+        final turns = scenario['turns'] as List<Object?>?;
+        final steps = turns != null
+            ? turns[promptIndex]! as List<Object?>
+            : scenario['steps']! as List<Object?>;
+        promptIndex++;
+        await _runSteps(steps, id, lines);
     }
   }
   stderr.writeln('fake agent exit 0: stdin closed');

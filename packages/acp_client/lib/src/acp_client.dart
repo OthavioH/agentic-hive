@@ -78,18 +78,73 @@ final class AcpClient {
     List<AcpStdioMcpServer> mcpServers = const [],
     List<String> additionalDirectories = const [],
   }) async {
-    final result = await _connection.sendRequest('session/new', {
-      'cwd': cwd,
-      'mcpServers': [for (final server in mcpServers) server.toJson()],
-      if (additionalDirectories.isNotEmpty)
-        'additionalDirectories': additionalDirectories,
-    });
+    final result = await _connection.sendRequest(
+      'session/new',
+      _sessionParams(cwd, mcpServers, additionalDirectories),
+    );
     return _parse<AcpNewSessionResult>(
       'session/new',
       result,
       AcpNewSessionResult.fromJson,
     );
   }
+
+  /// Sends `session/resume` to attach to an existing session.
+  Future<AcpNewSessionResult> resumeSession({
+    required String sessionId,
+    required String cwd,
+    List<AcpStdioMcpServer> mcpServers = const [],
+    List<String> additionalDirectories = const [],
+  }) => _reopenSession(
+    'session/resume',
+    sessionId: sessionId,
+    cwd: cwd,
+    mcpServers: mcpServers,
+    additionalDirectories: additionalDirectories,
+  );
+
+  /// Sends `session/load` to load an existing session and replay its history.
+  Future<AcpNewSessionResult> loadSession({
+    required String sessionId,
+    required String cwd,
+    List<AcpStdioMcpServer> mcpServers = const [],
+    List<String> additionalDirectories = const [],
+  }) => _reopenSession(
+    'session/load',
+    sessionId: sessionId,
+    cwd: cwd,
+    mcpServers: mcpServers,
+    additionalDirectories: additionalDirectories,
+  );
+
+  Future<AcpNewSessionResult> _reopenSession(
+    String method, {
+    required String sessionId,
+    required String cwd,
+    required List<AcpStdioMcpServer> mcpServers,
+    required List<String> additionalDirectories,
+  }) async {
+    final result = await _connection.sendRequest(method, {
+      'sessionId': sessionId,
+      ..._sessionParams(cwd, mcpServers, additionalDirectories),
+    });
+    return _parse<AcpNewSessionResult>(
+      method,
+      result,
+      (json) => AcpNewSessionResult.fromJson({'sessionId': sessionId, ...json}),
+    );
+  }
+
+  static Map<String, Object?> _sessionParams(
+    String cwd,
+    List<AcpStdioMcpServer> mcpServers,
+    List<String> additionalDirectories,
+  ) => {
+    'cwd': cwd,
+    'mcpServers': [for (final server in mcpServers) server.toJson()],
+    if (additionalDirectories.isNotEmpty)
+      'additionalDirectories': additionalDirectories,
+  };
 
   /// Sets one config option. Returns the options the agent now reports.
   Future<List<AcpConfigOption>> setConfigOption({
@@ -107,16 +162,23 @@ final class AcpClient {
     return AcpConfigOption.listFromJson(json['configOptions']);
   }
 
-  /// Sends one text prompt and waits for the turn to end.
+  /// Sends a prompt of [text] and/or [content] blocks and waits for the turn
+  /// to end. Throws [ArgumentError] when both are empty.
   Future<AcpPromptResult> prompt({
     required String sessionId,
-    required String text,
+    String? text,
+    List<AcpContentBlock> content = const [],
   }) async {
+    final blocks = [
+      if (text != null) {'type': 'text', 'text': text},
+      for (final block in content) block.toJson(),
+    ];
+    if (blocks.isEmpty) {
+      throw ArgumentError('prompt needs text or content');
+    }
     final result = await _connection.sendRequest('session/prompt', {
       'sessionId': sessionId,
-      'prompt': [
-        {'type': 'text', 'text': text},
-      ],
+      'prompt': blocks,
     });
     return _parse<AcpPromptResult>(
       'session/prompt',

@@ -74,4 +74,7 @@ final class AppConfig {
 
   /// The folder where raw `stdout`/`stderr` attempt logs for [runId] live.
   String runLogsDir(String runId) => p.join(runsDir, runId, 'logs');
+
+  /// The folder where per-chat scratch folders and attachments are stored.
+  String get chatsDir => p.join(dataDir, 'chats');
 }

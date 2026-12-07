@@ -111,6 +111,11 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #488 addition:
 - `HivePage`: single-slot page root for every page inside the app shell (ADR 0039). Insets `child` by `space3` on all sides and draws no background, border, radius or elevation; passes the shell's bounded height through (no scroll view, no header slot, no `scrollable` flag), so pages compose their own `HivePageHeader` and decide their own scrolling. Adds no semantics node or focus stop. Cards placed directly in it use `HiveCardSurface.surface1`. No `hive_lints` rule enforces it; code review does.
 
+#499 addition:
+- `HiveTranscriptToolCall` thin one-line row (`_Disclosure(dense: true)` with `space2`/`space1` padding, `typography.label` name + `bodySmall` `onSurfaceMuted` preview on one `Row`) and optional `paths` + `diffs` (`HiveTranscriptDiff`), with `success`/`danger` coloring only the `spaceHalf` diff gutter markers (text stays `onSurface`).
+- Five new sealed `HiveTranscriptBlock` variants: `HiveTranscriptUserMessage` (end-aligned `surface2` bubble up to 80% width, `_CutText`, `HiveChip.readOnly` attachments, attachments-only when text is blank, `assert` when both are empty), `HiveTranscriptPlan` (`surface2` card with `HiveTranscriptPlanItem` rows and `HiveTranscriptPlanStatus` icons in `onSurfaceMuted`/`statusRunning`/`success`), `HiveTranscriptEditedFiles` (`surface2` card with `HiveIcons.edit` and truncated `_PathLine`s), `HiveTranscriptDivider` (centered `label` between two `borderSubtle` hairlines), and `HiveTranscriptSlot` (inline widget slot preserving `State` across `upsert` via `ValueKey(id)`).
+- `HiveMarkdownView` image fallback (`case 'img'`): renders muted `alt` text or `src` URL when `alt` is blank; never fetches images.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

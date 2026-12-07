@@ -59,6 +59,38 @@ void main() {
             }
           },
         );
+
+        test('covers pairs used by transcript chat blocks', () {
+          final pairs = entry.value.contrastPairs;
+          for (final surface in <String>['surface1', 'surface2']) {
+            for (final role in <String>['onSurface', 'onSurfaceMuted']) {
+              expect(
+                pairs.any(
+                  (p) =>
+                      p.foregroundRole == role &&
+                      p.backgroundRole == surface &&
+                      p.level == HiveContrastLevel.text &&
+                      p.passes,
+                ),
+                isTrue,
+                reason: '$role on $surface (text) is not covered or fails',
+              );
+            }
+            for (final role in <String>['success', 'danger', 'statusRunning']) {
+              expect(
+                pairs.any(
+                  (p) =>
+                      p.foregroundRole == role &&
+                      p.backgroundRole == surface &&
+                      p.level == HiveContrastLevel.ui &&
+                      p.passes,
+                ),
+                isTrue,
+                reason: '$role on $surface (ui) is not covered or fails',
+              );
+            }
+          }
+        });
       });
     }
   });

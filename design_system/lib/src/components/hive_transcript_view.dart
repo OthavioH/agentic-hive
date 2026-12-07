@@ -11,6 +11,7 @@ import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/foundation/hive_log_line_row.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
+import 'package:design_system/src/tokens/hive_colors.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -73,6 +74,19 @@ class HiveTranscriptMetric {
 
   /// Formatted metric value, such as `12s` or `$0.04`.
   final String value;
+}
+
+/// A file diff shown inside an expanded [HiveTranscriptToolCall].
+@immutable
+class HiveTranscriptDiff {
+  /// Creates a diff entry for [path].
+  const new({required this.path, required this.diff});
+
+  /// File path.
+  final String path;
+
+  /// Unified diff text.
+  final String diff;
 }
 
 /// One entry in a [HiveTranscriptView].
@@ -144,10 +158,17 @@ final class HiveTranscriptThinking extends HiveTranscriptBlock {
 }
 
 /// A tool invocation block showing [name] and a one-line preview of [input]
-/// in the header, expanding to the full mono [input].
+/// in a thin header, expanding to optional [paths], [diffs], and the full
+/// mono [input].
 final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// Creates a tool call block.
-  const new({required super.id, required this.name, required this.input});
+  const new({
+    required super.id,
+    required this.name,
+    required this.input,
+    this.paths = const <String>[],
+    this.diffs = const <HiveTranscriptDiff>[],
+  });
 
   /// Tool name.
   final String name;
@@ -155,26 +176,81 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// Full tool input payload.
   final String input;
 
+  /// File paths touched or inspected by the tool call.
+  final List<String> paths;
+
+  /// File diffs produced by the tool call.
+  final List<HiveTranscriptDiff> diffs;
+
   @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
     final preview = _firstNonEmptyLine(input);
-    return _Disclosure(
-      icon: HiveIcons.tool,
-      title: name,
-      subtitle: preview,
-      expanded: scope.isExpanded(id),
-      onToggle: () => scope.toggleExpanded(id),
-      body: _CutText(
+    final entries = <Widget>[
+      if (paths.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final path in paths)
+              _PathLine(path: path, color: colors.onSurfaceMuted),
+          ],
+        ),
+      for (var i = 0; i < diffs.length; i++)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _PathLine(path: diffs[i].path, color: colors.onSurface),
+            SizedBox(height: spacing.spaceHalf),
+            _CutText(
+              text: diffs[i].diff,
+              showAll: scope.isShowAll('$id#diff$i'),
+              labels: scope.labels,
+              onToggleShowAll: () => scope.toggleShowAll('$id#diff$i'),
+              builder: (context, visible) {
+                final lines = visible.split('\n');
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (final line in lines) _DiffLine(line: line),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      _CutText(
         text: input,
         showAll: scope.isShowAll(id),
         labels: scope.labels,
         onToggleShowAll: () => scope.toggleShowAll(id),
         builder: (context, visible) => Text(
           visible,
-          style: context.hiveTypography.mono.copyWith(
-            color: context.hiveColors.onSurface,
-          ),
+          style: typography.mono.copyWith(color: colors.onSurface),
         ),
+      ),
+    ];
+
+    return _Disclosure(
+      dense: true,
+      icon: HiveIcons.tool,
+      title: name,
+      subtitle: preview,
+      expanded: scope.isExpanded(id),
+      onToggle: () => scope.toggleExpanded(id),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < entries.length; i++) ...<Widget>[
+            if (i > 0) SizedBox(height: spacing.space1),
+            entries[i],
+          ],
+        ],
       ),
     );
   }
@@ -349,6 +425,315 @@ final class HiveTranscriptPlainText extends HiveTranscriptBlock {
       },
     );
   }
+}
+
+/// A user message bubble with optional attachment chips (end-aligned).
+final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
+  /// Creates a user message block.
+  ///
+  /// Either [text] must be non-blank or [attachments] must be non-empty.
+  new({required super.id, this.text = '', this.attachments = const <String>[]})
+    : assert(
+        text.trim().isNotEmpty || attachments.isNotEmpty,
+        'User message must have non-blank text or at least one attachment.',
+      );
+
+  /// Optional message text; blank text renders attachments only.
+  final String text;
+
+  /// Display filenames for attached files.
+  final List<String> attachments;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final hasText = text.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (hasText)
+          LayoutBuilder(
+            builder: (context, constraints) => ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.8),
+              child: Container(
+                padding: EdgeInsets.all(spacing.space2),
+                decoration: BoxDecoration(
+                  color: colors.surface2,
+                  borderRadius: context.hiveRadii.card,
+                  border: Border.all(
+                    color: colors.borderSubtle,
+                    width: context.hiveElevation.hairline,
+                  ),
+                ),
+                child: _CutText(
+                  text: text,
+                  showAll: scope.isShowAll(id),
+                  labels: scope.labels,
+                  onToggleShowAll: () => scope.toggleShowAll(id),
+                  builder: (context, visible) => Text(
+                    visible,
+                    style: typography.body.copyWith(color: colors.onSurface),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (hasText && attachments.isNotEmpty) SizedBox(height: spacing.space1),
+        if (attachments.isNotEmpty)
+          Wrap(
+            spacing: spacing.space1,
+            runSpacing: spacing.space1,
+            alignment: WrapAlignment.end,
+            children: <Widget>[
+              for (final name in attachments) HiveChip.readOnly(label: name),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Progress status of a [HiveTranscriptPlanItem].
+enum HiveTranscriptPlanStatus {
+  /// Step has not started yet.
+  pending(HiveIcons.clock, _planPendingColor),
+
+  /// Step is currently running.
+  inProgress(HiveIcons.play, _planInProgressColor),
+
+  /// Step has finished.
+  completed(HiveIcons.check, _planCompletedColor);
+
+  new(this.icon, this.iconColor);
+
+  /// Leading status icon.
+  final HiveIconData icon;
+
+  /// Resolves the icon color from [HiveColors]; never used for text.
+  final HiveColorRole iconColor;
+}
+
+Color _planPendingColor(HiveColors c) => c.onSurfaceMuted;
+Color _planInProgressColor(HiveColors c) => c.statusRunning;
+Color _planCompletedColor(HiveColors c) => c.success;
+
+/// A single step inside a [HiveTranscriptPlan].
+@immutable
+class HiveTranscriptPlanItem {
+  /// Creates a plan step with its [text], [status], and localized
+  /// [statusLabel].
+  const new({
+    required this.text,
+    required this.status,
+    required this.statusLabel,
+  });
+
+  /// Step description.
+  final String text;
+
+  /// Current status of the step.
+  final HiveTranscriptPlanStatus status;
+
+  /// Localized status label used for tooltip and semantics, e.g. `Completed`.
+  final String statusLabel;
+}
+
+/// A checklist of plan steps rendered inside a `surface2` card.
+final class HiveTranscriptPlan extends HiveTranscriptBlock {
+  /// Creates a plan checklist block.
+  const new({required super.id, required this.title, required this.items});
+
+  /// Localized card title.
+  final String title;
+
+  /// Ordered plan items; an empty list renders [title] only.
+  final List<HiveTranscriptPlanItem> items;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+
+    return Container(
+      padding: EdgeInsets.all(spacing.space2),
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: context.hiveRadii.card,
+        border: Border.all(
+          color: colors.borderSubtle,
+          width: context.hiveElevation.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            title,
+            style: typography.labelLarge.copyWith(color: colors.onSurface),
+          ),
+          for (final item in items) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            Semantics(
+              container: true,
+              label: '${item.statusLabel}: ${item.text}',
+              child: ExcludeSemantics(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    HiveTooltip(
+                      message: item.statusLabel,
+                      child: HiveIcon(
+                        item.status.icon,
+                        size: spacing.space2,
+                        color: item.status.iconColor(colors),
+                      ),
+                    ),
+                    SizedBox(width: spacing.space1),
+                    Expanded(
+                      child: Text(
+                        item.text,
+                        style: typography.body.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A summary card listing file paths edited during a turn.
+final class HiveTranscriptEditedFiles extends HiveTranscriptBlock {
+  /// Creates an edited-files summary block.
+  const new({required super.id, required this.title, required this.paths});
+
+  /// Localized card title.
+  final String title;
+
+  /// Edited file paths; an empty list renders the header only.
+  final List<String> paths;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+
+    return Container(
+      padding: EdgeInsets.all(spacing.space2),
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: context.hiveRadii.card,
+        border: Border.all(
+          color: colors.borderSubtle,
+          width: context.hiveElevation.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              HiveIcon(
+                HiveIcons.edit,
+                size: spacing.space2,
+                color: colors.onSurfaceMuted,
+              ),
+              SizedBox(width: spacing.space1),
+              Expanded(
+                child: Text(
+                  title,
+                  style: typography.labelLarge.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (paths.isNotEmpty) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            for (final path in paths)
+              _PathLine(path: path, color: colors.onSurface),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A centered [label] between two subtle hairlines marking a session or
+/// harness boundary.
+final class HiveTranscriptDivider extends HiveTranscriptBlock {
+  /// Creates a transcript divider block.
+  const new({required super.id, required this.label});
+
+  /// Localized divider label.
+  final String label;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final hairlineHeight = context.hiveElevation.hairline;
+
+    Widget line() =>
+        Container(height: hairlineHeight, color: colors.borderSubtle);
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: spacing.space1),
+      child: Row(
+        children: <Widget>[
+          Expanded(child: line()),
+          SizedBox(width: spacing.space2),
+          Flexible(
+            child: HiveTooltip(
+              message: label,
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.hiveTypography.label.copyWith(
+                  color: colors.onSurfaceMuted,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: spacing.space2),
+          Expanded(child: line()),
+        ],
+      ),
+    );
+  }
+}
+
+/// An inline widget slot in a [HiveTranscriptView] for interactive cards such
+/// as permission requests or `ask_human` prompts.
+///
+/// The [child] preserves its own `State` across `upsert` calls because the view
+/// keys each row by `ValueKey(id)`.
+final class HiveTranscriptSlot extends HiveTranscriptBlock {
+  /// Creates an inline widget slot block.
+  const new({required super.id, required this.child});
+
+  /// Widget rendered inline in the transcript stream.
+  final Widget child;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) => child;
 }
 
 /// Holds the ordered [HiveTranscriptBlock]s of a [HiveTranscriptView] and
@@ -582,6 +967,7 @@ class _Disclosure extends StatelessWidget {
     required this.body,
     this.icon,
     this.subtitle,
+    this.dense = false,
   });
 
   final HiveIconData? icon;
@@ -590,6 +976,7 @@ class _Disclosure extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
   final Widget body;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -600,6 +987,31 @@ class _Disclosure extends StatelessWidget {
     final radius = context.hiveRadii.card;
     final leading = icon;
     final preview = subtitle;
+
+    final titleWidget = HiveTooltip(
+      message: title,
+      child: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: (dense ? typography.label : typography.labelLarge).copyWith(
+          color: colors.onSurface,
+        ),
+      ),
+    );
+    final previewWidget = preview == null
+        ? null
+        : HiveTooltip(
+            message: preview,
+            child: Text(
+              preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+          );
 
     final header = HiveInteraction(
       semanticLabel: title,
@@ -612,7 +1024,12 @@ class _Disclosure extends StatelessWidget {
         child: AnimatedContainer(
           duration: motion.resolve(context, motion.short),
           curve: motion.standardCurve,
-          padding: EdgeInsets.all(spacing.space2),
+          padding: dense
+              ? EdgeInsets.symmetric(
+                  horizontal: spacing.space2,
+                  vertical: spacing.space1,
+                )
+              : EdgeInsets.all(spacing.space2),
           decoration: BoxDecoration(
             borderRadius: radius,
             color: hiveStateLayer(
@@ -632,37 +1049,27 @@ class _Disclosure extends StatelessWidget {
                 ),
                 SizedBox(width: spacing.space1),
               ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    HiveTooltip(
-                      message: title,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.labelLarge.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
+              if (dense) ...<Widget>[
+                if (previewWidget != null) ...<Widget>[
+                  Expanded(
+                    child: Row(
+                      children: <Widget>[
+                        Flexible(child: titleWidget),
+                        SizedBox(width: spacing.space1),
+                        Flexible(child: previewWidget),
+                      ],
                     ),
-                    if (preview != null)
-                      HiveTooltip(
-                        message: preview,
-                        child: Text(
-                          preview,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.bodySmall.copyWith(
-                            color: colors.onSurfaceMuted,
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
+                ] else
+                  Expanded(child: titleWidget),
+              ] else
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[titleWidget, ?previewWidget],
+                  ),
                 ),
-              ),
               SizedBox(width: spacing.space1),
               AnimatedRotation(
                 turns: expanded ? 0.5 : 0,
@@ -749,6 +1156,90 @@ class _CutText extends StatelessWidget {
           onPressed: onToggleShowAll,
         ),
       ],
+    );
+  }
+}
+
+class _PathLine extends StatelessWidget {
+  const new({required this.path, required this.color});
+
+  final String path;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final typography = context.hiveTypography;
+    return HiveTooltip(
+      message: path,
+      child: Text(
+        path,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: typography.mono.copyWith(
+          fontSize: typography.bodySmall.fontSize,
+          height: typography.bodySmall.height,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _DiffLine extends StatelessWidget {
+  const new({required this.line});
+
+  final String line;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final Color? markerColor;
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      markerColor = colors.success;
+    } else if (line.startsWith('-') && !line.startsWith('---')) {
+      markerColor = colors.danger;
+    } else {
+      markerColor = null;
+    }
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            width: spacing.space2,
+            child: markerColor == null
+                ? null
+                : Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        end: spacing.spaceHalf,
+                      ),
+                      child: SizedBox(
+                        width: spacing.spaceHalf,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: markerColor,
+                            borderRadius: context.hiveRadii.pill,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          Expanded(
+            child: Text(
+              line,
+              style: context.hiveTypography.mono.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

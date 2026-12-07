@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_controller.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chats_rail_section.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/chat_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
@@ -81,6 +83,14 @@ class _AppShellState extends ConsumerState<AppShell> {
         navigate: (context) => const OverviewRoute().go(context),
       ),
       (
+        path: NewChatRoute.path,
+        icon: HiveIcons.add,
+        label: l10n.navNewChat,
+        badgeCount: null,
+        semanticLabel: null,
+        navigate: (context) => const NewChatRoute().go(context),
+      ),
+      (
         path: WorkflowsRoute.path,
         icon: HiveIcons.workflows,
         label: l10n.navWorkflows,
@@ -138,7 +148,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           widget.location.startsWith('${spec.path}/'),
     );
     // Settings is last in `specs`; it is pinned in the footer and keeps
-    // index 6.
+    // index 7.
     final railDestinations = <HiveRailDestination>[
       for (final spec in specs)
         HiveRailDestination(
@@ -199,9 +209,40 @@ class _AppShellState extends ConsumerState<AppShell> {
                           .refresh(),
                     ),
                   ),
-                  child: SideRailTree(
-                    currentLocation: widget.location,
-                    onRunSelected: _sectionController.close,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final tree = SideRailTree(
+                        currentLocation: widget.location,
+                        onRunSelected: _sectionController.close,
+                      );
+                      final chats = ChatsRailSection(
+                        currentLocation: widget.location,
+                        onChatSelected: _sectionController.close,
+                      );
+                      if (constraints.maxHeight < spacing.space8 * 8) {
+                        return SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              SizedBox(
+                                height: spacing.space8 * 10,
+                                child: tree,
+                              ),
+                              SizedBox(height: spacing.space2),
+                              chats,
+                            ],
+                          ),
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Expanded(child: tree),
+                          SizedBox(height: spacing.space2),
+                          chats,
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -214,6 +255,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     SizedBox(height: spacing.space2),
                     const UsageNotificationHost(),
                     const RunNotificationHost(),
+                    const ChatNotificationHost(),
                     SkillNoticeHost(location: widget.location),
                     Expanded(child: widget.child),
                   ],

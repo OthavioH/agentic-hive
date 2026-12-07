@@ -1,5 +1,6 @@
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
@@ -53,6 +54,7 @@ Handler buildApiHandler({
   WorkspaceHandler? workspaceHandler,
   WorkspacesHandler? workspacesHandler,
   WorktreesHandler? worktreesHandler,
+  ChatsHandler? chatsHandler,
   SettingsHandler? settingsHandler,
   ExecutionSettingsHandler? executionSettingsHandler,
   SkillAutoInstallHandler? skillAutoInstallHandler,
@@ -111,6 +113,14 @@ Handler buildApiHandler({
   }
   if (workspacesHandler != null) {
     router.mount('/api/v1/workspaces', workspacesHandler.call);
+  }
+  if (chatsHandler != null) {
+    router
+      ..mount('/api/v1/chats', chatsHandler.call)
+      ..post(
+        '/api/v1/internal/chats/<chatId>/ask-human',
+        chatsHandler.askHuman,
+      );
   }
   if (runsHandler != null) {
     router.mount('/api/v1/runs', runsHandler.call);

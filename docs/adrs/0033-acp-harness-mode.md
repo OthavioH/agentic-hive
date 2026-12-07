@@ -1,5 +1,5 @@
 ---
-status: superseded in part by ADR 0036 (Model and Effort)
+status: superseded in part by ADR 0036 (Model and Effort) and ADR 0042 (Antigravity concurrency)
 ---
 
 # Run Antigravity, Claude Code and Codex through ACP
@@ -16,7 +16,7 @@ Running Antigravity in its print mode (`agy -p` with stream-json) is the usage p
 - **Model and Effort.** The fields stay free-form. After `session/new`, the client sets the option in the model category, then the reasoning-level option, matching options by category rather than id. An unknown model fails the node with the agent's message and the values it offers. When `max` is not offered, the highest offered level is used, with a warning. A model without levels ignores Effort, with a warning. The Effort scale does not change.
 - **Agent requests.** Every request from the agent gets an answer, so a turn never hangs. Unknown methods get `-32601`. Native question requests are declined, and the prompt tells the agent to use `ask_human`. Permission requests follow ADR 0034.
 - **Leftovers.** `extraArgs` are still appended to the launch command. Flags that only work in headless mode now fail with the CLI's own error, and this break is documented. Results and attachments folders are passed with `--add-dir` where the CLI has it, and through `additionalDirectories` otherwise. Plan updates are shown as plain transcript text. Token counts are recorded only when the prompt response reports them, never estimated from `usage_update`, which reports context window use.
-- **Antigravity concurrency.** At most one Antigravity ACP session is active across the backend. Other Antigravity attempts wait in a FIFO queue, and the run shows a "waiting for Antigravity" message in the node log, not a new node status. A paused session keeps its slot. Queue time does not count toward the node timeout. Claude Code and Codex have no limit.
+- **Antigravity concurrency.** (Superseded by ADR 0042.)
 - **Transcripts.** `harness.antigravity` keeps its type id, and its interpreter still reads stored stream-json lines, so old runs keep rendering.
 
 ## Consequences

@@ -194,5 +194,12 @@ void main() {
         );
       },
     );
+
+    test('ChatNotificationTarget round-trips payload and rejects empty id', () {
+      const target = ChatNotificationTarget('chat-1');
+      expect(target.toPayload(), 'chat:chat-1');
+      expect(NotificationTarget.fromPayload('chat:chat-1'), target);
+      expect(NotificationTarget.fromPayload('chat:'), isNull);
+    });
   });
 }

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
@@ -601,9 +600,7 @@ void main() {
       expect(seen.single.requestPermission, ask);
     });
 
-    test('forwards cancelSignal to queued Antigravity session', () async {
-      final gate = AcpSessionGate();
-      final release = (await gate.acquire())!;
+    test('forwards cancelSignal to Antigravity session', () async {
       final launcher = _RecordingDuplexLauncher();
       final contract = _FakeResultContract(
         const ResultContractReport(status: ResultContractStatus.approved),
@@ -612,7 +609,6 @@ void main() {
         ..register(
           NodeDescriptors.antigravity,
           () => AntigravityNode(
-            sessionGate: gate,
             processLauncher: launcher,
             resultContract: contract,
             agentPromptResolver: const _FakeAgentPromptResolver(),
@@ -620,9 +616,9 @@ void main() {
         );
 
       final signal = CancelSignal();
-      final output = <(String, String)>[];
+      await signal.request();
       final reviewNode = ReviewValidatorNode(resolveNode: registry.create);
-      final future = reviewNode.execute(
+      final result = await reviewNode.execute(
         NodeExecutionContext(
           runId: 'run-1',
           nodeId: 'review-1',
@@ -632,32 +628,11 @@ void main() {
             'reviewCriteria': 'Check tests.',
           },
           cancelSignal: signal,
-          onOutput: (stream, line) => output.add((stream, line)),
         ),
       );
-      await pumpEventQueue();
-      expect(
-        output,
-        contains((
-          'stderr',
-          'Waiting for Antigravity: another session is active.',
-        )),
-      );
 
-      await signal.request();
-      final result = await future.timeout(const Duration(seconds: 1));
       expect(result.failureOrNull?.message, contains('cancelled before'));
       expect(launcher.invocations, isEmpty);
-
-      release();
-      var acquiredImmediately = false;
-      final next = gate.acquire().then((r) {
-        acquiredImmediately = true;
-        return r;
-      });
-      await pumpEventQueue();
-      expect(acquiredImmediately, isTrue);
-      (await next)!();
     });
   });
 

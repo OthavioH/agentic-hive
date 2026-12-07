@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/core/lifecycle/window_lifecycle_service.da
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
@@ -32,6 +33,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_chat_repository.dart';
 import 'harnesses/scripted_harness_repository.dart';
 import 'skills/memory_outdated_banner_store.dart';
 import 'skills/scripted_skill_notice_repository.dart';
@@ -294,6 +296,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -374,6 +377,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -413,6 +417,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -466,6 +471,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -501,6 +507,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(windowService),
               trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -530,6 +537,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(windowService),
               trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -608,6 +616,7 @@ void main() {
         ProviderScope(
           overrides: [
             backendClientProvider.overrideWithValue(fakeClient),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
             windowLifecycleServiceProvider.overrideWithValue(
               _FakeWindowLifecycleService(),
@@ -654,6 +663,7 @@ void main() {
         ProviderScope(
           overrides: [
             backendClientProvider.overrideWithValue(fakeClient),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
             windowLifecycleServiceProvider.overrideWithValue(windowService),
             trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -682,6 +692,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(windowService),
               trayServiceProvider.overrideWithValue(_FakeTrayService()),

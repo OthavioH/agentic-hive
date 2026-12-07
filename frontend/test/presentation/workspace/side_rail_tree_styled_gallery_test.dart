@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -33,6 +34,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../harnesses/scripted_harness_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
@@ -229,6 +231,7 @@ Future<void> _capture(
       workspaceTreeChangesSourceProvider.overrideWithValue(_NoChangesSource()),
       harnessRepositoryProvider.overrideWithValue(harnessRepo),
       skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+      chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
       outdatedBannerStoreProvider.overrideWithValue(
         MemoryOutdatedBannerStore(),
       ),
@@ -477,6 +480,11 @@ void main() {
 
     Future<void> collapseWs3(WidgetTester t) async {
       final finder = find.bySemanticsLabel('Collapse Backend API');
+      final treeScrollable = find.descendant(
+        of: find.byType(SideRailTree),
+        matching: find.byType(Scrollable),
+      );
+      await t.scrollUntilVisible(finder, 120, scrollable: treeScrollable);
       await t.ensureVisible(finder);
       await t.tap(finder);
       await t.pump();

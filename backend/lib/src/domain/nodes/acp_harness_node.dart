@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_log_filter.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
@@ -13,7 +14,9 @@ import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
 
-const String _askHumanNote =
+/// Note appended to the first prompt of ACP sessions instructing the agent to
+/// use `ask_human` on the `hive` MCP server instead of native question tools.
+const String acpAskHumanNote =
     '## Questions\n'
     'Do not use native question tools; to ask the human, call `ask_human` on '
     'the `hive` MCP server. Send every question of a round in one call as '
@@ -26,9 +29,11 @@ const String _askHumanNote =
 typedef _Turn = ({Failure? failure, int exitCode, bool timedOut, String? note});
 
 /// The agent refused the configured Model.
-final class _ModelRejected implements Exception {
+final class AcpModelRejected implements Exception {
+  /// Creates a model-rejected exception with [message].
   const new(this.message);
 
+  /// Explanation of why the model was rejected.
   final String message;
 }
 
@@ -81,7 +86,8 @@ final class _Deadline {
 /// `session/prompt`, and the attempt ends only after the process tree is
 /// confirmed dead. A turn that ends with a prompt response counts as exit code
 /// 0, so success still comes from the result contract (ADR 0003).
-abstract base class AcpHarnessNode extends HarnessNode {
+abstract base class AcpHarnessNode extends HarnessNode
+    implements AcpHarnessProfile {
   /// Creates an ACP harness node.
   const new({
     required this.processLauncher,
@@ -99,15 +105,19 @@ abstract base class AcpHarnessNode extends HarnessNode {
   static const Duration _cancelGrace = Duration(seconds: 3);
 
   /// Starts the agent process of each attempt.
+  @override
   final DuplexProcessLauncher processLauncher;
 
   /// Harness named in this node's permission request pauses.
+  @override
   HarnessId get harnessId;
 
   /// Executable that speaks ACP over stdin and stdout.
+  @override
   String get executable;
 
   /// Arguments that start [executable] in ACP mode.
+  @override
   List<String> buildLaunchArguments({
     String? resultsDir,
     String? attachmentsDir,
@@ -115,6 +125,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
   /// Folders sent as `session/new` `additionalDirectories`; empty when the
   /// launch arguments already grant them (`--add-dir`).
+  @override
   List<String> buildAdditionalDirectories({
     String? resultsDir,
     String? attachmentsDir,
@@ -127,16 +138,12 @@ abstract base class AcpHarnessNode extends HarnessNode {
   RegExp get authPattern;
 
   /// Matches messages that mean a rate limit or an exhausted quota.
+  @override
   RegExp get rateLimitPattern;
 
   /// Category of the config option that sets the reasoning level (ADR 0033),
   /// one of [AcpConfigOption.knownCategories].
   String get reasoningLevelCategory;
-
-  /// Waits for this harness's session slot; `null` when the attempt was
-  /// cancelled while waiting. No limit by default.
-  Future<void Function()?> acquireSession(NodeExecutionContext context) async =>
-      () {};
 
   @override
   HarnessOutputAnalysis parseOutput(ProcessExecutionResult result) =>
@@ -319,172 +326,157 @@ abstract base class AcpHarnessNode extends HarnessNode {
         ),
       );
     }
-    final release = await acquireSession(context);
-    if (release == null) {
-      return const FailureResult(
-        NodeExecutionFailure(
-          'The run was cancelled before the ACP session started.',
-        ),
+    final config = HarnessNodeConfig.fromJson(context.config);
+    final directories = accessDirectories(context, resultFilePath);
+    final started = await processLauncher.start(
+      ProcessInvocation(
+        executable: executable,
+        arguments: <String>[
+          ...buildLaunchArguments(
+            resultsDir: directories.resultsDir,
+            attachmentsDir: directories.attachmentsDir,
+          ),
+          ...config.extraArgs,
+        ],
+        workingDirectory: workingDirectory,
+        environment: environment,
+        runId: context.runId,
+        nodeId: context.nodeId,
+      ),
+    );
+    if (started case FailureResult<DuplexProcess>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final process = started.valueOrNull!;
+    final tools = HarnessNode.resolveToolLists(
+      allowedTools: allowedTools,
+      deniedTools: deniedTools,
+    );
+
+    final timeoutSeconds = config.timeoutSeconds;
+    final deadline = _Deadline(
+      timeoutSeconds != null ? Duration(seconds: timeoutSeconds) : null,
+    );
+    // Completed once no choice can reach the agent any more.
+    final abandoned = Completer<void>();
+    void abandon() {
+      if (!abandoned.isCompleted) abandoned.complete();
+    }
+
+    FutureOr<Map<String, Object?>> decide(AcpPermissionRequest request) {
+      final reply = answerPermission(
+        request,
+        fullPermissions: context.fullPermissions,
+        allowedTools: tools.allowed,
+        deniedTools: tools.denied,
+        resultsDir: directories.resultsDir,
+      );
+      if (reply != null) return reply;
+      final ask = context.requestPermission;
+      if (ask == null) return rejectPermission(request);
+      if (abandoned.isCompleted) return AcpPermissionRequest.cancelled();
+      return _askHuman(
+        () => ask(toPermissionRequest(request, harness: harnessId)),
+        deadline: deadline,
+        abandoned: abandoned.future,
       );
     }
+
+    final client = AcpClient(
+      input: process.stdout,
+      output: process.stdin,
+      onAgentRequest: (request) => switch (request) {
+        AcpPermissionRequest() => decide(request),
+        AcpQuestionRequest() => AcpQuestionRequest.declined(),
+        AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
+      },
+    );
+    // Subscribed before the first request: broadcast streams drop early
+    // lines.
+    final logFilter = AcpLogFilter();
+    final linesLogged = client.rawLines.forEach((raw) {
+      final line = logFilter.filter(raw);
+      if (line != null) context.onOutput?.call('stdout', line);
+    });
+    final stderr = StringBuffer();
+    final stderrDone = Completer<void>();
+    final stderrLines = const Utf8Decoder(allowMalformed: true)
+        .bind(process.stderr)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            context.onOutput?.call('stderr', line);
+            if (stderr.length + line.length < _maxStderrLength) {
+              stderr.writeln(line);
+            }
+          },
+          onError: (Object _) {},
+          onDone: stderrDone.complete,
+        );
+    // `settled` lets the engine go on to its own kill once the turn is over.
+    final stop = Completer<void>();
+    final settled = Completer<void>();
+    final unregister = context.cancelSignal?.onCancel(() {
+      stop.complete();
+      return settled.future;
+    });
+
     try {
-      final config = HarnessNodeConfig.fromJson(context.config);
-      final directories = accessDirectories(context, resultFilePath);
-      final started = await processLauncher.start(
-        ProcessInvocation(
-          executable: executable,
-          arguments: <String>[
-            ...buildLaunchArguments(
+      final turn =
+          await _driveSession(
+            context,
+            config: config,
+            client: client,
+            process: process,
+            workingDirectory: workingDirectory,
+            prompt: '$prompt\n\n$acpAskHumanNote',
+            mcpServers: <AcpStdioMcpServer>[
+              if (mcpCommand != null)
+                AcpStdioMcpServer(
+                  name: 'hive',
+                  command: mcpCommand,
+                  args: mcpArguments,
+                  env: environment,
+                ),
+            ],
+            additionalDirectories: buildAdditionalDirectories(
               resultsDir: directories.resultsDir,
               attachmentsDir: directories.attachmentsDir,
             ),
-            ...config.extraArgs,
-          ],
-          workingDirectory: workingDirectory,
-          environment: environment,
-          runId: context.runId,
-          nodeId: context.nodeId,
-        ),
-      );
-      if (started case FailureResult<DuplexProcess>(:final failure)) {
+            deadline: deadline,
+            stop: stop.future,
+            onCancel: abandon,
+          ).whenComplete(() {
+            abandon();
+            settled.complete();
+          });
+
+      // Never by closing stdin: only the confirmed tree kill ends an attempt.
+      final killed = await process.killTree();
+      if (killed case FailureResult<void>(:final failure)) {
         return FailureResult(failure);
       }
-      final process = started.valueOrNull!;
-      final tools = HarnessNode.resolveToolLists(
-        allowedTools: allowedTools,
-        deniedTools: deniedTools,
+      await stderrDone.future.timeout(_drainTimeout, onTimeout: () {});
+
+      final note = turn.note;
+      if (note != null) context.onOutput?.call('stderr', note);
+      final failure = turn.failure;
+      if (failure != null) return FailureResult(failure);
+      return Success(
+        ProcessExecutionResult(
+          exitCode: turn.exitCode,
+          stderr: '$stderr${note ?? ''}',
+          timedOut: turn.timedOut,
+        ),
       );
-
-      final timeoutSeconds = config.timeoutSeconds;
-      final deadline = _Deadline(
-        timeoutSeconds != null ? Duration(seconds: timeoutSeconds) : null,
-      );
-      // Completed once no choice can reach the agent any more.
-      final abandoned = Completer<void>();
-      void abandon() {
-        if (!abandoned.isCompleted) abandoned.complete();
-      }
-
-      FutureOr<Map<String, Object?>> decide(AcpPermissionRequest request) {
-        final reply = answerPermission(
-          request,
-          fullPermissions: context.fullPermissions,
-          allowedTools: tools.allowed,
-          deniedTools: tools.denied,
-          resultsDir: directories.resultsDir,
-        );
-        if (reply != null) return reply;
-        final ask = context.requestPermission;
-        if (ask == null) return rejectPermission(request);
-        if (abandoned.isCompleted) return AcpPermissionRequest.cancelled();
-        return _askHuman(
-          () => ask(toPermissionRequest(request, harness: harnessId)),
-          deadline: deadline,
-          abandoned: abandoned.future,
-        );
-      }
-
-      final client = AcpClient(
-        input: process.stdout,
-        output: process.stdin,
-        onAgentRequest: (request) => switch (request) {
-          AcpPermissionRequest() => decide(request),
-          AcpQuestionRequest() => AcpQuestionRequest.declined(),
-          AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
-        },
-      );
-      // Subscribed before the first request: broadcast streams drop early
-      // lines.
-      final logFilter = AcpLogFilter();
-      final linesLogged = client.rawLines.forEach((raw) {
-        final line = logFilter.filter(raw);
-        if (line != null) context.onOutput?.call('stdout', line);
-      });
-      final stderr = StringBuffer();
-      final stderrDone = Completer<void>();
-      final stderrLines = const Utf8Decoder(allowMalformed: true)
-          .bind(process.stderr)
-          .transform(const LineSplitter())
-          .listen(
-            (line) {
-              context.onOutput?.call('stderr', line);
-              if (stderr.length + line.length < _maxStderrLength) {
-                stderr.writeln(line);
-              }
-            },
-            onError: (Object _) {},
-            onDone: stderrDone.complete,
-          );
-      // `settled` lets the engine go on to its own kill once the turn is over.
-      final stop = Completer<void>();
-      final settled = Completer<void>();
-      final unregister = context.cancelSignal?.onCancel(() {
-        stop.complete();
-        return settled.future;
-      });
-
-      try {
-        final turn =
-            await _driveSession(
-              context,
-              config: config,
-              client: client,
-              process: process,
-              workingDirectory: workingDirectory,
-              prompt: '$prompt\n\n$_askHumanNote',
-              mcpServers: <AcpStdioMcpServer>[
-                if (mcpCommand != null)
-                  AcpStdioMcpServer(
-                    name: 'hive',
-                    command: mcpCommand,
-                    args: mcpArguments,
-                    env: environment,
-                  ),
-              ],
-              additionalDirectories: buildAdditionalDirectories(
-                resultsDir: directories.resultsDir,
-                attachmentsDir: directories.attachmentsDir,
-              ),
-              deadline: deadline,
-              stop: stop.future,
-              onCancel: abandon,
-            ).whenComplete(() {
-              abandon();
-              settled.complete();
-            });
-
-        // Never by closing stdin: only the confirmed tree kill ends an attempt.
-        final killed = await process.killTree();
-        if (killed case FailureResult<void>(:final failure)) {
-          return FailureResult(failure);
-        }
-        await stderrDone.future.timeout(_drainTimeout, onTimeout: () {});
-
-        final note = turn.note;
-        if (note != null) context.onOutput?.call('stderr', note);
-        final failure = turn.failure;
-        if (failure != null) return FailureResult(failure);
-        return Success(
-          ProcessExecutionResult(
-            exitCode: turn.exitCode,
-            stderr: '$stderr${note ?? ''}',
-            timedOut: turn.timedOut,
-          ),
-        );
-      } finally {
-        unregister?.call();
-        deadline.cancel();
-        // A no-op unless something above threw.
-        await process.killTree();
-        await client.close();
-        await linesLogged;
-        await stderrLines.cancel();
-      }
     } finally {
-      // After the inner finally confirmed the tree kill (ADR 0009).
-      // shortcut: an unconfirmed kill still frees the slot so one stuck agy
-      // cannot block every later run; revisit if orphans show up.
-      release();
+      unregister?.call();
+      deadline.cancel();
+      // A no-op unless something above threw.
+      await process.killTree();
+      await client.close();
+      await linesLogged;
+      await stderrLines.cancel();
     }
   }
 
@@ -509,6 +501,8 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
+  /// Launches the ACP agent process, initializes the session, configures it,
+  /// and runs the prompt until completion, cancellation, or error.
   Future<_Turn> _driveSession(
     NodeExecutionContext context, {
     required HarnessNodeConfig config,
@@ -536,10 +530,15 @@ abstract base class AcpHarnessNode extends HarnessNode {
         additionalDirectories: additionalDirectories,
       );
       sessionId = session.sessionId;
-      await _applyModelAndEffort(context, client, session, config);
-      if (context.fullPermissions) {
-        await _selectBypassMode(client, session);
-      }
+      await configureSession(
+        client,
+        session,
+        model: config.model,
+        effort: config.effort,
+        fullPermissions: context.fullPermissions,
+        warn: (message) =>
+            context.onOutput?.call('stderr', 'Warning: $message'),
+      );
       if (stopping) return;
       await client.prompt(sessionId: session.sessionId, text: prompt);
     }
@@ -604,7 +603,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
       );
     } on AcpRpcError catch (error) {
       return await _mapError(context, error);
-    } on _ModelRejected catch (rejected) {
+    } on AcpModelRejected catch (rejected) {
       return (
         failure: NodeExecutionFailure(rejected.message),
         exitCode: 1,
@@ -614,30 +613,33 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
-  /// Sets the Model, then the Effort, so an explicit Effort wins over a level
-  /// carried by the model id.
-  Future<void> _applyModelAndEffort(
-    NodeExecutionContext context,
+  /// Sets the Model, then the Effort, then bypass mode when [fullPermissions]
+  /// is true, so an explicit Effort wins over a level carried by the model id.
+  @override
+  Future<List<AcpConfigOption>> configureSession(
     AcpClient client,
-    AcpNewSessionResult session,
-    HarnessNodeConfig config,
-  ) async {
-    void warn(String message) =>
-        context.onOutput?.call('stderr', 'Warning: $message');
+    AcpNewSessionResult session, {
+    required bool fullPermissions,
+    required void Function(String message) warn,
+    String? model,
+    String? effort,
+  }) async {
     var options = session.configOptions;
 
-    final model = config.model?.trim() ?? '';
-    if (model.isNotEmpty) {
+    final trimmedModel = model?.trim() ?? '';
+    if (trimmedModel.isNotEmpty) {
       final option = options.where((o) => o.category == 'model').firstOrNull;
       if (option == null) {
-        warn('Model "$model" ignored: the harness offers no model option.');
+        warn(
+          'Model "$trimmedModel" ignored: the harness offers no model option.',
+        );
       } else {
         // Not checked against the offered values: the agent may accept aliases.
         try {
           options = await client.setConfigOption(
             sessionId: session.sessionId,
             configId: option.id,
-            value: model,
+            value: trimmedModel,
           );
         } on AcpRpcError catch (error) {
           final text = _errorText(error);
@@ -645,37 +647,47 @@ abstract base class AcpHarnessNode extends HarnessNode {
             rethrow;
           }
           final offered = option.values.map((v) => v.value).join(', ');
-          throw _ModelRejected(
-            'Model "$model" was rejected by the harness: ${error.message}. '
+          throw AcpModelRejected(
+            'Model "$trimmedModel" was rejected by the harness: '
+            '${error.message}. '
             'Offered models: ${offered.isEmpty ? 'none' : offered}.',
           );
         }
       }
     }
 
-    final effort = config.effort?.trim() ?? '';
-    if (effort.isEmpty) return;
-    // The levels depend on the model, so they come from the latest options.
-    final levels = options
-        .where((o) => o.category == reasoningLevelCategory)
-        .firstOrNull;
-    if (levels == null || levels.values.isEmpty) {
-      warn('Effort "$effort" ignored: the model offers no reasoning levels.');
-      return;
+    final trimmedEffort = effort?.trim() ?? '';
+    if (trimmedEffort.isNotEmpty) {
+      // The levels depend on the model, so they come from the latest options.
+      final levels = options
+          .where((o) => o.category == reasoningLevelCategory)
+          .firstOrNull;
+      if (levels == null || levels.values.isEmpty) {
+        warn(
+          'Effort "$trimmedEffort" ignored: the model offers no reasoning '
+          'levels.',
+        );
+      } else {
+        final offered = <String>[for (final v in levels.values) v.value];
+        if (!offered.contains(trimmedEffort)) {
+          warn(
+            'Effort "$trimmedEffort" is not offered '
+            '(offered: ${offered.join(', ')}); Effort ignored.',
+          );
+        } else {
+          options = await client.setConfigOption(
+            sessionId: session.sessionId,
+            configId: levels.id,
+            value: trimmedEffort,
+          );
+        }
+      }
     }
-    final offered = <String>[for (final v in levels.values) v.value];
-    if (!offered.contains(effort)) {
-      warn(
-        'Effort "$effort" is not offered (offered: ${offered.join(', ')}); '
-        'Effort ignored.',
-      );
-      return;
+
+    if (fullPermissions) {
+      await _selectBypassMode(client, session);
     }
-    await client.setConfigOption(
-      sessionId: session.sessionId,
-      configId: levels.id,
-      value: effort,
-    );
+    return options;
   }
 
   Future<void> _selectBypassMode(

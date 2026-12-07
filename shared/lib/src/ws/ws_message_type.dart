@@ -88,4 +88,13 @@ abstract final class WsMessageType {
 
   /// Server → client, broadcast when a workflow deletion failed.
   static const workflowDeleteFailed = 'workflow.delete.failed';
+
+  /// Server → client, broadcast when a chat emits a turn or block event.
+  static const chatEvent = 'chat.event';
+
+  /// Client → server, notifies the backend that the user is viewing a chat.
+  static const chatViewed = 'chat.viewed';
+
+  /// Client → server, notifies the backend that the user closed a chat view.
+  static const chatClosed = 'chat.closed';
 }

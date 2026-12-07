@@ -20,6 +20,12 @@ sealed class NotificationTarget {
         when p.startsWith(RunNotificationTarget._prefix) &&
             p.length > RunNotificationTarget._prefix.length =>
       RunNotificationTarget(p.substring(RunNotificationTarget._prefix.length)),
+    final String p
+        when p.startsWith(ChatNotificationTarget._prefix) &&
+            p.length > ChatNotificationTarget._prefix.length =>
+      ChatNotificationTarget(
+        p.substring(ChatNotificationTarget._prefix.length),
+      ),
     _ => null,
   };
 
@@ -65,6 +71,28 @@ final class RunNotificationTarget extends NotificationTarget {
 
   @override
   int get hashCode => runId.hashCode;
+}
+
+/// Opens the chat screen for [chatId].
+final class ChatNotificationTarget extends NotificationTarget {
+  /// Creates a [ChatNotificationTarget] for [chatId].
+  const new(this.chatId);
+
+  static const _prefix = 'chat:';
+
+  /// Identifier of the target chat.
+  final String chatId;
+
+  @override
+  String toPayload() => '$_prefix$chatId';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChatNotificationTarget && other.chatId == chatId;
+
+  @override
+  int get hashCode => chatId.hashCode;
 }
 
 /// OS-abstracted desktop notifications (ADR 0012).

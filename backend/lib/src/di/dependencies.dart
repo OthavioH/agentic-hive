@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
@@ -26,6 +28,8 @@ import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart
 import 'package:agentic_hive_backend/src/data/agents/local_workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_resolver.dart';
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
+import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
+import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
@@ -69,6 +73,10 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
@@ -96,7 +104,10 @@ import 'package:agentic_hive_backend/src/domain/mcp_tools/tools/list_workspaces_
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_create_input.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_patcher.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_text_formatter.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
@@ -483,13 +494,67 @@ Future<void> registerDependencies(
     ..registerSingleton<WorkspaceCapabilitiesService>(
       WorkspaceCapabilitiesService(di<GitClient>()),
     )
+    ..registerSingletonWithDependencies<ChatRepository>(
+      () => DriftChatRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingleton<ChatFolderStore>(
+      FileChatFolderStore(
+        chatsDir: config.chatsDir,
+        pathContext: platformPaths.context,
+      ),
+    )
+    ..registerSingletonWithDependencies<ChatSessionManager>(
+      () => ChatSessionManager(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        hiveMcpServer: (chatId) {
+          final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
+          if (cmd == null) return null;
+          return AcpStdioMcpServer(
+            name: 'hive',
+            command: cmd.executable,
+            args: cmd.chatArgumentsFor(
+              socketPath: config.socketPath,
+              chatId: chatId,
+            ),
+            env: <String, String>{
+              'HIVE_SOCKET_PATH': config.socketPath,
+              'HIVE_CHAT_ID': chatId,
+            },
+          );
+        },
+        profiles: [
+          AntigravityNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+          ),
+          ClaudeCodeAcpNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+          ),
+          CodexAcpNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+          ),
+        ],
+      ),
+      dependsOn: [ChatRepository],
+      dispose: (manager) => manager.dispose(),
+    )
     ..registerSingletonWithDependencies<WorkspaceService>(
       () => WorkspaceService(
         workspaces: di<WorkspaceRepository>(),
         capabilities: di<WorkspaceCapabilitiesService>(),
+        chats: di<ChatRepository>(),
+        chatFolders: di<ChatFolderStore>(),
+        chatSessions: di<ChatSessionManager>(),
         pathContext: platformPaths.context,
       ),
-      dependsOn: [WorkspaceRepository],
+      dependsOn: [WorkspaceRepository, ChatRepository, ChatSessionManager],
     )
     ..registerSingletonWithDependencies<WorkspaceWorkflowWatcher>(
       () => WorkspaceWorkflowWatcher(
@@ -836,6 +901,30 @@ Future<void> registerDependencies(
       dependsOn: [SettingsRepository],
     )
     ..registerSingleton<AgentsHandler>(AgentsHandler(di<AgentService>()))
+    ..registerSingletonWithDependencies<ChatService>(
+      () => ChatService(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        workspaces: di<WorkspaceRepository>(),
+        worktrees: di<WorktreeService>(),
+        agents: di<AgentService>(),
+        harnesses: di<HarnessService>(),
+        executionSettings: di<ExecutionSettingsService>(),
+        sessions: di<ChatSessionManager>(),
+        agentPrompts: di<AgentPromptResolver>(),
+      ),
+      dependsOn: [
+        ChatRepository,
+        WorkspaceRepository,
+        WorktreeService,
+        ExecutionSettingsService,
+        ChatSessionManager,
+      ],
+    )
+    ..registerSingletonWithDependencies<ChatsHandler>(
+      () => ChatsHandler(service: di<ChatService>()),
+      dependsOn: [ChatService],
+    )
     ..registerSingletonWithDependencies<WorkspaceAgentWatchers>(
       () => WorkspaceAgentWatchers(
         listWorkspaces: () => di<WorkspaceService>().list(),
@@ -932,6 +1021,7 @@ Future<void> registerDependencies(
         runEvents: di<DriftRunEventRepository>().events,
         runOutputs: di<RunTranscriptService>().outputs,
         ptySessions: di<PtySessionRegistry>(),
+        chatSessions: di<ChatSessionManager>(),
         pauseCreated: di<DriftPauseRepository>().created,
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
@@ -944,6 +1034,7 @@ Future<void> registerDependencies(
         SkillAutoInstallService,
         RunTranscriptService,
         UsageThresholdDetector,
+        ChatSessionManager,
       ],
       dispose: (gateway) => gateway.close(),
     )
@@ -980,6 +1071,7 @@ Future<void> registerDependencies(
           workspaceHandler: di<WorkspaceHandler>(),
           workspacesHandler: di<WorkspacesHandler>(),
           worktreesHandler: di<WorktreesHandler>(),
+          chatsHandler: di<ChatsHandler>(),
           settingsHandler: di<SettingsHandler>(),
           executionSettingsHandler: di<ExecutionSettingsHandler>(),
           skillAutoInstallHandler: di<SkillAutoInstallHandler>(),
@@ -1004,6 +1096,7 @@ Future<void> registerDependencies(
         WorkspaceHandler,
         WorkspacesHandler,
         WorktreesHandler,
+        ChatsHandler,
         SettingsHandler,
         HarnessUsageHandler,
         ExecutionSettingsHandler,
