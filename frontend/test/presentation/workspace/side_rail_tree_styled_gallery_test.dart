@@ -480,6 +480,11 @@ void main() {
 
     Future<void> collapseWs3(WidgetTester t) async {
       final finder = find.bySemanticsLabel('Collapse Backend API');
+      final treeScrollable = find.descendant(
+        of: find.byType(SideRailTree),
+        matching: find.byType(Scrollable),
+      );
+      await t.scrollUntilVisible(finder, 120, scrollable: treeScrollable);
       await t.ensureVisible(finder);
       await t.tap(finder);
       await t.pump();

@@ -248,6 +248,7 @@ void main() {
         child: RepaintBoundary(
           key: _boundaryKey,
           child: MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: theme,
             localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
               AppLocalizations.delegate,
@@ -777,6 +778,10 @@ final class _FakeRunRepo implements RunRepository {
 }
 
 final class _FakePauseRepo implements PauseRepository {
+  @override
+  Future<Result<List<Pause>>> listPendingPauses() async =>
+      const Success<List<Pause>>(<Pause>[]);
+
   @override
   Stream<int> watchPendingPausesCount() => Stream<int>.value(0);
 

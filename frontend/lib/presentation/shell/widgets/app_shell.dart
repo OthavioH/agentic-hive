@@ -218,7 +218,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         currentLocation: widget.location,
                         onChatSelected: _sectionController.close,
                       );
-                      if (constraints.maxHeight < spacing.space8 * 20) {
+                      if (constraints.maxHeight < spacing.space8 * 8) {
                         return SingleChildScrollView(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
