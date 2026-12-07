@@ -196,6 +196,20 @@ _Avoid_: question notification, approval notification
 The sound the app itself plays alongside a desktop notification. Only run succeeded, run failed and `ask_human` pauses have one.
 _Avoid_: alert sound, ping, toast sound
 
+**Chat**:
+A direct conversation with a harness outside runs.
+_Avoid_: conversation, thread, session (in user-facing copy)
+
+**Turn**:
+One user message and the agent's reply within a chat.
+
+**Chat attachment**:
+A file attached to a chat message.
+_Avoid_: run attachment (when referring to chats)
+
+**Scratch folder**:
+A no-workspace chat's private folder under app data.
+
 ## Distribution
 
 **Release**:

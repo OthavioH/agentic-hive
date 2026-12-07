@@ -74,6 +74,10 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE runs DROP COLUMN worktree_cleanup',
     );
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
+    await fresh.customStatement('DROP TABLE IF EXISTS chats');
     await fresh.customStatement('PRAGMA user_version = 16');
     await fresh.close();
 
@@ -96,6 +100,6 @@ void main() {
 
     await repo.close();
     await reopened.close();
-    expect(await readUserVersion(dbFile), 19);
+    expect(await readUserVersion(dbFile), 20);
   });
 }

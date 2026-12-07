@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
@@ -19,6 +21,8 @@ final class WorkspaceService {
   new({
     required this._workspaces,
     required this._capabilities,
+    this._chats,
+    this._chatFolders,
     String Function()? generateId,
     DateTime Function()? now,
     p.Context? pathContext,
@@ -30,6 +34,8 @@ final class WorkspaceService {
 
   final WorkspaceRepository _workspaces;
   final WorkspaceCapabilitiesService _capabilities;
+  final ChatRepository? _chats;
+  final ChatFolderStore? _chatFolders;
   final String Function() _generateId;
   final DateTime Function() _now;
   final p.Context _path;
@@ -77,9 +83,28 @@ final class WorkspaceService {
     return await _workspaces.rename(id, name: name, updatedAt: _now());
   }
 
-  /// Unregisters workspace [id]. Files and worktrees on disk are never
-  /// touched; refused with a conflict while any of its runs is active.
-  Future<Result<void>> unregister(String id) => _workspaces.delete(id);
+  /// Unregisters workspace [id]. Files in the workspace and worktrees are
+  /// never touched; only Agentic Hive's own chat folders are removed. Refused
+  /// with a conflict while any of its runs is active.
+  Future<Result<void>> unregister(String id) async {
+    var chatIds = const <String>[];
+    if (_chats case final chats?) {
+      final idsResult = await chats.listIdsForWorkspace(id);
+      if (idsResult case FailureResult<List<String>>(:final failure)) {
+        return FailureResult(failure);
+      }
+      chatIds = idsResult.valueOrNull!;
+    }
+    final deleted = await _workspaces.delete(id);
+    if (deleted.isSuccess) {
+      if (_chatFolders case final folders?) {
+        for (final chatId in chatIds) {
+          await folders.deleteChatBestEffort(chatId);
+        }
+      }
+    }
+    return deleted;
+  }
 
   Future<Result<Workspace>> _register(String root, String name) async {
     final existing = await _findByRoot(root);

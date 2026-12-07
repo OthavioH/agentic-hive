@@ -426,6 +426,178 @@ class UsageLimitAnnouncements extends Table {
   Set<Column<Object>> get primaryKey => {harnessId, windowId, cycleKey};
 }
 
+/// Direct conversations with a harness outside runs.
+@DataClassName('ChatRow')
+@TableIndex(name: 'idx_chats_workspace_id', columns: {#workspaceId})
+@TableIndex(name: 'idx_chats_last_used_at', columns: {#lastUsedAt})
+class Chats extends Table {
+  /// Unique chat identifier.
+  TextColumn get id => text()();
+
+  /// Display title (empty until the first message is sent).
+  TextColumn get title => text()();
+
+  /// Optional owning [Workspaces] row; null for scratch chats.
+  TextColumn get workspaceId => text().nullable().references(
+    Workspaces,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// Target kind wire name (`scratch`, `primary_checkout`, or `worktree`).
+  TextColumn get targetKind => text()();
+
+  /// Target folder path on disk.
+  TextColumn get targetPath => text()();
+
+  /// Optional worktree identifier when [targetKind] is `worktree`.
+  TextColumn get worktreeId => text().nullable()();
+
+  /// Selected harness wire name.
+  TextColumn get harnessId => text()();
+
+  /// Optional model override; null uses the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Optional effort override; null uses the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Optional agent identifier.
+  TextColumn get agentId => text().nullable()();
+
+  /// Whether full permissions are enabled for this chat.
+  BoolColumn get fullPermissions => boolean()();
+
+  /// Optional ACP external session identifier for resuming sessions.
+  TextColumn get externalSessionId => text().nullable()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  /// UTC ISO-8601 last-used timestamp for ordering and preset selection.
+  TextColumn get lastUsedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Turns within a chat (one user message and the agent's reply).
+@DataClassName('ChatTurnRow')
+@TableIndex(
+  name: 'idx_chat_turns_chat_sequence',
+  columns: {#chatId, #sequence},
+  unique: true,
+)
+class ChatTurns extends Table {
+  /// Unique turn identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// 1-based monotonic sequence number within the chat.
+  IntColumn get sequence => integer()();
+
+  /// Turn status wire name (`running`, `waiting`, `completed`, etc.).
+  TextColumn get status => text()();
+
+  /// Optional error message when the turn failed.
+  TextColumn get errorMessage => text().nullable()();
+
+  /// UTC ISO-8601 start timestamp.
+  TextColumn get startedAt => text()();
+
+  /// Optional UTC ISO-8601 finish timestamp.
+  TextColumn get finishedAt => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Timeline blocks within a chat.
+@DataClassName('ChatBlockRow')
+@TableIndex(
+  name: 'idx_chat_blocks_chat_sequence',
+  columns: {#chatId, #sequence},
+)
+class ChatBlocks extends Table {
+  /// Unique block identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Optional owning [ChatTurns] row; null for system dividers.
+  TextColumn get turnId => text().nullable().references(
+    ChatTurns,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// Monotonic sequence number within the chat.
+  IntColumn get sequence => integer()();
+
+  /// Union discriminator (`userMessage`, `agentMessage`, `thought`, etc.).
+  TextColumn get type => text()();
+
+  /// Serialized `ChatBlock` JSON payload.
+  TextColumn get payloadJson => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// File attachments belonging to a chat.
+@DataClassName('ChatAttachmentRow')
+@TableIndex(name: 'idx_chat_attachments_chat_id', columns: {#chatId})
+class ChatAttachments extends Table {
+  /// Unique attachment identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Optional [ChatBlocks] row that references this attachment.
+  TextColumn get blockId => text().nullable().references(
+    ChatBlocks,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// Backend-only stored filename inside the chat's attachments directory.
+  TextColumn get storedFileName => text()();
+
+  /// Original display filename.
+  TextColumn get fileName => text()();
+
+  /// MIME type of the attached file.
+  TextColumn get mimeType => text()();
+
+  /// File size in bytes.
+  IntColumn get sizeBytes => integer()();
+
+  /// Attachment kind wire name (`image` or `document`).
+  TextColumn get kind => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -442,6 +614,10 @@ class UsageLimitAnnouncements extends Table {
     Pauses,
     Workspaces,
     UsageLimitAnnouncements,
+    Chats,
+    ChatTurns,
+    ChatBlocks,
+    ChatAttachments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -457,7 +633,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -577,6 +753,17 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 19) {
         await m.createTable(usageLimitAnnouncements);
+      }
+      if (from < 20) {
+        await m.createTable(chats);
+        await m.createTable(chatTurns);
+        await m.createTable(chatBlocks);
+        await m.createTable(chatAttachments);
+        await m.createIndex(idxChatsWorkspaceId);
+        await m.createIndex(idxChatsLastUsedAt);
+        await m.createIndex(idxChatTurnsChatSequence);
+        await m.createIndex(idxChatBlocksChatSequence);
+        await m.createIndex(idxChatAttachmentsChatId);
       }
     },
     beforeOpen: (details) async {

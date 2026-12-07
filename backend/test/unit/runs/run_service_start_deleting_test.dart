@@ -356,6 +356,15 @@ void main() {
       expect(await branchExists('exc-br'), isFalse);
     });
 
+    bool directoryExists(String path) {
+      try {
+        return Directory(path).existsSync();
+      } on FileSystemException {
+        // Windows throws access denied while a directory is delete-pending.
+        return true;
+      }
+    }
+
     Future<void> pollUntil(Future<bool> Function() condition) async {
       final deadline = DateTime.now().add(const Duration(seconds: 10));
       while (DateTime.now().isBefore(deadline)) {
@@ -406,8 +415,7 @@ void main() {
       );
       await pollUntil(
         () async =>
-            !Directory(worktreePath).existsSync() &&
-            !(await branchExists('upd-br')),
+            !directoryExists(worktreePath) && !(await branchExists('upd-br')),
       );
 
       final finalRun = harness.runs.runs[run.id]!;
@@ -470,8 +478,7 @@ void main() {
       );
       await pollUntil(
         () async =>
-            !Directory(worktreePath).existsSync() &&
-            !(await branchExists('crash-br')),
+            !directoryExists(worktreePath) && !(await branchExists('crash-br')),
       );
 
       final finalRun = harness.runs.runs[run.id]!;

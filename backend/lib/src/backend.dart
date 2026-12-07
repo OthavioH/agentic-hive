@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/config/platform_paths.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/agents_directory_migration.dart';
 import 'package:agentic_hive_backend/src/di/dependencies.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
@@ -83,6 +84,13 @@ final class Backend {
           .recoverOrphanedRuns();
       if (recovery case FailureResult<int>(:final failure)) {
         throw StateError('Orphaned run recovery failed: ${failure.message}');
+      }
+      final interruptedChats = await container<ChatService>()
+          .markInterruptedTurns();
+      if (interruptedChats case FailureResult<int>(:final failure)) {
+        throw StateError(
+          'Interrupted chat turn recovery failed: ${failure.message}',
+        );
       }
       // A permission belongs to one live process, which ended with the
       // previous backend (ADR 0034).

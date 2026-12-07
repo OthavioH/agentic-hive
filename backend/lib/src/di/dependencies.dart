@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
@@ -26,6 +27,8 @@ import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart
 import 'package:agentic_hive_backend/src/data/agents/local_workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_resolver.dart';
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
+import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
+import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
@@ -69,6 +72,9 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
@@ -483,13 +489,25 @@ Future<void> registerDependencies(
     ..registerSingleton<WorkspaceCapabilitiesService>(
       WorkspaceCapabilitiesService(di<GitClient>()),
     )
+    ..registerSingletonWithDependencies<ChatRepository>(
+      () => DriftChatRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingleton<ChatFolderStore>(
+      FileChatFolderStore(
+        chatsDir: config.chatsDir,
+        pathContext: platformPaths.context,
+      ),
+    )
     ..registerSingletonWithDependencies<WorkspaceService>(
       () => WorkspaceService(
         workspaces: di<WorkspaceRepository>(),
         capabilities: di<WorkspaceCapabilitiesService>(),
+        chats: di<ChatRepository>(),
+        chatFolders: di<ChatFolderStore>(),
         pathContext: platformPaths.context,
       ),
-      dependsOn: [WorkspaceRepository],
+      dependsOn: [WorkspaceRepository, ChatRepository],
     )
     ..registerSingletonWithDependencies<WorkspaceWorkflowWatcher>(
       () => WorkspaceWorkflowWatcher(
@@ -836,6 +854,27 @@ Future<void> registerDependencies(
       dependsOn: [SettingsRepository],
     )
     ..registerSingleton<AgentsHandler>(AgentsHandler(di<AgentService>()))
+    ..registerSingletonWithDependencies<ChatService>(
+      () => ChatService(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        workspaces: di<WorkspaceRepository>(),
+        worktrees: di<WorktreeService>(),
+        agents: di<AgentService>(),
+        harnesses: di<HarnessService>(),
+        executionSettings: di<ExecutionSettingsService>(),
+      ),
+      dependsOn: [
+        ChatRepository,
+        WorkspaceRepository,
+        WorktreeService,
+        ExecutionSettingsService,
+      ],
+    )
+    ..registerSingletonWithDependencies<ChatsHandler>(
+      () => ChatsHandler(service: di<ChatService>()),
+      dependsOn: [ChatService],
+    )
     ..registerSingletonWithDependencies<WorkspaceAgentWatchers>(
       () => WorkspaceAgentWatchers(
         listWorkspaces: () => di<WorkspaceService>().list(),
@@ -980,6 +1019,7 @@ Future<void> registerDependencies(
           workspaceHandler: di<WorkspaceHandler>(),
           workspacesHandler: di<WorkspacesHandler>(),
           worktreesHandler: di<WorktreesHandler>(),
+          chatsHandler: di<ChatsHandler>(),
           settingsHandler: di<SettingsHandler>(),
           executionSettingsHandler: di<ExecutionSettingsHandler>(),
           skillAutoInstallHandler: di<SkillAutoInstallHandler>(),
@@ -1004,6 +1044,7 @@ Future<void> registerDependencies(
         WorkspaceHandler,
         WorkspacesHandler,
         WorktreesHandler,
+        ChatsHandler,
         SettingsHandler,
         HarnessUsageHandler,
         ExecutionSettingsHandler,
