@@ -54,7 +54,10 @@ final class ChatSessionManager {
   Stream<ChatEventPayload> get events => _events.stream;
 
   /// Whether [chatId] currently has a live ACP process.
-  bool isLive(String chatId) => _sessions.containsKey(chatId);
+  bool isLive(String chatId) {
+    final session = _sessions[chatId];
+    return session != null && session.killing == null;
+  }
 
   /// Starts a new turn in [chat] with [text], lazily spawning an ACP session
   /// if none is live. Returns once the turn and user message are persisted.
@@ -175,8 +178,9 @@ final class ChatSessionManager {
       final finished = await activeTurn.done.future.timeout(_cancelGrace);
       return Success(finished);
     } on TimeoutException {
-      if (session != null) {
-        final killed = await _killAndDrop(chatId, session);
+      final current = session ?? _sessions[chatId];
+      if (current != null) {
+        final killed = await _killAndDrop(chatId, current);
         if (killed case FailureResult<void>(:final failure)) {
           return FailureResult(failure);
         }
@@ -259,6 +263,10 @@ final class ChatSessionManager {
     required String? agentPrompt,
   }) async {
     var session = _sessions[chat.id];
+    if (session != null && session.killing != null) {
+      await session.killing;
+      session = _sessions[chat.id];
+    }
     var isFreshSession = false;
     var killSession = false;
     var status = ChatTurnStatus.completed;
@@ -673,15 +681,30 @@ final class ChatSessionManager {
     unawaited(_killAndDrop(chatId, session));
   }
 
-  Future<Result<void>> _killAndDrop(String chatId, _LiveSession session) async {
+  Future<Result<void>> _killAndDrop(String chatId, _LiveSession session) {
+    final existing = session.killing;
+    if (existing != null) return existing;
     session.idleTimer?.cancel();
     session.idleTimer = null;
-    if (_sessions[chatId] == session) {
-      _sessions.remove(chatId);
-    }
+    final future = _performKillAndDrop(chatId, session);
+    session.killing = future;
+    return future;
+  }
+
+  Future<Result<void>> _performKillAndDrop(
+    String chatId,
+    _LiveSession session,
+  ) async {
     final killed = await session.process.killTree();
-    await session.client.close();
-    await session.close();
+    if (killed.isSuccess) {
+      if (_sessions[chatId] == session) {
+        _sessions.remove(chatId);
+      }
+      await session.client.close();
+      await session.close();
+    } else {
+      session.killing = null;
+    }
     return killed;
   }
 
@@ -709,6 +732,7 @@ final class _LiveSession {
   String? sessionId;
   String? lastStderrLine;
   Timer? idleTimer;
+  Future<Result<void>>? killing;
 
   Future<void> close() async {
     await updatesSub?.cancel();

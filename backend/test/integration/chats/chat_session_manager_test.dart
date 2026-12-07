@@ -696,6 +696,32 @@ void main() {
       expect((await chatRepo.getById(chat.id)).isFailure, isTrue);
     },
   );
+
+  test(
+    '11. end waits for confirmed process exit even after a clean cancel',
+    () async {
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {'hangUntilCancel': true},
+          ],
+        }),
+      );
+      final manager = makeManager(launcher);
+      addTearDown(manager.dispose);
+
+      final chat = await insertChat();
+      await manager.send(chat, 'Cancelable');
+      while (!File(p.join(chat.targetPath, 'prompt.json')).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final pid = readPid(chat.targetPath);
+
+      final ended = await manager.end(chat.id);
+      expect(ended.isSuccess, isTrue);
+      expect(isProcessAlive(pid), isFalse);
+    },
+  );
 }
 
 final class _FakeHarnessService implements HarnessService {
