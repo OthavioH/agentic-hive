@@ -4429,9 +4429,9 @@
       }
     }
   },
-  "modelEffortAdapterMissing": "Model list unavailable: the {harness} ACP adapter is not installed. Type the model and effort.",
+  "modelEffortAdapterMissing": "{harness} can't share its model list right now. Type the model and effort.",
   "@modelEffortAdapterMissing": {
-    "description": "Message shown below free-text model and effort fields when the harness ACP adapter is not installed.",
+    "description": "Message shown below free-text model and effort fields when the harness cannot share its model list.",
     "placeholders": {
       "harness": {
         "type": "String"
@@ -4447,18 +4447,14 @@
       }
     }
   },
-  "modelEffortProbeFailed": "Model list unavailable: {reason}. Refresh to try again.",
+  "modelEffortProbeFailed": "The {harness} model list is unavailable right now. Refresh to try again, or type the model and effort.",
   "@modelEffortProbeFailed": {
     "description": "Message shown below free-text model and effort fields when probing the harness fails.",
     "placeholders": {
-      "reason": {
+      "harness": {
         "type": "String"
       }
     }
-  },
-  "modelEffortProbeFailedUnknown": "the probe failed",
-  "@modelEffortProbeFailedUnknown": {
-    "description": "Fallback reason inserted into modelEffortProbeFailed when no error message is provided."
   },
   "modelEffortEmpty": "{harness} reported no models. Type the model and effort.",
   "@modelEffortEmpty": {
