@@ -39,7 +39,8 @@ Future<void> main(List<String> args) async {
           'id': id,
           'result': <String, Object?>{
             'protocolVersion': 1,
-            'agentCapabilities': <String, Object?>{},
+            'agentCapabilities':
+                scenario['agentCapabilities'] ?? <String, Object?>{},
             '_meta': <String, Object?>{'tier': 'pro'},
           },
         });

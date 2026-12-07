@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/new_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
@@ -30,7 +31,8 @@ class NewChatWelcome extends ConsumerWidget {
   final bool offline;
 
   /// Called when the user submits the first message.
-  final ValueChanged<String> onStart;
+  final void Function(String text, List<ChatAttachmentDraft> attachments)
+  onStart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -103,7 +103,10 @@ sealed class ChatDetail with _$ChatDetail {
 @freezed
 sealed class SendChatMessageRequest with _$SendChatMessageRequest {
   /// Creates a send-chat-message request.
-  const factory({required String text}) = _SendChatMessageRequest;
+  const factory({
+    @Default('') String text,
+    @Default(<ChatAttachmentPayload>[]) List<ChatAttachmentPayload> attachments,
+  }) = _SendChatMessageRequest;
 
   /// Decodes a send-chat-message request; throws a [FormatException] on a bad
   /// shape.

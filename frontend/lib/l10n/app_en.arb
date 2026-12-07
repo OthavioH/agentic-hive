@@ -5015,10 +5015,6 @@
       }
     }
   },
-  "chatAttachmentsUnavailableReason": "Chat attachments are not wired yet.",
-  "@chatAttachmentsUnavailableReason": {
-    "description": "Disabled reason on the attach files button in the wireframe pass."
-  },
   "chatFolderMissing": "This chat's folder no longer exists. History is read-only.",
   "@chatFolderMissing": {
     "description": "Warning banner shown when a chat's target folder is missing on disk."

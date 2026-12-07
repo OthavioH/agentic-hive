@@ -10,6 +10,9 @@ final class SendChatMessage {
   final ChatRepository _repository;
 
   /// Executes the use case.
-  Future<Result<ChatTurn>> call(String id, String text) =>
-      _repository.sendMessage(id, text);
+  Future<Result<ChatTurn>> call(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) => _repository.sendMessage(id, text, attachments: attachments);
 }

@@ -329,6 +329,45 @@ void main() {
       expect(ChatPresencePayload.fromJson(presence.toJson()), presence);
       const sendMsg = SendChatMessageRequest(text: 'Hello agent');
       expect(SendChatMessageRequest.fromJson(sendMsg.toJson()), sendMsg);
+
+      const attachmentPayload = ChatAttachmentPayload(
+        fileName: 'note.txt',
+        mimeType: 'text/plain',
+        data: 'aGk=',
+      );
+      expect(
+        ChatAttachmentPayload.fromJson(attachmentPayload.toJson()),
+        attachmentPayload,
+      );
+
+      const attachmentOnlyMsg = SendChatMessageRequest(
+        attachments: [attachmentPayload],
+      );
+      expect(attachmentOnlyMsg.text, '');
+      expect(
+        SendChatMessageRequest.fromJson(attachmentOnlyMsg.toJson()),
+        attachmentOnlyMsg,
+      );
+
+      final blockUpsertedWithAtt = ChatEventPayload.blockUpserted(
+        chatId: 'chat-1',
+        block: block,
+        attachments: [att],
+      );
+      expect(
+        ChatEventPayload.fromJson(blockUpsertedWithAtt.toJson()),
+        blockUpsertedWithAtt,
+      );
+
+      final legacyBlockUpserted = ChatEventPayload.fromJson(<String, Object?>{
+        'type': 'blockUpserted',
+        'chatId': 'chat-1',
+        'block': block.toJson(),
+      });
+      expect(
+        legacyBlockUpserted,
+        ChatEventPayload.blockUpserted(chatId: 'chat-1', block: block),
+      );
     });
 
     test('WsMessageType and ApiErrorCode expose chat constants', () {

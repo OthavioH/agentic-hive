@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
@@ -96,7 +97,8 @@ class _NewChatBody extends ConsumerWidget {
       data: (draft) => NewChatWelcome(
         draft: draft,
         offline: offline,
-        onStart: (text) => unawaited(_startChat(context, ref, text)),
+        onStart: (text, attachments) =>
+            unawaited(_startChat(context, ref, text, attachments)),
       ),
     );
   }
@@ -105,10 +107,11 @@ class _NewChatBody extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String text,
+    List<ChatAttachmentDraft> attachments,
   ) async {
     final result = await ref
         .read(newChatControllerProvider.notifier)
-        .start(text);
+        .start(text, attachments: attachments);
     if (!context.mounted) return;
     if (result case Success<Chat>(:final value)) {
       ChatRoute(id: value.id).go(context);
@@ -286,7 +289,9 @@ class _ActiveChatBody extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    onSend: (text) => unawaited(notifier.send(text)),
+                    onSend: (text, attachments) => unawaited(
+                      notifier.send(text, attachments: attachments),
+                    ),
                     onStop: () => unawaited(notifier.stop()),
                   ),
                 ),

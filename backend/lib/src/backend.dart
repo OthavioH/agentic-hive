@@ -92,6 +92,7 @@ final class Backend {
           'Interrupted chat turn recovery failed: ${failure.message}',
         );
       }
+      await container<ChatService>().sweepOrphanFolders();
       // A permission belongs to one live process, which ended with the
       // previous backend (ADR 0034).
       final expired = await container<PauseService>()

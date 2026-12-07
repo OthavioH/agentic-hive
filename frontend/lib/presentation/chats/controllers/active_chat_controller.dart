@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_timeline.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_list_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -100,9 +101,12 @@ class ActiveChatController extends _$ActiveChatController {
     };
   }
 
-  /// Sends [text] to the chat. Ignores blank input.
-  Future<void> send(String text) async {
-    if (text.trim().isEmpty) return;
+  /// Sends [text] and optional [attachments] to the chat. Ignores empty input.
+  Future<void> send(
+    String text, {
+    List<ChatAttachmentDraft> attachments = const [],
+  }) async {
+    if (text.trim().isEmpty && attachments.isEmpty) return;
     final current = state.asData?.value;
     if (current == null || current.isSending || current.readOnly) return;
 
@@ -110,7 +114,11 @@ class ActiveChatController extends _$ActiveChatController {
       current.copyWith(isSending: true, sendError: () => null),
     );
 
-    final result = await ref.read(sendChatMessageProvider)(chatId, text);
+    final result = await ref.read(sendChatMessageProvider)(
+      chatId,
+      text,
+      attachments: [for (final d in attachments) d.toPayload()],
+    );
     if (!ref.mounted) return;
 
     final latest = state.asData?.value;

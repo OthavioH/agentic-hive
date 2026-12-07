@@ -24,8 +24,12 @@ abstract interface class ChatRepository {
     UpdateChatSettingsRequest request,
   );
 
-  /// Sends a user message [text] to chat [id].
-  Future<Result<ChatTurn>> sendMessage(String id, String text);
+  /// Sends a user message [text] and optional [attachments] to chat [id].
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  });
 
   /// Requests stopping the active turn in chat [id].
   Future<Result<ChatTurn>> stopTurn(String id);

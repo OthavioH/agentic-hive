@@ -53,15 +53,23 @@ abstract interface class ChatRepository {
   /// returns `NotFoundFailure`.
   Future<Result<ChatDetail>> getDetail(String id);
 
-  /// Inserts [turn] and its [userMessage] block in one transaction, updates
-  /// `lastUsedAt` to [now], and derives the chat title from [userMessage] if
-  /// the chat's title is currently empty.
+  /// Inserts [turn], its [userMessage] block, and any [attachments] in one
+  /// transaction, updates `lastUsedAt` to [now], and derives the chat title
+  /// from [userMessage] (or the first attachment's file name) if the chat's
+  /// title is currently empty.
   Future<Result<void>> startTurn(
     String chatId, {
     required ChatTurn turn,
     required ChatBlockUserMessage userMessage,
     required DateTime now,
+    List<(ChatAttachment attachment, String storedFileName)> attachments =
+        const [],
   });
+
+  /// Lists all attachments for [chatId] paired with their backend-only stored
+  /// filenames, ordered by `createdAt` ascending.
+  Future<Result<List<(ChatAttachment, String storedFileName)>>>
+  listAttachmentFiles(String chatId);
 
   /// Marks [turnId] as finished with [status], optional [errorMessage], and
   /// [finishedAt].

@@ -24,11 +24,11 @@ import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_tree_changes_providers.dart';
 import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_frontend/domain/pauses/pause_event.dart';
 import 'package:agentic_hive_frontend/domain/pauses/pause_repository.dart';
-import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_repository.dart';
 import 'package:agentic_hive_frontend/domain/settings/settings_repository.dart';
 import 'package:agentic_hive_frontend/domain/workflows/workflow_repository.dart';
@@ -562,10 +562,22 @@ void main() {
         child: const ChatPage(chatId: 'c6'),
       );
       c6Container.read(chatComposerControllerProvider('c6').notifier)
-        ..setAttachments(<RunAttachmentDraft>[
-          RunAttachmentDraft(
+        ..setAttachments(<ChatAttachmentDraft>[
+          ChatAttachmentDraft(
             fileName: 'wireframe.png',
             mimeType: 'image/png',
+            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          ),
+          ChatAttachmentDraft(
+            fileName: 'architecture-spec.pdf',
+            mimeType: 'application/pdf',
+            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          ),
+          ChatAttachmentDraft(
+            fileName:
+                'very_long_attachment_filename_that_should_truncate_cleanly'
+                '_in_chip.txt',
+            mimeType: 'text/plain',
             bytes: Uint8List.fromList(<int>[1, 2, 3]),
           ),
         ])
@@ -663,11 +675,115 @@ void main() {
         ),
       );
       await _capture(tester, 'g8_run_detail_collapsed_${vp.label}');
-
       await tester.tap(find.text('Edit'));
       await tester.pump();
       await tester.pump(HiveMotionTokens.standard.short);
       await _capture(tester, 'g8_run_detail_expanded_${vp.label}');
+
+      // Group 9: Attachment error banner
+      final g9Repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c9': ChatDetail(
+            chat: makeChat('c9', title: 'Attachment error'),
+            turns: const <ChatTurn>[],
+            blocks: const <ChatBlock>[],
+            attachments: const <ChatAttachment>[],
+          ),
+        },
+      );
+      addTearDown(g9Repo.dispose);
+      final c9Container = await mountWidget(
+        tester,
+        chatRepo: g9Repo,
+        size: vp.size,
+        textScale: vp.textScale,
+        theme: theme,
+        child: const ChatPage(chatId: 'c9'),
+      );
+      c9Container
+          .read(chatComposerControllerProvider('c9').notifier)
+          .setAttachmentError(ChatAttachmentRejection.limits);
+      await tester.pump();
+      await _capture(tester, 'g9_attachment_error_banner_${vp.label}');
+
+      // Group 10: Attachment-only user message + text+attachment block
+      final g10Repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c10': ChatDetail(
+            chat: makeChat('c10', title: 'Attachment history'),
+            turns: <ChatTurn>[
+              ChatTurn(
+                id: 't10',
+                chatId: 'c10',
+                sequence: 1,
+                status: ChatTurnStatus.completed,
+                startedAt: _now,
+                finishedAt: _now,
+              ),
+            ],
+            blocks: <ChatBlock>[
+              ChatBlock.userMessage(
+                id: 'b10-1',
+                sequence: 1,
+                turnId: 't10',
+                createdAt: _now,
+                text: '',
+                attachmentIds: const <String>['att-1', 'att-2'],
+              ),
+              ChatBlock.userMessage(
+                id: 'b10-2',
+                sequence: 2,
+                turnId: 't10',
+                createdAt: _now,
+                text: 'Please compare these two.',
+                attachmentIds: const <String>['att-3'],
+              ),
+            ],
+            attachments: <ChatAttachment>[
+              ChatAttachment(
+                id: 'att-1',
+                chatId: 'c10',
+                blockId: 'b10-1',
+                fileName: 'before.png',
+                mimeType: 'image/png',
+                sizeBytes: 1200,
+                kind: ChatAttachmentKind.image,
+                createdAt: _now,
+              ),
+              ChatAttachment(
+                id: 'att-2',
+                chatId: 'c10',
+                blockId: 'b10-1',
+                fileName: 'spec.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 4200,
+                kind: ChatAttachmentKind.document,
+                createdAt: _now,
+              ),
+              ChatAttachment(
+                id: 'att-3',
+                chatId: 'c10',
+                blockId: 'b10-2',
+                fileName: 'notes.txt',
+                mimeType: 'text/plain',
+                sizeBytes: 310,
+                kind: ChatAttachmentKind.document,
+                createdAt: _now,
+              ),
+            ],
+          ),
+        },
+      );
+      addTearDown(g10Repo.dispose);
+      await mountWidget(
+        tester,
+        chatRepo: g10Repo,
+        size: vp.size,
+        textScale: vp.textScale,
+        theme: theme,
+        child: const ChatPage(chatId: 'c10'),
+      );
+      await _capture(tester, 'g10_attachment_only_history_${vp.label}');
     });
   }
 }

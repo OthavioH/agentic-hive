@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
@@ -22,6 +23,7 @@ final class ChatsHandler {
       ..post('/<id>/messages', _sendMessage)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/retry', _retry)
+      ..get('/<id>/attachments/<attachmentId>', _attachment)
       ..delete('/<id>', _delete);
   }
 
@@ -93,6 +95,28 @@ final class ChatsHandler {
 
   Future<Response> _retry(Request request, String id) async =>
       _mapResult(request, await _service.retry(id), 202);
+
+  Future<Response> _attachment(
+    Request request,
+    String id,
+    String attachmentId,
+  ) async {
+    final result = await _service.attachmentFile(id, attachmentId);
+    return switch (result) {
+      Success<({ChatAttachment attachment, String path})>(:final value) =>
+        Response.ok(
+          File(value.path).openRead(),
+          headers: {
+            'content-type': value.attachment.mimeType,
+            'content-length': '${value.attachment.sizeBytes}',
+          },
+        ),
+      FailureResult<({ChatAttachment attachment, String path})>(
+        :final failure,
+      ) =>
+        failureResponse(request, failure),
+    };
+  }
 
   Future<Response> _delete(Request request, String id) async {
     final result = await _service.delete(id);

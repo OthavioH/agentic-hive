@@ -11,8 +11,9 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
   }
 
   return switch (event) {
-    ChatEventBlockUpserted(:final block) => detail.copyWith(
+    ChatEventBlockUpserted(:final block, :final attachments) => detail.copyWith(
       blocks: _upsertBlock(detail.blocks, block),
+      attachments: _mergeAttachments(detail.attachments, attachments),
     ),
     ChatEventMarkdownDelta(:final blockId, :final text) => _appendToBlock(
       detail,
@@ -44,6 +45,20 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
     ChatEventQuestionRequested() ||
     ChatEventQuestionResolved() => detail,
   };
+}
+
+List<ChatAttachment> _mergeAttachments(
+  List<ChatAttachment> existing,
+  List<ChatAttachment> incoming,
+) {
+  if (incoming.isEmpty) return existing;
+  final knownIds = {for (final a in existing) a.id};
+  final added = [
+    for (final a in incoming)
+      if (!knownIds.contains(a.id)) a,
+  ];
+  if (added.isEmpty) return existing;
+  return <ChatAttachment>[...existing, ...added];
 }
 
 List<ChatBlock> _upsertBlock(List<ChatBlock> blocks, ChatBlock incoming) {

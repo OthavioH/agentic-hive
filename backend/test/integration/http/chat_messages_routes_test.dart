@@ -76,6 +76,7 @@ void main() {
     );
     final manager = ChatSessionManager(
       chats: chatRepo,
+      folders: folderStore,
       profiles: [
         ClaudeCodeAcpNode(
           processLauncher: launcher,
@@ -425,6 +426,77 @@ void main() {
       body: jsonEncode(const SendChatMessageRequest(text: 'Hi').toJson()),
     );
     expect(res.statusCode, 403);
+  });
+
+  test('POST messages supports attachment-only send and GET attachment serves '
+      'bytes', () async {
+    await startWithScenario({
+      'steps': <Object?>[
+        {
+          'update': <String, Object?>{
+            'sessionUpdate': 'agent_message_chunk',
+            'content': <String, Object?>{'type': 'text', 'text': 'Seen'},
+          },
+        },
+        {'stopReason': 'end_turn'},
+      ],
+    });
+    final chat = await createChat();
+
+    // Empty text without attachments -> 400.
+    final emptyRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(const SendChatMessageRequest().toJson()),
+    );
+    expect(emptyRes.statusCode, 400);
+
+    final txtBytes = utf8.encode('hello attachment');
+    final res = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'shot.txt',
+              mimeType: 'text/plain',
+              data: base64Encode(txtBytes),
+            ),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(res.statusCode, 202);
+
+    // Wait for turn to finish so DB and file are settled.
+    late ChatDetail detail;
+    for (var i = 0; i < 40; i++) {
+      final detailRes = await http.get('/api/v1/chats/${chat.id}');
+      detail = ChatDetail.fromJson(
+        jsonDecode(detailRes.body) as Map<String, Object?>,
+      );
+      if (detail.turns.isNotEmpty && !detail.turns.last.status.isActive) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(detail.attachments, hasLength(1));
+    final att = detail.attachments.single;
+    final userBlock = detail.blocks.whereType<ChatBlockUserMessage>().single;
+    expect(att.blockId, userBlock.id);
+    expect(userBlock.attachmentIds, [att.id]);
+    expect(detail.chat.title, 'shot.txt');
+
+    final getAtt = await http.get(
+      '/api/v1/chats/${chat.id}/attachments/${att.id}',
+    );
+    expect(getAtt.statusCode, 200);
+    expect(getAtt.headers.value('content-type'), 'text/plain');
+    expect(getAtt.body, 'hello attachment');
+
+    final missingAtt = await http.get(
+      '/api/v1/chats/${chat.id}/attachments/does-not-exist',
+    );
+    expect(missingAtt.statusCode, 404);
   });
 }
 

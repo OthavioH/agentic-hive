@@ -506,6 +506,7 @@ Future<void> registerDependencies(
     ..registerSingletonWithDependencies<ChatSessionManager>(
       () => ChatSessionManager(
         chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
         profiles: [
           AntigravityNode(
             processLauncher: di<DuplexProcessLauncher>(),

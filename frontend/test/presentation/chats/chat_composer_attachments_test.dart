@@ -1,0 +1,418 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_client_provider.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
+import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
+import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_repository.dart';
+import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_attachment_input_source.dart';
+import '../../support/fake_chat_repository.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 7, 10);
+  final pngBytes = Uint8List.fromList(<int>[
+    0x89,
+    0x50,
+    0x4E,
+    0x47,
+    0x0D,
+    0x0A,
+    0x1A,
+    0x0A,
+    0x00,
+    0x00,
+    0x00,
+    0x0D,
+  ]);
+  final txtBytes = Uint8List.fromList(utf8.encode('hello'));
+
+  ChatDetail makeDetail({bool folderMissing = false}) => ChatDetail(
+    chat: Chat(
+      id: 'c1',
+      title: 'Test chat',
+      targetKind: ChatTargetKind.scratch,
+      targetPath: '/tmp/c1',
+      harnessId: HarnessId.claudeCode,
+      fullPermissions: false,
+      folderMissing: folderMissing,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    ),
+    turns: const <ChatTurn>[],
+    blocks: const <ChatBlock>[],
+    attachments: const <ChatAttachment>[],
+  );
+
+  Future<void> mountPage(
+    WidgetTester tester, {
+    required FakeChatRepository chatRepo,
+    required FakeAttachmentInputSource inputSource,
+    bool offline = false,
+    String? chatId = 'c1',
+  }) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendClientProvider.overrideWithValue(
+            _FakeBackendClient(offline: offline),
+          ),
+          chatRepositoryProvider.overrideWithValue(chatRepo),
+          attachmentInputSourceProvider.overrideWithValue(inputSource),
+          workspaceRepositoryProvider.overrideWithValue(_FakeWorkspaceRepo()),
+          harnessRepositoryProvider.overrideWithValue(_FakeHarnessRepo()),
+          modelCatalogRepositoryProvider.overrideWithValue(
+            _FakeModelCatalogRepo(),
+          ),
+          agentRepositoryProvider.overrideWithValue(_FakeAgentRepo()),
+        ],
+        child: MaterialApp(
+          theme: HiveTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: ChatPage(chatId: chatId)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  group('Chat composer attachments', () {
+    testWidgets('picker adds chip, remove removes it, send sends & clears', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource()
+        ..pickedFiles = <RunAttachmentCandidate>[
+          RunAttachmentCandidate(
+            fileName: 'note.txt',
+            sizeBytes: txtBytes.length,
+            bytes: txtBytes,
+          ),
+        ];
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+      // Initially send is disabled.
+      final sendFinder = find.byKey(const Key('chat_send_button'));
+      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+
+      // Tap attach -> adds chip and enables attachment-only send.
+      await tester.tap(find.byKey(const Key('chat_attach_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('note.txt'), findsOneWidget);
+      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNotNull);
+
+      // Remove chip -> chip gone, send disabled again.
+      await tester.tap(find.bySemanticsLabel('Remove note.txt'));
+      await tester.pumpAndSettle();
+      expect(find.text('note.txt'), findsNothing);
+      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+
+      // Pick again and send without text.
+      await tester.tap(find.byKey(const Key('chat_attach_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(sendFinder);
+      await tester.pumpAndSettle();
+
+      expect(repo.sendCalls, hasLength(1));
+      expect(repo.sendCalls.single.text, '');
+      expect(repo.sendAttachmentsCalls.single, const <ChatAttachmentPayload>[
+        ChatAttachmentPayload(
+          fileName: 'note.txt',
+          mimeType: 'text/plain',
+          data: 'aGVsbG8=',
+        ),
+      ]);
+      expect(find.text('note.txt'), findsNothing);
+    });
+
+    testWidgets('Ctrl+V pastes clipboard image as chip, else falls back', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource()
+        ..clipboardImage = pngBytes;
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+      await tester.tap(find.byKey(const Key('chat_composer_input')));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pasted image 1.png'), findsOneWidget);
+
+      // Without clipboard image, Ctrl+V falls back to PasteTextIntent without
+      // adding a chip.
+      inputSource.clipboardImage = null;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Pasted image 2.png'), findsNothing);
+    });
+
+    testWidgets(
+      'drop events show drop zone, add chips, and ignore when dialog is open',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+        );
+        final inputSource = FakeAttachmentInputSource();
+        addTearDown(repo.dispose);
+        addTearDown(inputSource.dispose);
+
+        await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+        inputSource.emit(AttachmentDragEntered());
+        await tester.pump();
+        expect(find.text('Drop images or documents to attach'), findsOneWidget);
+
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'shot.png',
+              sizeBytes: pngBytes.length,
+              bytes: pngBytes,
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('shot.png'), findsOneWidget);
+
+        // Push a modal dialog on top; drop events should be ignored.
+        showDialog<void>(
+          context: tester.element(find.byType(ChatPage)),
+          builder: (_) => const AlertDialog(title: Text('Modal')),
+        );
+        await tester.pumpAndSettle();
+
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'ignored.txt',
+              sizeBytes: txtBytes.length,
+              bytes: txtBytes,
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('ignored.txt'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'shows all 3 error banner messages and disables attach offline',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+        );
+        final inputSource = FakeAttachmentInputSource();
+        addTearDown(repo.dispose);
+        addTearDown(inputSource.dispose);
+
+        await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+        // tooLarge
+        inputSource.emit(
+          AttachmentFilesDropped(const <RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'huge.png',
+              sizeBytes: 11 * 1024 * 1024,
+              bytes: null,
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Attachment exceeds 10 MiB limit'), findsOneWidget);
+
+        // unsupported
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'bad.bin',
+              sizeBytes: 2,
+              bytes: Uint8List.fromList(<int>[0xC3, 0x28]),
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Unsupported file type'), findsOneWidget);
+
+        // limits (11th file)
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            for (var i = 0; i < 11; i++)
+              RunAttachmentCandidate(
+                fileName: '$i.txt',
+                sizeBytes: txtBytes.length,
+                bytes: txtBytes,
+              ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Up to 10 attachments (25 MiB total) per message'),
+          findsOneWidget,
+        );
+
+        // Offline disables attach button (fresh ProviderScope).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await mountPage(
+          tester,
+          chatRepo: repo,
+          inputSource: inputSource,
+          offline: true,
+        );
+        final attachButton = tester.widget<HiveIconButton>(
+          find.byKey(const Key('chat_attach_button')),
+        );
+        expect(attachButton.onPressed, isNull);
+      },
+    );
+  });
+}
+
+final class _FakeBackendClient implements BackendClient {
+  const new({required this.offline});
+  final bool offline;
+
+  @override
+  Future<Result<StatusResponse>> checkStatus() async => const Success(
+    StatusResponse(
+      status: BackendStatus.ok,
+      version: '0.1.0',
+      uptimeSeconds: 10,
+      dataDir: '/tmp/hive',
+      database: DatabaseStatus(ok: true, schemaVersion: 1),
+    ),
+  );
+
+  @override
+  Future<Result<BackendWebSocketSession>> connectWebSocket() async {
+    if (offline) {
+      return const FailureResult<BackendWebSocketSession>(
+        NetworkFailure('offline'),
+      );
+    }
+    return Success<BackendWebSocketSession>(_FakeWebSocketSession());
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeWebSocketSession implements BackendWebSocketSession {
+  final StreamController<WsEnvelope> _messages =
+      StreamController<WsEnvelope>.broadcast();
+  final Completer<void> _done = Completer<void>();
+
+  @override
+  ServerHelloPayload get serverHello => const ServerHelloPayload(
+    serverVersion: '0.1.0',
+    protocolVersion: wsProtocolVersion,
+  );
+
+  @override
+  Stream<WsEnvelope> get messages => _messages.stream;
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  bool get isClosed => _done.isCompleted;
+
+  @override
+  Future<Result<void>> send(WsEnvelope envelope) async => const Success(null);
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    if (!_done.isCompleted) _done.complete();
+  }
+}
+
+final class _FakeWorkspaceRepo implements WorkspaceRepository {
+  @override
+  Future<Result<List<Workspace>>> listWorkspaces() async =>
+      const Success<List<Workspace>>(<Workspace>[]);
+
+  @override
+  Future<Result<List<Worktree>>> listWorktrees(String workspaceId) async =>
+      const Success<List<Worktree>>(<Worktree>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeHarnessRepo implements HarnessRepository {
+  @override
+  Future<Result<List<HarnessInfo>>> getHarnesses() async =>
+      Success<List<HarnessInfo>>(<HarnessInfo>[
+        HarnessInfo(
+          id: HarnessId.claudeCode,
+          displayName: 'Claude Code',
+          status: HarnessStatus.ready,
+          adapterStatus: HarnessAdapterStatus.acpInUse,
+          checkedAt: DateTime.utc(2026, 12, 7),
+        ),
+      ]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeModelCatalogRepo implements ModelCatalogRepository {
+  @override
+  Future<Result<ModelCatalogResponse>> read(
+    String nodeType, {
+    required bool refresh,
+  }) async => const Success<ModelCatalogResponse>(
+    ModelCatalogAvailable(
+      catalog: ModelCatalog(
+        nodeType: 'harness.claude_code',
+        models: <CatalogModel>[],
+      ),
+    ),
+  );
+}
+
+final class _FakeAgentRepo implements AgentRepository {
+  @override
+  Future<Result<List<AgentSummary>>> listAgents({
+    DefinitionScope? scope,
+  }) async => const Success<List<AgentSummary>>(<AgentSummary>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

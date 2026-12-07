@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
+import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 
 /// In-memory [AttachmentInputSource] fake for widget tests.
 final class FakeAttachmentInputSource implements AttachmentInputSource {
@@ -10,6 +11,9 @@ final class FakeAttachmentInputSource implements AttachmentInputSource {
 
   /// Image bytes returned by [readClipboardImage].
   Uint8List? clipboardImage;
+
+  /// Candidates returned by [pickFiles].
+  List<RunAttachmentCandidate> pickedFiles = const <RunAttachmentCandidate>[];
 
   /// Emits [event] onto [drops].
   void emit(AttachmentDropEvent event) {
@@ -20,6 +24,9 @@ final class FakeAttachmentInputSource implements AttachmentInputSource {
 
   @override
   Future<Uint8List?> readClipboardImage() async => clipboardImage;
+
+  @override
+  Future<List<RunAttachmentCandidate>> pickFiles() async => pickedFiles;
 
   @override
   Stream<AttachmentDropEvent> get drops => _controller.stream;

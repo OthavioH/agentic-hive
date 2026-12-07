@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,5 +293,41 @@ void main() {
         expect(state.pendingQuestions, isEmpty);
       },
     );
+
+    test('send forwards attachment payloads even when text is empty', () async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(activeChatControllerProvider('c1').future);
+      await container
+          .read(activeChatControllerProvider('c1').notifier)
+          .send(
+            '',
+            attachments: <ChatAttachmentDraft>[
+              ChatAttachmentDraft(
+                fileName: 'note.txt',
+                mimeType: 'text/plain',
+                bytes: Uint8List.fromList(<int>[104, 105]),
+              ),
+            ],
+          );
+
+      expect(repo.sendCalls, hasLength(1));
+      expect(repo.sendCalls.single.text, '');
+      expect(repo.sendAttachmentsCalls.single, const <ChatAttachmentPayload>[
+        ChatAttachmentPayload(
+          fileName: 'note.txt',
+          mimeType: 'text/plain',
+          data: 'aGk=',
+        ),
+      ]);
+    });
   });
 }

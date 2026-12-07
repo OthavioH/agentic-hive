@@ -117,7 +117,11 @@ void main() {
         ),
       ]),
       executionSettings: _FakeExecutionSettingsService(),
-      sessions: ChatSessionManager(chats: chatRepo, profiles: const []),
+      sessions: ChatSessionManager(
+        chats: chatRepo,
+        folders: folderStore,
+        profiles: const [],
+      ),
       agentPrompts: const ToolAgentResolver(),
       generateId: () => 'chat-${++nextId}',
       now: () => now,
