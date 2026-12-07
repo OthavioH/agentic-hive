@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
@@ -23,6 +24,7 @@ final class WorkspaceService {
     required this._capabilities,
     this._chats,
     this._chatFolders,
+    this._chatSessions,
     String Function()? generateId,
     DateTime Function()? now,
     p.Context? pathContext,
@@ -36,6 +38,7 @@ final class WorkspaceService {
   final WorkspaceCapabilitiesService _capabilities;
   final ChatRepository? _chats;
   final ChatFolderStore? _chatFolders;
+  final ChatSessionManager? _chatSessions;
   final String Function() _generateId;
   final DateTime Function() _now;
   final p.Context _path;
@@ -94,6 +97,14 @@ final class WorkspaceService {
         return FailureResult(failure);
       }
       chatIds = idsResult.valueOrNull!;
+    }
+    if (_chatSessions case final sessions?) {
+      for (final chatId in chatIds) {
+        final ended = await sessions.end(chatId);
+        if (ended case FailureResult<void>(:final failure)) {
+          return FailureResult(failure);
+        }
+      }
     }
     final deleted = await _workspaces.delete(id);
     if (deleted.isSuccess) {

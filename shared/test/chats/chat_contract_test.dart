@@ -327,6 +327,8 @@ void main() {
       );
       const presence = ChatPresencePayload(chatId: 'chat-1');
       expect(ChatPresencePayload.fromJson(presence.toJson()), presence);
+      const sendMsg = SendChatMessageRequest(text: 'Hello agent');
+      expect(SendChatMessageRequest.fromJson(sendMsg.toJson()), sendMsg);
     });
 
     test('WsMessageType and ApiErrorCode expose chat constants', () {

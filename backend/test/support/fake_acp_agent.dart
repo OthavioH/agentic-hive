@@ -22,12 +22,14 @@ Future<void> main(List<String> args) async {
   final lines = StreamIterator<String>(
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
+  var promptIndex = 0;
   while (await lines.moveNext()) {
     final message = jsonDecode(lines.current) as Map<String, Object?>;
     final id = message['id'];
     final params = message['params'];
     switch (message['method']) {
       case 'initialize':
+        _append('initialize.jsonl', params);
         final error = scenario['initializeError'];
         if (error != null) {
           await _send(<String, Object?>{'id': id, 'error': error});
@@ -78,7 +80,13 @@ Future<void> main(List<String> args) async {
         });
       case 'session/prompt':
         _record('prompt.json', params);
-        await _runSteps(scenario['steps']! as List<Object?>, id, lines);
+        _append('prompts.jsonl', params);
+        final turns = scenario['turns'] as List<Object?>?;
+        final steps = turns != null
+            ? turns[promptIndex]! as List<Object?>
+            : scenario['steps']! as List<Object?>;
+        promptIndex++;
+        await _runSteps(steps, id, lines);
     }
   }
   stderr.writeln('fake agent exit 0: stdin closed');

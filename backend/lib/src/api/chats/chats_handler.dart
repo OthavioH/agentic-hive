@@ -19,6 +19,9 @@ final class ChatsHandler {
       ..get('/<id>', _getById)
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
+      ..post('/<id>/messages', _sendMessage)
+      ..post('/<id>/stop', _stop)
+      ..post('/<id>/retry', _retry)
       ..delete('/<id>', _delete);
   }
 
@@ -74,6 +77,22 @@ final class ChatsHandler {
       200,
     );
   }
+
+  Future<Response> _sendMessage(Request request, String id) async {
+    final parsed = await _readBody(request, SendChatMessageRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.sendMessage(id, parsed.value!),
+      202,
+    );
+  }
+
+  Future<Response> _stop(Request request, String id) async =>
+      _mapResult(request, await _service.stop(id), 200);
+
+  Future<Response> _retry(Request request, String id) async =>
+      _mapResult(request, await _service.retry(id), 202);
 
   Future<Response> _delete(Request request, String id) async {
     final result = await _service.delete(id);

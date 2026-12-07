@@ -18,6 +18,7 @@ import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/db/database_health_check.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
@@ -36,6 +37,7 @@ import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
+import '../../support/fake_acp_support.dart';
 import 'support/harness.dart';
 
 void main() {
@@ -94,6 +96,8 @@ void main() {
         ),
       ]),
       executionSettings: _FakeExecutionSettingsService(),
+      sessions: ChatSessionManager(chats: chatRepo, profiles: const []),
+      agentPrompts: const ToolAgentResolver(),
     );
 
     final handler = buildApiHandler(

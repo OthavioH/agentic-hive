@@ -6,7 +6,9 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
@@ -25,6 +27,8 @@ final class ChatService {
     required this._agents,
     required this._harnesses,
     required this._executionSettings,
+    required this._sessions,
+    required this._agentPrompts,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _generateId = generateId ?? randomId,
@@ -39,6 +43,8 @@ final class ChatService {
   final AgentService _agents;
   final HarnessService _harnesses;
   final ExecutionSettingsService _executionSettings;
+  final ChatSessionManager _sessions;
+  final AgentPromptResolver _agentPrompts;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -313,10 +319,134 @@ final class ChatService {
     return updated.map(_withFolderStatus);
   }
 
+  /// Sends a user message to chat [id], starting a new turn.
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    SendChatMessageRequest request,
+  ) async {
+    if (request.text.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Field "text" must not be blank.'),
+      );
+    }
+
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull!) {
+      return const FailureResult(
+        ConflictFailure('A turn is already running in this chat.'),
+      );
+    }
+
+    final promptResult = await _resolveAgentPrompt(chat);
+    if (promptResult case FailureResult<String?>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    return await _sessions.send(
+      chat,
+      request.text,
+      agentPrompt: promptResult.valueOrNull,
+    );
+  }
+
+  /// Stops the active turn in chat [id].
+  Future<Result<ChatTurn>> stop(String id) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return await _sessions.stop(id);
+  }
+
+  /// Retries the latest failed turn in chat [id] with the same user message.
+  Future<Result<ChatTurn>> retry(String id) async {
+    final detailResult = await _chats.getDetail(id);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final detail = detailResult.valueOrNull!;
+
+    final folderCheck = requireFolder(detail.chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull!) {
+      return const FailureResult(
+        ConflictFailure('A turn is already running in this chat.'),
+      );
+    }
+
+    if (detail.turns.isEmpty ||
+        detail.turns.last.status != ChatTurnStatus.failed) {
+      return const FailureResult(
+        ConflictFailure('Only a failed turn can be retried.'),
+      );
+    }
+
+    final lastUser = detail.blocks.whereType<ChatBlockUserMessage>().lastOrNull;
+    if (lastUser == null) {
+      return const FailureResult(
+        ConflictFailure('No user message found to retry.'),
+      );
+    }
+
+    final promptResult = await _resolveAgentPrompt(detail.chat);
+    if (promptResult case FailureResult<String?>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    return await _sessions.send(
+      detail.chat,
+      lastUser.text,
+      agentPrompt: promptResult.valueOrNull,
+      attachmentIds: lastUser.attachmentIds,
+    );
+  }
+
+  Future<Result<String?>> _resolveAgentPrompt(Chat chat) async {
+    final agentId = chat.agentId;
+    if (agentId == null) return const Success(null);
+    String? workspaceRoot;
+    if (chat.workspaceId case final wsId?) {
+      final wsResult = await _workspaces.getById(wsId);
+      if (wsResult case FailureResult<Workspace>(:final failure)) {
+        return FailureResult(failure);
+      }
+      workspaceRoot = wsResult.valueOrNull!.rootPath;
+    }
+    final resolved = await _agentPrompts.resolvePrompt(
+      agentId,
+      workspaceRoot: workspaceRoot,
+    );
+    return resolved.map((prompt) => prompt);
+  }
+
   /// Deletes chat [id] and its backend-managed folder, leaving any workspace
   /// checkout or git worktree untouched.
   Future<Result<void>> delete(String id) async {
-    // #501 stops any running turn (confirmed exit) before this.
+    final ended = await _sessions.end(id);
+    if (ended case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
     final deleted = await _chats.delete(id);
     if (deleted.isSuccess) {
       await _folders.deleteChatBestEffort(id);

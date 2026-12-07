@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_log_filter.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
@@ -26,9 +27,11 @@ const String _askHumanNote =
 typedef _Turn = ({Failure? failure, int exitCode, bool timedOut, String? note});
 
 /// The agent refused the configured Model.
-final class _ModelRejected implements Exception {
+final class AcpModelRejected implements Exception {
+  /// Creates a model-rejected exception with [message].
   const new(this.message);
 
+  /// Explanation of why the model was rejected.
   final String message;
 }
 
@@ -81,7 +84,8 @@ final class _Deadline {
 /// `session/prompt`, and the attempt ends only after the process tree is
 /// confirmed dead. A turn that ends with a prompt response counts as exit code
 /// 0, so success still comes from the result contract (ADR 0003).
-abstract base class AcpHarnessNode extends HarnessNode {
+abstract base class AcpHarnessNode extends HarnessNode
+    implements AcpHarnessProfile {
   /// Creates an ACP harness node.
   const new({
     required this.processLauncher,
@@ -99,15 +103,19 @@ abstract base class AcpHarnessNode extends HarnessNode {
   static const Duration _cancelGrace = Duration(seconds: 3);
 
   /// Starts the agent process of each attempt.
+  @override
   final DuplexProcessLauncher processLauncher;
 
   /// Harness named in this node's permission request pauses.
+  @override
   HarnessId get harnessId;
 
   /// Executable that speaks ACP over stdin and stdout.
+  @override
   String get executable;
 
   /// Arguments that start [executable] in ACP mode.
+  @override
   List<String> buildLaunchArguments({
     String? resultsDir,
     String? attachmentsDir,
@@ -115,6 +123,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
 
   /// Folders sent as `session/new` `additionalDirectories`; empty when the
   /// launch arguments already grant them (`--add-dir`).
+  @override
   List<String> buildAdditionalDirectories({
     String? resultsDir,
     String? attachmentsDir,
@@ -489,6 +498,8 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
+  /// Launches the ACP agent process, initializes the session, configures it,
+  /// and runs the prompt until completion, cancellation, or error.
   Future<_Turn> _driveSession(
     NodeExecutionContext context, {
     required HarnessNodeConfig config,
@@ -516,10 +527,15 @@ abstract base class AcpHarnessNode extends HarnessNode {
         additionalDirectories: additionalDirectories,
       );
       sessionId = session.sessionId;
-      await _applyModelAndEffort(context, client, session, config);
-      if (context.fullPermissions) {
-        await _selectBypassMode(client, session);
-      }
+      await configureSession(
+        client,
+        session,
+        model: config.model,
+        effort: config.effort,
+        fullPermissions: context.fullPermissions,
+        warn: (message) =>
+            context.onOutput?.call('stderr', 'Warning: $message'),
+      );
       if (stopping) return;
       await client.prompt(sessionId: session.sessionId, text: prompt);
     }
@@ -584,7 +600,7 @@ abstract base class AcpHarnessNode extends HarnessNode {
       );
     } on AcpRpcError catch (error) {
       return await _mapError(context, error);
-    } on _ModelRejected catch (rejected) {
+    } on AcpModelRejected catch (rejected) {
       return (
         failure: NodeExecutionFailure(rejected.message),
         exitCode: 1,
@@ -594,30 +610,33 @@ abstract base class AcpHarnessNode extends HarnessNode {
     }
   }
 
-  /// Sets the Model, then the Effort, so an explicit Effort wins over a level
-  /// carried by the model id.
-  Future<void> _applyModelAndEffort(
-    NodeExecutionContext context,
+  /// Sets the Model, then the Effort, then bypass mode when [fullPermissions]
+  /// is true, so an explicit Effort wins over a level carried by the model id.
+  @override
+  Future<void> configureSession(
     AcpClient client,
-    AcpNewSessionResult session,
-    HarnessNodeConfig config,
-  ) async {
-    void warn(String message) =>
-        context.onOutput?.call('stderr', 'Warning: $message');
+    AcpNewSessionResult session, {
+    required bool fullPermissions,
+    required void Function(String message) warn,
+    String? model,
+    String? effort,
+  }) async {
     var options = session.configOptions;
 
-    final model = config.model?.trim() ?? '';
-    if (model.isNotEmpty) {
+    final trimmedModel = model?.trim() ?? '';
+    if (trimmedModel.isNotEmpty) {
       final option = options.where((o) => o.category == 'model').firstOrNull;
       if (option == null) {
-        warn('Model "$model" ignored: the harness offers no model option.');
+        warn(
+          'Model "$trimmedModel" ignored: the harness offers no model option.',
+        );
       } else {
         // Not checked against the offered values: the agent may accept aliases.
         try {
           options = await client.setConfigOption(
             sessionId: session.sessionId,
             configId: option.id,
-            value: model,
+            value: trimmedModel,
           );
         } on AcpRpcError catch (error) {
           final text = _errorText(error);
@@ -625,37 +644,46 @@ abstract base class AcpHarnessNode extends HarnessNode {
             rethrow;
           }
           final offered = option.values.map((v) => v.value).join(', ');
-          throw _ModelRejected(
-            'Model "$model" was rejected by the harness: ${error.message}. '
+          throw AcpModelRejected(
+            'Model "$trimmedModel" was rejected by the harness: '
+            '${error.message}. '
             'Offered models: ${offered.isEmpty ? 'none' : offered}.',
           );
         }
       }
     }
 
-    final effort = config.effort?.trim() ?? '';
-    if (effort.isEmpty) return;
-    // The levels depend on the model, so they come from the latest options.
-    final levels = options
-        .where((o) => o.category == reasoningLevelCategory)
-        .firstOrNull;
-    if (levels == null || levels.values.isEmpty) {
-      warn('Effort "$effort" ignored: the model offers no reasoning levels.');
-      return;
+    final trimmedEffort = effort?.trim() ?? '';
+    if (trimmedEffort.isNotEmpty) {
+      // The levels depend on the model, so they come from the latest options.
+      final levels = options
+          .where((o) => o.category == reasoningLevelCategory)
+          .firstOrNull;
+      if (levels == null || levels.values.isEmpty) {
+        warn(
+          'Effort "$trimmedEffort" ignored: the model offers no reasoning '
+          'levels.',
+        );
+      } else {
+        final offered = <String>[for (final v in levels.values) v.value];
+        if (!offered.contains(trimmedEffort)) {
+          warn(
+            'Effort "$trimmedEffort" is not offered '
+            '(offered: ${offered.join(', ')}); Effort ignored.',
+          );
+        } else {
+          await client.setConfigOption(
+            sessionId: session.sessionId,
+            configId: levels.id,
+            value: trimmedEffort,
+          );
+        }
+      }
     }
-    final offered = <String>[for (final v in levels.values) v.value];
-    if (!offered.contains(effort)) {
-      warn(
-        'Effort "$effort" is not offered (offered: ${offered.join(', ')}); '
-        'Effort ignored.',
-      );
-      return;
+
+    if (fullPermissions) {
+      await _selectBypassMode(client, session);
     }
-    await client.setConfigOption(
-      sessionId: session.sessionId,
-      configId: levels.id,
-      value: effort,
-    );
   }
 
   Future<void> _selectBypassMode(

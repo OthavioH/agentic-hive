@@ -14,6 +14,7 @@ import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -23,6 +24,8 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../../support/fake_acp_support.dart';
 
 Future<void> _git(String dir, List<String> args) async {
   final result = await Process.run('git', [
@@ -114,6 +117,8 @@ void main() {
         ),
       ]),
       executionSettings: _FakeExecutionSettingsService(),
+      sessions: ChatSessionManager(chats: chatRepo, profiles: const []),
+      agentPrompts: const ToolAgentResolver(),
       generateId: () => 'chat-${++nextId}',
       now: () => now,
     );

@@ -98,3 +98,15 @@ sealed class ChatDetail with _$ChatDetail {
   /// Decodes a chat detail response; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatDetailFromJson);
 }
+
+/// Request body for `POST /api/v1/chats/:id/messages`.
+@freezed
+sealed class SendChatMessageRequest with _$SendChatMessageRequest {
+  /// Creates a send-chat-message request.
+  const factory({required String text}) = _SendChatMessageRequest;
+
+  /// Decodes a send-chat-message request; throws a [FormatException] on a bad
+  /// shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$SendChatMessageRequestFromJson);
+}
