@@ -610,4 +610,149 @@ void main() {
       expect(tooltip.waitDuration, Duration.zero);
     });
   });
+
+  group('HiveIconButton round accent', () {
+    testWidgets('is 40x40 and round', (tester) async {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: Center(
+            child: HiveIconButton(
+              icon: HiveIcons.send,
+              semanticLabel: 'Send',
+              variant: HiveButtonVariant.primary,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+
+      final buttonFinder = find.byType(HiveIconButton);
+      expect(tester.getSize(buttonFinder), const Size(40, 40));
+
+      final container = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: buttonFinder,
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      final decoration = container.decoration! as ShapeDecoration;
+      expect(decoration.shape, isA<CircleBorder>());
+      expect(decoration.color, HiveColors.dark.accent);
+    });
+
+    testWidgets('disabled ignores taps', (tester) async {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: const HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            onPressed: null,
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(HiveIconButton));
+      await tester.pump();
+
+      expect(
+        tester.widget<HiveIconButton>(find.byType(HiveIconButton)).onPressed,
+        isNull,
+      );
+      expect(find.bySemanticsLabel('Send'), findsOneWidget);
+    });
+
+    testWidgets('loading shows spinner and blocks taps', (tester) async {
+      var tapped = 0;
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            loading: true,
+            onPressed: () => tapped++,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final inButton = find.byType(HiveIconButton);
+      expect(
+        find.descendant(of: inButton, matching: find.byType(HiveIcon)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: inButton,
+          matching: find.byType(RotationTransition),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Send'), findsOneWidget);
+
+      await tester.tap(inButton);
+      await tester.pump();
+
+      expect(tapped, 0);
+    });
+
+    testWidgets('stop state renders stop icon and fires onPressed', (
+      tester,
+    ) async {
+      var tapped = 0;
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: HiveIconButton(
+            icon: HiveIcons.stop,
+            semanticLabel: 'Stop',
+            variant: HiveButtonVariant.primary,
+            onPressed: () => tapped++,
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Stop'), findsOneWidget);
+      await tester.tap(find.byType(HiveIconButton));
+      await tester.pump();
+
+      expect(tapped, 1);
+    });
+
+    testWidgets('disabled reason shows tooltip and semantics hint', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const HiveIconButton(
+              icon: HiveIcons.send,
+              semanticLabel: 'Send',
+              variant: HiveButtonVariant.primary,
+              onPressed: null,
+              disabledReason: 'x',
+            ),
+          ),
+        );
+
+        final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+        expect(tooltip.message, 'x');
+        expect(tester.getSemantics(find.bySemanticsLabel('Send')).hint, 'x');
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    test('exposes chat icons in HiveIcons.interface', () {
+      expect(HiveIcons.interface['global'], HiveIcons.global);
+      expect(HiveIcons.interface['model'], HiveIcons.model);
+      expect(HiveIcons.interface['effort'], HiveIcons.effort);
+      expect(
+        HiveIcons.interface['worktreeExisting'],
+        HiveIcons.worktreeExisting,
+      );
+      expect(HiveIcons.interface['send'], HiveIcons.send);
+    });
+  });
 }

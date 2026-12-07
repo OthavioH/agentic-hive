@@ -116,6 +116,8 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - Five new sealed `HiveTranscriptBlock` variants: `HiveTranscriptUserMessage` (end-aligned `surface2` bubble up to 80% width, `_CutText`, `HiveChip.readOnly` attachments, attachments-only when text is blank, `assert` when both are empty), `HiveTranscriptPlan` (`surface2` card with `HiveTranscriptPlanItem` rows and `HiveTranscriptPlanStatus` icons in `onSurfaceMuted`/`statusRunning`/`success`), `HiveTranscriptEditedFiles` (`surface2` card with `HiveIcons.edit` and truncated `_PathLine`s), `HiveTranscriptDivider` (centered `label` between two `borderSubtle` hairlines), and `HiveTranscriptSlot` (inline widget slot preserving `State` across `upsert` via `ValueKey(id)`).
 - `HiveMarkdownView` image fallback (`case 'img'`): renders muted `alt` text or `src` URL when `alt` is blank; never fetches images.
 
+#522 addition: chat icons `HiveIcons.global`, `model`, `effort`, `worktreeExisting`, `send`. The round accent icon button for Send / Stop is `HiveIconButton(variant: HiveButtonVariant.primary)` at the default `medium` (40×40) size; Stop swaps the icon to `HiveIcons.stop`; sending uses `loading`.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

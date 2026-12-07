@@ -160,6 +160,57 @@ WidgetbookComponent iconButtonComponent() {
             ),
           ),
         ),
+      for (final state in PreviewState.values)
+        WidgetbookUseCase(
+          name: 'Round accent · Send · ${state.label}',
+          builder: (context) => UseCaseFrame(
+            child: StatesPreview(
+              states: state.states,
+              builder: (controller) => HiveIconButton(
+                icon: HiveIcons.send,
+                semanticLabel: 'Send',
+                variant: HiveButtonVariant.primary,
+                statesController: controller,
+                onPressed: state.isDisabled ? null : _noop,
+              ),
+            ),
+          ),
+        ),
+      WidgetbookUseCase(
+        name: 'Round accent · Sending (loading)',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            loading: true,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Round accent · Stop',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.stop,
+            semanticLabel: 'Stop',
+            variant: HiveButtonVariant.primary,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Round accent · Disabled with reason',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            onPressed: null,
+            disabledReason: 'Type a message or attach a file to send.',
+          ),
+        ),
+      ),
       WidgetbookUseCase(
         name: 'Disabled · With reason',
         builder: (context) => const UseCaseFrame(
