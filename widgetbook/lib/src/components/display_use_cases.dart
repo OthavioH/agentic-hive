@@ -1011,6 +1011,161 @@ const List<HiveTranscriptBlock> _sampleTranscriptBlocks = <HiveTranscriptBlock>[
   ),
 ];
 
+const String _longTranscriptPath =
+    'packages/very_long_feature_module/lib/src/presentation/'
+    'nested/deeply/transcript_entry_mapper.dart';
+
+final List<HiveTranscriptBlock> _sampleChatBlocks = <HiveTranscriptBlock>[
+  HiveTranscriptUserMessage(
+    id: 'chat-user-1',
+    text: 'Check why cancellation leaves a child process alive.',
+    attachments: const <String>['failure.log', 'process_tree.txt'],
+  ),
+  const HiveTranscriptPlan(
+    id: 'chat-plan-1',
+    title: 'Investigation plan',
+    items: <HiveTranscriptPlanItem>[
+      HiveTranscriptPlanItem(
+        text: 'Inspect scheduler cancellation path',
+        status: HiveTranscriptPlanStatus.completed,
+        statusLabel: 'Completed',
+      ),
+      HiveTranscriptPlanItem(
+        text: 'Patch process tree wait',
+        status: HiveTranscriptPlanStatus.inProgress,
+        statusLabel: 'In progress',
+      ),
+      HiveTranscriptPlanItem(
+        text: 'Run backend suite',
+        status: HiveTranscriptPlanStatus.pending,
+        statusLabel: 'Pending',
+      ),
+    ],
+  ),
+  const HiveTranscriptToolCall(
+    id: 'chat-tool-1',
+    name: 'edit_file',
+    input: 'target: backend/lib/src/engine/scheduler.dart',
+    paths: <String>['backend/lib/src/engine/scheduler.dart'],
+    diffs: <HiveTranscriptDiff>[
+      HiveTranscriptDiff(
+        path: 'backend/lib/src/engine/scheduler.dart',
+        diff:
+            '--- a/backend/lib/src/engine/scheduler.dart\n'
+            '+++ b/backend/lib/src/engine/scheduler.dart\n'
+            '-await process.kill();\n'
+            '+await process.killAndWait();',
+      ),
+    ],
+  ),
+  const HiveTranscriptEditedFiles(
+    id: 'chat-edited-1',
+    title: 'Edited files',
+    paths: <String>['backend/lib/src/engine/scheduler.dart'],
+  ),
+  const HiveTranscriptDivider(
+    id: 'chat-div-1',
+    label: 'Harness changed to Codex',
+  ),
+  HiveTranscriptSlot(id: 'chat-slot-1', child: _permissionSlotCard()),
+];
+
+Widget _permissionSlotCard() {
+  return Builder(
+    builder: (context) {
+      final colors = context.hiveColors;
+      final spacing = context.hiveSpacing;
+      final typography = context.hiveTypography;
+      return HiveCard(
+        surface: HiveCardSurface.surface2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'Permission requested',
+              style: typography.labelLarge.copyWith(color: colors.onSurface),
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            Text(
+              'run_command: dart test test/engine/scheduler_test.dart',
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+            SizedBox(height: spacing.space1),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                HiveButton(
+                  label: 'Reject',
+                  variant: HiveButtonVariant.secondary,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+                SizedBox(width: spacing.space1),
+                HiveButton(
+                  label: 'Allow once',
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+Widget _askHumanSlotCard() {
+  return Builder(
+    builder: (context) {
+      final colors = context.hiveColors;
+      final spacing = context.hiveSpacing;
+      final typography = context.hiveTypography;
+      return HiveCard(
+        surface: HiveCardSurface.surface2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'Question from agent',
+              style: typography.labelLarge.copyWith(color: colors.onSurface),
+            ),
+            SizedBox(height: spacing.space1),
+            HiveSuggestionButton(
+              label: 'Retry with 60s timeout',
+              onPressed: () {},
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            HiveSuggestionButton(
+              label: 'Abort and keep partial diff',
+              onPressed: () {},
+            ),
+            SizedBox(height: spacing.space1),
+            const HiveTextArea(
+              semanticLabel: 'Custom answer',
+              hintText: 'Or type an answer...',
+              minLines: 2,
+            ),
+            SizedBox(height: spacing.space1),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: HiveButton(
+                label: 'Submit',
+                size: HiveButtonSize.small,
+                onPressed: () {},
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// `HiveTranscriptView`: collapsed, expanded, 200-line cut, stderr, final
 /// result variants, live streaming, and empty.
 WidgetbookComponent transcriptViewComponent() {
@@ -1038,6 +1193,219 @@ WidgetbookComponent transcriptViewComponent() {
           const _TranscriptHost(
             initialBlocks: _sampleTranscriptBlocks,
             expandIds: <String>['think-1', 'tool-1', 'result-1'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · Thin collapsed',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'thin-1',
+                name: 'read_file',
+                input: 'path: backend/lib/src/engine/scheduler.dart',
+              ),
+              HiveTranscriptToolCall(
+                id: 'thin-2',
+                name: 'edit_file',
+                input: 'target: backend/lib/src/engine/scheduler.dart',
+                paths: <String>['backend/lib/src/engine/scheduler.dart'],
+                diffs: <HiveTranscriptDiff>[
+                  HiveTranscriptDiff(
+                    path: 'backend/lib/src/engine/scheduler.dart',
+                    diff: '-old\n+new',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · Expanded paths and diff',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'thin-exp',
+                name: 'edit_file',
+                input: 'target: backend/lib/src/engine/scheduler.dart',
+                paths: <String>[
+                  'backend/lib/src/engine/scheduler.dart',
+                  'backend/test/engine/scheduler_test.dart',
+                ],
+                diffs: <HiveTranscriptDiff>[
+                  HiveTranscriptDiff(
+                    path: 'backend/lib/src/engine/scheduler.dart',
+                    diff:
+                        '--- a/backend/lib/src/engine/scheduler.dart\n'
+                        '+++ b/backend/lib/src/engine/scheduler.dart\n'
+                        '-await process.kill();\n'
+                        '+await process.killAndWait();',
+                  ),
+                ],
+              ),
+            ],
+            expandIds: <String>['thin-exp'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · Long path truncation',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'thin-long',
+                name: 'read_file',
+                input: 'path: $_longTranscriptPath',
+                paths: <String>[_longTranscriptPath],
+              ),
+            ],
+            expandIds: <String>['thin-long'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'User message · Text',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptUserMessage(
+                id: 'user-text',
+                text: 'Run the analyzer and fix any failing tests.',
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'User message · Text + attachments',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptUserMessage(
+                id: 'user-both',
+                text: 'Here is the failure output from CI.',
+                attachments: const <String>['ci_output.log', 'diff.patch'],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'User message · Attachments only',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptUserMessage(
+                id: 'user-att',
+                attachments: const <String>['screenshot.png', 'trace.json'],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Plan checklist',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptPlan(
+                id: 'plan-1',
+                title: 'Implementation plan',
+                items: <HiveTranscriptPlanItem>[
+                  HiveTranscriptPlanItem(
+                    text: 'Write failing test',
+                    status: HiveTranscriptPlanStatus.completed,
+                    statusLabel: 'Completed',
+                  ),
+                  HiveTranscriptPlanItem(
+                    text: 'Implement fix',
+                    status: HiveTranscriptPlanStatus.inProgress,
+                    statusLabel: 'In progress',
+                  ),
+                  HiveTranscriptPlanItem(
+                    text: 'Run validation suite',
+                    status: HiveTranscriptPlanStatus.pending,
+                    statusLabel: 'Pending',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Edited files',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptEditedFiles(
+                id: 'edited-1',
+                title: 'Edited files',
+                paths: <String>[
+                  'design_system/lib/src/components/hive_transcript_view.dart',
+                  _longTranscriptPath,
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Dividers',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptDivider(
+                id: 'div-1',
+                label: 'Harness changed to Codex',
+              ),
+              HiveTranscriptDivider(id: 'div-2', label: 'Session restored'),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Inline slot · Permission card',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptSlot(id: 'slot-perm', child: _permissionSlotCard()),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Inline slot · ask_human card',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptSlot(id: 'slot-ask', child: _askHumanSlotCard()),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Chat transcript · Every new kind',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            initialBlocks: _sampleChatBlocks,
+            expandIds: const <String>['chat-tool-1'],
           ),
         ),
       ),

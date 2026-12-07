@@ -886,6 +886,155 @@ void main() {
         );
       });
 
+      testWidgets('HiveTranscriptView chat blocks', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Check the failing scheduler test and patch it.',
+              attachments: const <String>['failure.log'],
+            ),
+            HiveTranscriptUserMessage(
+              id: 'u2',
+              attachments: const <String>['trace.json'],
+            ),
+            const HiveTranscriptPlan(
+              id: 'plan',
+              title: 'Plan',
+              items: <HiveTranscriptPlanItem>[
+                HiveTranscriptPlanItem(
+                  text: 'Inspect scheduler',
+                  status: HiveTranscriptPlanStatus.completed,
+                  statusLabel: 'Completed',
+                ),
+                HiveTranscriptPlanItem(
+                  text: 'Patch cancellation',
+                  status: HiveTranscriptPlanStatus.inProgress,
+                  statusLabel: 'In progress',
+                ),
+                HiveTranscriptPlanItem(
+                  text: 'Run tests',
+                  status: HiveTranscriptPlanStatus.pending,
+                  statusLabel: 'Pending',
+                ),
+              ],
+            ),
+            const HiveTranscriptEditedFiles(
+              id: 'ef',
+              title: 'Edited files',
+              paths: <String>['lib/src/engine/scheduler.dart'],
+            ),
+            const HiveTranscriptDivider(
+              id: 'div',
+              label: 'Harness changed to Codex',
+            ),
+            HiveTranscriptSlot(
+              id: 'slot',
+              child: HiveCard(
+                surface: HiveCardSurface.surface2,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    const Text('Allow edit_file?'),
+                    HiveButton(label: 'Allow once', onPressed: () {}),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_chat_blocks',
+          SizedBox(
+            width: 560,
+            height: 720,
+            child: HiveTranscriptView(controller: controller, labels: labels),
+          ),
+          size: const Size(600, 760),
+        );
+      });
+
+      testWidgets('HiveTranscriptView thin tool call expanded', (tester) async {
+        const longPath =
+            'packages/very_long_feature_module/lib/src/presentation/'
+            'nested/deeply/transcript_entry_mapper.dart';
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc',
+              name: 'edit_file',
+              input: 'target: lib/src/engine/scheduler.dart',
+              paths: <String>['lib/src/engine/scheduler.dart', longPath],
+              diffs: <HiveTranscriptDiff>[
+                HiveTranscriptDiff(
+                  path: 'lib/src/engine/scheduler.dart',
+                  diff:
+                      '--- a/lib/src/engine/scheduler.dart\n'
+                      '+++ b/lib/src/engine/scheduler.dart\n'
+                      '-await process.kill();\n'
+                      '+await process.killAndWait();',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(600, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: SizedBox(
+                width: 560,
+                height: 440,
+                child: HiveTranscriptView(
+                  controller: controller,
+                  labels: labels,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        tester
+            .state<HiveTranscriptViewState>(find.byType(HiveTranscriptView))
+            .setBlockExpanded('tc', expanded: true);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_thin_tool_call_$themeName.png',
+          ),
+        );
+      });
+
       testWidgets('HiveMeter', (tester) async {
         await pumpAndMatch(
           tester,
