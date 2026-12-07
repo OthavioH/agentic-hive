@@ -233,11 +233,12 @@ class _ActiveChatBody extends ConsumerWidget {
                 constraints: BoxConstraints(
                   maxHeight:
                       constraints.maxHeight *
-                      (constraints.maxHeight < spacing.space8 * 16
+                      (constraints.maxHeight < spacing.space8 * 8
                           ? 0.30
                           : 0.55),
                 ),
                 child: SingleChildScrollView(
+                  reverse: true,
                   child: ChatComposerBar(
                     chatKey: chatId,
                     workspaceId: chat.workspaceId,

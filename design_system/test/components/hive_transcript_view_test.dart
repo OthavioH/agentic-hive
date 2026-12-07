@@ -995,6 +995,35 @@ void main() {
           );
       expect(hairlines.length, 2);
     });
+
+    testWidgets('dense tool call chevron sits at trailing edge', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'tc-dense',
+            name: 'Edit',
+            input: '{"file_path":"a"}',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, width: 800, height: 200));
+
+      final rowRight = tester.getTopRight(find.byType(HiveTranscriptView)).dx;
+      final chevronRight = tester
+          .getTopRight(
+            find.byWidgetPredicate(
+              (w) => w is HiveIcon && w.icon == HiveIcons.chevronDown,
+            ),
+          )
+          .dx;
+      // Outer padding (space2) + _Disclosure padding (space2).
+      final expectedMaxInset =
+          HiveSpacing.standard.space2 * 2 + HiveElevation.dark.hairline + 1;
+      expect(rowRight - chevronRight, lessThanOrEqualTo(expectedMaxInset));
+    });
   });
 
   group('HiveTranscriptSlot', () {

@@ -1051,9 +1051,15 @@ class _Disclosure extends StatelessWidget {
               ],
               if (dense) ...<Widget>[
                 if (previewWidget != null) ...<Widget>[
-                  Flexible(child: titleWidget),
-                  SizedBox(width: spacing.space1),
-                  Expanded(child: previewWidget),
+                  Expanded(
+                    child: Row(
+                      children: <Widget>[
+                        Flexible(child: titleWidget),
+                        SizedBox(width: spacing.space1),
+                        Flexible(child: previewWidget),
+                      ],
+                    ),
+                  ),
                 ] else
                   Expanded(child: titleWidget),
               ] else

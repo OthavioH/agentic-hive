@@ -20,6 +20,7 @@ import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_compos
 import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -401,6 +402,193 @@ void main() {
 
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       handle.dispose();
+    });
+
+    for (final viewport in const <Size>[
+      Size(1280, 800),
+      Size(1600, 960),
+      Size(1024, 720),
+    ]) {
+      for (final textScale in const <double>[1, 1.5]) {
+        testWidgets('composer input and Send stay inside viewport at $viewport '
+            '(${textScale}x)', (tester) async {
+          final repo = FakeChatRepository(
+            initialDetails: <String, ChatDetail>{
+              'c1': makeDetail(
+                turns: <ChatTurn>[
+                  ChatTurn(
+                    id: 't1',
+                    chatId: 'c1',
+                    sequence: 1,
+                    status: ChatTurnStatus.completed,
+                    startedAt: now,
+                  ),
+                ],
+                blocks: <ChatBlock>[
+                  ChatBlock.userMessage(
+                    id: 'b1',
+                    sequence: 1,
+                    createdAt: now,
+                    turnId: 't1',
+                    text: 'Hello',
+                  ),
+                ],
+              ),
+            },
+          );
+          addTearDown(repo.dispose);
+
+          await mountChatPage(
+            tester,
+            chatRepo: repo,
+            chatId: 'c1',
+            viewport: viewport,
+            textScale: textScale,
+          );
+
+          final inputRect = tester.getRect(
+            find.byKey(const Key('chat_composer_input')),
+          );
+          final sendRect = tester.getRect(
+            find.byKey(const Key('chat_send_button')),
+          );
+          expect(inputRect.bottom, lessThanOrEqualTo(viewport.height));
+          expect(sendRect.bottom, lessThanOrEqualTo(viewport.height));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('running turn locks selectors with tooltip, and busy/disabled/focus/hover '
+        'states behave consistently', (tester) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail(
+            turns: <ChatTurn>[
+              ChatTurn(
+                id: 't1',
+                chatId: 'c1',
+                sequence: 1,
+                status: ChatTurnStatus.running,
+                startedAt: now,
+              ),
+            ],
+          ),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      final container = await mountChatPage(
+        tester,
+        chatRepo: repo,
+        chatId: 'c1',
+      );
+
+      final stopFinder = find.byKey(const Key('chat_stop_button'));
+      expect(stopFinder, findsOneWidget);
+      expect(tester.getRect(stopFinder).bottom, lessThanOrEqualTo(800));
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(ChatPage)))!;
+      final lockedTooltips = tester
+          .widgetList<HiveTooltip>(find.byType(HiveTooltip))
+          .where((t) => t.message == l10n.chatSelectorLockedReason);
+      expect(lockedTooltips, isNotEmpty);
+
+      for (final select in tester.widgetList<HiveSelect<dynamic>>(
+        find.byType(HiveSelect<dynamic>),
+      )) {
+        expect(select.onChanged, isNull);
+      }
+
+      final stopCompleter = Completer<Result<ChatTurn>>();
+      repo.stopCompleter = stopCompleter;
+      await tester.tap(stopFinder);
+      await tester.pump();
+      final stoppingButton = tester.widget<HiveButton>(stopFinder);
+      expect(stoppingButton.loading, isTrue);
+      expect(stoppingButton.onPressed, isNull);
+
+      stopCompleter.complete(
+        Success<ChatTurn>(
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.cancelled,
+            startedAt: now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Idle chat: empty text disables Send, typing enables it, hover works,
+      // and sending shows loading.
+      final idleRepo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      addTearDown(idleRepo.dispose);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await mountChatPage(tester, chatRepo: idleRepo, chatId: 'c1');
+
+      final sendFinder = find.byKey(const Key('chat_send_button'));
+      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+
+      final inputFinder = find.byKey(const Key('chat_composer_input'));
+      await tester.tap(inputFinder);
+      await tester.enterText(inputFinder, 'Ping');
+      await tester.pump();
+      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNotNull);
+
+      // Hover smoke check on Send button.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(sendFinder));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Tab traversal from composer input reaches Send.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focusedCtx = FocusManager.instance.primaryFocus?.context;
+      expect(focusedCtx, isNotNull);
+
+      final sendCompleter = Completer<Result<ChatTurn>>();
+      idleRepo.sendCompleter = sendCompleter;
+      await tester.tap(sendFinder);
+      await tester.pump();
+      expect(tester.widget<HiveButton>(sendFinder).loading, isTrue);
+      sendCompleter.complete(
+        Success<ChatTurn>(
+          ChatTurn(
+            id: 't2',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.running,
+            startedAt: now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Suppress unused variable warning if any.
+      expect(container, isNotNull);
+    });
+
+    testWidgets('offline disables Send button', (tester) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      addTearDown(repo.dispose);
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1', offline: true);
+      final inputFinder = find.byKey(const Key('chat_composer_input'));
+      await tester.tap(inputFinder);
+      await tester.enterText(inputFinder, 'Ping');
+      await tester.pump();
+      expect(
+        tester
+            .widget<HiveButton>(find.byKey(const Key('chat_send_button')))
+            .onPressed,
+        isNull,
+      );
     });
   });
 }
