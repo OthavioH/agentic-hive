@@ -103,6 +103,7 @@ void main() {
       expect(detail.turns[1].finishedAt, isNotNull);
       expect(detail.turns[2].status, ChatTurnStatus.completed);
       expect(detail.turns[2].finishedAt, at);
+      expect(detail.pendingRequests, isEmpty);
     },
   );
 }

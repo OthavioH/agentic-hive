@@ -19,6 +19,7 @@ final class ActiveChatState {
     required this.detail,
     this.pendingPermissions = const <String, ChatEventPermissionRequested>{},
     this.pendingQuestions = const <String, ChatEventQuestionRequested>{},
+    this.answeringIds = const <String>{},
     this.isSending = false,
     this.isStopping = false,
     this.sendError,
@@ -32,6 +33,9 @@ final class ActiveChatState {
 
   /// Pending human questions keyed by `questionId`.
   final Map<String, ChatEventQuestionRequested> pendingQuestions;
+
+  /// Request/question IDs whose answer call is currently in flight.
+  final Set<String> answeringIds;
 
   /// Whether a send or retry call is currently in flight.
   final bool isSending;
@@ -62,6 +66,7 @@ final class ActiveChatState {
     ChatDetail? detail,
     Map<String, ChatEventPermissionRequested>? pendingPermissions,
     Map<String, ChatEventQuestionRequested>? pendingQuestions,
+    Set<String>? answeringIds,
     bool? isSending,
     bool? isStopping,
     Failure? Function()? sendError,
@@ -69,6 +74,7 @@ final class ActiveChatState {
     detail: detail ?? this.detail,
     pendingPermissions: pendingPermissions ?? this.pendingPermissions,
     pendingQuestions: pendingQuestions ?? this.pendingQuestions,
+    answeringIds: answeringIds ?? this.answeringIds,
     isSending: isSending ?? this.isSending,
     isStopping: isStopping ?? this.isStopping,
     sendError: sendError != null ? sendError() : this.sendError,
@@ -94,11 +100,126 @@ class ActiveChatController extends _$ActiveChatController {
 
     final result = await getChat(chatId);
     return switch (result) {
-      Success<ChatDetail>(:final value) => ActiveChatState(detail: value),
+      Success<ChatDetail>(:final value) => _stateFromDetail(value),
       FailureResult<ChatDetail>(:final failure) => throw StateError(
         failure.message,
       ),
     };
+  }
+
+  ActiveChatState _stateFromDetail(
+    ChatDetail detail, {
+    ActiveChatState? previous,
+  }) {
+    final permissions = <String, ChatEventPermissionRequested>{};
+    final questions = <String, ChatEventQuestionRequested>{};
+    for (final req in detail.pendingRequests) {
+      switch (req) {
+        case ChatEventPermissionRequested(:final requestId):
+          permissions[requestId] = req;
+        case ChatEventQuestionRequested(:final questionId):
+          questions[questionId] = req;
+        default:
+          break;
+      }
+    }
+    return (previous ?? ActiveChatState(detail: detail)).copyWith(
+      detail: detail,
+      pendingPermissions: permissions,
+      pendingQuestions: questions,
+      isSending: false,
+      isStopping: false,
+    );
+  }
+
+  /// Answers a pending permission request [requestId] with [optionId].
+  Future<void> answerPermission(String requestId, String optionId) async {
+    final current = state.asData?.value;
+    if (current == null || current.answeringIds.contains(requestId)) return;
+
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(
+        answeringIds: <String>{...current.answeringIds, requestId},
+        sendError: () => null,
+      ),
+    );
+
+    final result = await ref.read(answerChatPermissionProvider)(
+      chatId,
+      requestId,
+      optionId,
+    );
+    if (!ref.mounted) return;
+
+    final latest = state.asData?.value;
+    if (latest == null) return;
+    final nextAnswering = Set<String>.of(latest.answeringIds)
+      ..remove(requestId);
+
+    switch (result) {
+      case Success<void>():
+        final nextPermissions = Map<String, ChatEventPermissionRequested>.of(
+          latest.pendingPermissions,
+        )..remove(requestId);
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(
+            answeringIds: nextAnswering,
+            pendingPermissions: nextPermissions,
+          ),
+        );
+      case FailureResult<void>(:final failure):
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(
+            answeringIds: nextAnswering,
+            sendError: () => failure,
+          ),
+        );
+    }
+  }
+
+  /// Answers a pending question [questionId] with [answers].
+  Future<void> answerQuestion(String questionId, List<String> answers) async {
+    final current = state.asData?.value;
+    if (current == null || current.answeringIds.contains(questionId)) return;
+
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(
+        answeringIds: <String>{...current.answeringIds, questionId},
+        sendError: () => null,
+      ),
+    );
+
+    final result = await ref.read(answerChatQuestionProvider)(
+      chatId,
+      questionId,
+      answers,
+    );
+    if (!ref.mounted) return;
+
+    final latest = state.asData?.value;
+    if (latest == null) return;
+    final nextAnswering = Set<String>.of(latest.answeringIds)
+      ..remove(questionId);
+
+    switch (result) {
+      case Success<void>():
+        final nextQuestions = Map<String, ChatEventQuestionRequested>.of(
+          latest.pendingQuestions,
+        )..remove(questionId);
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(
+            answeringIds: nextAnswering,
+            pendingQuestions: nextQuestions,
+          ),
+        );
+      case FailureResult<void>(:final failure):
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(
+            answeringIds: nextAnswering,
+            sendError: () => failure,
+          ),
+        );
+    }
   }
 
   /// Sends [text] and optional [attachments] to the chat. Ignores empty input.
@@ -254,13 +375,8 @@ class ActiveChatController extends _$ActiveChatController {
     if (!ref.mounted) return;
     switch (result) {
       case Success<ChatDetail>(:final value):
-        final current = state.asData?.value;
         state = AsyncData<ActiveChatState>(
-          (current ?? ActiveChatState(detail: value)).copyWith(
-            detail: value,
-            isSending: false,
-            isStopping: false,
-          ),
+          _stateFromDetail(value, previous: state.asData?.value),
         );
       case FailureResult<ChatDetail>(:final failure):
         state = AsyncError<ActiveChatState>(failure, StackTrace.current);
@@ -297,6 +413,7 @@ class ActiveChatController extends _$ActiveChatController {
             isStopping: false,
             pendingPermissions: const <String, ChatEventPermissionRequested>{},
             pendingQuestions: const <String, ChatEventQuestionRequested>{},
+            answeringIds: const <String>{},
           ),
         );
       case ChatEventPermissionRequested(:final requestId):

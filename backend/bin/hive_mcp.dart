@@ -21,6 +21,7 @@ Future<void> main(List<String> arguments) async {
     ..addOption('run-id', help: 'Active workflow run ID.')
     ..addOption('node-id', help: 'Active workflow node ID.')
     ..addOption('attempt', help: '1-based node execution attempt number.')
+    ..addOption('chat-id', help: 'Active chat ID.')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this help.');
 
   final ArgResults args;
@@ -46,17 +47,14 @@ Future<void> main(List<String> arguments) async {
       _nonEmpty(args.option('node-id')) ?? _nonEmpty(env['HIVE_NODE_ID']);
   final attemptRaw =
       _nonEmpty(args.option('attempt')) ?? _nonEmpty(env['HIVE_ATTEMPT']);
+  final chatId =
+      _nonEmpty(args.option('chat-id')) ?? _nonEmpty(env['HIVE_CHAT_ID']);
 
   final HiveMcpBackendClient? client;
-  if (socketPath == null ||
-      runId == null ||
-      nodeId == null ||
-      attemptRaw == null) {
-    // Outside an Agentic Hive run (for example `claude mcp get hive` or an
-    // interactive user session): start the server and answer tool calls with
-    // an `isError` message instead of failing startup.
-    client = null;
-  } else {
+  if (socketPath != null &&
+      runId != null &&
+      nodeId != null &&
+      attemptRaw != null) {
     final attempt = int.tryParse(attemptRaw);
     if (attempt == null || attempt < 1) {
       stderr.writeln(
@@ -65,12 +63,19 @@ Future<void> main(List<String> arguments) async {
       exitCode = _usageError;
       return;
     }
-    client = HiveMcpBackendClient(
+    client = RunHiveMcpBackendClient(
       socketPath: socketPath,
       runId: runId,
       nodeId: nodeId,
       attempt: attempt,
     );
+  } else if (socketPath != null && chatId != null) {
+    client = ChatHiveMcpBackendClient(socketPath: socketPath, chatId: chatId);
+  } else {
+    // Outside an Agentic Hive run or chat (for example `claude mcp get hive`
+    // or an interactive user session): start the server and answer tool calls
+    // with an `isError` message instead of failing startup.
+    client = null;
   }
 
   final resolved = await HiveMcpSocketResolver(

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:agentic_hive_backend/src/api/result_contract/result_contract_handler.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
@@ -66,7 +67,10 @@ final class ChatService {
   Future<Result<ChatDetail>> get(String id) async {
     final res = await _chats.getDetail(id);
     return res.map(
-      (detail) => detail.copyWith(chat: _withFolderStatus(detail.chat)),
+      (detail) => detail.copyWith(
+        chat: _withFolderStatus(detail.chat),
+        pendingRequests: _sessions.pendingRequests(id),
+      ),
     );
   }
 
@@ -277,6 +281,28 @@ final class ChatService {
       return FailureResult(failure);
     }
 
+    final onlyFullPermissions =
+        request.harnessId == existing.harnessId &&
+        request.model == existing.model &&
+        request.effort == existing.effort &&
+        request.agentId == existing.agentId;
+    if (onlyFullPermissions) {
+      final updated = await _chats.updateSettings(
+        id,
+        harnessId: request.harnessId,
+        model: request.model,
+        effort: request.effort,
+        agentId: request.agentId,
+        fullPermissions: request.fullPermissions,
+        now: _now(),
+      );
+      if (updated case FailureResult<Chat>(:final failure)) {
+        return FailureResult(failure);
+      }
+      _sessions.setFullPermissions(id, request.fullPermissions);
+      return Success(_withFolderStatus(updated.valueOrNull!));
+    }
+
     final activeResult = await _chats.hasActiveTurn(id);
     if (activeResult case FailureResult<bool>(:final failure)) {
       return FailureResult(failure);
@@ -335,6 +361,7 @@ final class ChatService {
       return FailureResult(failure);
     }
     final updatedChat = updated.valueOrNull!;
+    _sessions.setFullPermissions(id, request.fullPermissions);
 
     if (switching) {
       final clearedExt = await _chats.setExternalSessionId(id, null);
@@ -430,8 +457,8 @@ final class ChatService {
       );
     }
 
-    final promptResult = await _resolveAgentPrompt(chat);
-    if (promptResult case FailureResult<String?>(:final failure)) {
+    final agentResult = await _resolveAgent(chat);
+    if (agentResult case FailureResult<ResolvedAgent?>(:final failure)) {
       return FailureResult(failure);
     }
 
@@ -470,7 +497,7 @@ final class ChatService {
     final sent = await _sessions.send(
       chat,
       request.text,
-      agentPrompt: promptResult.valueOrNull,
+      agent: agentResult.valueOrNull,
       attachments: attachments,
       newAttachmentRows: rows,
     );
@@ -526,8 +553,8 @@ final class ChatService {
       );
     }
 
-    final promptResult = await _resolveAgentPrompt(detail.chat);
-    if (promptResult case FailureResult<String?>(:final failure)) {
+    final agentResult = await _resolveAgent(detail.chat);
+    if (agentResult case FailureResult<ResolvedAgent?>(:final failure)) {
       return FailureResult(failure);
     }
 
@@ -551,9 +578,48 @@ final class ChatService {
     return await _sessions.send(
       detail.chat,
       lastUser.text,
-      agentPrompt: promptResult.valueOrNull,
+      agent: agentResult.valueOrNull,
       attachments: attachments,
     );
+  }
+
+  /// Answers a pending permission request [requestId] in chat [id].
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    AnswerChatPermissionRequest request,
+  ) async {
+    final existing = await _chats.getById(id);
+    if (existing case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return _sessions.answerPermission(id, requestId, request.optionId);
+  }
+
+  /// Answers a pending question [questionId] in chat [id].
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    AnswerChatQuestionRequest request,
+  ) async {
+    final existing = await _chats.getById(id);
+    if (existing case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return _sessions.answerQuestion(id, questionId, request.answers);
+  }
+
+  /// Handles `ask_human` from chat-scoped `hive-mcp` for chat [id].
+  Future<Result<String>> askHuman(String id, JsonMap body) async {
+    final parsed = parseAskHumanQuestions(body);
+    if (parsed.error != null) {
+      return FailureResult(ValidationFailure(parsed.error!));
+    }
+    final existing = await _chats.getById(id);
+    if (existing case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return await _sessions.askHuman(id, parsed.questions!);
   }
 
   /// Resolves the attachment metadata and on-disk file path for
@@ -630,7 +696,7 @@ final class ChatService {
     }
   }
 
-  Future<Result<String?>> _resolveAgentPrompt(Chat chat) async {
+  Future<Result<ResolvedAgent?>> _resolveAgent(Chat chat) async {
     final agentId = chat.agentId;
     if (agentId == null) return const Success(null);
     String? workspaceRoot;
@@ -641,11 +707,11 @@ final class ChatService {
       }
       workspaceRoot = wsResult.valueOrNull!.rootPath;
     }
-    final resolved = await _agentPrompts.resolvePrompt(
+    final resolved = await _agentPrompts.resolveAgent(
       agentId,
       workspaceRoot: workspaceRoot,
     );
-    return resolved.map((prompt) => prompt);
+    return resolved.map((agent) => agent);
   }
 
   /// Deletes chat [id] and its backend-managed folder, leaving any workspace

@@ -478,5 +478,104 @@ void main() {
         expect(blocks.map((b) => b.id), ['b1', 'd2', 'b3']);
       },
     );
+
+    test('seeds pendingRequests from detail and handles answerPermission/answerQuestion', () async {
+      const permEvent = ChatEventPermissionRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        requestId: 'req-1',
+        toolTitle: 'Edit main.dart',
+        toolKind: 'edit',
+        options: [
+          ChatPermissionOption(
+            optionId: 'opt-1',
+            name: 'Allow once',
+            kind: 'allow_once',
+          ),
+        ],
+      );
+      const qEvent = ChatEventQuestionRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        questionId: 'q-1',
+        questions: [Question(question: 'Proceed?')],
+      );
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail(
+            turns: <ChatTurn>[
+              ChatTurn(
+                id: 't1',
+                chatId: 'c1',
+                sequence: 1,
+                status: ChatTurnStatus.waiting,
+                startedAt: now,
+              ),
+            ],
+          ).copyWith(pendingRequests: const [permEvent, qEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      final container = ProviderContainer.test(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+      )..listen(activeChatControllerProvider('c1'), (_, _) {});
+
+      final initial = await container.read(
+        activeChatControllerProvider('c1').future,
+      );
+      expect(initial.pendingPermissions, {'req-1': permEvent});
+      expect(initial.pendingQuestions, {'q-1': qEvent});
+
+      final notifier = container.read(
+        activeChatControllerProvider('c1').notifier,
+      );
+
+      // Hold answerPermission in flight to verify answeringIds toggles.
+      final permCompleter = Completer<Result<void>>();
+      repo.answerPermissionCompleter = permCompleter;
+      final permFuture = notifier.answerPermission('req-1', 'opt-1');
+      expect(
+        container
+            .read(activeChatControllerProvider('c1'))
+            .requireValue
+            .answeringIds,
+        contains('req-1'),
+      );
+      permCompleter.complete(const Success<void>(null));
+      await permFuture;
+
+      final afterPerm = container
+          .read(activeChatControllerProvider('c1'))
+          .requireValue;
+      expect(afterPerm.answeringIds, isNot(contains('req-1')));
+      expect(afterPerm.pendingPermissions, isEmpty);
+      expect(repo.answerPermissionCalls, [
+        (id: 'c1', requestId: 'req-1', optionId: 'opt-1'),
+      ]);
+
+      // Failure on answerQuestion sets sendError and keeps the card.
+      repo.answerQuestionResult = const FailureResult<void>(
+        ConflictFailure('Invalid answer'),
+      );
+      await notifier.answerQuestion('q-1', const ['Yes']);
+      final afterFail = container
+          .read(activeChatControllerProvider('c1'))
+          .requireValue;
+      expect(afterFail.pendingQuestions, {'q-1': qEvent});
+      expect(afterFail.sendError, isA<ConflictFailure>());
+
+      // Success removes the card and clears sendError.
+      repo.answerQuestionResult = null;
+      await notifier.answerQuestion('q-1', const ['Yes']);
+      final afterQ = container
+          .read(activeChatControllerProvider('c1'))
+          .requireValue;
+      expect(afterQ.pendingQuestions, isEmpty);
+      expect(afterQ.answeringIds, isEmpty);
+      expect(repo.answerQuestionCalls, hasLength(2));
+      expect(repo.answerQuestionCalls[0].answers, ['Yes']);
+      expect(repo.answerQuestionCalls[1].answers, ['Yes']);
+    });
   });
 }

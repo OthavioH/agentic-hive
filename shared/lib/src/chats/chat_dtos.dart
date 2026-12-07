@@ -5,6 +5,7 @@ import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/runs/run_dtos.dart';
+import 'package:agentic_hive_shared/src/ws/chat_event_payload.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'chat_dtos.freezed.dart';
@@ -93,6 +94,7 @@ sealed class ChatDetail with _$ChatDetail {
     required List<ChatTurn> turns,
     required List<ChatBlock> blocks,
     required List<ChatAttachment> attachments,
+    @Default(<ChatEventPayload>[]) List<ChatEventPayload> pendingRequests,
   }) = _ChatDetail;
 
   /// Decodes a chat detail response; throws a [FormatException] on a bad shape.
@@ -112,4 +114,28 @@ sealed class SendChatMessageRequest with _$SendChatMessageRequest {
   /// shape.
   factory fromJson(JsonMap json) =>
       parseJson(json, _$SendChatMessageRequestFromJson);
+}
+
+/// Request body for `POST /api/v1/chats/:id/permissions/:requestId/answer`.
+@freezed
+sealed class AnswerChatPermissionRequest with _$AnswerChatPermissionRequest {
+  /// Creates an answer-chat-permission request.
+  const factory({required String optionId}) = _AnswerChatPermissionRequest;
+
+  /// Decodes an answer-chat-permission request; throws a [FormatException] on
+  /// a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$AnswerChatPermissionRequestFromJson);
+}
+
+/// Request body for `POST /api/v1/chats/:id/questions/:questionId/answer`.
+@freezed
+sealed class AnswerChatQuestionRequest with _$AnswerChatQuestionRequest {
+  /// Creates an answer-chat-question request.
+  const factory({required List<String> answers}) = _AnswerChatQuestionRequest;
+
+  /// Decodes an answer-chat-question request; throws a [FormatException] on a
+  /// bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$AnswerChatQuestionRequestFromJson);
 }

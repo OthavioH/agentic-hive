@@ -14,7 +14,9 @@ import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
 
-const String _askHumanNote =
+/// Note appended to the first prompt of ACP sessions instructing the agent to
+/// use `ask_human` on the `hive` MCP server instead of native question tools.
+const String acpAskHumanNote =
     '## Questions\n'
     'Do not use native question tools; to ask the human, call `ask_human` on '
     'the `hive` MCP server. Send every question of a round in one call as '
@@ -136,6 +138,7 @@ abstract base class AcpHarnessNode extends HarnessNode
   RegExp get authPattern;
 
   /// Matches messages that mean a rate limit or an exhausted quota.
+  @override
   RegExp get rateLimitPattern;
 
   /// Category of the config option that sets the reasoning level (ADR 0033),
@@ -426,7 +429,7 @@ abstract base class AcpHarnessNode extends HarnessNode
             client: client,
             process: process,
             workingDirectory: workingDirectory,
-            prompt: '$prompt\n\n$_askHumanNote',
+            prompt: '$prompt\n\n$acpAskHumanNote',
             mcpServers: <AcpStdioMcpServer>[
               if (mcpCommand != null)
                 AcpStdioMcpServer(

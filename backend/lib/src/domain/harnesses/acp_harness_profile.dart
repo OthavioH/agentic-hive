@@ -13,6 +13,9 @@ abstract interface class AcpHarnessProfile {
   /// Executable that speaks ACP over stdin and stdout.
   String get executable;
 
+  /// Pattern matching usage-limit / rate-limit errors for this harness.
+  RegExp get rateLimitPattern;
+
   /// Arguments that start [executable] in ACP mode.
   List<String> buildLaunchArguments({
     String? resultsDir,

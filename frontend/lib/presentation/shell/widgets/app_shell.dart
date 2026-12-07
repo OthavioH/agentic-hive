@@ -5,6 +5,7 @@ import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chats_rail_section.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/chat_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
@@ -254,6 +255,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     SizedBox(height: spacing.space2),
                     const UsageNotificationHost(),
                     const RunNotificationHost(),
+                    const ChatNotificationHost(),
                     SkillNoticeHost(location: widget.location),
                     Expanded(child: widget.child),
                   ],

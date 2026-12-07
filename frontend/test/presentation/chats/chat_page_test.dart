@@ -636,6 +636,180 @@ void main() {
       expect(find.text('Agent cleared'), findsOneWidget);
       expect(find.text('Session restored'), findsOneWidget);
     });
+
+    testWidgets('permission card renders details and calls repo on tap', (
+      tester,
+    ) async {
+      const permEvent = ChatEventPermissionRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        requestId: 'req-1',
+        toolTitle: 'Write main.dart',
+        toolKind: 'edit',
+        details: '{"path":"main.dart"}',
+        options: [
+          ChatPermissionOption(
+            optionId: 'opt-allow',
+            name: 'Allow once',
+            kind: 'allow_once',
+          ),
+          ChatPermissionOption(
+            optionId: 'opt-reject',
+            name: 'Reject once',
+            kind: 'reject_once',
+          ),
+        ],
+      );
+      final baseDetail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.waiting,
+            startedAt: now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: now,
+            text: 'Do work',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{
+          'c1': baseDetail.copyWith(pendingRequests: const [permEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      expect(
+        find.textContaining('"path":"main.dart"', findRichText: true),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Allow once'));
+      await tester.pumpAndSettle();
+      expect(repo.answerPermissionCalls, [
+        (id: 'c1', requestId: 'req-1', optionId: 'opt-allow'),
+      ]);
+    });
+
+    testWidgets(
+      'question card fills suggestion, disables blank submit, and submits '
+      'answers in order',
+      (tester) async {
+        const qEvent = ChatEventQuestionRequested(
+          chatId: 'c1',
+          turnId: 't1',
+          questionId: 'q-1',
+          questions: [
+            Question(question: 'Which target?', suggestions: ['Alpha', 'Beta']),
+            Question(question: 'Notes?'),
+          ],
+        );
+        final baseDetail = makeDetail(
+          turns: <ChatTurn>[
+            ChatTurn(
+              id: 't1',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.waiting,
+              startedAt: now,
+            ),
+          ],
+          blocks: <ChatBlock>[
+            ChatBlock.userMessage(
+              id: 'b1',
+              sequence: 1,
+              turnId: 't1',
+              createdAt: now,
+              text: 'Do work',
+            ),
+          ],
+        );
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[baseDetail.chat],
+          initialDetails: <String, ChatDetail>{
+            'c1': baseDetail.copyWith(pendingRequests: const [qEvent]),
+          },
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        final submitFinder = find.byKey(
+          const ValueKey<String>('chat_question_submit_q-1'),
+        );
+        await tester.ensureVisible(submitFinder);
+        final submitBtn = tester.widget<HiveButton>(submitFinder);
+        expect(submitBtn.onPressed, isNull);
+
+        await tester.ensureVisible(find.text('Beta'));
+        await tester.tap(find.text('Beta'));
+        await tester.pump();
+
+        final textAreas = find.byType(HiveTextArea);
+        await tester.ensureVisible(textAreas.at(1));
+        await tester.enterText(textAreas.at(1), 'Ship it');
+        await tester.pump();
+
+        await tester.ensureVisible(submitFinder);
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+        expect(repo.answerQuestionCalls, hasLength(1));
+        expect(repo.answerQuestionCalls.single.answers, ['Beta', 'Ship it']);
+      },
+    );
+
+    testWidgets(
+      'Full permissions switch stays enabled during a running turn and sends '
+      'UpdateChatSettingsRequest(fullPermissions: !old)',
+      (tester) async {
+        final baseDetail = makeDetail(
+          turns: <ChatTurn>[
+            ChatTurn(
+              id: 't1',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.running,
+              startedAt: now,
+            ),
+          ],
+          blocks: <ChatBlock>[
+            ChatBlock.userMessage(
+              id: 'b1',
+              sequence: 1,
+              turnId: 't1',
+              createdAt: now,
+              text: 'Running',
+            ),
+          ],
+        );
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[baseDetail.chat],
+          initialDetails: <String, ChatDetail>{'c1': baseDetail},
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        final switchFinder = find.byKey(
+          const Key('chat_header_full_permissions'),
+        );
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        expect(repo.updateSettingsCalls, hasLength(1));
+        expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
+      },
+    );
   });
 }
 

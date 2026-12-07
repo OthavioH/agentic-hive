@@ -10,8 +10,11 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_transcript_replay.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart'
+    as policy;
+import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_backend/src/version.dart';
@@ -29,6 +32,7 @@ final class ChatSessionManager {
     required List<AcpHarnessProfile> profiles,
     this._idleTimeout = const Duration(minutes: 30),
     this._cancelGrace = const Duration(seconds: 10),
+    this._hiveMcpServer,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -46,6 +50,7 @@ final class ChatSessionManager {
   final Map<HarnessId, AcpHarnessProfile> _profiles;
   final Duration _idleTimeout;
   final Duration _cancelGrace;
+  final AcpStdioMcpServer? Function(String chatId)? _hiveMcpServer;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -68,6 +73,129 @@ final class ChatSessionManager {
 
   /// Whether [chatId] currently has an active turn in flight.
   bool isTurnActive(String chatId) => _activeTurns.containsKey(chatId);
+
+  /// Updates the live full-permissions flag for [chatId], if a session is live.
+  void setFullPermissions(String chatId, bool value) {
+    _sessions[chatId]?.fullPermissions = value;
+  }
+
+  /// Returns all currently pending permission and question requests for
+  /// [chatId].
+  List<ChatEventPayload> pendingRequests(String chatId) {
+    final turn = _activeTurns[chatId];
+    if (turn == null) return const <ChatEventPayload>[];
+    return <ChatEventPayload>[
+      for (final entry in turn.permissions.values) entry.event,
+      for (final entry in turn.questions.values) entry.event,
+    ];
+  }
+
+  /// Answers a pending permission request [requestId] in [chatId] with
+  /// [optionId].
+  Result<void> answerPermission(
+    String chatId,
+    String requestId,
+    String optionId,
+  ) {
+    final turn = _activeTurns[chatId];
+    final pending = turn?.permissions[requestId];
+    if (pending == null) {
+      return FailureResult(
+        NotFoundFailure('Permission request "$requestId" is not pending.'),
+      );
+    }
+    final validOption = pending.event.options.any(
+      (o) => o.optionId == optionId,
+    );
+    if (!validOption) {
+      return FailureResult(
+        ValidationFailure(
+          'Option "$optionId" is not offered for permission request '
+          '"$requestId".',
+        ),
+      );
+    }
+    turn!.permissions.remove(requestId);
+    if (!pending.reply.isCompleted) {
+      pending.reply.complete(AcpPermissionRequest.selected(optionId));
+    }
+    _emit(
+      ChatEventPayload.permissionResolved(
+        chatId: chatId,
+        requestId: requestId,
+        optionId: optionId,
+      ),
+    );
+    return const Success<void>(null);
+  }
+
+  /// Asks the human [questions] inside the active turn of [chatId] and blocks
+  /// until answered or the turn ends.
+  Future<Result<String>> askHuman(String chatId, List<Question> questions) {
+    final turn = _activeTurns[chatId];
+    if (turn == null || turn.stopRequested) {
+      return Future<Result<String>>.value(
+        const FailureResult(
+          ConflictFailure('No turn is running in this chat.'),
+        ),
+      );
+    }
+    final questionId = _generateId();
+    final event = ChatEventQuestionRequested(
+      chatId: chatId,
+      turnId: turn.turn.id,
+      questionId: questionId,
+      questions: questions,
+    );
+    final completer = Completer<Result<String>>();
+    turn.questions[questionId] = (
+      event: event,
+      questions: questions,
+      answer: completer,
+    );
+    _emit(event);
+    return completer.future;
+  }
+
+  /// Answers a pending [questionId] in [chatId] with [answers].
+  Result<void> answerQuestion(
+    String chatId,
+    String questionId,
+    List<String> answers,
+  ) {
+    final turn = _activeTurns[chatId];
+    final pending = turn?.questions[questionId];
+    if (pending == null) {
+      return FailureResult(
+        NotFoundFailure('Question "$questionId" is not pending.'),
+      );
+    }
+    if (answers.length != pending.questions.length) {
+      return FailureResult(
+        ValidationFailure(
+          'Expected ${pending.questions.length} answer(s) '
+          '(got ${answers.length}).',
+        ),
+      );
+    }
+    if (!answers.any((a) => a.trim().isNotEmpty)) {
+      return const FailureResult(
+        ValidationFailure('At least one answer must be non-blank.'),
+      );
+    }
+    turn!.questions.remove(questionId);
+    if (!pending.answer.isCompleted) {
+      pending.answer.complete(
+        Success(
+          formatHumanAnswer(questions: pending.questions, answers: answers),
+        ),
+      );
+    }
+    _emit(
+      ChatEventPayload.questionResolved(chatId: chatId, questionId: questionId),
+    );
+    return const Success<void>(null);
+  }
 
   /// Ends any live ACP process for [chatId] without clearing viewer presence.
   Future<Result<void>> endSession(String chatId) async {
@@ -176,7 +304,7 @@ final class ChatSessionManager {
   Future<Result<ChatTurn>> send(
     Chat chat,
     String text, {
-    String? agentPrompt,
+    ResolvedAgent? agent,
     List<(ChatAttachment attachment, String path)> attachments = const [],
     List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
         const [],
@@ -213,9 +341,20 @@ final class ChatSessionManager {
         : priorBlocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) +
               1;
     final hasPriorTurns = priorBlocks.any((b) => b.turnId != null);
+    final tools = HarnessNode.resolveToolLists(
+      allowedTools: agent?.allowedTools ?? const <String>[],
+      deniedTools: agent?.deniedTools ?? const <String>[],
+    );
     final currentSession = _sessions[chat.id];
+    if (currentSession != null) {
+      currentSession
+        ..tools = tools
+        ..fullPermissions = chat.fullPermissions;
+    }
     final willStartFresh =
-        currentSession == null || currentSession.killing != null;
+        currentSession == null ||
+        currentSession.killing != null ||
+        (currentSession.bypass && !currentSession.fullPermissions);
     final restoreSeq = (willStartFresh && hasPriorTurns)
         ? nextBlockSeq++
         : null;
@@ -285,7 +424,8 @@ final class ChatSessionManager {
         profile: profile,
         activeTurn: activeTurn,
         text: text,
-        agentPrompt: agentPrompt,
+        agentPrompt: agent?.prompt,
+        tools: tools,
         attachments: attachments,
         priorBlocks: priorBlocks,
         restoreSeq: restoreSeq,
@@ -311,6 +451,7 @@ final class ChatSessionManager {
     if (session != null && sessionId != null) {
       session.client.cancel(sessionId);
     }
+    _resolvePending(chatId, activeTurn);
 
     try {
       final finished = await activeTurn.done.future.timeout(_cancelGrace);
@@ -399,6 +540,7 @@ final class ChatSessionManager {
     required _ActiveTurn activeTurn,
     required String text,
     required String? agentPrompt,
+    required ({List<String> allowed, List<String> denied}) tools,
     required List<(ChatAttachment attachment, String path)> attachments,
     required List<ChatBlock> priorBlocks,
     required int? restoreSeq,
@@ -408,6 +550,10 @@ final class ChatSessionManager {
       await session.killing;
       session = _sessions[chat.id];
     }
+    if (session != null && session.bypass && !session.fullPermissions) {
+      await _killAndDrop(chat.id, session);
+      session = null;
+    }
     var isFreshSession = false;
     var killSession = false;
     var status = ChatTurnStatus.completed;
@@ -416,7 +562,7 @@ final class ChatSessionManager {
     try {
       if (session == null) {
         isFreshSession = true;
-        session = await _spawnSession(chat, profile);
+        session = await _spawnSession(chat, profile, tools: tools);
         if (activeTurn.stopRequested) {
           status = ChatTurnStatus.cancelled;
           killSession = true;
@@ -437,6 +583,8 @@ final class ChatSessionManager {
           final additionalDirs = profile.buildAdditionalDirectories(
             attachmentsDir: _folders.attachmentsDir(chat.id),
           );
+          final mcpServers = _resolveMcpServers(chat.id);
+          session.hasHiveMcp = mcpServers.isNotEmpty;
           final storedId = (await _chats.getExternalSessionId(chat.id))
               .valueOrNull;
           var usedNew = false;
@@ -447,6 +595,7 @@ final class ChatSessionManager {
               reopened = await session.client.resumeSession(
                 sessionId: storedId,
                 cwd: chat.targetPath,
+                mcpServers: mcpServers,
                 additionalDirectories: additionalDirs,
               );
             } on AcpRpcError {
@@ -459,6 +608,7 @@ final class ChatSessionManager {
               reopened = await session.client.loadSession(
                 sessionId: storedId,
                 cwd: chat.targetPath,
+                mcpServers: mcpServers,
                 additionalDirectories: additionalDirs,
               );
             } on AcpRpcError {
@@ -473,6 +623,7 @@ final class ChatSessionManager {
             usedNew = true;
             reopened = await session.client.newSession(
               cwd: chat.targetPath,
+              mcpServers: mcpServers,
               additionalDirectories: additionalDirs,
             );
           }
@@ -489,12 +640,14 @@ final class ChatSessionManager {
               ),
             );
           }
+          final useBypass = session.fullPermissions;
+          session.bypass = useBypass;
           session.configOptions = await profile.configureSession(
             session.client,
             reopened,
             model: chat.model,
             effort: chat.effort,
-            fullPermissions: chat.fullPermissions,
+            fullPermissions: useBypass,
             warn: (message) => _log.warning(
               LogEvent(
                 'chat.session.warning',
@@ -539,9 +692,16 @@ final class ChatSessionManager {
         if (activeTurn.stopRequested) {
           status = ChatTurnStatus.cancelled;
         } else {
+          final freshAgentPrompt = isFreshSession
+              ? (session.hasHiveMcp
+                    ? (agentPrompt != null && agentPrompt.isNotEmpty
+                          ? '$agentPrompt\n\n$acpAskHumanNote'
+                          : acpAskHumanNote)
+                    : agentPrompt)
+              : null;
           final prompt = await _buildPrompt(
             text: text,
-            agentPrompt: isFreshSession ? agentPrompt : null,
+            agentPrompt: freshAgentPrompt,
             replay: replay,
             attachments: attachments,
             capabilities: session.capabilities,
@@ -612,6 +772,7 @@ final class ChatSessionManager {
     await Future<void>.delayed(Duration.zero);
 
     await activeTurn.enqueue(() async {
+      _resolvePending(chat.id, activeTurn);
       if (activeTurn.editedFilePaths.isNotEmpty) {
         final editedBlock = ChatBlockEditedFiles(
           id: _generateId(),
@@ -648,7 +809,17 @@ final class ChatSessionManager {
           },
         ),
       );
-      _emit(ChatEventPayload.turnFinished(chatId: chat.id, turn: finishedTurn));
+      final usageLimitReached =
+          status == ChatTurnStatus.failed &&
+          errorMessage != null &&
+          profile.rateLimitPattern.hasMatch(errorMessage);
+      _emit(
+        ChatEventPayload.turnFinished(
+          chatId: chat.id,
+          turn: finishedTurn,
+          usageLimitReached: usageLimitReached,
+        ),
+      );
       if (!activeTurn.done.isCompleted) {
         activeTurn.done.complete(finishedTurn);
       }
@@ -732,8 +903,9 @@ final class ChatSessionManager {
 
   Future<_LiveSession> _spawnSession(
     Chat chat,
-    AcpHarnessProfile profile,
-  ) async {
+    AcpHarnessProfile profile, {
+    required ({List<String> allowed, List<String> denied}) tools,
+  }) async {
     // Granted for every session: a live session cannot gain a folder when a
     // later turn first attaches files.
     final attDirResult = await _folders.createAttachmentsDir(chat.id);
@@ -761,15 +933,14 @@ final class ChatSessionManager {
       input: process.stdout,
       output: process.stdin,
       onAgentRequest: (request) => switch (request) {
-        // shortcut: non-auto permission requests are rejected; #506 adds cards.
         AcpPermissionRequest() =>
-          answerPermission(
+          policy.answerPermission(
                 request,
-                fullPermissions: chat.fullPermissions,
-                allowedTools: const [],
-                deniedTools: const [],
+                fullPermissions: live.fullPermissions,
+                allowedTools: live.tools.allowed,
+                deniedTools: live.tools.denied,
               ) ??
-              rejectPermission(request),
+              _requestPermission(chat.id, chat.harnessId, request),
         AcpQuestionRequest() => AcpQuestionRequest.declined(),
         AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
       },
@@ -779,7 +950,13 @@ final class ChatSessionManager {
     var stderrLength = 0;
 
     live =
-        _LiveSession(process: process, client: client, stderrDone: stderrDone)
+        _LiveSession(
+            process: process,
+            client: client,
+            stderrDone: stderrDone,
+            fullPermissions: chat.fullPermissions,
+            tools: tools,
+          )
           ..updatesSub = client.updates.listen((update) {
             if (live.discardUpdates) return;
             final activeTurn = _activeTurns[chat.id];
@@ -1013,6 +1190,97 @@ final class ChatSessionManager {
     return killed;
   }
 
+  List<AcpStdioMcpServer> _resolveMcpServers(String chatId) {
+    final factory = _hiveMcpServer;
+    if (factory == null) return const <AcpStdioMcpServer>[];
+    final server = factory(chatId);
+    if (server == null) {
+      _log.warning(
+        LogEvent(
+          'chat.session.warning',
+          fields: {
+            'chatId': chatId,
+            'message':
+                'Could not resolve hive-mcp; starting chat session without '
+                'Hive MCP tools.',
+          },
+        ),
+      );
+      return const <AcpStdioMcpServer>[];
+    }
+    return <AcpStdioMcpServer>[server];
+  }
+
+  Future<Map<String, Object?>> _requestPermission(
+    String chatId,
+    HarnessId harness,
+    AcpPermissionRequest request,
+  ) {
+    final activeTurn = _activeTurns[chatId];
+    if (activeTurn == null || activeTurn.stopRequested) {
+      return Future<Map<String, Object?>>.value(
+        AcpPermissionRequest.cancelled(),
+      );
+    }
+    final perm = policy.toPermissionRequest(request, harness: harness);
+    final requestId = _generateId();
+    final event = ChatEventPermissionRequested(
+      chatId: chatId,
+      turnId: activeTurn.turn.id,
+      requestId: requestId,
+      toolTitle: perm.toolTitle,
+      toolKind: perm.toolKind,
+      details: perm.details,
+      options: [
+        for (final o in perm.options)
+          ChatPermissionOption(optionId: o.id, name: o.label, kind: o.kind),
+      ],
+    );
+    final completer = Completer<Map<String, Object?>>();
+    activeTurn.permissions[requestId] = (event: event, reply: completer);
+    _emit(event);
+    return completer.future;
+  }
+
+  void _resolvePending(String chatId, _ActiveTurn activeTurn) {
+    if (activeTurn.permissions.isNotEmpty) {
+      final entries = activeTurn.permissions.entries.toList();
+      activeTurn.permissions.clear();
+      for (final entry in entries) {
+        if (!entry.value.reply.isCompleted) {
+          entry.value.reply.complete(AcpPermissionRequest.cancelled());
+        }
+        _emit(
+          ChatEventPayload.permissionResolved(
+            chatId: chatId,
+            requestId: entry.key,
+          ),
+        );
+      }
+    }
+    if (activeTurn.questions.isNotEmpty) {
+      final entries = activeTurn.questions.entries.toList();
+      activeTurn.questions.clear();
+      for (final entry in entries) {
+        if (!entry.value.answer.isCompleted) {
+          entry.value.answer.complete(
+            const FailureResult(
+              ConflictFailure(
+                'The chat turn ended before the question was answered.',
+              ),
+            ),
+          );
+        }
+        _emit(
+          ChatEventPayload.questionResolved(
+            chatId: chatId,
+            questionId: entry.key,
+          ),
+        );
+      }
+    }
+  }
+
   void _emit(ChatEventPayload payload) {
     if (!_events.isClosed) {
       _events.add(payload);
@@ -1027,11 +1295,21 @@ final class _SpawnFailed implements Exception {
 }
 
 final class _LiveSession {
-  new({required this.process, required this.client, required this.stderrDone});
+  new({
+    required this.process,
+    required this.client,
+    required this.stderrDone,
+    required this.fullPermissions,
+    required this.tools,
+  });
 
   final DuplexProcess process;
   final AcpClient client;
   final Completer<void> stderrDone;
+  bool fullPermissions;
+  bool bypass = false;
+  bool hasHiveMcp = false;
+  ({List<String> allowed, List<String> denied}) tools;
   StreamSubscription<AcpSessionUpdate>? updatesSub;
   StreamSubscription<String>? stderrSub;
   String? sessionId;
@@ -1059,6 +1337,23 @@ final class _ActiveTurn {
   final Set<String> editedFilePaths = <String>{};
   ChatBlock? openTextBlock;
   ChatBlockPlan? planBlock;
+  final Map<
+    String,
+    ({
+      ChatEventPermissionRequested event,
+      Completer<Map<String, Object?>> reply,
+    })
+  >
+  permissions = {};
+  final Map<
+    String,
+    ({
+      ChatEventQuestionRequested event,
+      List<Question> questions,
+      Completer<Result<String>> answer,
+    })
+  >
+  questions = {};
   bool stopRequested = false;
   Future<void> _queue = Future<void>.value();
 
