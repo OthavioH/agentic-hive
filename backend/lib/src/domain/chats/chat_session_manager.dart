@@ -366,6 +366,10 @@ final class ChatSessionManager {
       sequence: nextTurnSeq,
       status: ChatTurnStatus.running,
       startedAt: stamp,
+      harnessId: chat.harnessId,
+      model: chat.model,
+      effort: chat.effort,
+      agentId: chat.agentId,
     );
     final userMessage = ChatBlockUserMessage(
       id: _generateId(),

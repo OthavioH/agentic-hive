@@ -16,6 +16,86 @@ void main() {
     });
   });
 
+  group('ChatTurn settings', () {
+    test('round-trips all four settings through JSON', () {
+      final turn = ChatTurn(
+        id: 't-1',
+        chatId: 'chat-1',
+        sequence: 1,
+        status: ChatTurnStatus.completed,
+        startedAt: now,
+        harnessId: HarnessId.claudeCode,
+        model: 'sonnet',
+        effort: 'high',
+        agentId: 'agent-1',
+      );
+      final json = turn.toJson();
+      expect(json['harnessId'], 'claude_code');
+      expect(json['model'], 'sonnet');
+      expect(json['effort'], 'high');
+      expect(json['agentId'], 'agent-1');
+      expect(ChatTurn.fromJson(json), turn);
+    });
+
+    test('omits null settings keys when partially set and round-trips', () {
+      final turn = ChatTurn(
+        id: 't-2',
+        chatId: 'chat-1',
+        sequence: 2,
+        status: ChatTurnStatus.running,
+        startedAt: now,
+        harnessId: HarnessId.codex,
+        model: 'gpt-5',
+      );
+      final json = turn.toJson();
+      expect(json['harnessId'], 'codex');
+      expect(json['model'], 'gpt-5');
+      expect(json.containsKey('effort'), isFalse);
+      expect(json.containsKey('agentId'), isFalse);
+      expect(ChatTurn.fromJson(json), turn);
+    });
+
+    test(
+      'omits all four keys when null and decodes legacy or explicit null maps',
+      () {
+        final turn = ChatTurn(
+          id: 't-3',
+          chatId: 'chat-1',
+          sequence: 3,
+          status: ChatTurnStatus.completed,
+          startedAt: now,
+        );
+        final json = turn.toJson();
+        expect(json.containsKey('harnessId'), isFalse);
+        expect(json.containsKey('model'), isFalse);
+        expect(json.containsKey('effort'), isFalse);
+        expect(json.containsKey('agentId'), isFalse);
+
+        final legacy = ChatTurn.fromJson(<String, Object?>{
+          'id': 't-3',
+          'chatId': 'chat-1',
+          'sequence': 3,
+          'status': 'completed',
+          'startedAt': now.toIso8601String(),
+        });
+        expect(legacy, turn);
+
+        final explicitNulls = ChatTurn.fromJson(<String, Object?>{
+          'id': 't-3',
+          'chatId': 'chat-1',
+          'sequence': 3,
+          'status': 'completed',
+          'startedAt': now.toIso8601String(),
+          'harnessId': null,
+          'model': null,
+          'effort': null,
+          'agentId': null,
+        });
+        expect(explicitNulls, turn);
+      },
+    );
+  });
+
   group('ChatTargetKind & Chat', () {
     test('Chat round-trips through JSON with snake_case targetKind', () {
       final chat = Chat(
