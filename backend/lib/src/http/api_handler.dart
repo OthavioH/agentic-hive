@@ -115,7 +115,12 @@ Handler buildApiHandler({
     router.mount('/api/v1/workspaces', workspacesHandler.call);
   }
   if (chatsHandler != null) {
-    router.mount('/api/v1/chats', chatsHandler.call);
+    router
+      ..mount('/api/v1/chats', chatsHandler.call)
+      ..post(
+        '/api/v1/internal/chats/<chatId>/ask-human',
+        chatsHandler.askHuman,
+      );
   }
   if (runsHandler != null) {
     router.mount('/api/v1/runs', runsHandler.call);

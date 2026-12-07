@@ -38,6 +38,22 @@ abstract interface class ChatsRemoteDataSource {
   /// Retries the latest failed turn (`POST /api/v1/chats/:id/retry`).
   Future<Result<ChatTurn>> retryTurn(String id);
 
+  /// Answers a pending permission request
+  /// (`POST /api/v1/chats/:id/permissions/:requestId/answer`).
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    AnswerChatPermissionRequest request,
+  );
+
+  /// Answers a pending question
+  /// (`POST /api/v1/chats/:id/questions/:questionId/answer`).
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    AnswerChatQuestionRequest request,
+  );
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -156,6 +172,38 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
       '$_basePath/$encodedId/retry',
     );
     return _decode(result, ChatTurn.fromJson);
+  }
+
+  @override
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    AnswerChatPermissionRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedRequestId = Uri.encodeComponent(requestId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/permissions/$encodedRequestId/answer',
+      body: request.toJson(),
+    );
+    return result.map((_) {});
+  }
+
+  @override
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    AnswerChatQuestionRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedQuestionId = Uri.encodeComponent(questionId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/questions/$encodedQuestionId/answer',
+      body: request.toJson(),
+    );
+    return result.map((_) {});
   }
 
   @override

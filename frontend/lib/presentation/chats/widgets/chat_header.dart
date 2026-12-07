@@ -54,7 +54,7 @@ class ChatHeader extends StatelessWidget {
         key: const Key('chat_header_full_permissions'),
         value: chat.fullPermissions,
         label: l10n.chatFullPermissions,
-        onChanged: locked ? null : onFullPermissionsChanged,
+        onChanged: chat.folderMissing ? null : onFullPermissionsChanged,
       ),
       SizedBox(width: spacing.space1),
       HiveIconButton(

@@ -198,6 +198,11 @@ class _ActiveChatBody extends ConsumerWidget {
                   detail: state.detail,
                   pendingPermissions: state.pendingPermissions,
                   pendingQuestions: state.pendingQuestions,
+                  answeringIds: state.answeringIds,
+                  onAnswerPermission: (requestId, optionId) =>
+                      unawaited(notifier.answerPermission(requestId, optionId)),
+                  onAnswerQuestion: (questionId, answers) =>
+                      unawaited(notifier.answerQuestion(questionId, answers)),
                   isRetrying: state.isSending,
                   onRetry: () => unawaited(notifier.retry()),
                 ),

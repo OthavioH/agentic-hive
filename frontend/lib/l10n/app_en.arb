@@ -4712,6 +4712,15 @@
   "@permissionRequestedNotificationTitle": {
     "description": "Title of a desktop notification when a workflow run pauses for a harness permission request."
   },
+  "chatUsageLimitNotificationTitle": "{harness} usage limit reached",
+  "@chatUsageLimitNotificationTitle": {
+    "description": "Title of a desktop notification when a chat turn fails due to a harness usage limit.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
   "pauseNotificationBody": "{workflowName} — {detail}",
   "@pauseNotificationBody": {
     "description": "Body of a desktop notification for a paused run, combining workflow name and pause detail.",

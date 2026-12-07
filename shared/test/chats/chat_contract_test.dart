@@ -195,12 +195,18 @@ void main() {
             markdown: 'done',
           ),
         ),
-        ChatEventPayload.turnFinished(chatId: 'chat-1', turn: finishedTurn),
+        ChatEventPayload.turnFinished(
+          chatId: 'chat-1',
+          turn: finishedTurn,
+          usageLimitReached: true,
+        ),
         const ChatEventPayload.permissionRequested(
           chatId: 'chat-1',
           turnId: 't-1',
           requestId: 'req-1',
           toolTitle: 'Run shell',
+          toolKind: 'execute',
+          details: 'echo hi',
           options: [
             ChatPermissionOption(
               optionId: 'opt-1',
@@ -233,6 +239,48 @@ void main() {
         expect(ChatEventPayload.fromJson(json), event);
       }
     });
+
+    test(
+      'defaults new permissionRequested and turnFinished fields when absent',
+      () {
+        final legacyPermission = ChatEventPayload.fromJson(<String, Object?>{
+          'type': 'permissionRequested',
+          'chatId': 'chat-1',
+          'turnId': 't-1',
+          'requestId': 'req-1',
+          'toolTitle': 'Run shell',
+          'options': const [
+            {'optionId': 'opt-1', 'name': 'Allow', 'kind': 'allow_once'},
+          ],
+        });
+        expect(
+          legacyPermission,
+          isA<ChatEventPermissionRequested>()
+              .having((e) => e.toolKind, 'toolKind', 'other')
+              .having((e) => e.details, 'details', isNull),
+        );
+
+        final legacyFinished = ChatEventPayload.fromJson(<String, Object?>{
+          'type': 'turnFinished',
+          'chatId': 'chat-1',
+          'turn': ChatTurn(
+            id: 't-1',
+            chatId: 'chat-1',
+            sequence: 1,
+            status: ChatTurnStatus.failed,
+            startedAt: now,
+          ).toJson(),
+        });
+        expect(
+          legacyFinished,
+          isA<ChatEventTurnFinished>().having(
+            (e) => e.usageLimitReached,
+            'usageLimitReached',
+            isFalse,
+          ),
+        );
+      },
+    );
 
     test('throws FormatException on unknown type', () {
       expect(
@@ -367,6 +415,45 @@ void main() {
       expect(
         legacyBlockUpserted,
         ChatEventPayload.blockUpserted(chatId: 'chat-1', block: block),
+      );
+
+      const permAnswer = AnswerChatPermissionRequest(optionId: 'opt-1');
+      expect(
+        AnswerChatPermissionRequest.fromJson(permAnswer.toJson()),
+        permAnswer,
+      );
+
+      const qAnswer = AnswerChatQuestionRequest(answers: ['Yes', 'No']);
+      expect(AnswerChatQuestionRequest.fromJson(qAnswer.toJson()), qAnswer);
+
+      final legacyDetail = ChatDetail.fromJson(<String, Object?>{
+        'chat': chat.toJson(),
+        'turns': [turn.toJson()],
+        'blocks': [block.toJson()],
+        'attachments': [att.toJson()],
+      });
+      expect(legacyDetail.pendingRequests, isEmpty);
+
+      const pendingEvent = ChatEventPayload.permissionRequested(
+        chatId: 'chat-1',
+        turnId: 't-1',
+        requestId: 'req-1',
+        toolTitle: 'Edit file',
+        toolKind: 'edit',
+        options: [
+          ChatPermissionOption(
+            optionId: 'opt-1',
+            name: 'Allow once',
+            kind: 'allow_once',
+          ),
+        ],
+      );
+      final detailWithPending = detail.copyWith(
+        pendingRequests: [pendingEvent],
+      );
+      expect(
+        ChatDetail.fromJson(detailWithPending.toJson()),
+        detailWithPending,
       );
     });
 

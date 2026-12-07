@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
 import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
@@ -507,6 +508,22 @@ Future<void> registerDependencies(
       () => ChatSessionManager(
         chats: di<ChatRepository>(),
         folders: di<ChatFolderStore>(),
+        hiveMcpServer: (chatId) {
+          final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
+          if (cmd == null) return null;
+          return AcpStdioMcpServer(
+            name: 'hive',
+            command: cmd.executable,
+            args: cmd.chatArgumentsFor(
+              socketPath: config.socketPath,
+              chatId: chatId,
+            ),
+            env: <String, String>{
+              'HIVE_SOCKET_PATH': config.socketPath,
+              'HIVE_CHAT_ID': chatId,
+            },
+          );
+        },
         profiles: [
           AntigravityNode(
             processLauncher: di<DuplexProcessLauncher>(),

@@ -785,6 +785,193 @@ void main() {
       );
       await _capture(tester, 'g10_attachment_only_history_${vp.label}');
     });
+
+    testWidgets('g11_permission_cards_${vp.label}', (tester) async {
+      const permNoDetails = ChatEventPermissionRequested(
+        chatId: 'c11',
+        turnId: 't11',
+        requestId: 'req-1',
+        toolTitle: 'Read README.md',
+        toolKind: 'read',
+        options: [
+          ChatPermissionOption(
+            optionId: 'opt-allow',
+            name: 'Allow once',
+            kind: 'allow_once',
+          ),
+          ChatPermissionOption(
+            optionId: 'opt-reject',
+            name: 'Reject once',
+            kind: 'reject_once',
+          ),
+        ],
+      );
+      const permLongJson = ChatEventPermissionRequested(
+        chatId: 'c11',
+        turnId: 't11',
+        requestId: 'req-2',
+        toolTitle: 'Write lib/main.dart',
+        toolKind: 'edit',
+        details: '{\n  "path": "lib/main.dart",\n  "content": "void main() => runApp(const App());",\n  "lineCount": 42\n}',
+        options: [
+          ChatPermissionOption(
+            optionId: 'opt-allow',
+            name: 'Allow once',
+            kind: 'allow_once',
+          ),
+          ChatPermissionOption(
+            optionId: 'opt-reject',
+            name: 'Reject once',
+            kind: 'reject_once',
+          ),
+        ],
+      );
+      final g11Chat = Chat(
+        id: 'c11',
+        title: 'Permissions',
+        targetKind: ChatTargetKind.scratch,
+        targetPath: '/tmp/c11',
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+        latestTurnStatus: ChatTurnStatus.waiting,
+        createdAt: _now,
+        updatedAt: _now,
+        lastUsedAt: _now,
+      );
+      final g11Repo = FakeChatRepository(
+        initialChats: <Chat>[g11Chat],
+        initialDetails: <String, ChatDetail>{
+          'c11': ChatDetail(
+            chat: g11Chat,
+            turns: <ChatTurn>[
+              ChatTurn(
+                id: 't11',
+                chatId: 'c11',
+                sequence: 1,
+                status: ChatTurnStatus.waiting,
+                startedAt: _now,
+              ),
+            ],
+            blocks: <ChatBlock>[
+              ChatBlock.userMessage(
+                id: 'b11-1',
+                sequence: 1,
+                turnId: 't11',
+                createdAt: _now,
+                text: 'Please edit',
+              ),
+            ],
+            attachments: const [],
+            pendingRequests: const [permNoDetails, permLongJson],
+          ),
+        },
+      );
+      addTearDown(g11Repo.dispose);
+
+      await mountWidget(
+        tester,
+        chatRepo: g11Repo,
+        size: vp.size,
+        textScale: vp.textScale,
+        theme: theme,
+        child: const ChatPage(chatId: 'c11'),
+      );
+      await _capture(tester, 'g11_permission_cards_${vp.label}');
+
+      g11Repo.answerPermissionCompleter = Completer<Result<void>>();
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('chat_permission_option_req-2_opt-allow'),
+        ),
+      );
+      await tester.pump();
+      await _capture(tester, 'g12_permission_answering_${vp.label}');
+
+      g11Repo.answerPermissionCompleter!.complete(
+        const FailureResult<void>(ConflictFailure('Answer failed')),
+      );
+      await tester.pumpAndSettle();
+      await _capture(tester, 'g13_permission_error_${vp.label}');
+    });
+
+    testWidgets('g14_question_cards_${vp.label}', (tester) async {
+      const qSingle = ChatEventQuestionRequested(
+        chatId: 'c12',
+        turnId: 't12',
+        questionId: 'q-1',
+        questions: [
+          Question(
+            question: 'Which environment?',
+            suggestions: ['Staging', 'Production'],
+          ),
+        ],
+      );
+      final g12Chat = Chat(
+        id: 'c12',
+        title: 'Questions',
+        targetKind: ChatTargetKind.scratch,
+        targetPath: '/tmp/c12',
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: true,
+        latestTurnStatus: ChatTurnStatus.waiting,
+        createdAt: _now,
+        updatedAt: _now,
+        lastUsedAt: _now,
+      );
+      final g12Repo = FakeChatRepository(
+        initialChats: <Chat>[g12Chat],
+        initialDetails: <String, ChatDetail>{
+          'c12': ChatDetail(
+            chat: g12Chat,
+            turns: <ChatTurn>[
+              ChatTurn(
+                id: 't12',
+                chatId: 'c12',
+                sequence: 1,
+                status: ChatTurnStatus.waiting,
+                startedAt: _now,
+              ),
+            ],
+            blocks: <ChatBlock>[
+              ChatBlock.userMessage(
+                id: 'b12-1',
+                sequence: 1,
+                turnId: 't12',
+                createdAt: _now,
+                text: 'Please ask',
+              ),
+            ],
+            attachments: const [],
+            pendingRequests: const [qSingle],
+          ),
+        },
+      );
+      addTearDown(g12Repo.dispose);
+
+      await mountWidget(
+        tester,
+        chatRepo: g12Repo,
+        size: vp.size,
+        textScale: vp.textScale,
+        theme: theme,
+        child: const ChatPage(chatId: 'c12'),
+      );
+      await _capture(tester, 'g14_question_card_${vp.label}');
+
+      g12Repo.answerQuestionCompleter = Completer<Result<void>>();
+      await tester.ensureVisible(find.text('Staging'));
+      await tester.tap(find.text('Staging'), warnIfMissed: false);
+      await tester.pump();
+      final submitBtnFinder = find.byKey(
+        const ValueKey<String>('chat_question_submit_q-1'),
+      );
+      await tester.ensureVisible(submitBtnFinder);
+      await tester.tap(submitBtnFinder, warnIfMissed: false);
+      await tester.pump();
+      await _capture(tester, 'g15_question_submitting_${vp.label}');
+      g12Repo.answerQuestionCompleter!.complete(const Success<void>(null));
+      await tester.pumpAndSettle();
+    });
   }
 }
 

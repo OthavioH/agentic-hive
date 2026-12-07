@@ -24,8 +24,8 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
          instructions:
              'Manage Agentic Hive workflows only through these tools, never by '
              'editing workspace workflow files. Workflow tools take an '
-             'optional workspace (id, root path or "global"); report_result '
-             'and ask_human work only inside a run.',
+             'optional workspace (id, root path or "global"); ask_human works '
+             'in runs and chats, and report_result works only inside a run.',
        );
 
   /// Unix-socket client forwarding tool calls to the local backend, or `null`

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
@@ -63,6 +64,7 @@ void main() {
     RedirectingDuplexLauncher launcher, {
     Duration idleTimeout = const Duration(minutes: 30),
     Duration cancelGrace = const Duration(seconds: 10),
+    AcpStdioMcpServer? Function(String chatId)? hiveMcpServer,
   }) => ChatSessionManager(
     chats: chatRepo,
     folders: folderStore,
@@ -80,6 +82,7 @@ void main() {
     ],
     idleTimeout: idleTimeout,
     cancelGrace: cancelGrace,
+    hiveMcpServer: hiveMcpServer,
     generateId: () => 'id-${++nextId}',
     now: () => now,
   );
@@ -125,7 +128,11 @@ void main() {
     );
   }
 
-  Future<Chat> insertChat({String? workspaceId, Directory? targetDir}) async {
+  Future<Chat> insertChat({
+    String? workspaceId,
+    Directory? targetDir,
+    bool fullPermissions = false,
+  }) async {
     final target =
         targetDir?.path ??
         (await folderStore.createScratch('c-1')).valueOrNull!;
@@ -138,7 +145,7 @@ void main() {
           : ChatTargetKind.primaryCheckout,
       targetPath: target,
       harnessId: HarnessId.claudeCode,
-      fullPermissions: false,
+      fullPermissions: fullPermissions,
       createdAt: now,
       updatedAt: now,
       lastUsedAt: now,
@@ -1640,6 +1647,489 @@ void main() {
     );
 
     await mgr.end(chat.id);
+  });
+
+  group('permissions and ask_human', () {
+    Map<String, Object?> permRequest({
+      String title = 'Edit file',
+      String kind = 'edit',
+      Map<String, Object?>? rawInput,
+    }) => <String, Object?>{
+      'method': 'session/request_permission',
+      'params': <String, Object?>{
+        'sessionId': 'sess-1',
+        'toolCall': <String, Object?>{
+          'title': title,
+          'kind': kind,
+          'rawInput': ?rawInput,
+        },
+        'options': const [
+          {
+            'optionId': 'opt-allow-once',
+            'name': 'Allow once',
+            'kind': 'allow_once',
+          },
+          {
+            'optionId': 'opt-reject-once',
+            'name': 'Reject once',
+            'kind': 'reject_once',
+          },
+        ],
+      },
+    };
+
+    List<Map<String, Object?>> readReplies(String cwd) {
+      final file = File(p.join(cwd, 'replies.jsonl'));
+      if (!file.existsSync()) return const [];
+      return [
+        for (final line in file.readAsLinesSync())
+          if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
+      ];
+    }
+
+    test('1: full off unknown tool emits permissionRequested and '
+        'answerPermission completes it', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'request': permRequest(
+                title: 'Write main.dart',
+                rawInput: const {'path': 'main.dart'},
+              ),
+            },
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Done'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventPermissionRequested>();
+      final resolved = Completer<ChatEventPermissionResolved>();
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        switch (event) {
+          case ChatEventPermissionRequested():
+            if (!requested.isCompleted) requested.complete(event);
+          case ChatEventPermissionResolved():
+            if (!resolved.isCompleted) resolved.complete(event);
+          case ChatEventTurnFinished():
+            if (!finished.isCompleted) finished.complete(event);
+          default:
+            break;
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Edit please');
+      final reqEvent = await requested.future;
+      expect(reqEvent.toolTitle, 'Write main.dart');
+      expect(reqEvent.toolKind, 'edit');
+      expect(reqEvent.details, contains('main.dart'));
+      expect(reqEvent.options.map((o) => o.name), [
+        'Allow once',
+        'Reject once',
+      ]);
+      expect(mgr.pendingRequests(chat.id), [reqEvent]);
+
+      final ans = mgr.answerPermission(
+        chat.id,
+        reqEvent.requestId,
+        'opt-allow-once',
+      );
+      expect(ans.isSuccess, isTrue);
+
+      final resEvent = await resolved.future;
+      expect(resEvent.requestId, reqEvent.requestId);
+      expect(resEvent.optionId, 'opt-allow-once');
+
+      final finEvent = await finished.future;
+      expect(finEvent.turn.status, ChatTurnStatus.completed);
+
+      final replies = readReplies(chat.targetPath);
+      expect(replies, hasLength(1));
+      expect(replies.first['result'], {
+        'outcome': {'outcome': 'selected', 'optionId': 'opt-allow-once'},
+      });
+
+      await mgr.end(chat.id);
+    });
+
+    test('2: agent deniedTools rejects and allowedTools allows without '
+        'emitting event', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {'request': permRequest(title: 'bash', kind: 'execute')},
+            {'request': permRequest(title: 'Read', kind: 'read')},
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final permEvents = <ChatEventPayload>[];
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventPermissionRequested) {
+          permEvents.add(event);
+        } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+          finished.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(
+        chat,
+        'Run tools',
+        agent: const ResolvedAgent(
+          prompt: 'Agent',
+          allowedTools: ['Read'],
+          deniedTools: ['bash'],
+        ),
+      );
+      await finished.future;
+
+      expect(permEvents, isEmpty);
+      final replies = readReplies(chat.targetPath);
+      expect(replies, hasLength(2));
+      expect(replies[0]['result'], {
+        'outcome': {'outcome': 'selected', 'optionId': 'opt-reject-once'},
+      });
+      expect(replies[1]['result'], {
+        'outcome': {'outcome': 'selected', 'optionId': 'opt-allow-once'},
+      });
+
+      await mgr.end(chat.id);
+    });
+
+    test(
+      '3: setFullPermissions(true) during a turn auto-allows the next request',
+      () async {
+        final chat = await insertChat();
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              {'request': permRequest(title: 'First tool')},
+              {'request': permRequest(title: 'Second tool')},
+              {
+                'respond': {'stopReason': 'end_turn'},
+              },
+            ],
+          }),
+        );
+        final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+        final permEvents = <ChatEventPermissionRequested>[];
+        final firstReq = Completer<ChatEventPermissionRequested>();
+        final finished = Completer<ChatEventTurnFinished>();
+        final sub = mgr.events.listen((event) {
+          if (event is ChatEventPermissionRequested) {
+            permEvents.add(event);
+            if (!firstReq.isCompleted) firstReq.complete(event);
+          } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+            finished.complete(event);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        await mgr.send(chat, 'Two tools');
+        final req1 = await firstReq.future;
+        mgr.setFullPermissions(chat.id, true);
+        expect(
+          mgr
+              .answerPermission(chat.id, req1.requestId, 'opt-allow-once')
+              .isSuccess,
+          isTrue,
+        );
+
+        await finished.future;
+        expect(permEvents, hasLength(1));
+        final replies = readReplies(chat.targetPath);
+        expect(replies, hasLength(2));
+        expect(replies[1]['result'], {
+          'outcome': {'outcome': 'selected', 'optionId': 'opt-allow-once'},
+        });
+
+        await mgr.end(chat.id);
+      },
+    );
+
+    test('4: stop while permission pending sends cancelled and finishes within '
+        'grace period', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'requests': [permRequest(title: 'Slow tool')],
+            },
+            {
+              'respond': {'stopReason': 'cancelled'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventPermissionRequested>();
+      final resolved = Completer<ChatEventPermissionResolved>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventPermissionRequested && !requested.isCompleted) {
+          requested.complete(event);
+        } else if (event is ChatEventPermissionResolved &&
+            !resolved.isCompleted) {
+          resolved.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Wait for perm');
+      await requested.future;
+
+      final sw = Stopwatch()..start();
+      final stopped = await mgr.stop(chat.id);
+      sw.stop();
+
+      expect(stopped.valueOrNull?.status, ChatTurnStatus.cancelled);
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+      final resEvent = await resolved.future;
+      expect(resEvent.optionId, isNull);
+      final replies = readReplies(chat.targetPath);
+      expect(replies, hasLength(1));
+      expect(replies.first['result'], {
+        'outcome': {'outcome': 'cancelled'},
+      });
+
+      await mgr.end(chat.id);
+    });
+
+    test(
+      '5: askHuman round-trip, no-turn conflict, and stop cancellation',
+      () async {
+        final chat = await insertChat();
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              {'hangUntilCancel': true},
+            ],
+          }),
+        );
+        final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+        final noTurn = await mgr.askHuman(chat.id, const [
+          Question(question: 'No turn?'),
+        ]);
+        expect(noTurn.failureOrNull, isA<ConflictFailure>());
+
+        final qRequested = Completer<ChatEventQuestionRequested>();
+        final qResolved = Completer<ChatEventQuestionResolved>();
+        final sub = mgr.events.listen((event) {
+          if (event is ChatEventQuestionRequested && !qRequested.isCompleted) {
+            qRequested.complete(event);
+          } else if (event is ChatEventQuestionResolved &&
+              !qResolved.isCompleted) {
+            qResolved.complete(event);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        await mgr.send(chat, 'Ask me');
+        final askFuture = mgr.askHuman(chat.id, const [
+          Question(question: 'Color?', suggestions: ['Red', 'Blue']),
+        ]);
+        final qEvent = await qRequested.future;
+        expect(mgr.pendingRequests(chat.id), [qEvent]);
+
+        final ansRes = mgr.answerQuestion(chat.id, qEvent.questionId, ['Blue']);
+        expect(ansRes.isSuccess, isTrue);
+        final askResult = await askFuture;
+        expect(askResult.valueOrNull, contains('Blue'));
+        await qResolved.future;
+
+        // Now ask again and stop the turn mid-question.
+        final qRequested2 = Completer<ChatEventQuestionRequested>();
+        final sub2 = mgr.events.listen((event) {
+          if (event is ChatEventQuestionRequested && !qRequested2.isCompleted) {
+            qRequested2.complete(event);
+          }
+        });
+        addTearDown(sub2.cancel);
+        final askFuture2 = mgr.askHuman(chat.id, const [
+          Question(question: 'Second?'),
+        ]);
+        await qRequested2.future;
+        await mgr.stop(chat.id);
+        final stoppedAsk = await askFuture2;
+        expect(stoppedAsk.failureOrNull, isA<ConflictFailure>());
+
+        await mgr.end(chat.id);
+      },
+    );
+
+    test(
+      '6: session_new receives hive mcpServer with HIVE_CHAT_ID and --chat-id',
+      () async {
+        final chat = await insertChat();
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': <Object?>[
+              {
+                'respond': {'stopReason': 'end_turn'},
+              },
+            ],
+          }),
+        );
+        final mgr = makeManager(
+          launcher,
+          hiveMcpServer: (chatId) => AcpStdioMcpServer(
+            name: 'hive',
+            command: 'dart',
+            args: [
+              'run',
+              'bin/hive_mcp.dart',
+              '--socket',
+              '/tmp/s.sock',
+              '--chat-id',
+              chatId,
+            ],
+            env: {'HIVE_SOCKET_PATH': '/tmp/s.sock', 'HIVE_CHAT_ID': chatId},
+          ),
+        )..viewed(chat.id, 'v-1');
+
+        final finished = Completer<ChatEventTurnFinished>();
+        final sub = mgr.events.listen((event) {
+          if (event is ChatEventTurnFinished && !finished.isCompleted) {
+            finished.complete(event);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        await mgr.send(chat, 'Hello');
+        await finished.future;
+
+        final sessionNew = jsonDecode(
+          File(p.join(chat.targetPath, 'session_new.json')).readAsStringSync(),
+        ) as Map<String, Object?>;
+        final servers = sessionNew['mcpServers']! as List<Object?>;
+        expect(servers, hasLength(1));
+        final hive = servers.first! as Map<String, Object?>;
+        expect(hive['name'], 'hive');
+        expect(hive['args'], containsAll(['--chat-id', chat.id]));
+        final envList = hive['env']! as List<Object?>;
+        expect(
+          envList,
+          containsAll([
+            {'name': 'HIVE_CHAT_ID', 'value': chat.id},
+          ]),
+        );
+        expect(
+          envList.where((e) => (e! as Map)['name'] == 'HIVE_RUN_ID'),
+          isEmpty,
+        );
+
+        await mgr.end(chat.id);
+      },
+    );
+
+    test(
+      '7: bypass session respawns when fullPermissions is turned off',
+      () async {
+        final chat = await insertChat(fullPermissions: true);
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'turns': [
+              <Object?>[
+                {
+                  'respond': {'stopReason': 'end_turn'},
+                },
+              ],
+              <Object?>[
+                {
+                  'respond': {'stopReason': 'end_turn'},
+                },
+              ],
+            ],
+          }),
+        );
+        final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+        var finishedCount = 0;
+        final turn1Done = Completer<void>();
+        final turn2Done = Completer<void>();
+        final sub = mgr.events.listen((event) {
+          if (event is ChatEventTurnFinished) {
+            finishedCount++;
+            if (finishedCount == 1 && !turn1Done.isCompleted) {
+              turn1Done.complete();
+            } else if (finishedCount == 2 && !turn2Done.isCompleted) {
+              turn2Done.complete();
+            }
+          }
+        });
+        addTearDown(sub.cancel);
+
+        await mgr.send(chat, 'Turn 1');
+        await turn1Done.future;
+        final pid1 = File(p.join(chat.targetPath, 'agent.pid'))
+            .readAsStringSync()
+            .trim();
+
+        mgr.setFullPermissions(chat.id, false);
+        await mgr.send(chat.copyWith(fullPermissions: false), 'Turn 2');
+        await turn2Done.future;
+        final pid2 = File(p.join(chat.targetPath, 'agent.pid'))
+            .readAsStringSync()
+            .trim();
+
+        expect(pid2, isNot(pid1));
+        await mgr.end(chat.id);
+      },
+    );
+
+    test(
+      '8: failed turn matching rateLimitPattern sets usageLimitReached true',
+      () async {
+        final chat = await insertChat();
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              {
+                'errorResponse': {'code': -32000, 'message': 'hit rate limit'},
+              },
+            ],
+          }),
+        );
+        final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+        final finished = Completer<ChatEventTurnFinished>();
+        final sub = mgr.events.listen((event) {
+          if (event is ChatEventTurnFinished && !finished.isCompleted) {
+            finished.complete(event);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        await mgr.send(chat, 'Fail with rate limit');
+        final fin = await finished.future;
+        expect(fin.turn.status, ChatTurnStatus.failed);
+        expect(fin.usageLimitReached, isTrue);
+
+        await mgr.end(chat.id);
+      },
+    );
   });
 }
 

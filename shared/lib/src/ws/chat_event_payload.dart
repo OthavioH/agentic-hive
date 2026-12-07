@@ -55,8 +55,11 @@ sealed class ChatEventPayload with _$ChatEventPayload {
   }) = ChatEventBlockUpserted;
 
   /// A turn has finished.
-  const factory turnFinished({required String chatId, required ChatTurn turn}) =
-      ChatEventTurnFinished;
+  const factory turnFinished({
+    required String chatId,
+    required ChatTurn turn,
+    @Default(false) bool usageLimitReached,
+  }) = ChatEventTurnFinished;
 
   /// The harness requested permission for a tool call.
   const factory permissionRequested({
@@ -65,6 +68,8 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String requestId,
     required String toolTitle,
     required List<ChatPermissionOption> options,
+    @Default('other') String toolKind,
+    String? details,
   }) = ChatEventPermissionRequested;
 
   /// A pending permission request was resolved.

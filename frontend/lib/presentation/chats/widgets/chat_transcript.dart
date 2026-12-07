@@ -15,6 +15,9 @@ class ChatTranscript extends StatefulWidget {
     required this.pendingPermissions,
     required this.pendingQuestions,
     required this.onRetry,
+    this.answeringIds = const <String>{},
+    this.onAnswerPermission,
+    this.onAnswerQuestion,
     this.isRetrying = false,
     this.controller,
     super.key,
@@ -28,6 +31,16 @@ class ChatTranscript extends StatefulWidget {
 
   /// Pending human questions keyed by `questionId`.
   final Map<String, ChatEventQuestionRequested> pendingQuestions;
+
+  /// Request/question IDs currently submitting an answer.
+  final Set<String> answeringIds;
+
+  /// Called when the user selects an option on a pending permission card.
+  final void Function(String requestId, String optionId)? onAnswerPermission;
+
+  /// Called when the user submits answers on a pending question card.
+  final void Function(String questionId, List<String> answers)?
+  onAnswerQuestion;
 
   /// Called when the user clicks Retry on the latest failed turn.
   final VoidCallback onRetry;
@@ -173,7 +186,14 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         mapped.add(
           HiveTranscriptSlot(
             id: 'slot_perm_${perm.requestId}',
-            child: ChatPermissionCard(event: perm),
+            child: ChatPermissionCard(
+              event: perm,
+              busy: widget.answeringIds.contains(perm.requestId),
+              onSelected: widget.onAnswerPermission == null
+                  ? null
+                  : (optionId) =>
+                        widget.onAnswerPermission!(perm.requestId, optionId),
+            ),
           ),
         );
       }
@@ -183,7 +203,14 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         mapped.add(
           HiveTranscriptSlot(
             id: 'slot_question_${question.questionId}',
-            child: ChatQuestionCard(event: question),
+            child: ChatQuestionCard(
+              event: question,
+              busy: widget.answeringIds.contains(question.questionId),
+              onSubmit: widget.onAnswerQuestion == null
+                  ? null
+                  : (answers) =>
+                        widget.onAnswerQuestion!(question.questionId, answers),
+            ),
           ),
         );
       }

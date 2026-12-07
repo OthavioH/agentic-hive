@@ -24,6 +24,8 @@ final class ChatsHandler {
       ..post('/<id>/messages', _sendMessage)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/retry', _retry)
+      ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
+      ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
       ..get('/<id>/attachments/<attachmentId>', _attachment)
       ..delete('/<id>', _delete);
   }
@@ -105,6 +107,55 @@ final class ChatsHandler {
 
   Future<Response> _retry(Request request, String id) async =>
       _mapResult(request, await _service.retry(id), 202);
+
+  Future<Response> _answerPermission(
+    Request request,
+    String id,
+    String requestId,
+  ) async {
+    final parsed = await _readBody(
+      request,
+      AnswerChatPermissionRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    final result = await _service.answerPermission(
+      id,
+      requestId,
+      parsed.value!,
+    );
+    return switch (result) {
+      Success<void>() => jsonResponse(200, {'resolved': true}),
+      FailureResult<void>(:final failure) => failureResponse(request, failure),
+    };
+  }
+
+  Future<Response> _answerQuestion(
+    Request request,
+    String id,
+    String questionId,
+  ) async {
+    final parsed = await _readBody(request, AnswerChatQuestionRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    final result = await _service.answerQuestion(id, questionId, parsed.value!);
+    return switch (result) {
+      Success<void>() => jsonResponse(200, {'resolved': true}),
+      FailureResult<void>(:final failure) => failureResponse(request, failure),
+    };
+  }
+
+  /// Handles `POST /api/v1/internal/chats/<chatId>/ask-human`.
+  Future<Response> askHuman(Request request, String chatId) async {
+    final parsed = await _readBody(request, (json) => json);
+    if (parsed.error != null) return parsed.error!;
+    final result = await _service.askHuman(chatId, parsed.value!);
+    return switch (result) {
+      Success<String>(:final value) => jsonResponse(200, {'answer': value}),
+      FailureResult<String>(:final failure) => failureResponse(
+        request,
+        failure,
+      ),
+    };
+  }
 
   Future<Response> _attachment(
     Request request,

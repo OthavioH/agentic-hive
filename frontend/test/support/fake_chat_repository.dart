@@ -43,7 +43,15 @@ final class FakeChatRepository implements ChatRepository {
   Result<ChatTurn>? sendResult;
   Result<ChatTurn>? stopResult;
   Result<ChatTurn>? retryResult;
+  Result<void>? answerPermissionResult;
+  Result<void>? answerQuestionResult;
   Result<void>? deleteResult;
+
+  /// Optional completer to hold [answerPermission] in flight.
+  Completer<Result<void>>? answerPermissionCompleter;
+
+  /// Optional completer to hold [answerQuestion] in flight.
+  Completer<Result<void>>? answerQuestionCompleter;
 
   /// Optional completer to hold [deleteChat] in flight.
   Completer<Result<void>>? deleteCompleter;
@@ -69,6 +77,11 @@ final class FakeChatRepository implements ChatRepository {
       <List<ChatAttachmentPayload>>[];
   final List<String> stopCalls = <String>[];
   final List<String> retryCalls = <String>[];
+  final List<({String id, String requestId, String optionId})>
+  answerPermissionCalls = <({String id, String requestId, String optionId})>[];
+  final List<({String id, String questionId, List<String> answers})>
+  answerQuestionCalls =
+      <({String id, String questionId, List<String> answers})>[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -238,6 +251,38 @@ final class FakeChatRepository implements ChatRepository {
       startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
     );
     return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    String optionId,
+  ) async {
+    answerPermissionCalls.add((
+      id: id,
+      requestId: requestId,
+      optionId: optionId,
+    ));
+    if (answerPermissionCompleter != null) {
+      return await answerPermissionCompleter!.future;
+    }
+    if (answerPermissionResult != null) return answerPermissionResult!;
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    List<String> answers,
+  ) async {
+    answerQuestionCalls.add((id: id, questionId: questionId, answers: answers));
+    if (answerQuestionCompleter != null) {
+      return await answerQuestionCompleter!.future;
+    }
+    if (answerQuestionResult != null) return answerQuestionResult!;
+    return const Success<void>(null);
   }
 
   @override

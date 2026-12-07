@@ -37,6 +37,20 @@ abstract interface class ChatRepository {
   /// Retries the latest failed turn in chat [id].
   Future<Result<ChatTurn>> retryTurn(String id);
 
+  /// Answers a pending permission request [requestId] in chat [id].
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    String optionId,
+  );
+
+  /// Answers a pending question [questionId] in chat [id].
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    List<String> answers,
+  );
+
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);
 
