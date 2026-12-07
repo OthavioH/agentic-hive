@@ -83,13 +83,13 @@ void main() {
     expect(schema.properties!['detail'], isA<EnumSchema>());
   });
 
-  test('instructions are the R11 text', () {
+  test('instructions describe workflow, chat, and run tool scopes', () {
     expect(
       init.instructions,
       'Manage Agentic Hive workflows only through these tools, never by '
       'editing workspace workflow files. Workflow tools take an optional '
-      'workspace (id, root path or "global"); report_result and ask_human '
-      'work only inside a run.',
+      'workspace (id, root path or "global"); ask_human works in runs and '
+      'chats, and report_result works only inside a run.',
     );
   });
 
