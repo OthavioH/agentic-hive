@@ -376,4 +376,26 @@ void main() {
       expect(listed, [(att1, 'att-1.pdf'), (att2, 'att-2.png')]);
     },
   );
+
+  test('getExternalSessionId and setExternalSessionId store, clear, and '
+      'return NotFoundFailure for missing chat', () async {
+    await repo.create(makeChat('c-ext'));
+
+    final initial = await repo.getExternalSessionId('c-ext');
+    expect(initial.valueOrNull, isNull);
+
+    final setRes = await repo.setExternalSessionId('c-ext', 'sess-abc');
+    expect(setRes.isSuccess, isTrue);
+    expect((await repo.getExternalSessionId('c-ext')).valueOrNull, 'sess-abc');
+
+    final cleared = await repo.setExternalSessionId('c-ext', null);
+    expect(cleared.isSuccess, isTrue);
+    expect((await repo.getExternalSessionId('c-ext')).valueOrNull, isNull);
+
+    final missingGet = await repo.getExternalSessionId('missing');
+    expect(missingGet.failureOrNull, isA<NotFoundFailure>());
+
+    final missingSet = await repo.setExternalSessionId('missing', 'sess-x');
+    expect(missingSet.failureOrNull, isA<NotFoundFailure>());
+  });
 }

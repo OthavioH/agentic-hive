@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
@@ -18,6 +19,8 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_capabilities_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
@@ -69,6 +72,11 @@ void main() {
         resultContract: const FileResultContract(),
         agentPromptResolver: const ToolAgentResolver(),
       ),
+      CodexAcpNode(
+        processLauncher: launcher,
+        resultContract: const FileResultContract(),
+        agentPromptResolver: const ToolAgentResolver(),
+      ),
     ],
     idleTimeout: idleTimeout,
     cancelGrace: cancelGrace,
@@ -76,7 +84,10 @@ void main() {
     now: () => now,
   );
 
-  ChatService makeChatService(ChatSessionManager manager) {
+  ChatService makeChatService(
+    ChatSessionManager manager, {
+    AgentPromptResolver? agentPrompts,
+  }) {
     const git = GitClient(IoProcessRunner());
     return ChatService(
       chats: chatRepo,
@@ -98,10 +109,17 @@ void main() {
           adapterStatus: HarnessAdapterStatus.acpInUse,
           checkedAt: now,
         ),
+        HarnessInfo(
+          id: HarnessId.codex,
+          displayName: 'Codex',
+          status: HarnessStatus.ready,
+          adapterStatus: HarnessAdapterStatus.acpInUse,
+          checkedAt: now,
+        ),
       ]),
       executionSettings: _FakeExecutionSettingsService(),
       sessions: manager,
-      agentPrompts: const ToolAgentResolver(),
+      agentPrompts: agentPrompts ?? const ToolAgentResolver(),
       generateId: () => 'id-${++nextId}',
       now: () => now,
     );
@@ -974,6 +992,655 @@ void main() {
     expect(detailAfterRetry.attachments, hasLength(2));
     await mgrMixed.end(chatC.id);
   });
+
+  test('13a: reopen chain uses session/resume when advertised without replay '
+      'or Session restored divider', () async {
+    final chat = await insertChat();
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-abc',
+        'agentCapabilities': {
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Hello 1'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Hello 2'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'First');
+    await t1Done;
+
+    expect(
+      (await chatRepo.getExternalSessionId(chat.id)).valueOrNull,
+      'sess-abc',
+    );
+
+    // Close viewer to kill the first process; clear session_new.json so we can
+    // verify the second process does not call session/new.
+    mgr.closed(chat.id, 'v1');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final sessionNewFile = File(p.join(chat.targetPath, 'session_new.json'));
+    if (sessionNewFile.existsSync()) sessionNewFile.deleteSync();
+
+    // Update scenario turns for the fresh process (promptIndex resets to 0).
+    File(p.join(scenarioDir.path, 'scenario.json')).writeAsStringSync(
+      jsonEncode({
+        'sessionId': 'sess-abc',
+        'agentCapabilities': {
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Hello 2'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+
+    mgr.viewed(chat.id, 'v1');
+    final t2Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'Second');
+    await t2Done;
+
+    expect(sessionNewFile.existsSync(), isFalse);
+    final resumeLog = File(p.join(chat.targetPath, 'session_resume.jsonl'));
+    expect(resumeLog.existsSync(), isTrue);
+    expect(resumeLog.readAsStringSync(), contains('sess-abc'));
+
+    final prompt2 = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final prompt2Text =
+        ((prompt2['prompt']! as List).first as Map)['text'] as String;
+    expect(prompt2Text, isNot(contains('# Conversation so far')));
+
+    final detail = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    expect(detail.blocks.whereType<ChatBlockDivider>(), isEmpty);
+    await mgr.end(chat.id);
+  });
+
+  test('13b: reopen falls back from resume error to load and discards '
+      'loadHistory updates', () async {
+    final chat = await insertChat();
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-load-1',
+        'agentCapabilities': {
+          'loadSession': true,
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Turn 1 reply'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'Turn 1');
+    await t1Done;
+    mgr.closed(chat.id, 'v1');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    File(p.join(scenarioDir.path, 'scenario.json')).writeAsStringSync(
+      jsonEncode({
+        'sessionId': 'sess-load-1',
+        'agentCapabilities': {
+          'loadSession': true,
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'resumeError': {'code': -32000, 'message': 'resume unsupported'},
+        'loadHistory': [
+          {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'STALE HISTORY'},
+          },
+          {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'stale-tc',
+            'title': 'Stale tool',
+            'status': 'completed',
+          },
+        ],
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Turn 2 reply'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+
+    mgr.viewed(chat.id, 'v1');
+    final t2Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'Turn 2');
+    await t2Done;
+
+    expect(
+      File(p.join(chat.targetPath, 'session_load.jsonl')).existsSync(),
+      isTrue,
+    );
+    final detail = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    // Only Turn 1 (user + agent) and Turn 2 (user + agent) blocks exist.
+    expect(detail.blocks, hasLength(4));
+    expect(detail.blocks.whereType<ChatBlockToolCall>(), isEmpty);
+    expect(
+      detail.blocks.whereType<ChatBlockAgentMessage>().map((b) => b.markdown),
+      ['Turn 1 reply', 'Turn 2 reply'],
+    );
+    final prompt2 = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(
+      ((prompt2['prompt']! as List).first as Map)['text'] as String,
+      isNot(contains('# Conversation so far')),
+    );
+    await mgr.end(chat.id);
+  });
+
+  test('13c & 13d: first turn has no replay/divider; reopen with neither '
+      'resume nor load uses session/new with replay and Session restored '
+      'divider before user message', () async {
+    final chat = await insertChat();
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-new-1',
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'First reply'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'First question');
+    await t1Done;
+
+    // 13d: first turn has no replay and no divider, externalSessionId stored.
+    final prompt1 = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(
+      ((prompt1['prompt']! as List).first as Map)['text'] as String,
+      'First question',
+    );
+    expect(
+      (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockDivider>(),
+      isEmpty,
+    );
+    expect(
+      (await chatRepo.getExternalSessionId(chat.id)).valueOrNull,
+      'sess-new-1',
+    );
+
+    mgr.closed(chat.id, 'v1');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    File(p.join(scenarioDir.path, 'scenario.json')).writeAsStringSync(
+      jsonEncode({
+        'sessionId': 'sess-new-2',
+        'turns': [
+          [
+            {
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'Second reply'},
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        ],
+      }),
+    );
+
+    final emitted = <ChatEventPayload>[];
+    final sub = mgr.events.listen(emitted.add);
+    addTearDown(sub.cancel);
+
+    mgr.viewed(chat.id, 'v1');
+    final t2Done = mgr.events.firstWhere(
+      (e) => e is ChatEventTurnFinished && e.chatId == chat.id,
+    );
+    await mgr.send(chat, 'Follow up');
+    await t2Done;
+
+    final prompt2 = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final prompt2Text =
+        ((prompt2['prompt']! as List).first as Map)['text'] as String;
+    expect(prompt2Text, contains('# Conversation so far'));
+    expect(prompt2Text, contains('First question'));
+    expect(prompt2Text, contains('First reply'));
+    expect(prompt2Text, endsWith('Follow up'));
+
+    final detail = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    final dividers = detail.blocks.whereType<ChatBlockDivider>().toList();
+    expect(dividers, hasLength(1));
+    final restored = dividers.single;
+    expect(restored.kind, ChatDividerKind.sessionRestored);
+    expect(restored.turnId, isNull);
+    expect(restored.label, isNull);
+    final turn2User = detail.blocks.whereType<ChatBlockUserMessage>().last;
+    expect(restored.sequence, lessThan(turn2User.sequence));
+
+    expect(
+      emitted.whereType<ChatEventBlockUpserted>().any(
+        (e) => e.block == restored,
+      ),
+      isTrue,
+    );
+    expect(
+      (await chatRepo.getExternalSessionId(chat.id)).valueOrNull,
+      'sess-new-2',
+    );
+    await mgr.end(chat.id);
+  });
+
+  test('14: model/effort change applies live via set_config_option without '
+      'reset/divider; null ends session; error ends session but returns '
+      'success', () async {
+    final chat = await insertChat();
+    final configOptions = [
+      {
+        'id': 'model',
+        'name': 'Model',
+        'category': 'model',
+        'type': 'select',
+        'currentValue': 'sonnet',
+        'options': [
+          {'value': 'sonnet', 'name': 'Sonnet'},
+          {'value': 'opus', 'name': 'Opus'},
+        ],
+      },
+      {
+        'id': 'reasoning',
+        'name': 'Reasoning',
+        'category': 'thought_level',
+        'type': 'select',
+        'currentValue': 'medium',
+        'options': [
+          {'value': 'medium', 'name': 'Medium'},
+          {'value': 'high', 'name': 'High'},
+        ],
+      },
+    ];
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-live',
+        'agentCapabilities': {
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'configOptions': configOptions,
+        'setConfigErrors': {
+          'bad-model': {'code': -32000, 'message': 'rejected'},
+        },
+        'steps': [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+    final service = makeChatService(mgr, agentPrompts: _IdAgentResolver());
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = waitTurnFinished(mgr.events, chat.id);
+    await mgr.send(chat, 'Hi');
+    await t1Done;
+
+    final pid1 = readPid(chat.targetPath);
+    final sessionNewFile = File(p.join(chat.targetPath, 'session_new.json'))
+      ..deleteSync();
+
+    final updated = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        model: 'opus',
+        effort: 'high',
+        fullPermissions: false,
+      ),
+    );
+    expect(updated.isSuccess, isTrue);
+    expect(updated.valueOrNull!.model, 'opus');
+    expect(updated.valueOrNull!.effort, 'high');
+    expect(isProcessAlive(pid1), isTrue);
+    expect(sessionNewFile.existsSync(), isFalse);
+
+    final setConfigs = readJsonl(
+      chat.targetPath,
+      'set_config.jsonl',
+    ).cast<Map<String, Object?>>();
+    expect(setConfigs.map((m) => m['value']), containsAll(['opus', 'high']));
+    expect(
+      (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockDivider>(),
+      isEmpty,
+    );
+
+    // Rejected live model -> ends session, still returns Success.
+    final rejectedRes = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        model: 'bad-model',
+        effort: 'high',
+        fullPermissions: false,
+      ),
+    );
+    expect(rejectedRes.isSuccess, isTrue);
+    await waitUntilDead(pid1);
+    expect(mgr.isLive(chat.id), isFalse);
+
+    // Start another live session, then set model to null ("Harness default").
+    final t2Done = waitTurnFinished(mgr.events, chat.id);
+    await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Next'),
+    );
+    await t2Done;
+    final pid2 = readPid(chat.targetPath);
+    expect(mgr.isLive(chat.id), isTrue);
+
+    final clearedModel = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        effort: 'high',
+        fullPermissions: false,
+      ),
+    );
+    expect(clearedModel.isSuccess, isTrue);
+    await waitUntilDead(pid2);
+    expect(mgr.isLive(chat.id), isFalse);
+    // externalSessionId is preserved so the next turn resumes.
+    expect(
+      (await chatRepo.getExternalSessionId(chat.id)).valueOrNull,
+      'sess-live',
+    );
+    await mgr.end(chat.id);
+  });
+
+  test('15: harness/agent switch ends session, clears externalSessionId, adds '
+      'divider, and replays with new agent prompt', () async {
+    final agentsDir = Directory(p.join(tempDir.path, 'agents'))..createSync();
+    File(p.join(agentsDir.path, 'agent-a.md')).writeAsStringSync(
+      '---\nname: Agent A\ndescription: First\n---\nPROMPT_A_SECRET\n',
+    );
+    File(p.join(agentsDir.path, 'agent-b.md')).writeAsStringSync(
+      '---\nname: Agent B\ndescription: Second\n---\nPROMPT_B_SECRET\n',
+    );
+
+    final target = (await folderStore.createScratch('c-switch')).valueOrNull!;
+    final chat = Chat(
+      id: 'c-switch',
+      title: '',
+      targetKind: ChatTargetKind.scratch,
+      targetPath: target,
+      harnessId: HarnessId.claudeCode,
+      agentId: 'agent-a',
+      fullPermissions: false,
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: now,
+    );
+    await chatRepo.create(chat);
+
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-a',
+        'agentCapabilities': {
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'steps': [
+          {
+            'update': {
+              'sessionUpdate': 'agent_message_chunk',
+              'content': {'type': 'text', 'text': 'Reply A'},
+            },
+          },
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+    final service = makeChatService(mgr, agentPrompts: _IdAgentResolver());
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = waitTurnFinished(mgr.events, chat.id);
+    await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Hello A'),
+    );
+    await t1Done;
+    final pidA = readPid(chat.targetPath);
+
+    final emitted = <ChatEventPayload>[];
+    final sub = mgr.events.listen(emitted.add);
+    addTearDown(sub.cancel);
+
+    final switched = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        agentId: 'agent-b',
+        fullPermissions: false,
+      ),
+    );
+    expect(switched.isSuccess, isTrue);
+    await waitUntilDead(pidA);
+    expect(mgr.isLive(chat.id), isFalse);
+    expect((await chatRepo.getExternalSessionId(chat.id)).valueOrNull, isNull);
+
+    final afterSwitchDetail = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    final agentDivider = afterSwitchDetail.blocks
+        .whereType<ChatBlockDivider>()
+        .single;
+    expect(agentDivider.kind, ChatDividerKind.agentChanged);
+    expect(agentDivider.label, 'Agent B');
+    expect(
+      emitted.whereType<ChatEventBlockUpserted>().any(
+        (e) => e.block == agentDivider,
+      ),
+      isTrue,
+    );
+
+    // Next message must call session/new (not session/resume) with B prompt +
+    // replay + text, without A's prompt or a Session restored divider.
+    final t2Done = waitTurnFinished(mgr.events, chat.id);
+    await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Hello B'),
+    );
+    await t2Done;
+
+    expect(
+      File(p.join(chat.targetPath, 'session_resume.jsonl')).existsSync(),
+      isFalse,
+    );
+    final promptB = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final promptBText =
+        ((promptB['prompt']! as List).first as Map)['text'] as String;
+    expect(promptBText, contains('PROMPT_agent-b'));
+    expect(promptBText, isNot(contains('PROMPT_agent-a')));
+    expect(promptBText, contains('# Conversation so far'));
+    expect(promptBText, contains('Hello A'));
+    expect(promptBText, endsWith('Hello B'));
+
+    // Viewers were kept across switch, so session stays alive.
+    expect(mgr.isLive(chat.id), isTrue);
+    final detail2 = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    expect(
+      detail2.blocks.whereType<ChatBlockDivider>().where(
+        (d) => d.kind == ChatDividerKind.sessionRestored,
+      ),
+      isEmpty,
+    );
+
+    // Clear agent -> divider label is null, prompt has no agent prompt.
+    final clearedAgent = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+      ),
+    );
+    expect(clearedAgent.isSuccess, isTrue);
+    final clearedDivider = (await chatRepo.getDetail(chat.id))
+        .valueOrNull!
+        .blocks
+        .whereType<ChatBlockDivider>()
+        .last;
+    expect(clearedDivider.kind, ChatDividerKind.agentChanged);
+    expect(clearedDivider.label, isNull);
+
+    // Harness switch -> harnessChanged divider with displayName.
+    final switchedHarness = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.codex,
+        fullPermissions: false,
+      ),
+    );
+    expect(switchedHarness.isSuccess, isTrue);
+    final harnessDivider = (await chatRepo.getDetail(chat.id))
+        .valueOrNull!
+        .blocks
+        .whereType<ChatBlockDivider>()
+        .last;
+    expect(harnessDivider.kind, ChatDividerKind.harnessChanged);
+    expect(harnessDivider.label, 'Codex');
+
+    await mgr.end(chat.id);
+  });
+
+  test('16: updateSettings is rejected with ConflictFailure during running '
+      'turn', () async {
+    final chat = await insertChat();
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'steps': [
+          {'hang': true},
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher, cancelGrace: const Duration(seconds: 1));
+    addTearDown(mgr.dispose);
+    final service = makeChatService(mgr);
+
+    await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Hanging turn'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    final rejected = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.codex,
+        model: 'gpt-5',
+        effort: 'high',
+        fullPermissions: true,
+      ),
+    );
+    expect(rejected.failureOrNull, isA<ConflictFailure>());
+
+    final stored = (await chatRepo.getById(chat.id)).valueOrNull!;
+    expect(stored.harnessId, HarnessId.claudeCode);
+    expect(
+      (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockDivider>(),
+      isEmpty,
+    );
+
+    await mgr.end(chat.id);
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {
@@ -1006,6 +1673,20 @@ final class _FakeExecutionSettingsService implements ExecutionSettingsService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _IdAgentResolver implements AgentPromptResolver {
+  @override
+  Future<Result<String>> resolvePrompt(
+    String agentId, {
+    String? workspaceRoot,
+  }) async => Success('PROMPT_$agentId');
+
+  @override
+  Future<Result<ResolvedAgent>> resolveAgent(
+    String agentId, {
+    String? workspaceRoot,
+  }) async => Success(ResolvedAgent(prompt: 'PROMPT_$agentId'));
 }
 
 final class _NoActiveRuns implements ActiveRunLookup {

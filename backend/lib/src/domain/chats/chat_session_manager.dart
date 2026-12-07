@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_transcript_replay.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
@@ -16,6 +17,7 @@ import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Manages long-lived ACP agent processes and turn execution for chats.
 final class ChatSessionManager {
@@ -64,6 +66,111 @@ final class ChatSessionManager {
     return session != null && session.killing == null;
   }
 
+  /// Whether [chatId] currently has an active turn in flight.
+  bool isTurnActive(String chatId) => _activeTurns.containsKey(chatId);
+
+  /// Ends any live ACP process for [chatId] without clearing viewer presence.
+  Future<Result<void>> endSession(String chatId) async {
+    if (_activeTurns.containsKey(chatId)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change chat settings while a turn is running.'),
+      );
+    }
+    _closing.add(chatId);
+    try {
+      final session = _sessions[chatId];
+      if (session != null) {
+        final killed = await _killAndDrop(chatId, session);
+        if (killed case FailureResult<void>(:final failure)) {
+          return FailureResult(failure);
+        }
+      }
+      return const Success<void>(null);
+    } finally {
+      _closing.remove(chatId);
+    }
+  }
+
+  /// Persists and emits a timeline divider block for [chatId].
+  Future<Result<void>> addDivider(
+    String chatId,
+    ChatDividerKind kind, {
+    String? label,
+  }) async {
+    final detailResult = await _chats.getDetail(chatId);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final blocks = detailResult.valueOrNull!.blocks;
+    final seq = blocks.isEmpty
+        ? 1
+        : blocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) + 1;
+    final stamp = _now();
+    final divider = ChatBlock.divider(
+      id: _generateId(),
+      sequence: seq,
+      createdAt: stamp,
+      kind: kind,
+      label: label,
+    );
+    final saved = await _chats.upsertBlock(chatId, divider, now: stamp);
+    if (saved case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    _emit(ChatEventPayload.blockUpserted(chatId: chatId, block: divider));
+    return const Success<void>(null);
+  }
+
+  /// Applies [chat]'s model and effort live to an existing session.
+  Future<void> applyModelAndEffort(Chat chat) async {
+    final session = _sessions[chat.id];
+    final sessionId = session?.sessionId;
+    final profile = _profiles[chat.harnessId];
+    if (session == null ||
+        sessionId == null ||
+        session.killing != null ||
+        profile == null) {
+      return;
+    }
+    try {
+      session.configOptions = await profile.configureSession(
+        session.client,
+        AcpNewSessionResult(
+          sessionId: sessionId,
+          configOptions: session.configOptions,
+          raw: const {},
+        ),
+        model: chat.model,
+        effort: chat.effort,
+        fullPermissions: chat.fullPermissions,
+        warn: (message) => _log.warning(
+          LogEvent(
+            'chat.session.warning',
+            fields: {'chatId': chat.id, 'message': message},
+          ),
+        ),
+      );
+    } on AcpModelRejected catch (e) {
+      _log.warning(
+        LogEvent(
+          'chat.session.warning',
+          fields: {'chatId': chat.id, 'message': e.message},
+        ),
+      );
+      await _killAndDrop(chat.id, session);
+    } on AcpRpcError catch (e) {
+      _log.warning(
+        LogEvent(
+          'chat.session.warning',
+          fields: {'chatId': chat.id, 'message': e.message},
+        ),
+      );
+      await _killAndDrop(chat.id, session);
+    } on AcpConnectionClosed {
+      await _killAndDrop(chat.id, session);
+    }
+  }
+
   /// Starts a new turn in [chat] with [text], lazily spawning an ACP session
   /// if none is live. Returns once the turn and user message are persisted.
   Future<Result<ChatTurn>> send(
@@ -96,14 +203,22 @@ final class ChatSessionManager {
       return FailureResult(failure);
     }
     final detail = detailResult.valueOrNull!;
+    final priorBlocks = detail.blocks;
     final nextTurnSeq = detail.turns.isEmpty
         ? 1
         : detail.turns.map((t) => t.sequence).reduce((a, b) => a > b ? a : b) +
               1;
-    var nextBlockSeq = detail.blocks.isEmpty
+    var nextBlockSeq = priorBlocks.isEmpty
         ? 1
-        : detail.blocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) +
+        : priorBlocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) +
               1;
+    final hasPriorTurns = priorBlocks.any((b) => b.turnId != null);
+    final currentSession = _sessions[chat.id];
+    final willStartFresh =
+        currentSession == null || currentSession.killing != null;
+    final restoreSeq = (willStartFresh && hasPriorTurns)
+        ? nextBlockSeq++
+        : null;
 
     final stamp = _now();
     final turn = ChatTurn(
@@ -172,6 +287,8 @@ final class ChatSessionManager {
         text: text,
         agentPrompt: agentPrompt,
         attachments: attachments,
+        priorBlocks: priorBlocks,
+        restoreSeq: restoreSeq,
       ),
     );
 
@@ -283,6 +400,8 @@ final class ChatSessionManager {
     required String text,
     required String? agentPrompt,
     required List<(ChatAttachment attachment, String path)> attachments,
+    required List<ChatBlock> priorBlocks,
+    required int? restoreSeq,
   }) async {
     var session = _sessions[chat.id];
     if (session != null && session.killing != null) {
@@ -306,6 +425,7 @@ final class ChatSessionManager {
 
       if (!activeTurn.stopRequested) {
         final sessionId = session.sessionId;
+        String? replay;
         if (sessionId == null) {
           final init = await session.client.initialize(
             clientName: 'agentic-hive',
@@ -314,16 +434,64 @@ final class ChatSessionManager {
           session.capabilities = init.capabilities;
           // Granted for every session: a live session cannot gain a folder
           // when a later turn first attaches files.
-          final created = await session.client.newSession(
-            cwd: chat.targetPath,
-            additionalDirectories: profile.buildAdditionalDirectories(
-              attachmentsDir: _folders.attachmentsDir(chat.id),
-            ),
+          final additionalDirs = profile.buildAdditionalDirectories(
+            attachmentsDir: _folders.attachmentsDir(chat.id),
           );
-          session.sessionId = created.sessionId;
-          await profile.configureSession(
+          final storedId = (await _chats.getExternalSessionId(chat.id))
+              .valueOrNull;
+          var usedNew = false;
+          AcpNewSessionResult? reopened;
+          final caps = init.capabilities;
+          if (storedId != null && caps.resumeSession) {
+            try {
+              reopened = await session.client.resumeSession(
+                sessionId: storedId,
+                cwd: chat.targetPath,
+                additionalDirectories: additionalDirs,
+              );
+            } on AcpRpcError {
+              reopened = null;
+            }
+          }
+          if (reopened == null && storedId != null && caps.loadSession) {
+            session.discardUpdates = true;
+            try {
+              reopened = await session.client.loadSession(
+                sessionId: storedId,
+                cwd: chat.targetPath,
+                additionalDirectories: additionalDirs,
+              );
+            } on AcpRpcError {
+              reopened = null;
+            } finally {
+              // Flush queued session/update events before re-enabling.
+              await Future<void>.delayed(Duration.zero);
+              session.discardUpdates = false;
+            }
+          }
+          if (reopened == null) {
+            usedNew = true;
+            reopened = await session.client.newSession(
+              cwd: chat.targetPath,
+              additionalDirectories: additionalDirs,
+            );
+          }
+          session.sessionId = reopened.sessionId;
+          final setExtResult = await _chats.setExternalSessionId(
+            chat.id,
+            reopened.sessionId,
+          );
+          if (setExtResult case FailureResult<void>(:final failure)) {
+            _log.warning(
+              LogEvent(
+                'chat.session.warning',
+                fields: {'chatId': chat.id, 'message': failure.message},
+              ),
+            );
+          }
+          session.configOptions = await profile.configureSession(
             session.client,
-            created,
+            reopened,
             model: chat.model,
             effort: chat.effort,
             fullPermissions: chat.fullPermissions,
@@ -334,6 +502,38 @@ final class ChatSessionManager {
               ),
             ),
           );
+          if (usedNew && priorBlocks.any((b) => b.turnId != null)) {
+            final attResult = await _chats.listAttachmentFiles(chat.id);
+            final attMap = <String, ({String path, String fileName})>{
+              if (attResult case Success(:final value))
+                for (final (att, storedName) in value)
+                  att.id: (
+                    path: p.join(_folders.attachmentsDir(chat.id), storedName),
+                    fileName: att.fileName,
+                  ),
+            };
+            replay = buildChatTranscriptReplay(
+              priorBlocks,
+              attachments: attMap,
+            );
+            if (priorBlocks.lastOrNull is! ChatBlockDivider) {
+              final divider = ChatBlock.divider(
+                id: _generateId(),
+                sequence: restoreSeq ?? activeTurn.nextBlockSeq(),
+                createdAt: _now(),
+                kind: ChatDividerKind.sessionRestored,
+              );
+              await activeTurn.enqueue(() async {
+                await _chats.upsertBlock(chat.id, divider, now: _now());
+                _emit(
+                  ChatEventPayload.blockUpserted(
+                    chatId: chat.id,
+                    block: divider,
+                  ),
+                );
+              });
+            }
+          }
         }
 
         if (activeTurn.stopRequested) {
@@ -342,6 +542,7 @@ final class ChatSessionManager {
           final prompt = await _buildPrompt(
             text: text,
             agentPrompt: isFreshSession ? agentPrompt : null,
+            replay: replay,
             attachments: attachments,
             capabilities: session.capabilities,
           );
@@ -469,6 +670,7 @@ final class ChatSessionManager {
     required String? agentPrompt,
     required List<(ChatAttachment attachment, String path)> attachments,
     required AcpAgentCapabilities? capabilities,
+    String? replay,
   }) async {
     final content = <AcpContentBlock>[];
     final fallback = <(ChatAttachment attachment, String path)>[];
@@ -520,6 +722,7 @@ final class ChatSessionManager {
         '$fallbackLines';
     final parts = <String>[
       if (agentPrompt != null && agentPrompt.isNotEmpty) agentPrompt,
+      if (replay != null && replay.isNotEmpty) replay,
       if (text.isNotEmpty) text,
       if (fallback.isNotEmpty) fallbackSection,
     ];
@@ -578,6 +781,7 @@ final class ChatSessionManager {
     live =
         _LiveSession(process: process, client: client, stderrDone: stderrDone)
           ..updatesSub = client.updates.listen((update) {
+            if (live.discardUpdates) return;
             final activeTurn = _activeTurns[chat.id];
             if (activeTurn != null) {
               _handleUpdate(chat.id, activeTurn, update);
@@ -832,6 +1036,8 @@ final class _LiveSession {
   StreamSubscription<String>? stderrSub;
   String? sessionId;
   AcpAgentCapabilities? capabilities;
+  List<AcpConfigOption> configOptions = const [];
+  bool discardUpdates = false;
   String? lastStderrLine;
   Timer? idleTimer;
   Future<Result<void>>? killing;

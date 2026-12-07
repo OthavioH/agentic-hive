@@ -54,7 +54,45 @@ Future<void> main(List<String> args) async {
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'sessionId': 'sess-1',
+            'sessionId': scenario['sessionId'] ?? 'sess-1',
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/resume':
+        _append('session_resume.jsonl', params);
+        final resumeError = scenario['resumeError'];
+        if (resumeError != null) {
+          await _send(<String, Object?>{'id': id, 'error': resumeError});
+          break;
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/load':
+        _append('session_load.jsonl', params);
+        final loadError = scenario['loadError'];
+        if (loadError != null) {
+          await _send(<String, Object?>{'id': id, 'error': loadError});
+          break;
+        }
+        final loadSessionId =
+            (params! as Map<String, Object?>)['sessionId'] ?? 'sess-1';
+        for (final item
+            in (scenario['loadHistory'] as List<Object?>?) ?? const []) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': loadSessionId,
+              'update': item,
+            },
+          });
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
             'configOptions': scenario['configOptions'] ?? <Object?>[],
           },
         });

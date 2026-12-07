@@ -25,8 +25,9 @@ abstract interface class AcpHarnessProfile {
     String? attachmentsDir,
   });
 
-  /// Applies [model], [effort], and [fullPermissions] bypass mode to [session].
-  Future<void> configureSession(
+  /// Applies [model], [effort], and [fullPermissions] bypass mode to [session],
+  /// returning the latest config options.
+  Future<List<AcpConfigOption>> configureSession(
     AcpClient client,
     AcpNewSessionResult session, {
     required bool fullPermissions,

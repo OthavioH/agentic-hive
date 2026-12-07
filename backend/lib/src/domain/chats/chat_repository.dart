@@ -96,4 +96,10 @@ abstract interface class ChatRepository {
   /// Marks every `running` or `waiting` turn as `interrupted` with
   /// `finishedAt = now`, returning the number of updated rows.
   Future<Result<int>> markActiveTurnsInterrupted({required DateTime now});
+
+  /// Stored ACP session id of chat [chatId], or `null`.
+  Future<Result<String?>> getExternalSessionId(String chatId);
+
+  /// Stores (or clears with `null`) the ACP session id of chat [chatId].
+  Future<Result<void>> setExternalSessionId(String chatId, String? sessionId);
 }

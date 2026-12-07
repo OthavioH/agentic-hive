@@ -52,7 +52,7 @@ final class ActiveChatState {
   }
 
   /// Whether harness/model/effort/agent selectors are locked.
-  bool get selectorsLocked => activeTurn != null;
+  bool get selectorsLocked => activeTurn != null || isSending;
 
   /// Whether the chat is read-only because its folder is missing.
   bool get readOnly => detail.chat.folderMissing;
@@ -227,14 +227,24 @@ class ActiveChatController extends _$ActiveChatController {
   Future<Result<Chat>> updateSettings(UpdateChatSettingsRequest request) async {
     final result = await ref.read(updateChatSettingsProvider)(chatId, request);
     if (!ref.mounted) return result;
-    if (result case Success<Chat>(:final value)) {
-      final current = state.asData?.value;
-      if (current != null) {
-        state = AsyncData<ActiveChatState>(
-          current.copyWith(detail: current.detail.copyWith(chat: value)),
-        );
-      }
-      ref.read(chatListControllerProvider.notifier).upsert(value);
+    final current = state.asData?.value;
+    switch (result) {
+      case Success<Chat>(:final value):
+        if (current != null) {
+          state = AsyncData<ActiveChatState>(
+            current.copyWith(
+              detail: current.detail.copyWith(chat: value),
+              sendError: () => null,
+            ),
+          );
+        }
+        ref.read(chatListControllerProvider.notifier).upsert(value);
+      case FailureResult<Chat>(:final failure):
+        if (current != null) {
+          state = AsyncData<ActiveChatState>(
+            current.copyWith(sendError: () => failure),
+          );
+        }
     }
     return result;
   }

@@ -590,6 +590,52 @@ void main() {
         isNull,
       );
     });
+
+    testWidgets('renders harnessChanged, agentChanged, cleared, and '
+        'sessionRestored dividers', (tester) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail(
+            blocks: <ChatBlock>[
+              ChatBlock.divider(
+                id: 'd1',
+                sequence: 1,
+                createdAt: now,
+                kind: ChatDividerKind.harnessChanged,
+                label: 'Codex',
+              ),
+              ChatBlock.divider(
+                id: 'd2',
+                sequence: 2,
+                createdAt: now,
+                kind: ChatDividerKind.agentChanged,
+                label: 'Reviewer',
+              ),
+              ChatBlock.divider(
+                id: 'd3',
+                sequence: 3,
+                createdAt: now,
+                kind: ChatDividerKind.agentChanged,
+              ),
+              ChatBlock.divider(
+                id: 'd4',
+                sequence: 4,
+                createdAt: now,
+                kind: ChatDividerKind.sessionRestored,
+              ),
+            ],
+          ),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      expect(find.text('Switched to Codex'), findsOneWidget);
+      expect(find.text('Agent changed to Reviewer'), findsOneWidget);
+      expect(find.text('Agent cleared'), findsOneWidget);
+      expect(find.text('Session restored'), findsOneWidget);
+    });
   });
 }
 

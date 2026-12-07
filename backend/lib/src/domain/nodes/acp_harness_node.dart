@@ -613,7 +613,7 @@ abstract base class AcpHarnessNode extends HarnessNode
   /// Sets the Model, then the Effort, then bypass mode when [fullPermissions]
   /// is true, so an explicit Effort wins over a level carried by the model id.
   @override
-  Future<void> configureSession(
+  Future<List<AcpConfigOption>> configureSession(
     AcpClient client,
     AcpNewSessionResult session, {
     required bool fullPermissions,
@@ -672,7 +672,7 @@ abstract base class AcpHarnessNode extends HarnessNode
             '(offered: ${offered.join(', ')}); Effort ignored.',
           );
         } else {
-          await client.setConfigOption(
+          options = await client.setConfigOption(
             sessionId: session.sessionId,
             configId: levels.id,
             value: trimmedEffort,
@@ -684,6 +684,7 @@ abstract base class AcpHarnessNode extends HarnessNode
     if (fullPermissions) {
       await _selectBypassMode(client, session);
     }
+    return options;
   }
 
   Future<void> _selectBypassMode(

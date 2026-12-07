@@ -281,7 +281,7 @@ final class ChatService {
     if (activeResult case FailureResult<bool>(:final failure)) {
       return FailureResult(failure);
     }
-    if (activeResult.valueOrNull!) {
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
       return const FailureResult(
         ConflictFailure('Cannot change chat settings while a turn is running.'),
       );
@@ -311,6 +311,16 @@ final class ChatService {
       }
     }
 
+    final switching =
+        request.harnessId != existing.harnessId ||
+        request.agentId != existing.agentId;
+    if (switching) {
+      final ended = await _sessions.endSession(id);
+      if (ended case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+
     // shortcut: model/effort stored unvalidated; validated when the session starts in #501/#505
     final updated = await _chats.updateSettings(
       id,
@@ -321,7 +331,63 @@ final class ChatService {
       fullPermissions: request.fullPermissions,
       now: _now(),
     );
-    return updated.map(_withFolderStatus);
+    if (updated case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final updatedChat = updated.valueOrNull!;
+
+    if (switching) {
+      final clearedExt = await _chats.setExternalSessionId(id, null);
+      if (clearedExt case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+      if (request.harnessId != existing.harnessId) {
+        final dividerRes = await _sessions.addDivider(
+          id,
+          ChatDividerKind.harnessChanged,
+          label: request.harnessId.displayName,
+        );
+        if (dividerRes case FailureResult<void>(:final failure)) {
+          return FailureResult(failure);
+        }
+      } else {
+        final String? label;
+        if (request.agentId case final newAgentId?) {
+          final agentRes = await _agents.getById(
+            newAgentId,
+            scope: _scopeFor(existing.workspaceId),
+          );
+          label = agentRes.valueOrNull?.name ?? newAgentId;
+        } else {
+          label = null;
+        }
+        final dividerRes = await _sessions.addDivider(
+          id,
+          ChatDividerKind.agentChanged,
+          label: label,
+        );
+        if (dividerRes case FailureResult<void>(:final failure)) {
+          return FailureResult(failure);
+        }
+      }
+    } else {
+      final modelChanged = request.model != existing.model;
+      final effortChanged = request.effort != existing.effort;
+      if (modelChanged || effortChanged) {
+        final clearedToDefault =
+            (modelChanged && (request.model?.trim().isEmpty ?? true)) ||
+            (effortChanged && (request.effort?.trim().isEmpty ?? true));
+        if (clearedToDefault) {
+          // shortcut: adapter may keep old model across resume; upgrade when
+          // adapters expose an unset.
+          await _sessions.endSession(id);
+        } else {
+          await _sessions.applyModelAndEffort(updatedChat);
+        }
+      }
+    }
+
+    return Success(_withFolderStatus(updatedChat));
   }
 
   /// Sends a user message to chat [id], starting a new turn.

@@ -189,6 +189,49 @@ final class DriftChatRepository implements ChatRepository {
   }
 
   @override
+  Future<Result<String?>> getExternalSessionId(String chatId) async {
+    try {
+      final row = await (_db.select(
+        _db.chats,
+      )..where((r) => r.id.equals(chatId))).getSingleOrNull();
+      if (row == null) {
+        return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+      }
+      return Success(row.externalSessionId);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to load external session id for chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> setExternalSessionId(
+    String chatId,
+    String? sessionId,
+  ) async {
+    try {
+      final updated =
+          await (_db.update(_db.chats)..where((r) => r.id.equals(chatId)))
+              .write(ChatsCompanion(externalSessionId: Value(sessionId)));
+      if (updated == 0) {
+        return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+      }
+      return const Success(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to update external session id for chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
   Future<Result<void>> delete(String id) async {
     try {
       final deleted = await (_db.delete(
