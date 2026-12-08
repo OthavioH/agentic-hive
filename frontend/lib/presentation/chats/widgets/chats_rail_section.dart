@@ -47,9 +47,10 @@ class ChatsRailSection extends ConsumerWidget {
         if (constraints.maxWidth < spacing.space8 * 2) {
           return const SizedBox.shrink();
         }
-        return HiveCollapsibleSection(
+        return HiveRailCollapsibleSection(
           key: const Key('chats_rail_section'),
-          title: l10n.chatsSectionTitle,
+          icon: HiveIcons.chat,
+          label: l10n.chatsSectionTitle,
           expanded: expanded,
           onExpansionChanged: (value) => unawaited(
             ref
@@ -57,49 +58,32 @@ class ChatsRailSection extends ConsumerWidget {
                 .setExpanded(value),
           ),
           child: listAsync.when(
-            loading: () => Padding(
-              padding: EdgeInsets.all(spacing.space2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  HiveInsetPanel(
-                    child: SizedBox(
-                      height: spacing.space4,
-                      width: double.infinity,
-                    ),
+            loading: () => _ChatsRailSkeleton(label: l10n.chatLoading),
+            error: (_, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HiveBanner(
+                  tone: HiveFeedbackTone.danger,
+                  density: HiveBannerDensity.compact,
+                  shrinkWrap: true,
+                  title: l10n.chatsLoadError,
+                ),
+                SizedBox(height: spacing.space1),
+                HiveButton(
+                  label: l10n.chatsRetry,
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: () => unawaited(
+                    ref.read(chatListControllerProvider.notifier).refresh(),
                   ),
-                  SizedBox(height: spacing.space1),
-                  HiveInsetPanel(
-                    child: SizedBox(
-                      height: spacing.space4,
-                      width: double.infinity,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            error: (_, _) => Padding(
-              padding: EdgeInsets.all(spacing.space2),
-              child: HiveBanner(
-                tone: HiveFeedbackTone.danger,
-                density: HiveBannerDensity.compact,
-                title: l10n.chatsLoadError,
-                actions: <Widget>[
-                  HiveButton(
-                    label: l10n.chatsRetry,
-                    variant: HiveButtonVariant.ghost,
-                    size: HiveButtonSize.small,
-                    onPressed: () => unawaited(
-                      ref.read(chatListControllerProvider.notifier).refresh(),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
             data: (state) {
               if (state.items.isEmpty) {
                 return Padding(
-                  padding: EdgeInsets.all(spacing.space2),
+                  padding: EdgeInsets.all(spacing.space1),
                   child: Text(
                     l10n.chatsEmpty,
                     style: typography.bodySmall.copyWith(
@@ -147,7 +131,7 @@ class ChatsRailSection extends ConsumerWidget {
                                   child: HiveTooltip(
                                     message: l10n.chatsStoppingTurn,
                                     child: HiveSpinner(
-                                      size: spacing.space4,
+                                      size: spacing.space2,
                                       color: colors.onSurfaceMuted,
                                     ),
                                   ),
@@ -255,5 +239,66 @@ class ChatsRailSection extends ConsumerWidget {
     if (currentLocation == '/chats/${chat.id}') {
       const NewChatRoute().go(context);
     }
+  }
+}
+
+class _ChatsRailSkeleton extends StatelessWidget {
+  const new({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final radius = context.hiveRadii.pill;
+
+    Widget row() => SizedBox(
+      height: spacing.space5,
+      child: Padding(
+        padding: EdgeInsets.only(left: spacing.space5 + spacing.space1),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Container(
+              width: spacing.space8 * 2,
+              height: spacing.space2,
+              decoration: BoxDecoration(
+                color: colors.surface3,
+                borderRadius: radius,
+              ),
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            Container(
+              width: spacing.space8,
+              height: spacing.space1,
+              decoration: BoxDecoration(
+                color: colors.surface3,
+                borderRadius: radius,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Semantics(
+      key: const Key('chats_rail_skeleton'),
+      label: label,
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            row(),
+            SizedBox(height: spacing.spaceHalf),
+            row(),
+            SizedBox(height: spacing.spaceHalf),
+            row(),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -87,7 +87,7 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 
 #145 / #146 additions:
 - `HiveInsetPanel`: non-interactive `surface2` grouping panel with a `borderSubtle` hairline and `radiusCard`, adding no semantics node; padding comes from `HiveInsetPadding` (`tight` `space1`, default `compact` `space2`/`space1`, `comfortable` `space2`).
-- `HiveBanner.density`: `HiveBannerDensity.regular` (default) and `.compact` (`space1` padding, `space3` badge and title min height, `bodySmall` message) for inline card feedback.
+- `HiveBanner.density`: `HiveBannerDensity.regular` (default) and `.compact` (`space1` padding, `space3` badge and title min height, `bodySmall` message) for inline card feedback; `shrinkWrap: true` hugs content width instead of expanding.
 - `HiveSwitch.helperText`: optional muted `bodySmall` text (`onSurfaceMuted`) below the label (requires `label != null`), aligned to the label's start edge (`space6 + space1`), as a non-toggling sibling that keeps its own semantics node and dims when disabled.
 - `HiveBadgeTone.neutral` foreground outline: draws a 1px `borderStrong` outline with `radiusPill` in the foreground so the neutral badge boundary reaches 3:1 against `surface2` without changing badge layout size.
 
@@ -133,6 +133,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveTranscriptPermissionRequest`: `surface2` card with `warning` hairline border, optional `HiveCodeBlock` command, wrapping `actions`, and live-region `statusLabel` (`warning` colors only border and clock icon, never text).
 - `HiveTranscriptView.framed`: defaults to `true` (`surface1` card frame); `false` renders directly on the parent background.
 - `HiveMarkdownView` inline code: `WidgetSpan` pill chip (`surface3`, `radiusPill`, `borderSubtle` hairline, `mono`).
+
+#529 addition:
+- `HiveRailCollapsibleSection` (borderless `HiveSideRail` collapsible header matching `HiveRailItem` pill with `onSurfaceMuted` `HiveIcons.chat`/label and rotating `chevronDown`, preserving collapsed child state outside focus/semantics) and `HiveIcons.chat`.
 
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 

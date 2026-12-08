@@ -60,6 +60,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         children: <WidgetbookNode>[
           sideRailComponent(),
           railItemComponent(),
+          railCollapsibleSectionComponent(),
           treeItemComponent(),
           hexMarkComponent(),
         ],

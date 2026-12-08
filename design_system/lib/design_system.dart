@@ -30,6 +30,7 @@ export 'src/components/hive_meter.dart';
 export 'src/components/hive_metric_tile.dart';
 export 'src/components/hive_page.dart';
 export 'src/components/hive_page_header.dart';
+export 'src/components/hive_rail_collapsible_section.dart';
 export 'src/components/hive_rail_item.dart';
 export 'src/components/hive_segmented_control.dart';
 export 'src/components/hive_select.dart';

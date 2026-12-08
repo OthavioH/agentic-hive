@@ -89,16 +89,18 @@ List<Widget> _workspaceRows(
 
 Widget _buildErrorRow(BuildContext context, WidgetRef ref) {
   final l10n = AppLocalizations.of(context)!;
-  final colors = context.hiveColors;
-  final typography = context.hiveTypography;
-  return Row(
+  final spacing = context.hiveSpacing;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
     children: <Widget>[
-      Expanded(
-        child: Text(
-          l10n.railWorkspaceLoadError,
-          style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
-        ),
+      HiveBanner(
+        tone: HiveFeedbackTone.danger,
+        density: HiveBannerDensity.compact,
+        shrinkWrap: true,
+        title: l10n.railWorkspaceLoadError,
       ),
+      SizedBox(height: spacing.space1),
       HiveButton(
         label: l10n.workspaceRetryAction,
         variant: HiveButtonVariant.ghost,
@@ -232,7 +234,7 @@ class RailWorkspacePanel extends ConsumerWidget {
           padding: EdgeInsets.all(spacing.space1),
           children: <Widget>[
             for (final child in children)
-              if (child is HiveMenuDivider)
+              if (child is HiveMenuDivider || asyncState.hasError)
                 child
               else
                 SingleChildScrollView(

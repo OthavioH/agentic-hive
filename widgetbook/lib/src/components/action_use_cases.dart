@@ -616,6 +616,81 @@ WidgetbookComponent railItemComponent() {
   );
 }
 
+/// `HiveRailCollapsibleSection`: collapsed, expanded, hovered, and focused.
+WidgetbookComponent railCollapsibleSectionComponent() {
+  Widget inRail(
+    BuildContext context, {
+    required bool expanded,
+    Set<WidgetState> states = const <WidgetState>{},
+  }) {
+    return UseCaseFrame(
+      child: SizedBox(
+        height: context.hiveSpacing.space8 * 6,
+        child: HiveSideRail(
+          destinations: railDestinations,
+          selectedIndex: 0,
+          onSelected: (_) {},
+          initiallyExpanded: true,
+          markLabel: 'Agentic Hive',
+          expandLabel: 'Expand navigation',
+          collapseLabel: 'Collapse navigation',
+          collapsibleSection: StatesPreview(
+            states: states,
+            builder: (controller) => HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: expanded,
+              onExpansionChanged: (_) {},
+              statesController: controller,
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  HiveTreeItem(label: 'Refactor side rail', onPressed: _noop),
+                  HiveTreeItem(
+                    label: 'Fix Windows socket',
+                    selected: true,
+                    onPressed: _noop,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  return WidgetbookComponent(
+    name: 'HiveRailCollapsibleSection',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Rail section · Collapsed',
+        builder: (context) => inRail(context, expanded: false),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Expanded',
+        builder: (context) => inRail(context, expanded: true),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Hovered',
+        builder: (context) => inRail(
+          context,
+          expanded: false,
+          states: const <WidgetState>{WidgetState.hovered},
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Focused',
+        builder: (context) => inRail(
+          context,
+          expanded: false,
+          states: const <WidgetState>{WidgetState.focused},
+        ),
+      ),
+    ],
+  );
+}
+
 /// The shell destinations used by the rail use cases.
 const List<HiveRailDestination> railDestinations = <HiveRailDestination>[
   HiveRailDestination(icon: HiveIcons.overview, label: 'Overview'),

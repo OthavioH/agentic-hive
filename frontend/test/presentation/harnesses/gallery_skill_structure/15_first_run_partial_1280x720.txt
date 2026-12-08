@@ -80,7 +80,7 @@ SemanticsNode#
        │   │ │   actions: tap
        │   │ │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState,
        │   │ │     isExpanded
-       │   │ │   label: "CHATS"
+       │   │ │   label: "Chats"
        │   │ │
        │   │ └─SemanticsNode#
        │   │     label: "No chats yet"
@@ -119,7 +119,7 @@ Pauses
 Agents
 Harnesses
 Workspaces
-CHATS
+Chats
 No chats yet
 Settings
 Some installs did not finish

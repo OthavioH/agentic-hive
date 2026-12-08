@@ -427,6 +427,46 @@ void main() {
         );
       });
 
+      testWidgets('HiveRailCollapsibleSection collapsed', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_rail_collapsible_section_collapsed',
+          SizedBox(
+            width: 240,
+            child: HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: false,
+              onExpansionChanged: (_) {},
+              child: HiveTreeItem(
+                label: 'Refactor side rail',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('HiveRailCollapsibleSection expanded', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_rail_collapsible_section_expanded',
+          SizedBox(
+            width: 240,
+            child: HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: true,
+              onExpansionChanged: (_) {},
+              child: HiveTreeItem(
+                label: 'Refactor side rail',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        );
+      });
+
       testWidgets('HivePageHeader', (tester) async {
         await pumpAndMatch(
           tester,
@@ -696,6 +736,26 @@ void main() {
             ),
           ),
           size: const Size(480, 220),
+        );
+      });
+
+      testWidgets('HiveBanner compact shrinkWrap', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_banner_compact_shrink_wrap',
+          const SizedBox(
+            width: 320,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HiveBanner(
+                tone: HiveFeedbackTone.danger,
+                density: HiveBannerDensity.compact,
+                shrinkWrap: true,
+                title: "Couldn't load chats",
+              ),
+            ),
+          ),
+          size: const Size(400, 120),
         );
       });
 
