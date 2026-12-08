@@ -399,8 +399,8 @@ void main() {
               ),
               failure: null,
               expectedCopy:
-                  'Model list unavailable: the Antigravity ACP adapter is not '
-                  'installed. Type the model and effort.',
+                  "Antigravity can't share its model list right now. Type the "
+                  'model and effort.',
             ),
             (
               response: const ModelCatalogResponse.unavailable(
@@ -416,11 +416,14 @@ void main() {
               response: const ModelCatalogResponse.unavailable(
                 nodeType: NodeTypeId.antigravity,
                 reason: ModelCatalogUnavailableReason.probeFailed,
-                message: 'timeout',
+                message:
+                    '  Antigravity did not answer within 60 seconds. Refresh '
+                    'to try again.  ',
               ),
               failure: null,
               expectedCopy:
-                  'Model list unavailable: timeout. Refresh to try again.',
+                  'Antigravity did not answer within 60 seconds. Refresh to '
+                  'try again.',
             ),
             (
               response: const ModelCatalogResponse.unavailable(
@@ -429,8 +432,8 @@ void main() {
               ),
               failure: null,
               expectedCopy:
-                  'Model list unavailable: the probe failed. '
-                  'Refresh to try again.',
+                  'The Antigravity model list is unavailable right now. '
+                  'Refresh to try again, or type the model and effort.',
             ),
             (
               response: const ModelCatalogResponse.unavailable(
@@ -456,8 +459,8 @@ void main() {
               response: null,
               failure: const NetworkFailure('Backend disconnected'),
               expectedCopy:
-                  'Model list unavailable: Backend disconnected. '
-                  'Refresh to try again.',
+                  'The Antigravity model list is unavailable right now. '
+                  'Refresh to try again, or type the model and effort.',
             ),
           ];
 

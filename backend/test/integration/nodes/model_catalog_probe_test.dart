@@ -74,6 +74,16 @@ void main() {
           .map((l) => jsonDecode(l) as Map<String, Object?>)
           .toList();
 
+  String firstNonDefaultModelId(List<Object?> configOptions) {
+    final modelOption = configOptions.cast<Map<String, Object?>>().firstWhere(
+      (o) => o['category'] == 'model',
+    );
+    final current = modelOption['currentValue'];
+    final options = (modelOption['options']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    return options.firstWhere((v) => v['value'] != current)['value']! as String;
+  }
+
   for (final harness in ['antigravity', 'claude_code', 'codex']) {
     test(
       'probes $harness fixture catalog without prompt and kills tree',
@@ -167,46 +177,163 @@ void main() {
 
     expect(
       response,
-      isA<ModelCatalogUnavailable>().having(
-        (r) => r.reason,
-        'reason',
-        ModelCatalogUnavailableReason.notSignedIn,
-      ),
+      isA<ModelCatalogUnavailable>()
+          .having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.notSignedIn,
+          )
+          .having(
+            (r) => r.message,
+            'message',
+            'Claude Code is not signed in. Sign in to Claude Code in a '
+                'terminal, then refresh.',
+          ),
     );
     expect(isProcessAlive(recordedPid()!), isFalse);
   });
 
-  test(
-    'maps setConfigOption error to probeFailed with message and kills tree',
-    () async {
-      final cfg = acpFixtureConfig('codex');
+  test('maps a set_config_option auth error to notSignedIn', () async {
+    final cfg = acpFixtureConfig('claude_code');
+    final failingId = firstNonDefaultModelId(cfg.configOptions);
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(side, {
+        'configOptions': cfg.configOptions,
+        'configOptionsAfter': cfg.configOptionsAfter,
+        'setConfigErrors': {
+          failingId: {'code': -32000, 'message': 'Authentication required'},
+        },
+      }),
+    );
+    final node = buildNode('claude_code', launcher);
+
+    final response = await node.readModelCatalog(
+      workingDirectory: workspace.path,
+    );
+
+    expect(
+      response,
+      isA<ModelCatalogUnavailable>()
+          .having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.notSignedIn,
+          )
+          .having(
+            (r) => r.message,
+            'message',
+            'Claude Code is not signed in. Sign in to Claude Code in a '
+                'terminal, then refresh.',
+          ),
+    );
+    expect(isProcessAlive(recordedPid()!), isFalse);
+  });
+
+  for (final harness in ['claude_code', 'codex', 'antigravity']) {
+    test('keeps a $harness model whose set_config_option fails with no levels '
+        'and kills tree', () async {
+      final cfg = acpFixtureConfig(harness);
+      final failingId = harness == 'codex'
+          ? 'gpt-6.1-sol'
+          : firstNonDefaultModelId(cfg.configOptions);
+      final error = harness == 'claude_code'
+          ? {
+              'code': -32603,
+              'message': 'Internal error',
+              'data': {
+                'details':
+                    'API error: 429 Usage credits are required for this '
+                    'model · model not changed',
+              },
+            }
+          : {'code': -32602, 'message': 'boom'};
       final launcher = RedirectingDuplexLauncher(
         writeScenario(side, {
           'configOptions': cfg.configOptions,
-          'setConfigErrors': {
-            'gpt-6.1-sol': {'code': -32602, 'message': 'boom'},
-          },
+          'configOptionsAfter': cfg.configOptionsAfter,
+          'setConfigErrors': {failingId: error},
         }),
       );
-      final node = buildNode('codex', launcher);
+      final node = buildNode(harness, launcher);
 
       final response = await node.readModelCatalog(
         workingDirectory: workspace.path,
       );
 
-      expect(
-        response,
-        isA<ModelCatalogUnavailable>()
-            .having(
-              (r) => r.reason,
-              'reason',
-              ModelCatalogUnavailableReason.probeFailed,
-            )
-            .having((r) => r.message, 'message', contains('boom')),
-      );
+      expect(response, isA<ModelCatalogAvailable>());
+      final catalog = (response as ModelCatalogAvailable).catalog;
+      expect(catalog.models.any((m) => m.id == failingId), isTrue);
+      expect(catalog.levelsFor(failingId), isEmpty);
+      final healthyModel = switch (harness) {
+        'claude_code' => 'default',
+        'codex' => 'gpt-5.6-terra',
+        'antigravity' => 'gemini-4-neon',
+        _ => throw StateError('Unexpected harness $harness'),
+      };
+      if (healthyModel != failingId) {
+        expect(catalog.levelsFor(healthyModel), isNotEmpty);
+      }
+      expect(recordedSetConfigs().length, catalog.models.length);
       expect(isProcessAlive(recordedPid()!), isFalse);
-    },
-  );
+    });
+  }
+
+  test('times out with a plain message and kills tree', () async {
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(side, {'hangOnSessionNew': true}),
+    );
+    final node = buildNode('claude_code', launcher);
+
+    final response = await node.readModelCatalog(
+      workingDirectory: workspace.path,
+      timeout: const Duration(seconds: 2),
+    );
+
+    expect(
+      response,
+      isA<ModelCatalogUnavailable>()
+          .having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.probeFailed,
+          )
+          .having(
+            (r) => r.message,
+            'message',
+            'Claude Code did not answer within 2 seconds. Refresh to try '
+                'again.',
+          ),
+    );
+    expect(isProcessAlive(recordedPid()!), isFalse);
+  });
+
+  test('agent exits during the probe returns plain message', () async {
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(side, {'exitOnSessionNew': true}),
+    );
+    final node = buildNode('claude_code', launcher);
+
+    final response = await node.readModelCatalog(
+      workingDirectory: workspace.path,
+    );
+
+    expect(
+      response,
+      isA<ModelCatalogUnavailable>()
+          .having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.probeFailed,
+          )
+          .having(
+            (r) => r.message,
+            'message',
+            'Claude Code closed before it listed its models. Check that '
+                'Claude Code opens in a terminal, then refresh.',
+          ),
+    );
+    expect(isProcessAlive(recordedPid()!), isFalse);
+  });
 
   test('maps empty configOptions to empty and kills tree', () async {
     final launcher = RedirectingDuplexLauncher(
@@ -220,11 +347,18 @@ void main() {
 
     expect(
       response,
-      isA<ModelCatalogUnavailable>().having(
-        (r) => r.reason,
-        'reason',
-        ModelCatalogUnavailableReason.empty,
-      ),
+      isA<ModelCatalogUnavailable>()
+          .having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.empty,
+          )
+          .having(
+            (r) => r.message,
+            'message',
+            'Antigravity did not report any models. Type the model and '
+                'effort yourself.',
+          ),
     );
     expect(isProcessAlive(recordedPid()!), isFalse);
   });
@@ -244,7 +378,9 @@ void main() {
       const ModelCatalogResponse.unavailable(
         nodeType: NodeTypeId.antigravity,
         reason: ModelCatalogUnavailableReason.probeFailed,
-        message: 'agy not found',
+        message:
+            'Agentic Hive could not start Antigravity. Check that Antigravity '
+            'opens in a terminal, then refresh.',
       ),
     );
   });

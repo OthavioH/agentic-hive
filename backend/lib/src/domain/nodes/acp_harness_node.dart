@@ -157,6 +157,7 @@ abstract base class AcpHarnessNode extends HarnessNode
   @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
+    Duration timeout = _probeTimeout,
   }) async {
     final started = await processLauncher.start(
       ProcessInvocation(
@@ -167,11 +168,17 @@ abstract base class AcpHarnessNode extends HarnessNode
         nodeId: typeId,
       ),
     );
+    final name = harnessId.displayName;
     if (started case FailureResult<DuplexProcess>(:final failure)) {
+      _catalogLog.fine(
+        'Failed to start model catalog probe for $typeId: ${failure.message}',
+      );
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.probeFailed,
-        message: failure.message,
+        message:
+            'Agentic Hive could not start $name. Check that $name opens in a '
+            'terminal, then refresh.',
       );
     }
     final process = started.valueOrNull!;
@@ -198,42 +205,62 @@ abstract base class AcpHarnessNode extends HarnessNode
       return await _probeCatalog(
         client,
         workingDirectory: workingDirectory,
-      ).timeout(_probeTimeout);
+      ).timeout(timeout);
     } on AcpRpcError catch (error) {
-      final isAuth = _isAuthError(error, _errorText(error));
+      final text = _errorText(error);
+      final isAuth = _isAuthError(error, text);
+      _catalogLog.fine('Model catalog probe RPC error for $typeId: $text');
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: isAuth
             ? ModelCatalogUnavailableReason.notSignedIn
             : ModelCatalogUnavailableReason.probeFailed,
-        message: error.message,
+        message: isAuth
+            ? '$name is not signed in. Sign in to $name in a terminal, then '
+                  'refresh.'
+            : '$name could not list its models. Refresh to try again.',
       );
     } on AcpConnectionClosed {
       final stderrText = '$stderr';
+      final lastLine = _lastNonEmptyLine(stderrText);
+      _catalogLog.fine(
+        'Model catalog probe connection closed for $typeId'
+        '${lastLine == null ? '' : ': $lastLine'}',
+      );
       if (authPattern.hasMatch(stderrText)) {
         return ModelCatalogResponse.unavailable(
           nodeType: typeId,
           reason: ModelCatalogUnavailableReason.notSignedIn,
+          message:
+              '$name is not signed in. Sign in to $name in a terminal, then '
+              'refresh.',
         );
       }
-      final lastLine = _lastNonEmptyLine(stderrText);
-      final suffix = lastLine == null ? '' : ' $lastLine';
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.probeFailed,
-        message: 'The agent exited during the probe.$suffix',
+        message:
+            '$name closed before it listed its models. Check that $name opens '
+            'in a terminal, then refresh.',
       );
     } on TimeoutException {
+      _catalogLog.fine(
+        'Model catalog probe timed out after ${timeout.inSeconds} s for '
+        '$typeId',
+      );
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.probeFailed,
-        message: 'The probe timed out after 60 s.',
+        message:
+            '$name did not answer within ${timeout.inSeconds} seconds. '
+            'Refresh to try again.',
       );
     } on Exception catch (error) {
+      _catalogLog.fine('Model catalog probe failed for $typeId: $error');
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.probeFailed,
-        message: '$error',
+        message: '$name could not list its models. Refresh to try again.',
       );
     } finally {
       final killed = await process.killTree();
@@ -264,16 +291,31 @@ abstract base class AcpHarnessNode extends HarnessNode
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.empty,
+        message:
+            '${harnessId.displayName} did not report any models. Type the '
+            'model and effort yourself.',
       );
     }
 
     final models = <CatalogModel>[];
     for (final value in modelOption.values) {
-      final updated = await client.setConfigOption(
-        sessionId: session.sessionId,
-        configId: modelOption.id,
-        value: value.value,
-      );
+      final List<AcpConfigOption> updated;
+      try {
+        updated = await client.setConfigOption(
+          sessionId: session.sessionId,
+          configId: modelOption.id,
+          value: value.value,
+        );
+      } on AcpRpcError catch (error) {
+        final text = _errorText(error);
+        if (_isAuthError(error, text)) rethrow;
+        _catalogLog.fine(
+          'Model ${value.value} on $typeId rejected during catalog probe: '
+          '$text',
+        );
+        models.add(CatalogModel(id: value.value, label: value.name));
+        continue;
+      }
       final levelOption = updated
           .where((o) => o.category == reasoningLevelCategory)
           .firstOrNull;

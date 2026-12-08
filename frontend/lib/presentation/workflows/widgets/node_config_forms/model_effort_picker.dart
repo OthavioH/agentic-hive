@@ -103,21 +103,19 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
     return switch (response) {
       ModelCatalogAvailable() => l10n.modelEffortEmpty(harnessName),
       ModelCatalogUnavailable(:final reason, :final message) =>
-        switch (reason) {
-          ModelCatalogUnavailableReason.adapterMissing =>
-            l10n.modelEffortAdapterMissing(harnessName),
-          ModelCatalogUnavailableReason.notSignedIn =>
-            l10n.modelEffortNotSignedIn(harnessName),
-          ModelCatalogUnavailableReason.probeFailed =>
-            l10n.modelEffortProbeFailed(
-              message != null && message.trim().isNotEmpty
-                  ? message.trim()
-                  : l10n.modelEffortProbeFailedUnknown,
-            ),
-          ModelCatalogUnavailableReason.empty => l10n.modelEffortEmpty(
-            harnessName,
-          ),
-        },
+        message != null && message.trim().isNotEmpty
+            ? message.trim()
+            : switch (reason) {
+                ModelCatalogUnavailableReason.adapterMissing =>
+                  l10n.modelEffortAdapterMissing(harnessName),
+                ModelCatalogUnavailableReason.notSignedIn =>
+                  l10n.modelEffortNotSignedIn(harnessName),
+                ModelCatalogUnavailableReason.probeFailed =>
+                  l10n.modelEffortProbeFailed(harnessName),
+                ModelCatalogUnavailableReason.empty => l10n.modelEffortEmpty(
+                  harnessName,
+                ),
+              },
     };
   }
 

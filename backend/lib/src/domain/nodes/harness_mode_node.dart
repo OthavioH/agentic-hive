@@ -43,11 +43,17 @@ final class HarnessModeNode extends Node {
     if (detection.status == HarnessAdapterStatus.acpInUse) {
       return await acp.readModelCatalog(workingDirectory: workingDirectory);
     }
-    final name = adapterDetector.executableName;
+    final harnessName = adapterDetector.harnessId.displayName;
+    final exe = adapterDetector.executableName;
     final message = switch (detection.status) {
-      HarnessAdapterStatus.notInstalled => '$name not installed',
+      HarnessAdapterStatus.notInstalled =>
+        '$harnessName lists its models only when the $exe add-on is '
+            'installed. Install it, then refresh. Until then, type the model '
+            'and effort.',
       HarnessAdapterStatus.outdated =>
-        '$name outdated; needs ${adapterDetector.minimumVersion} or later',
+        'The $exe add-on for $harnessName is too old (needs '
+            '${adapterDetector.minimumVersion} or newer). Update it, then '
+            'refresh. Until then, type the model and effort.',
       HarnessAdapterStatus.acpInUse => null,
     };
     return ModelCatalogResponse.unavailable(

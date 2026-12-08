@@ -46,6 +46,9 @@ Future<void> main(List<String> args) async {
         });
       case 'session/new':
         _record('session_new.json', params);
+        if (scenario['exitOnSessionNew'] == true) {
+          await _quit(1, 'exited on session/new');
+        }
         // Never answers, but records a `session/cancel` sent meanwhile.
         if (scenario['hangOnSessionNew'] == true) {
           await _awaitCancel(lines);
