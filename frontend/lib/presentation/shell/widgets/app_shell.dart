@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_controller.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
@@ -10,8 +11,9 @@ import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notificatio
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/widgets/rail_workspace_selector.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_tree.dart';
-import 'package:agentic_hive_frontend/presentation/workspace/widgets/workspace_switcher_bar.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,10 +46,13 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   final HiveRailSectionController _sectionController =
       HiveRailSectionController();
+  final HiveRailSectionController _workspaceFlyoutController =
+      HiveRailSectionController();
 
   @override
   void dispose() {
     _sectionController.dispose();
+    _workspaceFlyoutController.dispose();
     super.dispose();
   }
 
@@ -59,6 +64,14 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.watch(pendingPausesCountProvider).asData?.value ?? 0;
     final pinned = ref.watch(sideRailPinControllerProvider);
     final railExpanded = ref.watch(sideRailExpandedControllerProvider);
+    final registryAsync = ref.watch(workspaceRegistryControllerProvider);
+    final currentWorkspace = registryAsync.asData?.value.currentWorkspace;
+    final offline = ref.watch(
+      backendConnectionProvider.select(
+        (conn) =>
+            conn.isDisconnected || (conn.sessionOrNull?.isClosed ?? false),
+      ),
+    );
     final treeAsync = ref.watch(sideRailTreeControllerProvider);
     final treeState = treeAsync.asData?.value;
     final isRefreshing = treeState?.isRefreshing ?? false;
@@ -180,6 +193,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                 markLabel: l10n.appTitle,
                 expandLabel: l10n.railExpandTooltip,
                 collapseLabel: l10n.railCollapseTooltip,
+                workspaceSelector: HiveRailWorkspaceSelector(
+                  selector: const RailWorkspaceSelector(),
+                  icon: currentWorkspace == null
+                      ? HiveIcons.global
+                      : HiveIcons.folder,
+                  semanticLabel: offline
+                      ? l10n.railWorkspaceOffline
+                      : currentWorkspace?.name ?? l10n.workspaceGlobalLabel,
+                  panel: RailWorkspacePanel(
+                    onDone: _workspaceFlyoutController.close,
+                  ),
+                  controller: _workspaceFlyoutController,
+                ),
                 section: HiveRailSection(
                   icon: HiveIcons.folder,
                   label: l10n.navWorkspaces,
@@ -209,41 +235,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                           .refresh(),
                     ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tree = SideRailTree(
-                        currentLocation: widget.location,
-                        onRunSelected: _sectionController.close,
-                      );
-                      final chats = ChatsRailSection(
-                        currentLocation: widget.location,
-                        onChatSelected: _sectionController.close,
-                      );
-                      if (constraints.maxHeight < spacing.space8 * 8) {
-                        return SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              SizedBox(
-                                height: spacing.space8 * 10,
-                                child: tree,
-                              ),
-                              SizedBox(height: spacing.space2),
-                              chats,
-                            ],
-                          ),
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Expanded(child: tree),
-                          SizedBox(height: spacing.space2),
-                          chats,
-                        ],
-                      );
-                    },
+                  child: SideRailTree(
+                    currentLocation: widget.location,
+                    onRunSelected: _sectionController.close,
                   ),
+                ),
+                collapsibleSection: ChatsRailSection(
+                  currentLocation: widget.location,
                 ),
               ),
               SizedBox(width: spacing.space2),
@@ -251,8 +249,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    const WorkspaceSwitcherBar(),
-                    SizedBox(height: spacing.space2),
                     const UsageNotificationHost(),
                     const RunNotificationHost(),
                     const ChatNotificationHost(),

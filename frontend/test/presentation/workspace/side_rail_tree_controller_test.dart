@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_repository.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -786,7 +787,9 @@ void main() {
       connection.reconnectWith(nextSession);
       await pumpEventQueue();
 
-      notifier.selectGlobal();
+      await container
+          .read(workspaceRegistryControllerProvider.notifier)
+          .selectGlobal();
       await pumpEventQueue();
       await notifier.selectWorkspace('ws-1');
       await pumpEventQueue();
@@ -946,26 +949,6 @@ void main() {
         sideRailTreeControllerProvider.future,
       );
       expect(updated.workspaces.single.worktrees, hasLength(1));
-    });
-  });
-
-  group('selectGlobal', () {
-    test('selectGlobal sets isGlobalSelected=true and clears '
-        'currentWorkspaceId', () async {
-      workspaceRepo.workspaces = <Workspace>[makeWorkspace()];
-      final container = createContainer();
-      final sub = container.listen(sideRailTreeControllerProvider, (_, _) {});
-      addTearDown(sub.close);
-      final initial = await container.read(
-        sideRailTreeControllerProvider.future,
-      );
-      expect(initial.isGlobalSelected, isFalse);
-      expect(initial.currentWorkspaceId, 'ws-1');
-
-      container.read(sideRailTreeControllerProvider.notifier).selectGlobal();
-      final after = await container.read(sideRailTreeControllerProvider.future);
-      expect(after.isGlobalSelected, isTrue);
-      expect(after.currentWorkspaceId, isNull);
     });
   });
 

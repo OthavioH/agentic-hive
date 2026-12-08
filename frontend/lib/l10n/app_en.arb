@@ -3066,14 +3066,6 @@
   "@overviewFailureUnexpected": {
     "description": "Fallback localized error message on Overview."
   },
-  "workspaceCurrentLabel": "Current workspace",
-  "@workspaceCurrentLabel": {
-    "description": "Label for the active workspace selector in the shell bar."
-  },
-  "workspaceNoneSelected": "No workspace registered",
-  "@workspaceNoneSelected": {
-    "description": "Placeholder text shown when no workspaces are registered."
-  },
   "workspaceLoading": "Loading workspaces…",
   "@workspaceLoading": {
     "description": "Status text while registered workspaces are loading."
@@ -3086,9 +3078,29 @@
   "@workspaceRetryAction": {
     "description": "Button label to retry loading workspaces."
   },
-  "workspaceManageAction": "Workspaces",
-  "@workspaceManageAction": {
-    "description": "Button label to open the workspace registry dialog."
+  "workspaceGlobalLabel": "Global",
+  "@workspaceGlobalLabel": {
+    "description": "Label for the fixed Global scope entry in the side rail workspace selector and Global chat meta line."
+  },
+  "railWorkspaceAdd": "Add workspace",
+  "@railWorkspaceAdd": {
+    "description": "Menu item in the side rail workspace selector to register a new workspace."
+  },
+  "railWorkspaceManage": "Manage workspaces",
+  "@railWorkspaceManage": {
+    "description": "Menu item in the side rail workspace selector to open the workspace registry dialog."
+  },
+  "railWorkspaceLoadError": "Couldn't load workspaces",
+  "@railWorkspaceLoadError": {
+    "description": "Error label in the side rail workspace selector when loading workspaces fails."
+  },
+  "railWorkspaceOffline": "Backend disconnected",
+  "@railWorkspaceOffline": {
+    "description": "Tooltip and semantic label for the side rail workspace selector when offline."
+  },
+  "railWorkspaceSemantic": "Workspace",
+  "@railWorkspaceSemantic": {
+    "description": "Accessibility label for the side rail workspace selector trigger."
   },
   "workspaceRegistryTitle": "Workspaces",
   "@workspaceRegistryTitle": {
@@ -3558,10 +3570,6 @@
   "runsGlobalEmptyDescription": "Select a workspace in the side rail to view its runs. Only workflows and agents can be global.",
   "@runsGlobalEmptyDescription": {
     "description": "Empty state description on the Runs page when Global is selected."
-  },
-  "sideRailTreeGlobalLabel": "Global",
-  "@sideRailTreeGlobalLabel": {
-    "description": "Label for the fixed Global entry in the side rail tree."
   },
   "workspaceRemoveActiveRunsConflict": "Cannot remove workspace while runs are active. Finish or cancel active runs first.",
   "@workspaceRemoveActiveRunsConflict": {
@@ -4820,13 +4828,9 @@
   "@navNewChat": {
     "description": "Navigation rail destination label for starting a new chat."
   },
-  "chatsSectionTitle": "Chats",
+  "chatsSectionTitle": "CHATS",
   "@chatsSectionTitle": {
-    "description": "Collapsible section title for chats inside the Workspaces rail panel."
-  },
-  "chatsFilterAll": "All workspaces",
-  "@chatsFilterAll": {
-    "description": "Workspace filter option showing chats across all workspaces."
+    "description": "Collapsible section title for chats inside the side rail."
   },
   "chatsFilterNoWorkspace": "No workspace",
   "@chatsFilterNoWorkspace": {
@@ -4836,9 +4840,36 @@
   "@chatsEmpty": {
     "description": "Empty state copy in the side-rail Chats section when no chats exist."
   },
-  "chatsEmptyFiltered": "No chats in this workspace",
-  "@chatsEmptyFiltered": {
-    "description": "Empty state copy in the side-rail Chats section when the workspace filter has no matches."
+  "chatsTimeNow": "now",
+  "@chatsTimeNow": {
+    "description": "Relative timestamp for chats updated less than a minute ago."
+  },
+  "chatsTimeMinutes": "{count}m",
+  "@chatsTimeMinutes": {
+    "description": "Relative timestamp in minutes for chats updated under an hour ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeHours": "{count}h",
+  "@chatsTimeHours": {
+    "description": "Relative timestamp in hours for chats updated under a day ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeDays": "{count}d",
+  "@chatsTimeDays": {
+    "description": "Relative timestamp in days for chats updated under a week ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "chatsLoadError": "Couldn't load chats",
   "@chatsLoadError": {
