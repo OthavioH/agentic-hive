@@ -2,24 +2,90 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
+
+const int _fGetFd = 1;
+const int _fdCloexec = 1;
+const int _oRdwr = 2;
 
 typedef _GetPgidNative = Int32 Function(Int32 pid);
 typedef _GetPgidDart = int Function(int pid);
 typedef _SetPgidNative = Int32 Function(Int32 pid, Int32 pgid);
 typedef _SetPgidDart = int Function(int pid, int pgid);
+typedef _FcntlGetFdNative = Int32 Function(Int32 fd, Int32 cmd);
+typedef _FcntlGetFdDart = int Function(int fd, int cmd);
+typedef _OpenNative = Int32 Function(Pointer<Utf8> path, Int32 flags);
+typedef _OpenDart = int Function(Pointer<Utf8> path, int flags);
+typedef _CloseNative = Int32 Function(Int32 fd);
+typedef _CloseDart = int Function(int fd);
 
-final class _PosixPgidFfi {
+final class _PosixProcessFfi {
   new _() {
     final lib = DynamicLibrary.process();
     getpgid = lib.lookupFunction<_GetPgidNative, _GetPgidDart>('getpgid');
     setpgid = lib.lookupFunction<_SetPgidNative, _SetPgidDart>('setpgid');
+    fcntlGetFd = lib.lookupFunction<_FcntlGetFdNative, _FcntlGetFdDart>(
+      'fcntl',
+      isLeaf: true,
+    );
+    open = lib.lookupFunction<_OpenNative, _OpenDart>('open', isLeaf: true);
+    close = lib.lookupFunction<_CloseNative, _CloseDart>('close', isLeaf: true);
   }
 
-  static final _PosixPgidFfi instance = ._();
+  static final _PosixProcessFfi instance = ._();
 
   late final _GetPgidDart getpgid;
   late final _SetPgidDart setpgid;
+  late final _FcntlGetFdDart fcntlGetFd;
+  late final _OpenDart open;
+  late final _CloseDart close;
+}
+
+bool _stdioFdsSafe(_PosixProcessFfi ffi) {
+  for (var fd = 0; fd <= 2; fd++) {
+    final flags = ffi.fcntlGetFd(fd, _fGetFd);
+    if (flags < 0 || (flags & _fdCloexec) != 0) return false;
+  }
+  return true;
+}
+
+/// Ensures POSIX file descriptors 0, 1 and 2 are open without `FD_CLOEXEC`
+/// before spawning a child process.
+///
+/// Works around dart-lang/sdk#64744 on Dart 3.14: when `stdin` reaches EOF
+/// (for example `< /dev/null` on CI), `dart:io` closes fd 0 directly instead
+/// of redirecting it to `/dev/null`. A subsequent concurrent `Process.start`
+/// can receive fd 0 for `stdin_pipe_[0]`, causing `dup2(0, 0)` + `close(0)`
+/// in the Linux child (or keeping `FD_CLOEXEC` on macOS) and starting the
+/// child with a closed `stdin`.
+Future<void> ensurePosixStdioFdsOpen() async {
+  final ffi = _PosixProcessFfi.instance;
+  if (_stdioFdsSafe(ffi)) return;
+
+  final devNull = '/dev/null'.toNativeUtf8();
+  try {
+    final deadline = DateTime.now().add(const Duration(milliseconds: 50));
+    while (true) {
+      // Open /dev/null until the lowest free fd is >= 3. Because POSIX always
+      // allocates the lowest unused fd, this atomically pins any free slot in
+      // 0..2 to /dev/null without clobbering an fd transiently held by another
+      // isolate.
+      final extra = <int>[];
+      while (true) {
+        final fd = ffi.open(devNull, _oRdwr);
+        if (fd < 0) break;
+        if (fd <= 2) continue;
+        extra.add(fd);
+        break;
+      }
+      extra.forEach(ffi.close);
+      if (_stdioFdsSafe(ffi) || !DateTime.now().isBefore(deadline)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+  } finally {
+    calloc.free(devNull);
+  }
 }
 
 /// OS-specific process launching and process-tree termination abstraction.
@@ -192,14 +258,21 @@ abstract base class PosixProcessPlatform implements OsProcessPlatform {
   /// Ensures [process] has entered its own process group
   /// (`getpgid(pid) == pid`) before [start] returns to callers.
   ///
-  /// Attempts `setpgid(pid, pid)` from the parent first and then polls
-  /// `getpgid(pid)` briefly while the child launcher (`setsid` on Linux or
-  /// `/usr/bin/perl` on macOS) completes `setsid()` / `setpgrp(0, 0)` prior to
-  /// `exec`.
-  Future<Process> waitForProcessGroupLeader(Process process) async {
-    final ffi = _PosixPgidFfi.instance;
+  /// When [attemptSetPgid] is true, attempts `setpgid(pid, pid)` from the
+  /// parent first, then polls `getpgid(pid)` briefly while the child launcher
+  /// (`setsid` on Linux or `/usr/bin/perl` on macOS) completes `setsid()` /
+  /// `setpgrp(0, 0)` prior to `exec`. Pass `attemptSetPgid: false` for
+  /// `setsid`, which must not become a group leader before calling `setsid(2)`
+  /// or it will fork and exit immediately.
+  Future<Process> waitForProcessGroupLeader(
+    Process process, {
+    bool attemptSetPgid = true,
+  }) async {
+    final ffi = _PosixProcessFfi.instance;
     final pid = process.pid;
-    ffi.setpgid(pid, pid);
+    if (attemptSetPgid) {
+      ffi.setpgid(pid, pid);
+    }
     if (ffi.getpgid(pid) == pid) return process;
 
     var exited = false;
@@ -213,7 +286,9 @@ abstract base class PosixProcessPlatform implements OsProcessPlatform {
     while (!exited && DateTime.now().isBefore(deadline)) {
       final currentPgid = ffi.getpgid(pid);
       if (currentPgid == pid || currentPgid < 0) break;
-      ffi.setpgid(pid, pid);
+      if (attemptSetPgid) {
+        ffi.setpgid(pid, pid);
+      }
       await Future<void>.delayed(const Duration(milliseconds: 2));
     }
     return process;
@@ -250,7 +325,9 @@ final class LinuxProcessPlatform extends PosixProcessPlatform {
       workingDirectory: workingDirectory,
       environment: environment,
     );
+    await ensurePosixStdioFdsOpen();
     Process process;
+    var usedSetsid = false;
     try {
       process = await Process.start(
         'setsid',
@@ -258,6 +335,7 @@ final class LinuxProcessPlatform extends PosixProcessPlatform {
         workingDirectory: workingDirectory,
         environment: environment,
       );
+      usedSetsid = true;
     } on ProcessException {
       process = await Process.start(
         executable,
@@ -266,7 +344,10 @@ final class LinuxProcessPlatform extends PosixProcessPlatform {
         environment: environment,
       );
     }
-    return await waitForProcessGroupLeader(process);
+    return await waitForProcessGroupLeader(
+      process,
+      attemptSetPgid: !usedSetsid,
+    );
   }
 }
 
@@ -294,6 +375,7 @@ final class MacosProcessPlatform extends PosixProcessPlatform {
       workingDirectory: workingDirectory,
       environment: environment,
     );
+    await ensurePosixStdioFdsOpen();
     Process process;
     try {
       process = await Process.start(
