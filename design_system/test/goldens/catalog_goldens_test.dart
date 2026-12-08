@@ -276,6 +276,143 @@ void main() {
         );
       });
 
+      testWidgets('HiveSideRail workspace expanded', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_side_rail_workspace_expanded',
+          SizedBox(
+            height: 520,
+            child: HiveSideRail(
+              destinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.overview,
+                  label: 'Overview',
+                ),
+                HiveRailDestination(
+                  icon: HiveIcons.workflows,
+                  label: 'Workflows',
+                ),
+              ],
+              footerDestinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.settings,
+                  label: 'Settings',
+                ),
+              ],
+              selectedIndex: 0,
+              onSelected: (_) {},
+              initiallyExpanded: true,
+              markLabel: 'Agentic Hive',
+              expandLabel: 'Expand',
+              collapseLabel: 'Collapse',
+              workspaceSelector: HiveRailWorkspaceSelector(
+                selector: HiveTreeItem(
+                  label: 'Global',
+                  leading: const HiveIcon(HiveIcons.global),
+                  onPressed: () {},
+                ),
+                icon: HiveIcons.global,
+                semanticLabel: 'Global',
+                panel: const SizedBox.shrink(),
+              ),
+              collapsibleSection: HiveCollapsibleSection(
+                title: 'Chats',
+                initiallyExpanded: true,
+                child: Column(
+                  children: <Widget>[
+                    HiveTreeItem(label: 'Refactor side rail', onPressed: () {}),
+                    HiveTreeItem(label: 'Fix golden tests', onPressed: () {}),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          size: const Size(360, 560),
+        );
+      });
+
+      testWidgets('HiveSideRail workspace flyout open', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 520));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SizedBox(
+                  height: 488,
+                  child: HiveSideRail(
+                    destinations: const <HiveRailDestination>[
+                      HiveRailDestination(
+                        icon: HiveIcons.overview,
+                        label: 'Overview',
+                      ),
+                      HiveRailDestination(
+                        icon: HiveIcons.workflows,
+                        label: 'Workflows',
+                      ),
+                    ],
+                    footerDestinations: const <HiveRailDestination>[
+                      HiveRailDestination(
+                        icon: HiveIcons.settings,
+                        label: 'Settings',
+                      ),
+                    ],
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                    markLabel: 'Agentic Hive',
+                    expandLabel: 'Expand',
+                    collapseLabel: 'Collapse',
+                    workspaceSelector: HiveRailWorkspaceSelector(
+                      selector: HiveTreeItem(
+                        label: 'Global',
+                        leading: const HiveIcon(HiveIcons.global),
+                        onPressed: () {},
+                      ),
+                      icon: HiveIcons.global,
+                      semanticLabel: 'Global',
+                      panel: ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: <Widget>[
+                          HiveTreeItem(
+                            label: 'Global',
+                            leading: const HiveIcon(HiveIcons.global),
+                            selected: true,
+                            onPressed: () {},
+                          ),
+                          HiveTreeItem(
+                            label: 'agentic-hive',
+                            leading: const HiveIcon(HiveIcons.folder),
+                            onPressed: () {},
+                          ),
+                          HiveTreeItem(
+                            label: 'docs-site',
+                            leading: const HiveIcon(HiveIcons.folder),
+                            onPressed: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.bySemanticsLabel('Global'));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_side_rail_workspace_flyout_open_$themeName.png',
+          ),
+        );
+      });
+
       testWidgets('HiveRailItem', (tester) async {
         await pumpAndMatch(
           tester,
