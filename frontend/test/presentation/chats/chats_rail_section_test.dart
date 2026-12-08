@@ -126,6 +126,10 @@ void main() {
           ),
           findsNothing,
         );
+        expect(
+          tester.getSize(find.byType(HiveBanner)).width,
+          lessThan(tester.getSize(find.byType(ChatsRailSection)).width),
+        );
         expect(find.byType(HiveRailCollapsibleSection), findsOneWidget);
         expect(find.text('Chats'), findsOneWidget);
         // When listChats fails, retry button is shown.

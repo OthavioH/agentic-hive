@@ -97,6 +97,7 @@ Widget _buildErrorRow(BuildContext context, WidgetRef ref) {
       HiveBanner(
         tone: HiveFeedbackTone.danger,
         density: HiveBannerDensity.compact,
+        shrinkWrap: true,
         title: l10n.railWorkspaceLoadError,
       ),
       SizedBox(height: spacing.space1),

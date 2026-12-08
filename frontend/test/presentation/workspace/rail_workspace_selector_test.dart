@@ -122,6 +122,10 @@ void main() {
       ),
       findsNothing,
     );
+    expect(
+      tester.getSize(find.byType(HiveBanner)).width,
+      lessThan(tester.getSize(find.byType(Scaffold)).width),
+    );
 
     repo
       ..listWorkspacesFailure = null
@@ -309,6 +313,13 @@ void main() {
         matching: find.text('Retry'),
       ),
       findsNothing,
+    );
+    expect(
+      tester.getSize(find.byType(HiveBanner)).width,
+      lessThan(
+        tester.getSize(find.byType(RailWorkspacePanel)).width -
+            HiveSpacing.standard.space1 * 2,
+      ),
     );
 
     repo

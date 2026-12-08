@@ -66,6 +66,7 @@ class ChatsRailSection extends ConsumerWidget {
                 HiveBanner(
                   tone: HiveFeedbackTone.danger,
                   density: HiveBannerDensity.compact,
+                  shrinkWrap: true,
                   title: l10n.chatsLoadError,
                 ),
                 SizedBox(height: spacing.space1),

@@ -739,6 +739,26 @@ void main() {
         );
       });
 
+      testWidgets('HiveBanner compact shrinkWrap', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_banner_compact_shrink_wrap',
+          const SizedBox(
+            width: 320,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HiveBanner(
+                tone: HiveFeedbackTone.danger,
+                density: HiveBannerDensity.compact,
+                shrinkWrap: true,
+                title: "Couldn't load chats",
+              ),
+            ),
+          ),
+          size: const Size(400, 120),
+        );
+      });
+
       testWidgets('HiveSwitch with helper', (tester) async {
         await pumpAndMatch(
           tester,
