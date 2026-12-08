@@ -680,6 +680,8 @@ WidgetbookComponent sideRailComponent() {
     List<HiveRailDestination> footerDestinations = railFooterDestinations,
     int selectedIndex = 1,
     HiveRailSection? section,
+    HiveRailWorkspaceSelector? workspaceSelector,
+    Widget? collapsibleSection,
   }) {
     return Padding(
       padding: EdgeInsets.all(context.hiveSpacing.space2),
@@ -694,8 +696,66 @@ WidgetbookComponent sideRailComponent() {
           markLabel: 'Agentic Hive',
           expandLabel: 'Expand navigation',
           collapseLabel: 'Collapse navigation',
+          workspaceSelector: workspaceSelector,
           section: section,
+          collapsibleSection: collapsibleSection,
         ),
+      ),
+    );
+  }
+
+  HiveRailWorkspaceSelector staticWorkspaceSelector({
+    HiveRailSectionController? controller,
+  }) {
+    return HiveRailWorkspaceSelector(
+      selector: const HiveTreeItem(
+        label: 'Global',
+        leading: HiveIcon(HiveIcons.global),
+        onPressed: _noop,
+      ),
+      icon: HiveIcons.global,
+      semanticLabel: 'Global',
+      controller: controller,
+      panel: Builder(
+        builder: (context) {
+          final spacing = context.hiveSpacing;
+          return ListView(
+            padding: EdgeInsets.all(spacing.space1),
+            children: <Widget>[
+              const HiveTreeItem(
+                label: 'Global',
+                leading: HiveIcon(HiveIcons.global),
+                selected: true,
+                onPressed: _noop,
+              ),
+              SizedBox(height: spacing.spaceHalf),
+              const HiveTreeItem(
+                label: 'agentic-hive',
+                leading: HiveIcon(HiveIcons.folder),
+                onPressed: _noop,
+              ),
+              SizedBox(height: spacing.spaceHalf),
+              const HiveTreeItem(
+                label: 'docs-site',
+                leading: HiveIcon(HiveIcons.folder),
+                onPressed: _noop,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget staticChatsSection() {
+    return const HiveCollapsibleSection(
+      title: 'Chats',
+      initiallyExpanded: true,
+      child: Column(
+        children: <Widget>[
+          HiveTreeItem(label: 'Refactor side rail', onPressed: _noop),
+          HiveTreeItem(label: 'Fix golden tests', onPressed: _noop),
+        ],
       ),
     );
   }
@@ -873,8 +933,80 @@ WidgetbookComponent sideRailComponent() {
         name: 'With section · Interactive',
         builder: (context) => const _RailSectionShowcase(),
       ),
+      WidgetbookUseCase(
+        name: 'Expanded · Workspace selector + Chats section',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            workspaceSelector: staticWorkspaceSelector(),
+            collapsibleSection: staticChatsSection(),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Workspace selector',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: false,
+            workspaceSelector: staticWorkspaceSelector(),
+            collapsibleSection: staticChatsSection(),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Workspace flyout open',
+        builder: (context) => _RailWorkspaceFlyoutShowcase(
+          buildRail: (controller) => Align(
+            alignment: Alignment.centerLeft,
+            child: rail(
+              context,
+              expanded: false,
+              workspaceSelector: staticWorkspaceSelector(
+                controller: controller,
+              ),
+              collapsibleSection: staticChatsSection(),
+            ),
+          ),
+        ),
+      ),
     ],
   );
+}
+
+class _RailWorkspaceFlyoutShowcase extends StatefulWidget {
+  const new({required this.buildRail});
+
+  final Widget Function(HiveRailSectionController controller) buildRail;
+
+  @override
+  State<_RailWorkspaceFlyoutShowcase> createState() =>
+      _RailWorkspaceFlyoutShowcaseState();
+}
+
+class _RailWorkspaceFlyoutShowcaseState
+    extends State<_RailWorkspaceFlyoutShowcase> {
+  final HiveRailSectionController _controller = HiveRailSectionController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.open();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.buildRail(_controller);
 }
 
 class _RailShell extends StatefulWidget {
