@@ -1,0 +1,415 @@
+import 'package:design_system/design_system.dart';
+import 'package:hive_widgetbook/src/showcase.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:widgetbook/widgetbook.dart';
+
+void _noop() {}
+
+const List<HiveSelectOption<String>> _harnesses = <HiveSelectOption<String>>[
+  HiveSelectOption<String>(
+    value: 'claude',
+    label: 'Claude Code',
+    icon: HiveIcons.model,
+  ),
+  HiveSelectOption<String>(
+    value: 'codex',
+    label: 'Codex',
+    icon: HiveIcons.model,
+  ),
+  HiveSelectOption<String>(
+    value: 'gemini',
+    label: 'Gemini CLI',
+    icon: HiveIcons.model,
+  ),
+];
+
+const List<HiveSelectOption<String>> _models = <HiveSelectOption<String>>[
+  HiveSelectOption<String>(value: 'opus', label: 'Opus 4.6'),
+  HiveSelectOption<String>(value: 'sonnet', label: 'Sonnet 4.5'),
+  HiveSelectOption<String>(value: 'gpt5', label: 'GPT 5.2'),
+];
+
+const List<HiveSelectOption<String>> _agents = <HiveSelectOption<String>>[
+  HiveSelectOption<String>(value: 'default', label: 'Default agent'),
+  HiveSelectOption<String>(value: 'reviewer', label: 'Ticket reviewer'),
+];
+
+/// `HiveToolChip`: interactive states, open, read-only, no chevron, truncated,
+/// and 1.5x text scale.
+WidgetbookComponent toolChipComponent() {
+  return WidgetbookComponent(
+    name: 'HiveToolChip',
+    useCases: <WidgetbookUseCase>[
+      for (final state in const <PreviewState>[
+        PreviewState.resting,
+        PreviewState.hovered,
+        PreviewState.focused,
+        PreviewState.pressed,
+      ])
+        WidgetbookUseCase(
+          name: 'Interactive · ${state.label}',
+          builder: (context) => UseCaseFrame(
+            child: StatesPreview(
+              states: state.states,
+              builder: (controller) => HiveToolChip(
+                label: 'Claude Code · Opus 4.6 · High',
+                semanticLabel: 'Model settings',
+                icon: HiveIcons.model,
+                statesController: controller,
+                onPressed: _noop,
+              ),
+            ),
+          ),
+        ),
+      WidgetbookUseCase(
+        name: 'Open',
+        builder: (context) => const UseCaseFrame(
+          child: HiveToolChip(
+            label: 'Claude Code · Opus 4.6 · High',
+            semanticLabel: 'Model settings',
+            icon: HiveIcons.model,
+            open: true,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Read-only · With tooltip',
+        builder: (context) => const UseCaseFrame(
+          child: HiveToolChip(
+            label: 'agentic-hive',
+            semanticLabel: 'Folder',
+            icon: HiveIcons.folder,
+            tooltip: 'A chat stays in its folder',
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Without chevron',
+        builder: (context) => const UseCaseFrame(
+          child: HiveToolChip(
+            label: 'Effort: High',
+            semanticLabel: 'Effort',
+            icon: HiveIcons.effort,
+            showChevron: false,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Long label · Truncated',
+        builder: (context) => const UseCaseFrame(
+          child: HiveToolChip(
+            label:
+                'Claude Code · Opus 4.6 · High · Very long workspace or '
+                'branch name that truncates at 200px',
+            semanticLabel: 'Model settings',
+            icon: HiveIcons.model,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: '1.5x text scale',
+        builder: (context) => UseCaseFrame(
+          child: MediaQuery.withClampedTextScaling(
+            minScaleFactor: 1.5,
+            maxScaleFactor: 1.5,
+            child: const HiveToolChip(
+              label: 'Claude Code · Opus 4.6 · High',
+              semanticLabel: 'Model settings',
+              icon: HiveIcons.model,
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// `HiveMenuPanel`: model settings, locked, submenu states, workspace menu,
+/// and bottom upward flip.
+WidgetbookComponent menuPanelComponent() {
+  return WidgetbookComponent(
+    name: 'HiveMenuPanel',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Model settings',
+        builder: (context) => const UseCaseFrame(child: _ModelSettingsDemo()),
+      ),
+      WidgetbookUseCase(
+        name: 'Locked',
+        builder: (context) => UseCaseFrame(
+          child: HiveMenuPanel(
+            children: const <Widget>[
+              HiveMenuSectionHeader('MODEL'),
+              HiveMenuSubmenu<String>(
+                label: 'Harness',
+                icon: HiveIcons.model,
+                value: 'Claude Code',
+                disabledReason: 'Cannot change while a turn is running',
+              ),
+              HiveMenuSubmenu<String>(
+                label: 'Model',
+                value: 'Opus 4.6',
+                disabledReason: 'Cannot change while a turn is running',
+              ),
+              HiveMenuSegmentedRow<String>(
+                label: 'Effort',
+                segments: <HiveSegment<String>>[
+                  HiveSegment<String>(value: 'low', label: 'Low'),
+                  HiveSegment<String>(value: 'med', label: 'Med'),
+                  HiveSegment<String>(value: 'high', label: 'High'),
+                ],
+                selected: 'high',
+                onChanged: null,
+                disabledReason: 'Cannot change while a turn is running',
+              ),
+              HiveMenuDivider(),
+              HiveMenuSwitchRow(
+                label: 'Full permissions',
+                value: false,
+                onChanged: null,
+                disabledReason: 'Cannot change while a turn is running',
+              ),
+            ],
+            builder: (context, open, toggle, focusNode) => HiveToolChip(
+              label: 'Claude Code · Opus 4.6 · High',
+              semanticLabel: 'Model settings',
+              icon: HiveIcons.model,
+              open: open,
+              focusNode: focusNode,
+              onPressed: toggle,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Submenu states',
+        builder: (context) => UseCaseFrame(
+          child: HiveMenuPanel(
+            children: <Widget>[
+              const HiveMenuSectionHeader('MODEL'),
+              HiveMenuSubmenu<String>(
+                label: 'Searchable',
+                value: 'Opus 4.6',
+                options: _models,
+                selected: 'opus',
+                searchHint: 'Search models',
+                emptyLabel: 'No models match',
+                onFreeText: (_) {},
+                freeTextLabel: (q) => 'Use "$q"',
+                onSelected: (_) {},
+              ),
+              const HiveMenuSubmenu<String>(
+                label: 'Loading',
+                loading: true,
+                loadingLabel: 'Loading models…',
+              ),
+              HiveMenuSubmenu<String>(
+                label: 'Error + free text',
+                errorText: 'Could not reach catalog',
+                retryLabel: 'Retry',
+                onRetry: _noop,
+                searchHint: 'Search models',
+                onFreeText: (_) {},
+                freeTextLabel: (q) => 'Use "$q"',
+              ),
+              HiveMenuSubmenu<String>(
+                label: 'Empty search',
+                options: const <HiveSelectOption<String>>[],
+                searchHint: 'Search models',
+                emptyLabel: 'No models match',
+                onSelected: (_) {},
+              ),
+            ],
+            builder: (context, open, toggle, focusNode) => HiveToolChip(
+              label: 'Submenu states',
+              semanticLabel: 'Submenu states',
+              icon: HiveIcons.model,
+              open: open,
+              focusNode: focusNode,
+              onPressed: toggle,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Workspace menu',
+        builder: (context) => const UseCaseFrame(child: _WorkspaceMenuDemo()),
+      ),
+      WidgetbookUseCase(
+        name: 'Bottom · Upward flip',
+        builder: (context) => Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.all(context.hiveSpacing.space4),
+            child: HiveMenuPanel(
+              children: const <Widget>[
+                HiveMenuSectionHeader('MODEL'),
+                HiveMenuItem(
+                  label: 'Harness',
+                  value: 'Claude Code',
+                  onPressed: _noop,
+                ),
+                HiveMenuItem(
+                  label: 'Model',
+                  value: 'Opus 4.6',
+                  onPressed: _noop,
+                ),
+                HiveMenuItem(
+                  label: 'Agent',
+                  value: 'Default',
+                  onPressed: _noop,
+                ),
+              ],
+              builder: (context, open, toggle, focusNode) => HiveToolChip(
+                label: 'Claude Code · Opus 4.6 · High',
+                semanticLabel: 'Model settings',
+                icon: HiveIcons.model,
+                open: open,
+                focusNode: focusNode,
+                onPressed: toggle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _ModelSettingsDemo extends StatefulWidget {
+  const new();
+
+  @override
+  State<_ModelSettingsDemo> createState() => _ModelSettingsDemoState();
+}
+
+class _ModelSettingsDemoState extends State<_ModelSettingsDemo> {
+  String _harness = 'claude';
+  String _model = 'opus';
+  String _agent = 'default';
+  String _effort = 'high';
+  bool _fullPermissions = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return HiveMenuPanel(
+      children: <Widget>[
+        const HiveMenuSectionHeader('MODEL'),
+        HiveMenuSubmenu<String>(
+          label: 'Harness',
+          icon: HiveIcons.model,
+          value: _harnesses.firstWhere((o) => o.value == _harness).label,
+          options: _harnesses,
+          selected: _harness,
+          onSelected: (v) => setState(() => _harness = v),
+        ),
+        HiveMenuSubmenu<String>(
+          label: 'Model',
+          value: _models.firstWhere((o) => o.value == _model).label,
+          options: _models,
+          selected: _model,
+          searchHint: 'Search models',
+          emptyLabel: 'No models match',
+          onSelected: (v) => setState(() => _model = v),
+        ),
+        HiveMenuSegmentedRow<String>(
+          label: 'Effort',
+          segments: const <HiveSegment<String>>[
+            HiveSegment<String>(value: 'low', label: 'Low'),
+            HiveSegment<String>(value: 'med', label: 'Med'),
+            HiveSegment<String>(value: 'high', label: 'High'),
+          ],
+          selected: _effort,
+          onChanged: (v) => setState(() => _effort = v),
+        ),
+        HiveMenuSubmenu<String>(
+          label: 'Agent',
+          value: _agents.firstWhere((o) => o.value == _agent).label,
+          options: _agents,
+          selected: _agent,
+          onSelected: (v) => setState(() => _agent = v),
+        ),
+        const HiveMenuDivider(),
+        HiveMenuSwitchRow(
+          label: 'Full permissions',
+          value: _fullPermissions,
+          onChanged: (v) => setState(() => _fullPermissions = v),
+        ),
+      ],
+      builder: (context, open, toggle, focusNode) => HiveToolChip(
+        label: 'Claude Code · Opus 4.6 · High',
+        semanticLabel: 'Model settings',
+        icon: HiveIcons.model,
+        open: open,
+        focusNode: focusNode,
+        onPressed: toggle,
+      ),
+    );
+  }
+}
+
+class _WorkspaceMenuDemo extends StatefulWidget {
+  const new();
+
+  @override
+  State<_WorkspaceMenuDemo> createState() => _WorkspaceMenuDemoState();
+}
+
+class _WorkspaceMenuDemoState extends State<_WorkspaceMenuDemo> {
+  String _workspace = 'local';
+  String _target = 'main';
+
+  @override
+  Widget build(BuildContext context) {
+    return HiveMenuPanel(
+      children: <Widget>[
+        const HiveMenuSectionHeader('WORKSPACE'),
+        HiveMenuItem(
+          label: 'Local folder',
+          icon: HiveIcons.folder,
+          selected: _workspace == 'local',
+          closeOnActivate: false,
+          onPressed: () => setState(() => _workspace = 'local'),
+        ),
+        HiveMenuItem(
+          label: 'New worktree',
+          icon: HiveIcons.worktreeExisting,
+          selected: _workspace == 'new',
+          closeOnActivate: false,
+          onPressed: () => setState(() => _workspace = 'new'),
+        ),
+        const HiveMenuItem(
+          label: 'Existing worktree',
+          icon: HiveIcons.worktreeExisting,
+          disabledReason: 'None available',
+        ),
+        const HiveMenuDivider(),
+        const HiveMenuSectionHeader('TARGET'),
+        HiveMenuItem(
+          label: 'main',
+          selected: _target == 'main',
+          closeOnActivate: false,
+          onPressed: () => setState(() => _target = 'main'),
+        ),
+        HiveMenuItem(
+          label: 'spec/520',
+          selected: _target == 'spec',
+          closeOnActivate: false,
+          onPressed: () => setState(() => _target = 'spec'),
+        ),
+      ],
+      builder: (context, open, toggle, focusNode) => HiveToolChip(
+        label: 'Local · main',
+        semanticLabel: 'Workspace settings',
+        icon: HiveIcons.folder,
+        open: open,
+        focusNode: focusNode,
+        onPressed: toggle,
+      ),
+    );
+  }
+}

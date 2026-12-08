@@ -118,6 +118,10 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 
 #522 addition: chat icons `HiveIcons.global`, `model`, `effort`, `worktreeExisting`, `send`. The round accent icon button for Send / Stop is `HiveIconButton(variant: HiveButtonVariant.primary)` at the default `medium` (40×40) size; Stop swaps the icon to `HiveIcons.stop`; sending uses `loading`.
 
+#524 addition:
+- `HiveToolChip`: 32px `space4`, cap `space8*3+space1`, tooltip-when-truncated or explicit `tooltip`, full value as the semantics value, read-only when `onPressed` is null.
+- `HiveMenuPanel` and its rows: `MenuAnchor`-based, upward flip, `shadowMedium`, first row focused on open, focus back to the trigger on close, submenus via `SubmenuButton` (hover/focus open inside an open panel; the panel never opens on hover).
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

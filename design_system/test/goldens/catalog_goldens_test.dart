@@ -4,6 +4,7 @@
 library;
 
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,7 @@ void main() {
         String name,
         Widget child, {
         Size size = const Size(480, 240),
+        Finder? matchFinder,
       }) async {
         await tester.binding.setSurfaceSize(size);
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -40,7 +42,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await expectLater(
-          find.byType(HiveSurface),
+          matchFinder ?? find.byType(HiveSurface),
           matchesGoldenFile('goldens/${name}_$themeName.png'),
         );
       }
@@ -1177,6 +1179,323 @@ void main() {
             ),
           ),
           size: const Size(400, 360),
+        );
+      });
+
+      testWidgets('HiveToolChip', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_tool_chip',
+          Builder(
+            builder: (context) => Wrap(
+              spacing: context.hiveSpacing.space2,
+              runSpacing: context.hiveSpacing.space2,
+              children: <Widget>[
+                HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  open: true,
+                  onPressed: () {},
+                ),
+                const HiveToolChip(
+                  label: 'my-repo',
+                  semanticLabel: 'Folder',
+                  icon: HiveIcons.folder,
+                  tooltip: 'A chat stays in its folder',
+                ),
+                HiveToolChip(
+                  label: 'Effort: High',
+                  semanticLabel: 'Effort',
+                  icon: HiveIcons.effort,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High · Extra Long Name',
+                  semanticLabel: 'Model settings',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+          size: const Size(480, 160),
+        );
+      });
+
+      testWidgets('HiveMenuPanel open', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    const HiveMenuSectionHeader('MODEL'),
+                    HiveMenuSubmenu<String>(
+                      label: 'Harness',
+                      icon: HiveIcons.model,
+                      value: 'Claude Code',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'claude',
+                          label: 'Claude Code',
+                        ),
+                      ],
+                      selected: 'claude',
+                      onSelected: (_) {},
+                    ),
+                    HiveMenuSegmentedRow<String>(
+                      label: 'Effort',
+                      segments: const <HiveSegment<String>>[
+                        HiveSegment<String>(value: 'low', label: 'Low'),
+                        HiveSegment<String>(value: 'med', label: 'Med'),
+                        HiveSegment<String>(value: 'high', label: 'High'),
+                      ],
+                      selected: 'high',
+                      onChanged: (_) {},
+                    ),
+                    const HiveMenuDivider(),
+                    HiveMenuSwitchRow(
+                      label: 'Full permissions',
+                      value: true,
+                      onChanged: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Claude Code · Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    icon: HiveIcons.model,
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/hive_menu_panel_open_$themeName.png'),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu search', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: 'Opus 4.6',
+                      searchHint: 'Search models',
+                      emptyLabel: 'No models match',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                        HiveSelectOption<String>(
+                          value: 'sonnet',
+                          label: 'Sonnet 4.5',
+                        ),
+                      ],
+                      selected: 'opus',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'op');
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_search_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu loading', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: const <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      loading: true,
+                      loadingLabel: 'Loading models…',
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_loading_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu error', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      errorText: 'Could not reach catalog',
+                      retryLabel: 'Retry',
+                      onRetry: () {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_error_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu empty search', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      searchHint: 'Search models',
+                      emptyLabel: 'No models match',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                      ],
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_empty_$themeName.png',
+          ),
         );
       });
     });
