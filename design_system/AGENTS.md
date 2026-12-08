@@ -128,7 +128,7 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #527 addition:
 - `HiveTranscriptUserMessage`: `surface2` bubble capped at 560 (`space8 * 8 + space6`) with `bottomEnd` `space1` tail corner and optional `meta`.
 - `HiveTranscriptMessageMeta` + `_MetaRow`: opt-in Copy `HiveIconButton` (small ghost, wrapped in `HiveTooltip`) and pre-formatted `time` with `fullDateTime` tooltip.
-- `HiveTranscriptTurnAuthor`: small `HiveAgentAvatar` with optional `settingsLabel` (omitted when null, ellipsized with tooltip).
+- `HiveTranscriptTurnAuthor`: `HiveAvatarSize.xSmall` (24) `HiveAgentAvatar` with optional `settingsLabel` (omitted when null, ellipsized with tooltip).
 - `HiveTranscriptTurnMeta`: start-aligned `_MetaRow` footer for a finished agent turn.
 - `HiveTranscriptPermissionRequest`: `surface2` card with `warning` hairline border, optional `HiveCodeBlock` command, wrapping `actions`, and live-region `statusLabel` (`warning` colors only border and clock icon, never text).
 - `HiveTranscriptView.framed`: defaults to `true` (`surface1` card frame); `false` renders directly on the parent background.

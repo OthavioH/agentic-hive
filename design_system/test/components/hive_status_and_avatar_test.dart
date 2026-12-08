@@ -294,6 +294,26 @@ void main() {
       expect(find.bySemanticsLabel('Fallback agent'), findsOneWidget);
       expect(find.byType(HiveStatusDot), findsNothing);
     });
+
+    testWidgets('HiveAvatarSize.xSmall renders a space3 x space3 box', (
+      tester,
+    ) async {
+      const spacing = HiveSpacing.standard;
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: const HiveAgentAvatar(
+            visual: NodeVisual.fallback,
+            semanticLabel: 'Small agent',
+            size: HiveAvatarSize.xSmall,
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSize(find.byType(HiveAgentAvatar)),
+        Size.square(spacing.space3),
+      );
+    });
   });
 }
 
