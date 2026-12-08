@@ -241,7 +241,8 @@ class _ActiveChatBody extends ConsumerWidget {
                 constraints: BoxConstraints(
                   maxHeight:
                       constraints.maxHeight *
-                      (constraints.maxHeight < spacing.space8 * 8
+                      (constraints.maxHeight < spacing.space8 * 8 ||
+                              constraints.maxWidth < spacing.space8 * 8
                           ? 0.30
                           : 0.55),
                 ),

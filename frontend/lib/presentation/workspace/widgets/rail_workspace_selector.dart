@@ -118,6 +118,18 @@ class RailWorkspaceSelector extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final spacing = context.hiveSpacing;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < spacing.space8 * 2) {
+          return const SizedBox.shrink();
+        }
+        return _buildSelector(context, ref);
+      },
+    );
+  }
+
+  Widget _buildSelector(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final asyncState = ref.watch(workspaceRegistryControllerProvider);
     final offline = _isOffline(ref);
