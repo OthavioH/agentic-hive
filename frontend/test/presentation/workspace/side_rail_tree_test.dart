@@ -502,12 +502,12 @@ void main() {
     await tester.tap(find.byKey(const Key('start_run_cancel_button')));
     await tester.pumpAndSettle();
 
-    // Clicking workspace Notes selects it
+    // Clicking workspace Notes toggles expansion without changing selection
     await tester.ensureVisible(find.byKey(const Key('tree_workspace_ws-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tree_workspace_ws-2')));
     await tester.pumpAndSettle();
-    expect(selectionStore.savedId, 'ws-2');
+    expect(selectionStore.savedId, isNot('ws-2'));
 
     // Clicking run opens /runs/:id
     await tester.ensureVisible(find.text('Paused Flow'));
@@ -1225,7 +1225,7 @@ void main() {
           expect(startB.loading, isFalse);
           expect(startB.onPressed, isNotNull);
 
-          expect(find.byKey(const Key('tree_global_entry')), findsOneWidget);
+          expect(find.byKey(const Key('tree_global_entry')), findsNothing);
           expect(
             find.byKey(const Key('tree_worktree_ws-1_feat-b')),
             findsOneWidget,
@@ -1642,13 +1642,20 @@ void main() {
     });
   });
 
-  group('Global entry', () {
+  group('no Global row and workspace tap behavior', () {
     testWidgets(
-      'tapping Global entry selects Global and deselects workspaces',
+      'no Global row and tapping a workspace row does not change registry '
+      'selection',
       (tester) async {
         workspaceRepo
-          ..workspaces = <Workspace>[makeWorkspace()]
-          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+          ..workspaces = <Workspace>[
+            makeWorkspace(),
+            makeWorkspace(id: 'ws-2', name: 'Two'),
+          ]
+          ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()]
+          ..worktreesByWorkspaceId['ws-2'] = <Worktree>[
+            makeWorktree(id: 'wt-2'),
+          ];
 
         await tester.pumpWidget(
           _buildRouterApp(
@@ -1662,9 +1669,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final globalFinder = find.byKey(const Key('tree_global_entry'));
-        expect(globalFinder, findsOneWidget);
-        expect(tester.widget<HiveTreeItem>(globalFinder).selected, isFalse);
+        expect(find.byKey(const Key('tree_global_entry')), findsNothing);
         expect(
           tester
               .widget<HiveTreeItem>(
@@ -1674,14 +1679,21 @@ void main() {
           isTrue,
         );
 
-        await tester.tap(globalFinder);
+        await tester.tap(find.byKey(const Key('tree_workspace_ws-2')));
         await tester.pumpAndSettle();
 
-        expect(tester.widget<HiveTreeItem>(globalFinder).selected, isTrue);
         expect(
           tester
               .widget<HiveTreeItem>(
                 find.byKey(const Key('tree_workspace_ws-1')),
+              )
+              .selected,
+          isTrue,
+        );
+        expect(
+          tester
+              .widget<HiveTreeItem>(
+                find.byKey(const Key('tree_workspace_ws-2')),
               )
               .selected,
           isFalse,

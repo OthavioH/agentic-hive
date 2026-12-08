@@ -1119,8 +1119,7 @@ void main() {
               workspaceRepo: deps.workspaceRepo,
               runsRepo: deps.runsRepo,
               pinStore: deps.pinStore,
-              expandedStore: _FakeExpandedStore()
-                ..expanded = spec.textScale == 1.0,
+              expandedStore: _FakeExpandedStore()..expanded = true,
               chatRepo: chatRepo,
               textScale: spec.textScale,
               fixedNow: fixedNow,
@@ -1128,18 +1127,14 @@ void main() {
           );
           await pumpShell(tester);
 
-          final filterFinder = find.byKey(
-            const Key('chats_rail_workspace_filter'),
-          );
           final itemFinder = find.byKey(
             const ValueKey<String>('chat_rail_item_c1'),
           );
-          expect(filterFinder, findsOneWidget);
-          expect(itemFinder, findsOneWidget);
           expect(
-            tester.getRect(filterFinder).bottom,
-            lessThanOrEqualTo(spec.size.height),
+            find.byKey(const Key('chats_rail_workspace_filter')),
+            findsNothing,
           );
+          expect(itemFinder, findsOneWidget);
           expect(
             tester.getRect(itemFinder).bottom,
             lessThanOrEqualTo(spec.size.height),
@@ -1158,5 +1153,26 @@ void main() {
         },
       );
     }
+
+    testWidgets('AppShell has no WorkspaceSwitcherBar and collapsed rail hides '
+        'chats_rail_section', (tester) async {
+      final deps = buildPopulatedDeps(withActiveRuns: false);
+      final expandedStore = _FakeExpandedStore()..expanded = false;
+
+      await tester.pumpWidget(
+        _mountShellApp(
+          workspaceRepo: deps.workspaceRepo,
+          runsRepo: deps.runsRepo,
+          pinStore: deps.pinStore,
+          expandedStore: expandedStore,
+          fixedNow: fixedNow,
+        ),
+      );
+      await pumpShell(tester);
+
+      expect(find.byKey(const Key('workspace_switcher_select')), findsNothing);
+      expect(find.byKey(const Key('workspace_manage_button')), findsNothing);
+      expect(find.byKey(const Key('chats_rail_section')), findsNothing);
+    });
   });
 }

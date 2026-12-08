@@ -512,7 +512,7 @@ void main() {
           ],
         );
         await container.read(workspaceRegistryControllerProvider.future);
-        container
+        await container
             .read(workspaceRegistryControllerProvider.notifier)
             .selectGlobal();
 

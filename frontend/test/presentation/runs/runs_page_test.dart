@@ -476,7 +476,7 @@ void main() {
       );
       addTearDown(container.dispose);
       await container.read(workspaceRegistryControllerProvider.future);
-      container
+      await container
           .read(workspaceRegistryControllerProvider.notifier)
           .selectGlobal();
 

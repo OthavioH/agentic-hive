@@ -174,9 +174,6 @@ class _SideRailTreeState extends ConsumerState<SideRailTree> {
             state: value,
             currentLocation: widget.currentLocation,
             removingWorktrees: _removing,
-            onSelectWorkspace: (id) =>
-                unawaited(controller.selectWorkspace(id)),
-            onSelectGlobal: controller.selectGlobal,
             onToggleWorkspace: controller.toggleWorkspaceExpanded,
             onToggleWorktree: controller.toggleWorktreeExpanded,
             onToggleShowAllActive: controller.toggleShowAllActive,
@@ -200,8 +197,6 @@ class _SideRailTreeContent extends ConsumerWidget {
     required this.state,
     required this.currentLocation,
     required this.removingWorktrees,
-    required this.onSelectWorkspace,
-    required this.onSelectGlobal,
     required this.onToggleWorkspace,
     required this.onToggleWorktree,
     required this.onToggleShowAllActive,
@@ -214,8 +209,6 @@ class _SideRailTreeContent extends ConsumerWidget {
   final SideRailTreeState state;
   final String currentLocation;
   final Set<(String, String)> removingWorktrees;
-  final ValueChanged<String> onSelectWorkspace;
-  final VoidCallback onSelectGlobal;
   final ValueChanged<String> onToggleWorkspace;
   final void Function(String workspaceId, String worktreeId) onToggleWorktree;
   final void Function(String workspaceId, String worktreeId)
@@ -252,18 +245,6 @@ class _SideRailTreeContent extends ConsumerWidget {
           ),
           SizedBox(height: spacing.space2),
         ],
-        HiveTreeItem(
-          key: const Key('tree_global_entry'),
-          label: l10n.sideRailTreeGlobalLabel,
-          leading: HiveIcon(
-            HiveIcons.settings,
-            size: spacing.space2,
-            color: colors.onSurfaceMuted,
-          ),
-          selected: state.isGlobalSelected,
-          onPressed: onSelectGlobal,
-        ),
-        SizedBox(height: spacing.space1),
         Expanded(
           child: state.workspaces.isEmpty
               ? HiveEmptyState(
@@ -310,7 +291,7 @@ class _SideRailTreeContent extends ConsumerWidget {
                               state.workspaces[i].pendingPauseCount,
                         ),
                         onPressed: () =>
-                            onSelectWorkspace(state.workspaces[i].workspace.id),
+                            onToggleWorkspace(state.workspaces[i].workspace.id),
                       ),
                       if (state.workspaces[i].expanded)
                         for (final wtNode in state.workspaces[i].worktrees)
@@ -459,7 +440,7 @@ class _SideRailTreeContent extends ConsumerWidget {
                   ],
                 ],
               ),
-        onPressed: () => onSelectWorkspace(workspace.id),
+        onPressed: () => onToggleWorktree(workspace.id, wtNode.worktree.id),
       ),
       if (wtNode.expanded) ...<Widget>[
         if (wtNode.activeRuns.isEmpty && wtNode.recentRuns.isEmpty)

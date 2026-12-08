@@ -23,6 +23,13 @@ SemanticsNode#
        │   │   label: "Collapse navigation rail"
        │   │
        │   ├─SemanticsNode#
+       │   │ │ traversalParentIdentifier: _OverlayPortalState#
+       │   │ │
+       │   │ └─SemanticsNode#
+       │   │     label: "Workspace"
+       │   │     value: "Global"
+       │   │
+       │   ├─SemanticsNode#
        │   │ │ flags: hasImplicitScrolling
        │   │ │ scrollExtentMin: 0.0
        │   │ │ scrollPosition: 0.0
@@ -63,43 +70,45 @@ SemanticsNode#
        │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
        │   │ │   label: "Harnesses"
        │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: focus, tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, isFocusable,
+       │   │ │     hasSelectedState
+       │   │ │   label: "Workspaces"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState,
+       │   │ │     isExpanded
+       │   │ │   label: "CHATS"
+       │   │ │
        │   │ └─SemanticsNode#
-       │   │     actions: focus, tap
-       │   │     flags: isButton, hasEnabledState, isEnabled, isFocusable,
-       │   │       hasSelectedState
-       │   │     label: "Workspaces"
+       │   │     label: "No chats yet"
        │   │
        │   └─SemanticsNode#
        │       actions: tap
        │       flags: isButton, hasEnabledState, isEnabled, hasSelectedState
        │       label: "Settings"
        │
-       ├─SemanticsNode#
-       │   label: "No workspace registered"
-       │
-       ├─SemanticsNode#
-       │ │ flags: isLiveRegion
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Agentic Hive tools need an update for Claude Code,
-       │ │     Codex."
-       │ │
-       │ ├─SemanticsNode#
-       │ │   actions: tap
-       │ │   flags: isButton, hasEnabledState, isEnabled
-       │ │   label: "Dismiss update notice"
-       │ │
-       │ └─SemanticsNode#
-       │     actions: tap
-       │     flags: isButton, hasEnabledState, isEnabled
-       │     label: "Open Harnesses"
-       │
        └─SemanticsNode#
-           actions: tap
-           flags: isButton, hasEnabledState, isEnabled
-           label: "Workspaces"
+         │ flags: isLiveRegion
+         │
+         ├─SemanticsNode#
+         │   label: "Agentic Hive tools need an update for Claude Code,
+         │     Codex."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled
+         │   label: "Dismiss update notice"
+         │
+         └─SemanticsNode#
+             actions: tap
+             flags: isButton, hasEnabledState, isEnabled
+             label: "Open Harnesses"
 
 --- texts ---
+Global
 Overview
 New Chat
 Workflows
@@ -108,8 +117,8 @@ Pauses
 Agents
 Harnesses
 Workspaces
+CHATS
+No chats yet
 Settings
-No workspace registered
-Workspaces
 Agentic Hive tools need an update for Claude Code, Codex.
 Open Harnesses

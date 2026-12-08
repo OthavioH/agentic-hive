@@ -1,30 +1,26 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/shell/chats_section_expanded_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_list_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_dialogs.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Filter sentinel for scratch chats with no workspace.
-const String _noWorkspaceSentinel = '__none__';
-
-/// Collapsible Chats section hosted inside the Workspaces rail panel below
-/// `SideRailTree`.
+/// Collapsible Chats section hosted inside [HiveSideRail].
 class ChatsRailSection extends ConsumerWidget {
   /// Creates a [ChatsRailSection].
-  const new({required this.currentLocation, this.onChatSelected, super.key});
+  const new({required this.currentLocation, super.key});
 
   /// Current router path used to highlight the open chat row and redirect on
   /// delete.
   final String currentLocation;
-
-  /// Called after selecting a chat row so the rail panel can close if unpinned.
-  final VoidCallback? onChatSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,7 +28,9 @@ class ChatsRailSection extends ConsumerWidget {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final colors = context.hiveColors;
+    final expanded = ref.watch(chatsSectionExpandedControllerProvider);
     final listAsync = ref.watch(chatListControllerProvider);
+    final now = ref.watch(sideRailTreeClockProvider)();
     final workspaces =
         ref
             .watch(workspaceRegistryControllerProvider)
@@ -43,40 +41,22 @@ class ChatsRailSection extends ConsumerWidget {
     final workspaceNames = <String, String>{
       for (final ws in workspaces) ws.id: ws.name,
     };
-    final activeFilter = listAsync.asData?.value.workspaceFilter;
 
-    final filterSelect = Padding(
-      padding: EdgeInsets.only(bottom: spacing.space2),
-      child: HiveSelect<String?>(
-        key: const Key('chats_rail_workspace_filter'),
-        label: l10n.chatWorkspaceLabel,
-        semanticLabel: l10n.chatWorkspaceLabel,
-        value: activeFilter,
-        options: <HiveSelectOption<String?>>[
-          HiveSelectOption<String?>(value: null, label: l10n.chatsFilterAll),
-          HiveSelectOption<String?>(
-            value: _noWorkspaceSentinel,
-            label: l10n.chatsFilterNoWorkspace,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < spacing.space8 * 2) {
+          return const SizedBox.shrink();
+        }
+        return HiveCollapsibleSection(
+          key: const Key('chats_rail_section'),
+          title: l10n.chatsSectionTitle,
+          expanded: expanded,
+          onExpansionChanged: (value) => unawaited(
+            ref
+                .read(chatsSectionExpandedControllerProvider.notifier)
+                .setExpanded(value),
           ),
-          for (final ws in workspaces)
-            HiveSelectOption<String?>(value: ws.id, label: ws.name),
-        ],
-        onChanged: (value) => unawaited(
-          ref.read(chatListControllerProvider.notifier).setFilter(value),
-        ),
-      ),
-    );
-
-    return HiveCollapsibleSection(
-      key: const Key('chats_rail_section'),
-      title: l10n.chatsSectionTitle,
-      initiallyExpanded: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          filterSelect,
-          listAsync.when(
+          child: listAsync.when(
             loading: () => Padding(
               padding: EdgeInsets.all(spacing.space2),
               child: Column(
@@ -121,9 +101,7 @@ class ChatsRailSection extends ConsumerWidget {
                 return Padding(
                   padding: EdgeInsets.all(spacing.space2),
                   child: Text(
-                    state.workspaceFilter == null
-                        ? l10n.chatsEmpty
-                        : l10n.chatsEmptyFiltered,
+                    l10n.chatsEmpty,
                     style: typography.bodySmall.copyWith(
                       color: colors.onSurfaceMuted,
                     ),
@@ -131,80 +109,106 @@ class ChatsRailSection extends ConsumerWidget {
                 );
               }
 
-              return ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: spacing.space8 * 3),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: state.items.length,
-                  itemBuilder: (context, index) {
-                    final chat = state.items[index];
-                    final isStopping = state.stoppingIds.contains(chat.id);
-                    final isSelected = currentLocation == '/chats/${chat.id}';
-                    final title = chat.title.trim().isEmpty
-                        ? l10n.chatUntitled
-                        : chat.title;
-                    final subtitle = chat.workspaceId == null
-                        ? l10n.chatsFilterNoWorkspace
-                        : (workspaceNames[chat.workspaceId!] ??
-                              l10n.chatsFilterNoWorkspace);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final chat in state.items) ...<Widget>[
+                    Builder(
+                      builder: (context) {
+                        final isStopping = state.stoppingIds.contains(chat.id);
+                        final isSelected =
+                            currentLocation == '/chats/${chat.id}';
+                        final title = chat.title.trim().isEmpty
+                            ? l10n.chatUntitled
+                            : chat.title;
+                        final timeLabel = _relativeTime(
+                          l10n,
+                          now,
+                          chat.lastUsedAt,
+                        );
+                        final scopeLabel = chat.workspaceId == null
+                            ? l10n.workspaceGlobalLabel
+                            : (workspaceNames[chat.workspaceId!] ??
+                                  l10n.workspaceGlobalLabel);
+                        final subtitle = state.workspaceId != null
+                            ? timeLabel
+                            : '$scopeLabel · $timeLabel';
 
-                    return HiveTreeItem(
-                      key: ValueKey<String>('chat_rail_item_${chat.id}'),
-                      label: title,
-                      subtitle: subtitle,
-                      selected: isSelected,
-                      leading: _statusDot(l10n, chat.latestTurnStatus),
-                      trailing: isStopping
-                          ? Semantics(
-                              label: l10n.chatsStoppingTurn,
-                              child: HiveTooltip(
-                                message: l10n.chatsStoppingTurn,
-                                child: HiveSpinner(
-                                  size: spacing.space4,
-                                  color: colors.onSurfaceMuted,
+                        return HiveTreeItem(
+                          key: ValueKey<String>('chat_rail_item_${chat.id}'),
+                          label: title,
+                          subtitle: subtitle,
+                          selected: isSelected,
+                          leading: _statusDot(l10n, chat.latestTurnStatus),
+                          trailing: isStopping
+                              ? Semantics(
+                                  label: l10n.chatsStoppingTurn,
+                                  child: HiveTooltip(
+                                    message: l10n.chatsStoppingTurn,
+                                    child: HiveSpinner(
+                                      size: spacing.space4,
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    HiveIconButton(
+                                      key: ValueKey<String>(
+                                        'chat_rail_rename_${chat.id}',
+                                      ),
+                                      icon: HiveIcons.edit,
+                                      size: HiveButtonSize.small,
+                                      semanticLabel: l10n.chatRenameAction,
+                                      onPressed: () => unawaited(
+                                        _handleRename(
+                                          context,
+                                          ref,
+                                          chat,
+                                          title,
+                                        ),
+                                      ),
+                                    ),
+                                    HiveIconButton(
+                                      key: ValueKey<String>(
+                                        'chat_rail_delete_${chat.id}',
+                                      ),
+                                      icon: HiveIcons.delete,
+                                      size: HiveButtonSize.small,
+                                      semanticLabel: l10n.chatDeleteAction,
+                                      onPressed: () => unawaited(
+                                        _handleDelete(context, ref, chat),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                HiveIconButton(
-                                  key: ValueKey<String>(
-                                    'chat_rail_rename_${chat.id}',
-                                  ),
-                                  icon: HiveIcons.edit,
-                                  size: HiveButtonSize.small,
-                                  semanticLabel: l10n.chatRenameAction,
-                                  onPressed: () => unawaited(
-                                    _handleRename(context, ref, chat, title),
-                                  ),
-                                ),
-                                HiveIconButton(
-                                  key: ValueKey<String>(
-                                    'chat_rail_delete_${chat.id}',
-                                  ),
-                                  icon: HiveIcons.delete,
-                                  size: HiveButtonSize.small,
-                                  semanticLabel: l10n.chatDeleteAction,
-                                  onPressed: () => unawaited(
-                                    _handleDelete(context, ref, chat),
-                                  ),
-                                ),
-                              ],
-                            ),
-                      onPressed: () {
-                        ChatRoute(id: chat.id).go(context);
-                        onChatSelected?.call();
+                          onPressed: () => ChatRoute(id: chat.id).go(context),
+                        );
                       },
-                    );
-                  },
-                ),
+                    ),
+                  ],
+                ],
               );
             },
           ),
-        ],
-      ),
+        );
+      },
     );
+  }
+
+  String _relativeTime(
+    AppLocalizations l10n,
+    DateTime now,
+    DateTime timestamp,
+  ) {
+    final diff = now.difference(timestamp);
+    if (diff.inMinutes < 1) return l10n.chatsTimeNow;
+    if (diff.inMinutes < 60) return l10n.chatsTimeMinutes(diff.inMinutes);
+    if (diff.inHours < 24) return l10n.chatsTimeHours(diff.inHours);
+    if (diff.inDays < 7) return l10n.chatsTimeDays(diff.inDays);
+    return DateFormat.MMMd().format(timestamp.toLocal());
   }
 
   Widget? _statusDot(AppLocalizations l10n, ChatTurnStatus? status) {

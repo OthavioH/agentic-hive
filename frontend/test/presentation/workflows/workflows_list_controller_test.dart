@@ -435,7 +435,7 @@ void main() {
         await container.read(workspaceRegistryControllerProvider.future);
         await container.read(workflowsListControllerProvider.future);
 
-        container
+        await container
             .read(workspaceRegistryControllerProvider.notifier)
             .selectGlobal();
         await container.read(workflowsListControllerProvider.future);

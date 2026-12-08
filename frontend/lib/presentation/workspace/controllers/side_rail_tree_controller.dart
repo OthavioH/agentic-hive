@@ -372,10 +372,6 @@ class SideRailTreeController extends _$SideRailTreeController {
       .read(workspaceRegistryControllerProvider.notifier)
       .selectWorkspace(workspaceId);
 
-  /// Selects the fixed Global entry so pages manage only global items.
-  void selectGlobal() =>
-      ref.read(workspaceRegistryControllerProvider.notifier).selectGlobal();
-
   /// Removes non-primary worktree [worktreeId] of [workspaceId] and reloads
   /// the tree silently after every attempt, since a failed removal may still
   /// have changed what is on disk. Reloads are single-flight, so parallel
