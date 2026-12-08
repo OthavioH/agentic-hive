@@ -330,6 +330,7 @@ void main() {
         tester,
         harnessId: HarnessId.codex,
         model: 'gpt-5',
+        effort: 'high',
         catalogRepo: catalogRepo,
         onModelEffortChanged: (m, e) {
           updatedModel = m;
@@ -345,15 +346,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Codex'), findsWidgets);
-      final searchField = find.byType(TextField).last;
-      await tester.enterText(searchField, 'foo');
+      final effortSearchField = find.byType(TextField).last;
+      await tester.enterText(effortSearchField, 'foo');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       expect(updatedModel, 'gpt-5');
       expect(updatedEffort, 'foo');
 
-      // Reopen and tap Retry on Model submenu.
+      // Reopen and tap Retry on Model submenu, then submit free-text Model.
       await tester.tap(find.byKey(const Key('chat_model_chip')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Model'));
@@ -363,6 +364,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(catalogRepo.calls.length, greaterThan(callsBefore));
       expect(catalogRepo.calls.last, (NodeTypeId.codex, true));
+
+      final modelSearchField = find.byType(TextField).last;
+      await tester.enterText(modelSearchField, 'custom-model');
+      await tester.pumpAndSettle();
+      expect(find.text('Use "custom-model"'), findsOneWidget);
+      await tester.tap(find.text('Use "custom-model"'));
+      await tester.pumpAndSettle();
+
+      expect(updatedModel, 'custom-model');
+      expect(updatedEffort, 'high');
     });
 
     testWidgets('Stored xhigh not in catalog shows xhigh · not offered', (
@@ -408,17 +419,14 @@ void main() {
     });
 
     testWidgets(
-      'Model submenu shows No models match on zzz and allows free text',
+      'Model submenu shows No models match on zzz without free text when '
+      'catalog exists',
       (tester) async {
-        String? updatedModel;
-        String? updatedEffort;
+        var called = false;
         await mountMenu(
           tester,
           effort: 'high',
-          onModelEffortChanged: (m, e) {
-            updatedModel = m;
-            updatedEffort = e;
-          },
+          onModelEffortChanged: (_, _) => called = true,
         );
 
         await tester.tap(find.byKey(const Key('chat_model_chip')));
@@ -431,12 +439,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('No models match'), findsOneWidget);
-        expect(find.text('Use "zzz"'), findsOneWidget);
-
-        await tester.tap(find.text('Use "zzz"'));
-        await tester.pumpAndSettle();
-        expect(updatedModel, 'zzz');
-        expect(updatedEffort, isNull);
+        expect(find.text('Use "zzz"'), findsNothing);
+        expect(called, isFalse);
       },
     );
 

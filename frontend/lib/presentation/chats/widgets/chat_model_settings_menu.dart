@@ -271,19 +271,15 @@ class ChatModelSettingsMenu extends ConsumerWidget {
                   _announce(context, l10n, l10n.chatModelLabel, label);
                   onModelEffortChanged(newModel, nextEffort);
                 },
-          onFreeText: locked || isLoadingCatalog
+          onFreeText: locked || isLoadingCatalog || hasCatalogModels
               ? null
               : (value) {
-                  final nextEffort =
-                      catalog != null &&
-                          effort != null &&
-                          catalog.offersEffort(value, effort!)
-                      ? effort
-                      : (hasCatalogModels ? null : effort);
                   _announce(context, l10n, l10n.chatModelLabel, value);
-                  onModelEffortChanged(value, nextEffort);
+                  onModelEffortChanged(value, effort);
                 },
-          freeTextLabel: locked ? null : l10n.chatUseValue,
+          freeTextLabel: locked || isLoadingCatalog || hasCatalogModels
+              ? null
+              : l10n.chatUseValue,
         ),
         if (harnessId != null)
           _effortRow(
