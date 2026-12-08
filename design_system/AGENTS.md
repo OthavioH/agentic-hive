@@ -134,6 +134,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveTranscriptView.framed`: defaults to `true` (`surface1` card frame); `false` renders directly on the parent background.
 - `HiveMarkdownView` inline code: `WidgetSpan` pill chip (`surface3`, `radiusPill`, `borderSubtle` hairline, `mono`).
 
+#529 addition:
+- `HiveRailCollapsibleSection` (borderless `HiveSideRail` collapsible header matching `HiveRailItem` pill with `onSurfaceMuted` `HiveIcons.chat`/label and rotating `chevronDown`, preserving collapsed child state outside focus/semantics) and `HiveIcons.chat`.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

@@ -116,6 +116,18 @@ void main() {
         await mountSection(tester, chatRepo: repo);
         await tester.pump();
         await tester.pump(HiveMotionTokens.standard.short);
+        expect(find.byType(HiveBanner), findsOneWidget);
+        expect(find.text("Couldn't load chats"), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(HiveBanner),
+            matching: find.text('Retry'),
+          ),
+          findsNothing,
+        );
+        expect(find.byType(HiveRailCollapsibleSection), findsOneWidget);
+        expect(find.text('Chats'), findsOneWidget);
         // When listChats fails, retry button is shown.
         repo.listResult = null;
         repo.chats.addAll(<Chat>[
@@ -158,6 +170,8 @@ void main() {
         await tester.pump();
 
         expect(find.byType(HiveSpinner), findsOneWidget);
+        final spinner = tester.widget<HiveSpinner>(find.byType(HiveSpinner));
+        expect(spinner.size, HiveSpacing.standard.space2);
 
         completer.complete(const Success<void>(null));
         await tester.pumpAndSettle();
@@ -210,8 +224,26 @@ void main() {
         );
         expect(find.text('Workspace One · 2h'), findsOneWidget);
         expect(find.text('Global · Nov 28'), findsOneWidget);
+        final subtitleText = tester.widget<Text>(
+          find.text('Workspace One · 2h'),
+        );
+        expect(subtitleText.style?.color, HiveColors.dark.onSurfaceMuted);
       },
     );
+
+    testWidgets('loading state shows skeleton without HiveInsetPanel', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository();
+      addTearDown(repo.dispose);
+
+      await mountSection(tester, chatRepo: repo);
+
+      expect(find.byKey(const Key('chats_rail_skeleton')), findsOneWidget);
+      expect(find.byType(HiveInsetPanel), findsNothing);
+
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('workspace scope shows relative time only', (tester) async {
       final repo = FakeChatRepository(

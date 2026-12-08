@@ -112,8 +112,16 @@ void main() {
     await tester.pumpWidget(wrap(const RailWorkspaceSelector()));
     await tester.pumpAndSettle();
 
+    expect(find.byType(HiveBanner), findsOneWidget);
     expect(find.text("Couldn't load workspaces"), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HiveBanner),
+        matching: find.text('Retry'),
+      ),
+      findsNothing,
+    );
 
     repo
       ..listWorkspacesFailure = null
@@ -273,5 +281,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(doneCount, 1);
+  });
+
+  testWidgets('RailWorkspacePanel error shows HiveBanner with Retry outside', (
+    tester,
+  ) async {
+    repo.listWorkspacesFailure = const NetworkFailure('down');
+
+    await tester.pumpWidget(
+      wrap(
+        SizedBox(
+          width: HiveSpacing.standard.space8 * 5 + HiveSpacing.standard.space2,
+          height: HiveSpacing.standard.space8 * 6,
+          child: RailWorkspacePanel(onDone: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(HiveBanner), findsOneWidget);
+    expect(find.text("Couldn't load workspaces"), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HiveBanner),
+        matching: find.text('Retry'),
+      ),
+      findsNothing,
+    );
+
+    repo
+      ..listWorkspacesFailure = null
+      ..workspaces = [makeWorkspace(name: 'Alpha')];
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alpha'), findsOneWidget);
   });
 }

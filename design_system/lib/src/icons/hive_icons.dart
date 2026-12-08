@@ -302,6 +302,11 @@ abstract final class HiveIcons {
   /// Send a chat message.
   static const HiveIconData send = _HugeGlyph(HugeIcons.strokeRoundedArrowUp02);
 
+  /// Chats section or conversation icon.
+  static const HiveIconData chat = _HugeGlyph(
+    HugeIcons.strokeRoundedBubbleChat,
+  );
+
   // Faces and harness logos.
 
   /// The flat Hive robot: fallback agent face.
@@ -386,6 +391,7 @@ abstract final class HiveIcons {
     'effort': effort,
     'worktreeExisting': worktreeExisting,
     'send': send,
+    'chat': chat,
   };
 
   /// Every harness logo by name, for galleries.

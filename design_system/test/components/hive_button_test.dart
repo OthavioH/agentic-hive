@@ -753,6 +753,7 @@ void main() {
         HiveIcons.worktreeExisting,
       );
       expect(HiveIcons.interface['send'], HiveIcons.send);
+      expect(HiveIcons.interface['chat'], HiveIcons.chat);
     });
   });
 }

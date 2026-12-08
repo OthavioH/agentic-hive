@@ -4828,7 +4828,7 @@
   "@navNewChat": {
     "description": "Navigation rail destination label for starting a new chat."
   },
-  "chatsSectionTitle": "CHATS",
+  "chatsSectionTitle": "Chats",
   "@chatsSectionTitle": {
     "description": "Collapsible section title for chats inside the side rail."
   },

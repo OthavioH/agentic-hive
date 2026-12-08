@@ -270,4 +270,27 @@ void main() {
     expect(find.text('Nothing in Settings yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('HiveRailCollapsibleSection expanded use case renders', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HiveWidgetbook());
+    await tester.pump();
+
+    final component = find.text('HiveRailCollapsibleSection').first;
+    await tester.ensureVisible(component);
+    await tester.pump();
+    await tester.tap(component);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final expanded = find.text('Rail section · Expanded').first;
+    await tester.ensureVisible(expanded);
+    await tester.pump();
+    await tester.tap(expanded);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(HiveRailCollapsibleSection), findsOneWidget);
+    expect(find.text('Refactor side rail'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
