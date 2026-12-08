@@ -1441,6 +1441,92 @@ void main() {
         }
       });
     }
+
+    testWidgets('unframed transcript aligns to its bounds', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptUserMessage(id: 'u1', text: 'Hello'),
+          const HiveTranscriptMessage(id: 'm1', markdown: 'World'),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_view(controller, width: 800, framed: false));
+
+      final viewRect = tester.getRect(find.byType(HiveTranscriptView));
+      final bubbleFinder = find.ancestor(
+        of: find.text('Hello'),
+        matching: find.byType(Container),
+      );
+      final bubbleRect = tester.getRect(bubbleFinder.first);
+      expect(bubbleRect.right, closeTo(viewRect.right, 0.5));
+
+      final msgFinder = find.byType(HiveMarkdownView);
+      final msgRect = tester.getRect(msgFinder.first);
+      expect(msgRect.left, closeTo(viewRect.left, 0.5));
+    });
+
+    testWidgets(
+      'turn spacing uses space3 before user/author and space2 after author',
+      (tester) async {
+        const spacing = HiveSpacing.standard;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(id: 'u1', text: 'Question'),
+            const HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code',
+            ),
+            const HiveTranscriptMessage(id: 'm1', markdown: 'Answer'),
+          ],
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(_view(controller, width: 800, framed: false));
+
+        final userRect = tester.getRect(
+          find.byKey(const ValueKey<String>('u1')),
+        );
+        final authorRowRect = tester.getRect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('a1')),
+            matching: find.byType(Row),
+          ),
+        );
+        final msgRect = tester.getRect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('m1')),
+            matching: find.byType(HiveMarkdownView),
+          ),
+        );
+
+        expect(
+          authorRowRect.top - userRect.bottom,
+          closeTo(spacing.space3, 0.5),
+        );
+        expect(
+          msgRect.top - authorRowRect.bottom,
+          closeTo(spacing.space2, 0.5),
+        );
+      },
+    );
+
+    testWidgets('framed transcript keeps space2 padding', (tester) async {
+      const spacing = HiveSpacing.standard;
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptMessage(id: 'm1', markdown: 'Hello'),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_view(controller, width: 800));
+
+      final listView = tester.widget<ListView>(find.byType(ListView));
+      expect(listView.padding, EdgeInsets.all(spacing.space2));
+    });
   });
 }
 

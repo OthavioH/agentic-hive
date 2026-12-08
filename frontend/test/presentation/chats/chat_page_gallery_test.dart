@@ -386,52 +386,54 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    ChatDetail permissionDetail() => makeDetail(
+      turns: <ChatTurn>[
+        ChatTurn(
+          id: 't1',
+          chatId: 'c1',
+          sequence: 1,
+          status: ChatTurnStatus.waiting,
+          harnessId: HarnessId.claudeCode,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+          startedAt: _now,
+        ),
+      ],
+      blocks: <ChatBlock>[
+        ChatBlock.userMessage(
+          id: 'b1',
+          sequence: 1,
+          turnId: 't1',
+          createdAt: _now,
+          text: 'Run the test suite.',
+        ),
+      ],
+      pendingRequests: const <ChatEventPayload>[
+        ChatEventPermissionRequested(
+          chatId: 'c1',
+          turnId: 't1',
+          requestId: 'req-1',
+          toolTitle: 'flutter test',
+          toolKind: 'execute',
+          details: 'flutter test test/presentation/chats/',
+          options: <ChatPermissionOption>[
+            ChatPermissionOption(
+              optionId: 'allow',
+              name: 'Allow once',
+              kind: 'allow_once',
+            ),
+            ChatPermissionOption(
+              optionId: 'reject',
+              name: 'Reject',
+              kind: 'reject_once',
+            ),
+          ],
+        ),
+      ],
+    );
+
     testWidgets('05_permission_request ${vp.label}', (tester) async {
-      final detail = makeDetail(
-        turns: <ChatTurn>[
-          ChatTurn(
-            id: 't1',
-            chatId: 'c1',
-            sequence: 1,
-            status: ChatTurnStatus.waiting,
-            harnessId: HarnessId.claudeCode,
-            model: 'claude-opus-5-5',
-            effort: 'high',
-            startedAt: _now,
-          ),
-        ],
-        blocks: <ChatBlock>[
-          ChatBlock.userMessage(
-            id: 'b1',
-            sequence: 1,
-            turnId: 't1',
-            createdAt: _now,
-            text: 'Run the test suite.',
-          ),
-        ],
-        pendingRequests: const <ChatEventPayload>[
-          ChatEventPermissionRequested(
-            chatId: 'c1',
-            turnId: 't1',
-            requestId: 'req-1',
-            toolTitle: 'flutter test',
-            toolKind: 'execute',
-            details: 'flutter test test/presentation/chats/',
-            options: <ChatPermissionOption>[
-              ChatPermissionOption(
-                optionId: 'allow',
-                name: 'Allow once',
-                kind: 'allow_once',
-              ),
-              ChatPermissionOption(
-                optionId: 'reject',
-                name: 'Reject',
-                kind: 'reject_once',
-              ),
-            ],
-          ),
-        ],
-      );
+      final detail = permissionDetail();
       final repo = FakeChatRepository(
         initialChats: <Chat>[detail.chat],
         initialDetails: <String, ChatDetail>{'c1': detail},
@@ -601,6 +603,57 @@ void main() {
       await tester.pump(HiveMotionTokens.standard.short);
       expect(tester.takeException(), isNull);
       await _capture(tester, '12_copied_toast_${vp.label}');
+    });
+
+    testWidgets('13_header_rename_focused ${vp.label}', (tester) async {
+      final detail = makeDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+
+      final renameFinder = find.byKey(const Key('chat_header_rename'));
+      var focused = false;
+      for (var i = 0; i < 20; i++) {
+        final focusContext = FocusManager.instance.primaryFocus?.context;
+        if (focusContext != null &&
+            find
+                .ancestor(
+                  of: find.byElementPredicate((e) => e == focusContext),
+                  matching: renameFinder,
+                )
+                .evaluate()
+                .isNotEmpty) {
+          focused = true;
+          break;
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focused, isTrue);
+      await tester.pump(HiveMotionTokens.standard.short);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '13_header_rename_focused_${vp.label}');
+    });
+
+    testWidgets('14_permission_answering ${vp.label}', (tester) async {
+      final detail = permissionDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      )..answerPermissionCompleter = Completer<Result<void>>();
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+
+      await tester.tap(find.text('Allow once'));
+      await tester.pump();
+      await tester.pump(HiveMotionTokens.standard.short);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '14_permission_answering_${vp.label}');
+      repo.answerPermissionCompleter!.complete(const Success<void>(null));
+      await tester.pumpAndSettle();
     });
   }
 

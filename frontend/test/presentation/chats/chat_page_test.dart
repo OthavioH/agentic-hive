@@ -248,12 +248,21 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Harness crashed'), findsOneWidget);
-        await tester.drag(
-          find.byType(HiveTranscriptView),
-          const Offset(0, 600),
+        final transcriptScrollable = find.descendant(
+          of: find.byType(HiveTranscriptView),
+          matching: find.byType(Scrollable),
         );
-        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Turn cancelled'),
+          -200,
+          scrollable: transcriptScrollable,
+        );
         expect(find.text('Turn cancelled'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Turn interrupted by backend restart'),
+          200,
+          scrollable: transcriptScrollable,
+        );
         expect(
           find.text('Turn interrupted by backend restart'),
           findsOneWidget,
@@ -1168,6 +1177,87 @@ void main() {
         expect(copiedTexts, <String>['First question', 'Part one\n\nPart two']);
       },
     );
+
+    testWidgets('header rename is small and top-aligned', (tester) async {
+      const spacing = HiveSpacing.standard;
+      final base = makeDetail();
+      final detail = base.copyWith(
+        chat: base.chat.copyWith(
+          title:
+              'A very long chat title that wraps onto at least two lines '
+              'at the minimum desktop viewport width',
+        ),
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(
+        tester,
+        chatRepo: repo,
+        chatId: 'c1',
+        viewport: const Size(1024, 720),
+        textScale: 1.5,
+      );
+
+      final renameFinder = find.byKey(const Key('chat_header_rename'));
+      final renameSize = tester.getSize(renameFinder);
+      expect(renameSize, Size.square(spacing.space4));
+
+      final titleFinder = find.text(detail.chat.title);
+      final renameTop = tester.getTopLeft(renameFinder).dy;
+      final titleTop = tester.getTopLeft(titleFinder).dy;
+      expect(renameTop, closeTo(titleTop, 0.5));
+    });
+
+    testWidgets('author avatar is xSmall', (tester) async {
+      const spacing = HiveSpacing.standard;
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            harnessId: HarnessId.claudeCode,
+            startedAt: now,
+            finishedAt: now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: now,
+            text: 'Hi',
+          ),
+          ChatBlock.agentMessage(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: now,
+            markdown: 'Hello',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      final avatarFinder = find.descendant(
+        of: find.byType(HiveTranscriptView),
+        matching: find.byType(HiveAgentAvatar),
+      );
+      expect(avatarFinder, findsOneWidget);
+      expect(tester.getSize(avatarFinder), Size.square(spacing.space3));
+    });
   });
 }
 

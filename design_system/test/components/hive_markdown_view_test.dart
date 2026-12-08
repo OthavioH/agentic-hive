@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,5 +94,36 @@ void main() {
         }
       });
     }
+
+    testWidgets('inline code is not double-scaled at 1.5x text scale', (
+      tester,
+    ) async {
+      final theme = HiveTheme.dark();
+      final typography = theme.extension<HiveTypography>()!;
+      await tester.pumpWidget(
+        hiveTestApp(
+          theme: theme,
+          child: const MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: HiveMarkdownView(data: 'a `code` b'),
+          ),
+        ),
+      );
+
+      final codeRender = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text('code'), matching: find.byType(RichText)),
+      );
+      final bodyHeight =
+          (typography.body.height ?? 1.5) *
+          (typography.body.fontSize ?? 16) *
+          1.5;
+      final hairline = theme.extension<HiveElevation>()!.hairline;
+      expect(codeRender.textScaler, const TextScaler.linear(1.5));
+      expect(codeRender.size.height, closeTo(bodyHeight, 0.5));
+      expect(
+        codeRender.size.height,
+        lessThanOrEqualTo(bodyHeight + 2 * hairline + 0.5),
+      );
+    });
   });
 }

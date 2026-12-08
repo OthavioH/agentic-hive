@@ -53,6 +53,7 @@ class ChatHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Flexible(
                       child: Semantics(
@@ -65,10 +66,11 @@ class ChatHeader extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(width: spacing.space1),
+                    SizedBox(width: spacing.spaceHalf),
                     HiveIconButton(
                       key: const Key('chat_header_rename'),
                       icon: HiveIcons.edit,
+                      size: HiveButtonSize.small,
                       semanticLabel: l10n.chatRenameAction,
                       onPressed: onRename,
                     ),

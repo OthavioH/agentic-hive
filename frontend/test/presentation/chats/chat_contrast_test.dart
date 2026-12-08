@@ -96,6 +96,66 @@ void main() {
           );
         });
       }
+
+      test('onSurface on surface3 meets AA (4.5)', () {
+        final ratio = HiveContrast.ratio(c.onSurface, c.surface3);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason: '$name onSurface/surface3: ${ratio.toStringAsFixed(2)}',
+        );
+      });
+
+      test('warning on surface2 meets UI AA (3.0)', () {
+        final ratio = HiveContrast.ratio(c.warning, c.surface2);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(3.0),
+          reason: '$name warning/surface2: ${ratio.toStringAsFixed(2)}',
+        );
+      });
+
+      for (final state in <WidgetState>[
+        WidgetState.hovered,
+        WidgetState.pressed,
+      ]) {
+        test('onSurface on ${state.name} surface2 meets AA (4.5)', () {
+          final layer = hiveStateLayer(
+            base: c.surface2,
+            foreground: c.onSurface,
+            states: <WidgetState>{state},
+            colors: c,
+          );
+          final ratio = HiveContrast.ratio(c.onSurface, layer);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason:
+                '$name onSurface/${state.name} surface2: '
+                '${ratio.toStringAsFixed(2)}',
+          );
+        });
+      }
+
+      test('secondary button foreground on background meets AA (4.5)', () {
+        final fg = HiveButtonVariant.secondary.foreground(c);
+        final bg = HiveButtonVariant.secondary.background(c);
+        final ratio = HiveContrast.ratio(fg, bg);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason: '$name secondary fg/bg: ${ratio.toStringAsFixed(2)}',
+        );
+      });
+
+      test('focusRing on surface2 meets UI AA (3.0)', () {
+        final ratio = HiveContrast.ratio(c.focusRing, c.surface2);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(3.0),
+          reason: '$name focusRing/surface2: ${ratio.toStringAsFixed(2)}',
+        );
+      });
     });
   }
 }

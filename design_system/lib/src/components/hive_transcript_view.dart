@@ -16,6 +16,7 @@ import 'package:design_system/src/foundation/hive_log_line_row.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
+import 'package:design_system/src/tokens/hive_spacing.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:design_system/src/visuals/node_visual.dart';
 import 'package:material_ui/material_ui.dart';
@@ -132,6 +133,8 @@ sealed class HiveTranscriptBlock {
   /// Stable identifier used to update streamed blocks in place and preserve
   /// per-block UI state (expanded and show-all).
   final String id;
+
+  double _gapBefore(HiveSpacing spacing) => spacing.space1;
 
   Widget _buildBlock(BuildContext context, _BlockScope scope);
 }
@@ -483,6 +486,9 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   final HiveTranscriptMessageMeta? meta;
 
   @override
+  double _gapBefore(HiveSpacing spacing) => spacing.space3;
+
+  @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
@@ -572,37 +578,43 @@ final class HiveTranscriptTurnAuthor extends HiveTranscriptBlock {
   final String? settingsLabel;
 
   @override
+  double _gapBefore(HiveSpacing spacing) => spacing.space3;
+
+  @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
     final spacing = context.hiveSpacing;
     final label = settingsLabel;
 
-    return Row(
-      children: <Widget>[
-        Semantics(
-          container: true,
-          child: HiveAgentAvatar(
-            visual: visual,
-            semanticLabel: harnessName,
-            size: HiveAvatarSize.small,
+    return Padding(
+      padding: EdgeInsets.only(bottom: spacing.space1),
+      child: Row(
+        children: <Widget>[
+          Semantics(
+            container: true,
+            child: HiveAgentAvatar(
+              visual: visual,
+              semanticLabel: harnessName,
+              size: HiveAvatarSize.xSmall,
+            ),
           ),
-        ),
-        if (label != null) ...<Widget>[
-          SizedBox(width: spacing.space1),
-          Flexible(
-            child: HiveTooltip(
-              message: label,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.hiveTypography.label.copyWith(
-                  color: context.hiveColors.onSurfaceMuted,
+          if (label != null) ...<Widget>[
+            SizedBox(width: spacing.space1),
+            Flexible(
+              child: HiveTooltip(
+                message: label,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.hiveTypography.label.copyWith(
+                    color: context.hiveColors.onSurfaceMuted,
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1123,14 +1135,18 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
         child: SelectionArea(
           child: ListView.builder(
             controller: followScrollController,
-            padding: EdgeInsets.all(spacing.space2),
+            padding: widget.framed
+                ? EdgeInsets.all(spacing.space2)
+                : EdgeInsets.symmetric(vertical: spacing.space3),
             itemCount: blocks.length,
             itemBuilder: (context, index) {
               final block = blocks[index];
               final built = block._buildBlock(context, scope);
               return Padding(
                 key: ValueKey<String>(block.id),
-                padding: EdgeInsets.only(top: index == 0 ? 0 : spacing.space1),
+                padding: EdgeInsets.only(
+                  top: index == 0 ? 0 : block._gapBefore(spacing),
+                ),
                 child: built,
               );
             },
