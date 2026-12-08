@@ -351,6 +351,10 @@ final class DriftChatRepository implements ChatRepository {
                 errorMessage: Value(turn.errorMessage),
                 startedAt: turn.startedAt.toUtc().toIso8601String(),
                 finishedAt: Value(turn.finishedAt?.toUtc().toIso8601String()),
+                harnessId: Value(turn.harnessId?.wireName),
+                model: Value(turn.model),
+                effort: Value(turn.effort),
+                agentId: Value(turn.agentId),
               ),
             );
         await _db
@@ -603,6 +607,12 @@ final class DriftChatRepository implements ChatRepository {
     errorMessage: row.errorMessage,
     startedAt: DateTime.parse(row.startedAt),
     finishedAt: row.finishedAt == null ? null : DateTime.parse(row.finishedAt!),
+    harnessId: row.harnessId == null
+        ? null
+        : HarnessId.tryParse(row.harnessId!),
+    model: row.model,
+    effort: row.effort,
+    agentId: row.agentId,
   );
 
   ChatAttachment _attachmentFromRow(ChatAttachmentRow row) => ChatAttachment(

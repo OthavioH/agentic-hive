@@ -1,3 +1,4 @@
+import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -46,6 +47,19 @@ sealed class ChatTurn with _$ChatTurn {
     required DateTime startedAt,
     String? errorMessage,
     DateTime? finishedAt,
+
+    /// Harness that ran this turn; null on turns recorded before ADR 0044.
+    HarnessId? harnessId,
+
+    /// Model override used for this turn, or null for the harness default.
+    String? model,
+
+    /// Reasoning effort override for this turn, or null for the harness
+    /// default.
+    String? effort,
+
+    /// Agent identifier selected for this turn, or null when none.
+    String? agentId,
   }) = _ChatTurn;
 
   /// Decodes a chat turn; throws a [FormatException] on a bad shape.

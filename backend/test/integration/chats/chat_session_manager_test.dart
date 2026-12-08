@@ -2131,6 +2131,125 @@ void main() {
       },
     );
   });
+
+  test('17: send captures chat settings per turn and keeps prior turns '
+      'unchanged after updateSettings', () async {
+    final chat = await insertChat();
+    final configOptions = [
+      {
+        'id': 'model',
+        'name': 'Model',
+        'category': 'model',
+        'type': 'select',
+        'currentValue': 'sonnet',
+        'options': [
+          {'value': 'sonnet', 'name': 'Sonnet'},
+          {'value': 'opus', 'name': 'Opus'},
+        ],
+      },
+      {
+        'id': 'reasoning',
+        'name': 'Reasoning',
+        'category': 'thought_level',
+        'type': 'select',
+        'currentValue': 'medium',
+        'options': [
+          {'value': 'medium', 'name': 'Medium'},
+          {'value': 'high', 'name': 'High'},
+        ],
+      },
+    ];
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-turns',
+        'configOptions': configOptions,
+        'steps': [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final mgr = makeManager(launcher);
+    addTearDown(mgr.dispose);
+    final service = makeChatService(mgr, agentPrompts: _IdAgentResolver());
+
+    await chatRepo.updateSettings(
+      chat.id,
+      harnessId: HarnessId.claudeCode,
+      model: 'sonnet',
+      effort: 'medium',
+      agentId: 'agent-1',
+      fullPermissions: false,
+      now: now,
+    );
+
+    final started = <ChatTurn>[];
+    final sub = mgr.events.listen((event) {
+      if (event is ChatEventTurnStarted && event.chatId == chat.id) {
+        started.add(event.turn);
+      }
+    });
+    addTearDown(sub.cancel);
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = waitTurnFinished(mgr.events, chat.id);
+    final send1 = await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'First'),
+    );
+    final turn1 = send1.valueOrNull!;
+    await t1Done;
+
+    expect(turn1.harnessId, HarnessId.claudeCode);
+    expect(turn1.model, 'sonnet');
+    expect(turn1.effort, 'medium');
+    expect(turn1.agentId, 'agent-1');
+    expect(started, hasLength(1));
+    expect(started.first, turn1);
+
+    final midUpdate = await service.updateSettings(
+      chat.id,
+      const UpdateChatSettingsRequest(
+        harnessId: HarnessId.claudeCode,
+        model: 'opus',
+        effort: 'high',
+        fullPermissions: false,
+      ),
+    );
+    expect(midUpdate.isSuccess, isTrue);
+
+    final t2Done = waitTurnFinished(mgr.events, chat.id);
+    final send2 = await service.sendMessage(
+      chat.id,
+      const SendChatMessageRequest(text: 'Second'),
+    );
+    final turn2 = send2.valueOrNull!;
+    await t2Done;
+
+    expect(turn2.harnessId, HarnessId.claudeCode);
+    expect(turn2.model, 'opus');
+    expect(turn2.effort, 'high');
+    expect(turn2.agentId, isNull);
+    expect(started, hasLength(2));
+    expect(started[1], turn2);
+
+    final detail = (await chatRepo.getDetail(chat.id)).valueOrNull!;
+    expect(detail.turns, hasLength(2));
+    expect(detail.turns[0].harnessId, HarnessId.claudeCode);
+    expect(detail.turns[0].model, 'sonnet');
+    expect(detail.turns[0].effort, 'medium');
+    expect(detail.turns[0].agentId, 'agent-1');
+    expect(detail.turns[1].harnessId, HarnessId.claudeCode);
+    expect(detail.turns[1].model, 'opus');
+    expect(detail.turns[1].effort, 'high');
+    expect(detail.turns[1].agentId, isNull);
+
+    await mgr.end(chat.id);
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {
