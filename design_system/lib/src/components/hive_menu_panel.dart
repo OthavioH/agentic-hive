@@ -742,8 +742,7 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
         leadingIcon: widget.icon == null
             ? null
             : HiveIcon(widget.icon!, size: spacing.space2),
-        trailingIcon: trailing,
-        submenuIcon: const WidgetStatePropertyAll<Widget>(SizedBox.shrink()),
+        submenuIcon: WidgetStatePropertyAll<Widget>(trailing),
         menuStyle: _transparentMenuStyle(context),
         onClose: _handleClose,
         menuChildren: disabled

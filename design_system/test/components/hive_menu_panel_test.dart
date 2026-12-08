@@ -794,5 +794,69 @@ void main() {
         }
       },
     );
+
+    testWidgets('submenu row right inset equals left inset', (tester) async {
+      late double space2;
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: Builder(
+            builder: (context) {
+              space2 = context.hiveSpacing.space2;
+              return Align(
+                alignment: Alignment.topLeft,
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuItem(
+                      label: 'Item',
+                      selected: true,
+                      onPressed: () {},
+                    ),
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: 'Opus 4.6',
+                      options: _modelOptions,
+                      selected: 'opus',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(HiveToolChip));
+      await tester.pumpAndSettle();
+
+      final submenuRect = tester.getRect(find.byType(SubmenuButton));
+      final labelRect = tester.getRect(find.text('Model'));
+      final chevronRect = tester.getRect(
+        find.descendant(
+          of: find.byType(SubmenuButton),
+          matching: find.byType(HiveIcon),
+        ),
+      );
+      final checkRect = tester.getRect(
+        find.descendant(
+          of: find.byType(MenuItemButton),
+          matching: find.byType(HiveIcon),
+        ),
+      );
+
+      final leftInset = labelRect.left - submenuRect.left;
+      final rightInset = submenuRect.right - chevronRect.right;
+
+      expect(leftInset, closeTo(space2, 0.5));
+      expect(rightInset, closeTo(leftInset, 0.5));
+      expect(chevronRect.right, closeTo(checkRect.right, 0.5));
+    });
   });
 }

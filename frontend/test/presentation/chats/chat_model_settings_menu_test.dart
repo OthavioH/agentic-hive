@@ -199,19 +199,22 @@ void main() {
       expect(find.text('MODEL'), findsOneWidget);
     });
 
-    testWidgets('Effort uses segmented control when total options <= 5', (
-      tester,
-    ) async {
+    testWidgets('Effort uses submenu when total options <= 5', (tester) async {
       await mountMenu(tester);
 
       await tester.tap(find.byKey(const Key('chat_model_chip')));
       await tester.pumpAndSettle();
 
-      // Default + 4 levels (low, medium, high, xhigh) = 5 options.
-      expect(find.byType(HiveSegmentedControl<String?>), findsOneWidget);
-
-      await tester.tap(find.text('High'));
+      // Default + 4 levels (low, medium, high, xhigh) = 5 options -> submenu.
+      expect(find.byType(HiveSegmentedControl<String?>), findsNothing);
+      await tester.tap(find.text('Effort'));
       await tester.pumpAndSettle();
+
+      expect(find.text('Default'), findsWidgets);
+      expect(find.text('Low'), findsOneWidget);
+      expect(find.text('Medium'), findsOneWidget);
+      expect(find.text('High'), findsWidgets);
+      expect(find.text('XHigh'), findsOneWidget);
     });
 
     testWidgets('Effort triggers semantics announcement on selection', (
@@ -228,6 +231,9 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Effort'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('High'));
@@ -387,6 +393,9 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Effort'));
       await tester.pumpAndSettle();
 
       expect(find.text('xhigh · not offered'), findsOneWidget);

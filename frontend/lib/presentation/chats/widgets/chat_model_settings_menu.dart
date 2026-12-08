@@ -411,41 +411,6 @@ class ChatModelSettingsMenu extends ConsumerWidget {
       );
     }
 
-    final totalOptions = 1 + levels.length + (effortOffered ? 0 : 1);
-    if (totalOptions <= 5) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: HiveMenuSegmentedRow<String?>(
-          label: l10n.chatEffortLabel,
-          selected: effort,
-          segments: <HiveSegment<String?>>[
-            HiveSegment<String?>(value: null, label: l10n.chatEffortDefault),
-            for (final level in levels)
-              HiveSegment<String?>(value: level.id, label: level.label),
-            if (!effortOffered)
-              HiveSegment<String?>(
-                value: effort,
-                label: l10n.chatNotOffered(effort!),
-                icon: HiveIcons.alert,
-              ),
-          ],
-          onChanged: (nextEffort) {
-            final label = nextEffort == null
-                ? l10n.chatEffortDefault
-                : levels
-                      .firstWhere(
-                        (l) => l.id == nextEffort,
-                        orElse: () =>
-                            EffortLevel(id: nextEffort, label: nextEffort),
-                      )
-                      .label;
-            _announce(context, l10n, l10n.chatEffortLabel, label);
-            onModelEffortChanged(model, nextEffort);
-          },
-        ),
-      );
-    }
-
     return HiveMenuSubmenu<String?>(
       label: l10n.chatEffortLabel,
       value: effortDisplayLabel ?? l10n.chatEffortDefault,
