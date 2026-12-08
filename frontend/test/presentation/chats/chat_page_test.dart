@@ -26,6 +26,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_chat_repository.dart';
@@ -324,7 +325,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Permission requested'), findsOneWidget);
+        expect(find.text('Claude Code wants to run a command'), findsOneWidget);
+        expect(find.text('Waiting for your approval'), findsOneWidget);
         expect(find.text('Allow once'), findsOneWidget);
         expect(find.text('Question from agent'), findsOneWidget);
         expect(find.text('Which branch?'), findsOneWidget);
@@ -396,21 +398,59 @@ void main() {
       },
     );
 
-    testWidgets('meets accessibility guidelines on active chat', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
+    testWidgets(
+      'meets accessibility guidelines on active chat with permission',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        const permEvent = ChatEventPermissionRequested(
+          chatId: 'c1',
+          turnId: 't1',
+          requestId: 'req-a11y',
+          toolTitle: 'Run tests',
+          toolKind: 'execute',
+          details: 'flutter test',
+          options: [
+            ChatPermissionOption(
+              optionId: 'opt-allow',
+              name: 'Allow once',
+              kind: 'allow_once',
+            ),
+          ],
+        );
+        final baseDetail = makeDetail(
+          turns: <ChatTurn>[
+            ChatTurn(
+              id: 't1',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.waiting,
+              harnessId: HarnessId.claudeCode,
+              startedAt: now,
+            ),
+          ],
+          blocks: <ChatBlock>[
+            ChatBlock.userMessage(
+              id: 'b1',
+              sequence: 1,
+              turnId: 't1',
+              createdAt: now,
+              text: 'Run the suite',
+            ),
+          ],
+        );
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': baseDetail.copyWith(pendingRequests: const [permEvent]),
+          },
+        );
+        addTearDown(repo.dispose);
 
-      final repo = FakeChatRepository(
-        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
-      );
-      addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
-      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
-
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      handle.dispose();
-    });
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        handle.dispose();
+      },
+    );
 
     for (final viewport in const <Size>[
       Size(1280, 800),
@@ -710,11 +750,17 @@ void main() {
 
       await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
+      expect(find.text('Claude Code wants to run a command'), findsOneWidget);
+      expect(find.text('Waiting for your approval'), findsOneWidget);
       expect(
         find.textContaining('"path":"main.dart"', findRichText: true),
         findsOneWidget,
       );
-      await tester.tap(find.text('Allow once'));
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('chat_permission_option_req-1_opt-allow'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(repo.answerPermissionCalls, [
         (id: 'c1', requestId: 'req-1', optionId: 'opt-allow'),
@@ -788,18 +834,260 @@ void main() {
       },
     );
 
+    testWidgets('Full permissions in model menu sends '
+        'UpdateChatSettingsRequest(fullPermissions: true)', (tester) async {
+      final baseDetail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            startedAt: now,
+            finishedAt: now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: now,
+            text: 'Done',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{'c1': baseDetail},
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Full permissions'));
+      await tester.pumpAndSettle();
+
+      expect(repo.updateSettingsCalls, hasLength(1));
+      expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
+    });
+
     testWidgets(
-      'Full permissions switch stays enabled during a running turn and sends '
-      'UpdateChatSettingsRequest(fullPermissions: !old)',
+      'active chat uses frameless transcript <= 800px wide at 1440x900',
       (tester) async {
-        final baseDetail = makeDetail(
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(
+          tester,
+          chatRepo: repo,
+          chatId: 'c1',
+          viewport: const Size(1440, 900),
+        );
+
+        final view = tester.widget<HiveTranscriptView>(
+          find.byType(HiveTranscriptView),
+        );
+        expect(view.framed, isFalse);
+        expect(
+          tester.getSize(find.byType(HiveTranscriptView)).width,
+          lessThanOrEqualTo(800),
+        );
+      },
+    );
+
+    testWidgets(
+      'header has inline Rename before Delete, no Full permissions switch, '
+      'and Delete focuses Cancel',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        final renameFinder = find.byKey(const Key('chat_header_rename'));
+        final deleteFinder = find.byKey(const Key('chat_header_delete'));
+        expect(renameFinder, findsOneWidget);
+        expect(deleteFinder, findsOneWidget);
+        expect(
+          find.byKey(const Key('chat_header_full_permissions')),
+          findsNothing,
+        );
+        expect(
+          tester.getTopLeft(renameFinder).dx,
+          lessThan(tester.getTopLeft(deleteFinder).dx),
+        );
+
+        await tester.tap(deleteFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HiveConfirmDialog), findsOneWidget);
+        final cancelText = find.descendant(
+          of: find.byType(HiveConfirmDialog),
+          matching: find.text('Cancel'),
+        );
+        expect(cancelText, findsOneWidget);
+        final cancelFocus = Focus.of(tester.element(cancelText));
+        expect(cancelFocus.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets(
+      'active chat shows read-only Workspace chip that does not open a menu',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        final chipFinder = find.byWidgetPredicate(
+          (w) => w is HiveToolChip && w.tooltip == 'A chat stays in its folder',
+        );
+        expect(chipFinder, findsOneWidget);
+
+        await tester.tap(chipFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HiveMenuPanel), findsOneWidget);
+        expect(find.text('Workspace'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'per-turn author row uses turn settings and omits label on legacy turns',
+      (tester) async {
+        final base = makeDetail(
+          turns: <ChatTurn>[
+            ChatTurn(
+              id: 't-legacy',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.completed,
+              startedAt: now,
+              finishedAt: DateTime.utc(2026, 12, 7, 10, 0, 5),
+            ),
+            ChatTurn(
+              id: 't-new',
+              chatId: 'c1',
+              sequence: 2,
+              status: ChatTurnStatus.completed,
+              harnessId: HarnessId.claudeCode,
+              model: 'claude-opus-5-5',
+              effort: 'high',
+              startedAt: DateTime.utc(2026, 12, 7, 10, 1),
+              finishedAt: DateTime.utc(2026, 12, 7, 10, 1, 5),
+            ),
+          ],
+          blocks: <ChatBlock>[
+            ChatBlock.userMessage(
+              id: 'b1',
+              sequence: 1,
+              turnId: 't-legacy',
+              createdAt: now,
+              text: 'Legacy prompt',
+            ),
+            ChatBlock.agentMessage(
+              id: 'b2',
+              sequence: 2,
+              turnId: 't-legacy',
+              createdAt: now,
+              markdown: 'Legacy reply',
+            ),
+            ChatBlock.userMessage(
+              id: 'b3',
+              sequence: 3,
+              turnId: 't-new',
+              createdAt: DateTime.utc(2026, 12, 7, 10, 1),
+              text: 'New prompt',
+            ),
+            ChatBlock.agentMessage(
+              id: 'b4',
+              sequence: 4,
+              turnId: 't-new',
+              createdAt: DateTime.utc(2026, 12, 7, 10, 1),
+              markdown: 'New reply',
+            ),
+          ],
+        );
+        // Set current chat harness to codex to prove turn uses its own fields.
+        final detail = base.copyWith(
+          chat: base.chat.copyWith(harnessId: HarnessId.codex),
+        );
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
+        );
+        addTearDown(repo.dispose);
+
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        expect(
+          find.text(
+            '${HarnessId.claudeCode.displayName} · claude-opus-5-5 · high',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(HiveAgentAvatar), findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: find.byType(HiveTranscriptView),
+            matching: find.textContaining(' · '),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'copy buttons copy user text and joined agent markdown with toast and '
+      'local timestamps; running turn has no agent copy row',
+      (tester) async {
+        final copiedTexts = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              final args = call.arguments as Map<dynamic, dynamic>;
+              copiedTexts.add(args['text'] as String);
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+
+        final userTime = DateTime.utc(2026, 12, 7, 10, 15);
+        final finishedTime = DateTime.utc(2026, 12, 7, 10, 16);
+        final detail = makeDetail(
           turns: <ChatTurn>[
             ChatTurn(
               id: 't1',
               chatId: 'c1',
               sequence: 1,
+              status: ChatTurnStatus.completed,
+              harnessId: HarnessId.claudeCode,
+              startedAt: userTime,
+              finishedAt: finishedTime,
+            ),
+            ChatTurn(
+              id: 't2',
+              chatId: 'c1',
+              sequence: 2,
               status: ChatTurnStatus.running,
-              startedAt: now,
+              harnessId: HarnessId.claudeCode,
+              startedAt: DateTime.utc(2026, 12, 7, 10, 17),
             ),
           ],
           blocks: <ChatBlock>[
@@ -807,27 +1095,77 @@ void main() {
               id: 'b1',
               sequence: 1,
               turnId: 't1',
-              createdAt: now,
-              text: 'Running',
+              createdAt: userTime,
+              text: 'First question',
+            ),
+            ChatBlock.agentMessage(
+              id: 'b2',
+              sequence: 2,
+              turnId: 't1',
+              createdAt: userTime,
+              markdown: 'Part one',
+            ),
+            ChatBlock.agentMessage(
+              id: 'b3',
+              sequence: 3,
+              turnId: 't1',
+              createdAt: finishedTime,
+              markdown: 'Part two',
+            ),
+            ChatBlock.userMessage(
+              id: 'b4',
+              sequence: 4,
+              turnId: 't2',
+              createdAt: DateTime.utc(2026, 12, 7, 10, 17),
+              text: 'Second question',
+            ),
+            ChatBlock.agentMessage(
+              id: 'b5',
+              sequence: 5,
+              turnId: 't2',
+              createdAt: DateTime.utc(2026, 12, 7, 10, 17),
+              markdown: 'Streaming…',
             ),
           ],
         );
         final repo = FakeChatRepository(
-          initialChats: <Chat>[baseDetail.chat],
-          initialDetails: <String, ChatDetail>{'c1': baseDetail},
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
         );
         addTearDown(repo.dispose);
 
         await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
-        final switchFinder = find.byKey(
-          const Key('chat_header_full_permissions'),
+        final copyButtons = find.byWidgetPredicate(
+          (w) => w is HiveIconButton && w.semanticLabel == 'Copy message',
         );
-        await tester.tap(switchFinder);
-        await tester.pumpAndSettle();
+        // 2 user messages + 1 finished agent turn = 3 copy buttons
+        // (running turn has none).
+        expect(copyButtons, findsNWidgets(3));
 
-        expect(repo.updateSettingsCalls, hasLength(1));
-        expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
+        final expectedUserTime = DateFormat.jm('en').format(userTime.toLocal());
+        final expectedFinishTime = DateFormat.jm('en')
+            .format(finishedTime.toLocal());
+        final expectedUserFull = DateFormat.yMMMMEEEEd('en')
+            .add_jm()
+            .format(userTime.toLocal());
+        expect(find.text(expectedUserTime), findsOneWidget);
+        expect(find.text(expectedFinishTime), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is HiveTooltip && w.message == expectedUserFull,
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(copyButtons.at(0));
+        await tester.pump();
+        expect(copiedTexts, <String>['First question']);
+        expect(find.text('Copied'), findsOneWidget);
+
+        await tester.tap(copyButtons.at(1));
+        await tester.pump();
+        expect(copiedTexts, <String>['First question', 'Part one\n\nPart two']);
       },
     );
   });
