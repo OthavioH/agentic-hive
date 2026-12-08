@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 /// A circular icon-only button. It shares variants and sizes with
 /// [HiveButton]; its diameter is the button height.
 ///
+/// `variant: HiveButtonVariant.primary` at the default `medium` size is the
+/// 40×40 round accent button for primary chat actions (Send / Stop).
+///
 /// While [loading], it shows a spinner in place of the icon and ignores
 /// activation, like `HiveButton.loading`.
 class HiveIconButton extends StatelessWidget {

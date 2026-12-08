@@ -371,6 +371,97 @@ void main() {
         );
       });
 
+      testWidgets('HiveIconButton round accent', (tester) async {
+        final hovered = WidgetStatesController(<WidgetState>{
+          WidgetState.hovered,
+        });
+        final focused = WidgetStatesController(<WidgetState>{
+          WidgetState.focused,
+        });
+        addTearDown(() {
+          hovered.dispose();
+          focused.dispose();
+        });
+
+        await pumpAndMatch(
+          tester,
+          'hive_icon_button_round_accent',
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: context.hiveSpacing.space1,
+                children: <Widget>[
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: () {},
+                  ),
+                  const HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send disabled',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: null,
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send hovered',
+                    variant: HiveButtonVariant.primary,
+                    statesController: hovered,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send focused',
+                    variant: HiveButtonVariant.primary,
+                    statesController: focused,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Sending',
+                    variant: HiveButtonVariant.primary,
+                    loading: true,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.stop,
+                    semanticLabel: 'Stop',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('HiveIcons chat', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_icons_chat',
+          Builder(
+            builder: (context) => Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: context.hiveSpacing.space2,
+              children: const <Widget>[
+                HiveIcon(HiveIcons.global, semanticLabel: 'Global'),
+                HiveIcon(HiveIcons.model, semanticLabel: 'Model'),
+                HiveIcon(HiveIcons.effort, semanticLabel: 'Effort'),
+                HiveIcon(
+                  HiveIcons.worktreeExisting,
+                  semanticLabel: 'Existing worktree',
+                ),
+                HiveIcon(HiveIcons.send, semanticLabel: 'Send'),
+              ],
+            ),
+          ),
+        );
+      });
+
       testWidgets('Window caption icons', (tester) async {
         await pumpAndMatch(
           tester,
