@@ -7,6 +7,7 @@ export 'src/components/hive_badge.dart';
 export 'src/components/hive_banner.dart';
 export 'src/components/hive_button.dart';
 export 'src/components/hive_card.dart';
+export 'src/components/hive_chat_composer.dart';
 export 'src/components/hive_chip.dart';
 export 'src/components/hive_code_block.dart';
 export 'src/components/hive_collapsible_section.dart';
