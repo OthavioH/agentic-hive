@@ -87,6 +87,9 @@ const Map<String, String> _useCases = <String, String>{
       'both shapes.',
   'Meter · Danger': 'Weekly',
   'HivePage': 'Nightly dependency audit',
+  'Composer · Attachments': 'spec.md · 4 KB',
+  'Composer · Offline': 'Ask anything…',
+  'Composer · Stop (streaming)': 'Reply…',
 };
 
 void main() {

@@ -1635,6 +1635,187 @@ void main() {
           ),
         );
       });
+
+      testWidgets('HiveChatComposer empty', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_empty',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'agentic-hive',
+                  semanticLabel: 'Workspace',
+                  icon: HiveIcons.folder,
+                  onPressed: () {},
+                ),
+              ],
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                disabledReason: 'Type a message to send',
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveChatComposer attachments', (tester) async {
+        final controller = TextEditingController(
+          text: 'Review the login flow against the spec and mockup.',
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_attachments',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Reply…',
+              attachments: <Widget>[
+                HiveChip.removable(
+                  label: 'login-mockup.png · 248 KB',
+                  removeSemanticLabel: 'Remove login-mockup.png',
+                  onRemoved: () {},
+                ),
+                HiveChip.removable(
+                  label: 'spec.md · 4 KB',
+                  removeSemanticLabel: 'Remove spec.md',
+                  onRemoved: () {},
+                ),
+              ],
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 400),
+        );
+      });
+
+      testWidgets('HiveChatComposer sending', (tester) async {
+        final controller = TextEditingController(
+          text: 'Summarize the changes in this branch.',
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(960, 320));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: HiveChatComposer(
+                  controller: controller,
+                  semanticLabel: 'Message input',
+                  enabled: false,
+                  toolbar: <Widget>[
+                    HiveToolChip(
+                      label: 'Claude Code · Opus 4.6 · High',
+                      semanticLabel: 'Model',
+                      icon: HiveIcons.model,
+                      onPressed: () {},
+                    ),
+                  ],
+                  action: HiveChatComposerSend(
+                    semanticLabel: 'Send',
+                    tooltip: 'Send message',
+                    onPressed: () {},
+                    busy: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_chat_composer_sending_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveChatComposer stop', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_stop',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Reply…',
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+              action: HiveChatComposerStop(
+                semanticLabel: 'Stop',
+                tooltip: 'Stop response',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
+        );
+      });
     });
   }
 }

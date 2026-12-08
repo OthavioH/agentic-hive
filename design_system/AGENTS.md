@@ -122,6 +122,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveToolChip`: 32px `space4`, cap `space8*3+space1`, tooltip-when-truncated or explicit `tooltip`, full value as the semantics value, read-only when `onPressed` is null.
 - `HiveMenuPanel` and its rows: `MenuAnchor`-based, upward flip, `shadowMedium`, first row focused on open, focus back to the trigger on close, submenus via `SubmenuButton` (hover/focus open inside an open panel; the panel never opens on hover).
 
+#526 addition:
+- `HiveChatComposer`: centered 800px (`space8*12+space4`) `surface1` card with `radiusCard` + `borderSubtle` hairline and a `focusRing` while the text area is focused; borderless `TextField` (min `space8` tall, grows to 8 lines); caller-built attachment chips in a `space1` `Wrap`, hidden when empty; one vertically centered toolbar row of `Flexible` slots; trailing `HiveChatComposerAction` (`HiveChatComposerSend` / `HiveChatComposerStop`) rendered as the 40×40 primary `HiveIconButton` (`busy` → spinner, null `onPressed` + `disabledReason` → disabled/offline, tooltip while enabled). Enter/paste/drop handling stays with the consumer.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't
