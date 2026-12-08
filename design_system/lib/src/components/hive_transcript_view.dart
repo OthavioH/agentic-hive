@@ -1137,7 +1137,11 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
             controller: followScrollController,
             padding: widget.framed
                 ? EdgeInsets.all(spacing.space2)
-                : EdgeInsets.symmetric(vertical: spacing.space3),
+                : EdgeInsetsDirectional.only(
+                    top: spacing.space3,
+                    bottom: spacing.space3,
+                    end: spacing.space2,
+                  ),
             itemCount: blocks.length,
             itemBuilder: (context, index) {
               final block = blocks[index];

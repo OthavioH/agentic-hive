@@ -1442,29 +1442,65 @@ void main() {
       });
     }
 
-    testWidgets('unframed transcript aligns to its bounds', (tester) async {
-      final controller = HiveTranscriptController(
-        initialBlocks: <HiveTranscriptBlock>[
-          HiveTranscriptUserMessage(id: 'u1', text: 'Hello'),
-          const HiveTranscriptMessage(id: 'm1', markdown: 'World'),
-        ],
-      );
-      addTearDown(controller.dispose);
+    testWidgets(
+      'unframed transcript aligns start to bounds and reserves end scrollbar '
+      'gutter',
+      (tester) async {
+        const spacing = HiveSpacing.standard;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            for (var i = 0; i < 20; i++)
+              HiveTranscriptPlainText(id: 'pad-$i', text: 'Filler line $i'),
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Hello',
+              meta: HiveTranscriptMessageMeta(
+                time: '7:16 AM',
+                fullDateTime: 'Monday, 7:16 AM',
+                copyLabel: 'Copy',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptMessage(id: 'm1', markdown: 'World'),
+          ],
+        );
+        addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_view(controller, width: 800, framed: false));
+        await tester.pumpWidget(
+          _view(controller, width: 800, height: 240, framed: false),
+        );
+        await tester.pumpAndSettle();
 
-      final viewRect = tester.getRect(find.byType(HiveTranscriptView));
-      final bubbleFinder = find.ancestor(
-        of: find.text('Hello'),
-        matching: find.byType(Container),
-      );
-      final bubbleRect = tester.getRect(bubbleFinder.first);
-      expect(bubbleRect.right, closeTo(viewRect.right, 0.5));
+        final viewRect = tester.getRect(find.byType(HiveTranscriptView));
+        final bubbleFinder = find.ancestor(
+          of: find.text('Hello'),
+          matching: find.byType(Container),
+        );
+        final bubbleRect = tester.getRect(bubbleFinder.first);
+        final metaRect = tester.getRect(find.text('7:16 AM'));
+        final msgRect = tester.getRect(find.byType(HiveMarkdownView).first);
 
-      final msgFinder = find.byType(HiveMarkdownView);
-      final msgRect = tester.getRect(msgFinder.first);
-      expect(msgRect.left, closeTo(viewRect.left, 0.5));
-    });
+        expect(msgRect.left, closeTo(viewRect.left, 0.5));
+        expect(bubbleRect.right, closeTo(viewRect.right - spacing.space2, 0.5));
+        expect(metaRect.right, closeTo(viewRect.right - spacing.space2, 0.5));
+
+        final scrollbarPaint = tester
+            .widgetList<CustomPaint>(
+              find.descendant(
+                of: find.byType(Scrollbar),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .firstWhere((cp) => cp.foregroundPainter is ScrollbarPainter);
+        final painter = scrollbarPaint.foregroundPainter! as ScrollbarPainter;
+        final thumbLeft =
+            viewRect.right - (painter.thickness + painter.crossAxisMargin);
+
+        expect(bubbleRect.right, lessThan(thumbLeft));
+        expect(metaRect.right, lessThan(thumbLeft));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets(
       'turn spacing uses space3 before user/author and space2 after author',
