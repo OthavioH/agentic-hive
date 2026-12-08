@@ -8,6 +8,32 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Returns localized copy explaining why a model catalog is unavailable for
+/// [harnessName].
+String modelCatalogUnavailableCopy(
+  AppLocalizations l10n,
+  String harnessName,
+  ModelCatalogResponse response,
+) {
+  return switch (response) {
+    ModelCatalogAvailable() => l10n.modelEffortEmpty(harnessName),
+    ModelCatalogUnavailable(:final reason, :final message) =>
+      message != null && message.trim().isNotEmpty
+          ? message.trim()
+          : switch (reason) {
+              ModelCatalogUnavailableReason.adapterMissing =>
+                l10n.modelEffortAdapterMissing(harnessName),
+              ModelCatalogUnavailableReason.notSignedIn =>
+                l10n.modelEffortNotSignedIn(harnessName),
+              ModelCatalogUnavailableReason.probeFailed =>
+                l10n.modelEffortProbeFailed(harnessName),
+              ModelCatalogUnavailableReason.empty => l10n.modelEffortEmpty(
+                harnessName,
+              ),
+            },
+  };
+}
+
 /// Model and Effort picker backed by [modelCatalogControllerProvider].
 ///
 /// Renders `HiveSelect` dropdowns when a non-empty catalog is available (or
@@ -93,30 +119,6 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
   String? _nullIfEmpty(String value) {
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
-  }
-
-  String _unavailableCopy(
-    AppLocalizations l10n,
-    String harnessName,
-    ModelCatalogResponse response,
-  ) {
-    return switch (response) {
-      ModelCatalogAvailable() => l10n.modelEffortEmpty(harnessName),
-      ModelCatalogUnavailable(:final reason, :final message) =>
-        message != null && message.trim().isNotEmpty
-            ? message.trim()
-            : switch (reason) {
-                ModelCatalogUnavailableReason.adapterMissing =>
-                  l10n.modelEffortAdapterMissing(harnessName),
-                ModelCatalogUnavailableReason.notSignedIn =>
-                  l10n.modelEffortNotSignedIn(harnessName),
-                ModelCatalogUnavailableReason.probeFailed =>
-                  l10n.modelEffortProbeFailed(harnessName),
-                ModelCatalogUnavailableReason.empty => l10n.modelEffortEmpty(
-                  harnessName,
-                ),
-              },
-    };
   }
 
   @override
@@ -242,7 +244,11 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
             : (newEffort) => widget.onChanged(storedModel, newEffort),
       );
     } else {
-      unavailableMessage = _unavailableCopy(l10n, harnessName, response);
+      unavailableMessage = modelCatalogUnavailableCopy(
+        l10n,
+        harnessName,
+        response,
+      );
       modelField = HiveTextField(
         key: Key('${widget.keyPrefix}_model'),
         label: widget.modelLabel,

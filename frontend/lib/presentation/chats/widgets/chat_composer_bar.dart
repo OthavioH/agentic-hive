@@ -5,19 +5,15 @@ import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_settings_selectors.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _PasteIntent extends Intent {
-  const new();
-}
-
-/// Composer bar with harness/model/effort/agent selectors, staged attachment
-/// chips, attachment error banner, message input, and Send/Stop button.
+/// Unified chat composer built on [HiveChatComposer] with attachment chips,
+/// attachment error banner, toolbar menus, keyboard shortcuts, and Send/Stop.
 class ChatComposerBar extends ConsumerStatefulWidget {
   /// Creates a [ChatComposerBar].
   const new({
@@ -27,18 +23,22 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     required this.model,
     required this.effort,
     required this.agentId,
-    required this.selectorsLocked,
+    required this.fullPermissions,
+    required this.locked,
     required this.isTurnActive,
     required this.isSending,
     required this.isStopping,
     required this.offline,
     required this.readOnly,
+    required this.hintText,
     required this.onHarnessChanged,
     required this.onModelEffortChanged,
     required this.onAgentChanged,
+    required this.onFullPermissionsChanged,
     required this.onSend,
     required this.onStop,
-    this.showSelectors = true,
+    this.workspaceChip,
+    this.enabled = true,
     super.key,
   });
 
@@ -60,8 +60,11 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Selected agent id.
   final String? agentId;
 
-  /// Whether selectors are locked.
-  final bool selectorsLocked;
+  /// Whether full permissions are enabled.
+  final bool fullPermissions;
+
+  /// Whether a turn is running or a send is in flight.
+  final bool locked;
 
   /// Whether a turn is currently running or waiting.
   final bool isTurnActive;
@@ -78,8 +81,14 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Whether the chat folder is missing (read-only).
   final bool readOnly;
 
-  /// Whether to render the inline settings selectors above the input.
-  final bool showSelectors;
+  /// Placeholder text shown in the composer input.
+  final String hintText;
+
+  /// Optional workspace chip shown in the toolbar (New Chat or read-only).
+  final Widget? workspaceChip;
+
+  /// Whether the composer and toolbar controls are enabled.
+  final bool enabled;
 
   /// Called when the user selects a harness.
   final ValueChanged<HarnessId?> onHarnessChanged;
@@ -89,6 +98,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 
   /// Called when the user selects an agent.
   final ValueChanged<String?> onAgentChanged;
+
+  /// Called when the user toggles full permissions.
+  final ValueChanged<bool> onFullPermissionsChanged;
 
   /// Called with the message text and staged attachments when sending.
   final void Function(String text, List<ChatAttachmentDraft> attachments)
@@ -103,7 +115,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 
 class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
   final TextEditingController _textController = TextEditingController();
-  final FocusNode _inputFocusNode = FocusNode();
+  late final FocusNode _inputFocusNode = FocusNode(
+    onKeyEvent: _handleInputKeyEvent,
+  );
   StreamSubscription<AttachmentDropEvent>? _dropSub;
   int _pastedCount = 0;
 
@@ -124,8 +138,39 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
     super.dispose();
   }
 
+  KeyEventResult _handleInputKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final isPaste =
+        event.logicalKey == LogicalKeyboardKey.keyV &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed);
+    if (isPaste) {
+      unawaited(_paste());
+      return KeyEventResult.handled;
+    }
+
+    if (event.logicalKey != LogicalKeyboardKey.enter &&
+        event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (_textController.value.composing.isValid) {
+      return KeyEventResult.ignored;
+    }
+
+    final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
+    final composerNotifier = ref.read(
+      chatComposerControllerProvider(widget.chatKey).notifier,
+    );
+    _submitIfReady(composer, composerNotifier);
+    return KeyEventResult.handled;
+  }
+
   void _onDropEvent(AttachmentDropEvent event) {
-    if (!mounted || widget.readOnly) return;
+    if (!mounted || widget.readOnly || !widget.enabled) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
     final notifier = ref.read(
       chatComposerControllerProvider(widget.chatKey).notifier,
@@ -143,7 +188,12 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
   }
 
   Future<void> _pickFiles() async {
-    if (widget.readOnly || widget.offline || widget.isSending) return;
+    if (!widget.enabled ||
+        widget.readOnly ||
+        widget.offline ||
+        widget.isSending) {
+      return;
+    }
     final files = await ref.read(attachmentInputSourceProvider).pickFiles();
     if (!mounted || files.isEmpty) return;
     ref
@@ -152,7 +202,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
   }
 
   Future<void> _paste() async {
-    if (widget.readOnly) return;
+    if (!widget.enabled || widget.readOnly) return;
     final bytes = await ref
         .read(attachmentInputSourceProvider)
         .readClipboardImage();
@@ -187,7 +237,8 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
     ChatComposerState composer,
     ChatComposerController composerNotifier,
   ) {
-    if (widget.isTurnActive ||
+    if (!widget.enabled ||
+        widget.isTurnActive ||
         widget.isSending ||
         widget.offline ||
         widget.readOnly) {
@@ -219,42 +270,59 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
       chatComposerControllerProvider(widget.chatKey).notifier,
     );
 
+    final toolbar = <Widget>[
+      for (final chip in <Widget>[
+        HiveToolChip(
+          key: const Key('chat_attach_button'),
+          icon: HiveIcons.add,
+          label: l10n.chatAttach,
+          semanticLabel: l10n.chatAttachFiles,
+          showChevron: false,
+          onPressed:
+              !widget.enabled ||
+                  widget.readOnly ||
+                  widget.offline ||
+                  widget.isSending
+              ? null
+              : () => unawaited(_pickFiles()),
+        ),
+        ChatModelSettingsMenu(
+          workspaceId: widget.workspaceId,
+          harnessId: widget.harnessId,
+          model: widget.model,
+          effort: widget.effort,
+          agentId: widget.agentId,
+          fullPermissions: widget.fullPermissions,
+          locked: widget.locked,
+          enabled: widget.enabled,
+          onHarnessChanged: widget.onHarnessChanged,
+          onModelEffortChanged: widget.onModelEffortChanged,
+          onAgentChanged: widget.onAgentChanged,
+          onFullPermissionsChanged: widget.onFullPermissionsChanged,
+        ),
+        ?widget.workspaceChip,
+      ])
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: chip),
+    ];
+
+    final attachmentChips = <Widget>[
+      for (var i = 0; i < composer.attachments.length; i++)
+        HiveChip.removable(
+          key: ValueKey<String>(
+            'chat_attachment_${composer.attachments[i].fileName}_$i',
+          ),
+          label: composer.attachments[i].fileName,
+          removeSemanticLabel: l10n.chatRemoveAttachment(
+            composer.attachments[i].fileName,
+          ),
+          onRemoved: () => composerNotifier.removeAttachmentAt(i),
+        ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (widget.showSelectors) ...<Widget>[
-          ChatSettingsSelectors(
-            workspaceId: widget.workspaceId,
-            harnessId: widget.harnessId,
-            model: widget.model,
-            effort: widget.effort,
-            agentId: widget.agentId,
-            locked: widget.selectorsLocked,
-            onHarnessChanged: widget.onHarnessChanged,
-            onModelEffortChanged: widget.onModelEffortChanged,
-            onAgentChanged: widget.onAgentChanged,
-            keyPrefix: widget.chatKey,
-          ),
-          SizedBox(height: spacing.space2),
-        ],
-        if (composer.attachments.isNotEmpty) ...<Widget>[
-          Wrap(
-            spacing: spacing.space1,
-            runSpacing: spacing.space1,
-            children: <Widget>[
-              for (var i = 0; i < composer.attachments.length; i++)
-                HiveChip.removable(
-                  label: composer.attachments[i].fileName,
-                  removeSemanticLabel: l10n.chatRemoveAttachment(
-                    composer.attachments[i].fileName,
-                  ),
-                  onRemoved: () => composerNotifier.removeAttachmentAt(i),
-                ),
-            ],
-          ),
-          SizedBox(height: spacing.space1),
-        ],
         if (composer.attachmentError case final error?) ...<Widget>[
           HiveBanner(
             key: const Key('chat_attachment_error_banner'),
@@ -264,99 +332,55 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
           ),
           SizedBox(height: spacing.space1),
         ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            HiveIconButton(
-              key: const Key('chat_attach_button'),
-              icon: HiveIcons.add,
-              semanticLabel: l10n.chatAttachFiles,
-              onPressed: widget.readOnly || widget.offline || widget.isSending
-                  ? null
-                  : () => unawaited(_pickFiles()),
-            ),
-            SizedBox(width: spacing.space2),
-            Expanded(
-              child: Shortcuts(
-                shortcuts: const <ShortcutActivator, Intent>{
-                  SingleActivator(LogicalKeyboardKey.keyV, control: true):
-                      _PasteIntent(),
-                  SingleActivator(LogicalKeyboardKey.keyV, meta: true):
-                      _PasteIntent(),
-                },
-                child: Actions(
-                  actions: <Type, Action<Intent>>{
-                    _PasteIntent: CallbackAction<_PasteIntent>(
-                      onInvoke: (_) {
-                        unawaited(_paste());
-                        return null;
-                      },
-                    ),
-                  },
-                  child: Focus(
-                    onKeyEvent: (node, event) {
-                      if (event is! KeyDownEvent) return KeyEventResult.ignored;
-                      if (event.logicalKey != LogicalKeyboardKey.enter &&
-                          event.logicalKey != LogicalKeyboardKey.numpadEnter) {
-                        return KeyEventResult.ignored;
-                      }
-                      if (HardwareKeyboard.instance.isShiftPressed) {
-                        return KeyEventResult.ignored;
-                      }
-                      if (_textController.value.composing.isValid) {
-                        return KeyEventResult.ignored;
-                      }
-                      _submitIfReady(composer, composerNotifier);
-                      return KeyEventResult.handled;
-                    },
-                    child: HiveTextArea(
-                      key: const Key('chat_composer_input'),
-                      controller: _textController,
-                      focusNode: _inputFocusNode,
-                      semanticLabel: l10n.chatComposerHint,
-                      hintText: l10n.chatComposerHint,
-                      enabled: !widget.readOnly,
-                      minLines: 1,
-                      maxLines: 4,
-                    ),
-                  ),
-                ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _textController,
+          builder: (context, value, _) {
+            final HiveChatComposerAction action;
+            if (widget.isTurnActive) {
+              action = HiveChatComposerStop(
+                semanticLabel: l10n.chatStop,
+                tooltip: l10n.chatStop,
+                busy: widget.isStopping,
+                onPressed: widget.isStopping ? null : widget.onStop,
+              );
+            } else {
+              final hasContent =
+                  value.text.trim().isNotEmpty ||
+                  composer.attachments.isNotEmpty;
+              final canSend =
+                  widget.enabled &&
+                  hasContent &&
+                  !widget.isSending &&
+                  !widget.offline &&
+                  !widget.readOnly;
+              final disabledReason = widget.offline
+                  ? l10n.chatOffline
+                  : (widget.readOnly ? l10n.chatFolderMissing : null);
+              action = HiveChatComposerSend(
+                semanticLabel: l10n.chatSend,
+                tooltip: l10n.chatSend,
+                busy: widget.isSending,
+                disabledReason: disabledReason,
+                onPressed: canSend
+                    ? () => _submitIfReady(composer, composerNotifier)
+                    : null,
+              );
+            }
+
+            return KeyedSubtree(
+              key: const Key('chat_composer_input'),
+              child: HiveChatComposer(
+                controller: _textController,
+                focusNode: _inputFocusNode,
+                semanticLabel: widget.hintText,
+                hintText: widget.hintText,
+                enabled: widget.enabled && !widget.readOnly,
+                attachments: attachmentChips,
+                toolbar: toolbar,
+                action: action,
               ),
-            ),
-            SizedBox(width: spacing.space2),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _textController,
-              builder: (context, value, _) {
-                if (widget.isTurnActive) {
-                  return HiveButton(
-                    key: const Key('chat_stop_button'),
-                    label: widget.isStopping
-                        ? l10n.chatStopping
-                        : l10n.chatStop,
-                    variant: HiveButtonVariant.secondary,
-                    loading: widget.isStopping,
-                    onPressed: widget.isStopping ? null : widget.onStop,
-                  );
-                }
-                final hasContent =
-                    value.text.trim().isNotEmpty ||
-                    composer.attachments.isNotEmpty;
-                final canSend =
-                    hasContent &&
-                    !widget.isSending &&
-                    !widget.offline &&
-                    !widget.readOnly;
-                return HiveButton(
-                  key: const Key('chat_send_button'),
-                  label: widget.isSending ? l10n.chatSending : l10n.chatSend,
-                  loading: widget.isSending,
-                  onPressed: canSend
-                      ? () => _submitIfReady(composer, composerNotifier)
-                      : null,
-                );
-              },
-            ),
-          ],
+            );
+          },
         ),
       ],
     );

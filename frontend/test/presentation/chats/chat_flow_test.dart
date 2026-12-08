@@ -80,7 +80,10 @@ void main() {
     expect(find.byType(ChatPage), findsOneWidget);
 
     // 2. Type and press Enter -> create + send.
-    final input = find.byKey(const Key('chat_composer_input'));
+    final input = find.descendant(
+      of: find.byKey(const Key('chat_composer_input')),
+      matching: find.byType(TextField),
+    );
     await tester.ensureVisible(input);
     await tester.pump();
     await tester.tap(input);
@@ -129,10 +132,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('chat_stop_button')), findsOneWidget);
+    final stopButton = find.byWidgetPredicate(
+      (w) => w is HiveIconButton && w.semanticLabel == l10n.chatStop,
+    );
+    expect(stopButton, findsOneWidget);
 
     // 5. Stop -> stopTurn + cancelled banner.
-    final stopButton = find.byKey(const Key('chat_stop_button'));
     await tester.ensureVisible(stopButton);
     await tester.pump();
     await tester.tap(stopButton);
