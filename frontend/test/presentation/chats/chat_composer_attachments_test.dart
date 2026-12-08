@@ -118,20 +118,22 @@ void main() {
       await mountPage(tester, chatRepo: repo, inputSource: inputSource);
 
       // Initially send is disabled.
-      final sendFinder = find.byKey(const Key('chat_send_button'));
-      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+      final sendFinder = find.byWidgetPredicate(
+        (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+      );
+      expect(tester.widget<HiveIconButton>(sendFinder).onPressed, isNull);
 
       // Tap attach -> adds chip and enables attachment-only send.
       await tester.tap(find.byKey(const Key('chat_attach_button')));
       await tester.pumpAndSettle();
       expect(find.text('note.txt'), findsOneWidget);
-      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNotNull);
+      expect(tester.widget<HiveIconButton>(sendFinder).onPressed, isNotNull);
 
       // Remove chip -> chip gone, send disabled again.
       await tester.tap(find.bySemanticsLabel('Remove note.txt'));
       await tester.pumpAndSettle();
       expect(find.text('note.txt'), findsNothing);
-      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+      expect(tester.widget<HiveIconButton>(sendFinder).onPressed, isNull);
 
       // Pick again and send without text.
       await tester.tap(find.byKey(const Key('chat_attach_button')));
@@ -164,7 +166,12 @@ void main() {
 
       await mountPage(tester, chatRepo: repo, inputSource: inputSource);
 
-      await tester.tap(find.byKey(const Key('chat_composer_input')));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        ),
+      );
       await tester.pump();
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
@@ -295,12 +302,279 @@ void main() {
           inputSource: inputSource,
           offline: true,
         );
-        final attachButton = tester.widget<HiveIconButton>(
+        final attachChip = tester.widget<HiveToolChip>(
           find.byKey(const Key('chat_attach_button')),
         );
-        expect(attachButton.onPressed, isNull);
+        expect(attachChip.onPressed, isNull);
       },
     );
+
+    testWidgets('Enter on focused Model chip opens menu and does not send', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+      final inputFinder = find.descendant(
+        of: find.byKey(const Key('chat_composer_input')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(inputFinder, 'Draft text');
+      await tester.pump();
+
+      final modelChip = tester.widget<HiveToolChip>(
+        find.byKey(const Key('chat_model_chip')),
+      );
+      modelChip.focusNode!.requestFocus();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(find.text('MODEL'), findsOneWidget);
+      expect(repo.sendCalls, isEmpty);
+    });
+
+    testWidgets('Escape closes submenu first, then menu, and refocuses chip', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+      final modelChipFinder = find.byKey(const Key('chat_model_chip'));
+      await tester.tap(modelChipFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('MODEL'), findsOneWidget);
+
+      await tester.tap(find.text('Model'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search models'), findsOneWidget);
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Search models'), findsNothing);
+      expect(find.text('MODEL'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('MODEL'), findsNothing);
+      expect(
+        tester.widget<HiveToolChip>(modelChipFinder).focusNode!.hasFocus,
+        isTrue,
+      );
+    });
+
+    testWidgets(
+      'focus traversal order is input -> attachment remove -> Attach -> '
+      'Model -> Workspace -> Send',
+      (tester) async {
+        final repo = FakeChatRepository();
+        final inputSource = FakeAttachmentInputSource()
+          ..pickedFiles = <RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'note.txt',
+              sizeBytes: txtBytes.length,
+              bytes: txtBytes,
+            ),
+          ];
+        addTearDown(repo.dispose);
+        addTearDown(inputSource.dispose);
+
+        await mountPage(
+          tester,
+          chatRepo: repo,
+          inputSource: inputSource,
+          chatId: null,
+        );
+
+        await tester.tap(find.byKey(const Key('chat_attach_button')));
+        await tester.pumpAndSettle();
+
+        final inputFinder = find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        );
+        await tester.tap(inputFinder);
+        await tester.pump();
+
+        FocusNode? focusedNode() => FocusManager.instance.primaryFocus;
+
+        // Input -> attachment remove chip
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.byElementPredicate(
+              (e) => e.widget == focusedNode()?.context?.widget,
+            ),
+            matching: find.bySemanticsLabel('Remove note.txt'),
+          ),
+          findsWidgets,
+        );
+
+        // -> Attach chip
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.byElementPredicate(
+              (e) => e.widget == focusedNode()?.context?.widget,
+            ),
+            matching: find.byKey(const Key('chat_attach_button')),
+          ),
+          findsWidgets,
+        );
+
+        // -> Model chip
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          tester
+              .widget<HiveToolChip>(find.byKey(const Key('chat_model_chip')))
+              .focusNode!
+              .hasFocus,
+          isTrue,
+        );
+
+        // -> Workspace chip
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          tester
+              .widget<HiveToolChip>(
+                find.byKey(const Key('chat_workspace_chip')),
+              )
+              .focusNode!
+              .hasFocus,
+          isTrue,
+        );
+
+        // -> Send button
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.byElementPredicate(
+              (e) => e.widget == focusedNode()?.context?.widget,
+            ),
+            matching: find.byWidgetPredicate(
+              (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+            ),
+          ),
+          findsWidgets,
+        );
+      },
+    );
+
+    testWidgets('1.5x text at 1024x720 keeps toolbar on one row and meets a11y '
+        'guidelines', (tester) async {
+      tester.view.physicalSize = const Size(1024, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = FakeChatRepository();
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            backendClientProvider.overrideWithValue(
+              const _FakeBackendClient(offline: false),
+            ),
+            chatRepositoryProvider.overrideWithValue(repo),
+            attachmentInputSourceProvider.overrideWithValue(inputSource),
+            workspaceRepositoryProvider.overrideWithValue(_FakeWorkspaceRepo()),
+            harnessRepositoryProvider.overrideWithValue(_FakeHarnessRepo()),
+            modelCatalogRepositoryProvider.overrideWithValue(
+              _FakeModelCatalogRepo(),
+            ),
+            agentRepositoryProvider.overrideWithValue(_FakeAgentRepo()),
+          ],
+          child: MaterialApp(
+            theme: HiveTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: const Scaffold(body: ChatPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final attachY = tester
+          .getCenter(find.byKey(const Key('chat_attach_button')))
+          .dy;
+      final modelY = tester
+          .getCenter(find.byKey(const Key('chat_model_chip')))
+          .dy;
+      final wsY = tester
+          .getCenter(find.byKey(const Key('chat_workspace_chip')))
+          .dy;
+      expect((attachY - modelY).abs(), lessThan(1.0));
+      expect((modelY - wsY).abs(), lessThan(1.0));
+
+      final handle = tester.ensureSemantics();
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      handle.dispose();
+    });
+
+    testWidgets('IME composing plus Enter does not send', (tester) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+
+      final textField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        ),
+      );
+      textField.controller!.value = const TextEditingValue(
+        text: 'nihao',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 0, end: 5),
+      );
+      textField.focusNode!.requestFocus();
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(repo.sendCalls, isEmpty);
+    });
   });
 }
 

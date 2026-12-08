@@ -79,7 +79,8 @@ class _NewChatBody extends ConsumerWidget {
     final draftAsync = ref.watch(newChatControllerProvider);
 
     return draftAsync.when(
-      loading: () => _ChatLoadingSkeleton(label: l10n.chatLoading),
+      loading: () =>
+          NewChatWelcome(draft: null, offline: offline, onStart: (_, _) {}),
       error: (error, _) => Center(
         child: SingleChildScrollView(
           child: HiveEmptyState(
@@ -255,12 +256,14 @@ class _ActiveChatBody extends ConsumerWidget {
                     model: chat.model,
                     effort: chat.effort,
                     agentId: chat.agentId,
-                    selectorsLocked: state.selectorsLocked,
+                    fullPermissions: chat.fullPermissions,
+                    locked: state.selectorsLocked || state.isSending,
                     isTurnActive: state.activeTurn != null,
                     isSending: state.isSending,
                     isStopping: state.isStopping,
                     offline: offline,
                     readOnly: state.readOnly,
+                    hintText: l10n.chatComposerHint,
                     onHarnessChanged: (harness) {
                       if (harness == null) return;
                       unawaited(
@@ -292,6 +295,17 @@ class _ActiveChatBody extends ConsumerWidget {
                           effort: chat.effort,
                           agentId: agentId,
                           fullPermissions: chat.fullPermissions,
+                        ),
+                      ),
+                    ),
+                    onFullPermissionsChanged: (value) => unawaited(
+                      notifier.updateSettings(
+                        UpdateChatSettingsRequest(
+                          harnessId: chat.harnessId,
+                          model: chat.model,
+                          effort: chat.effort,
+                          agentId: chat.agentId,
+                          fullPermissions: value,
                         ),
                       ),
                     ),

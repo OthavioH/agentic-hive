@@ -152,7 +152,7 @@ void main() {
     for (final viewport in const <Size>[
       Size(1024, 720),
       Size(1280, 800),
-      Size(1600, 960),
+      Size(1440, 900),
     ]) {
       testWidgets('renders new chat welcome without overflow at $viewport', (
         tester,
@@ -291,7 +291,12 @@ void main() {
 
         await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
-        expect(find.byKey(const Key('chat_stop_button')), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is HiveIconButton && w.semanticLabel == 'Stop',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Running…'), findsOneWidget);
 
         repo.eventsController.add(
@@ -367,7 +372,10 @@ void main() {
 
         await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
-        final input = find.byKey(const Key('chat_composer_input'));
+        final input = find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        );
         await tester.tap(input);
         await tester.enterText(input, 'First line');
         await tester.pump();
@@ -450,7 +458,9 @@ void main() {
             find.byKey(const Key('chat_composer_input')),
           );
           final sendRect = tester.getRect(
-            find.byKey(const Key('chat_send_button')),
+            find.byWidgetPredicate(
+              (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+            ),
           );
           expect(inputRect.bottom, lessThanOrEqualTo(viewport.height));
           expect(sendRect.bottom, lessThanOrEqualTo(viewport.height));
@@ -484,27 +494,25 @@ void main() {
         chatId: 'c1',
       );
 
-      final stopFinder = find.byKey(const Key('chat_stop_button'));
+      final stopFinder = find.byWidgetPredicate(
+        (w) => w is HiveIconButton && w.semanticLabel == 'Stop',
+      );
       expect(stopFinder, findsOneWidget);
       expect(tester.getRect(stopFinder).bottom, lessThanOrEqualTo(800));
 
       final l10n = AppLocalizations.of(tester.element(find.byType(ChatPage)))!;
+      await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
       final lockedTooltips = tester
           .widgetList<HiveTooltip>(find.byType(HiveTooltip))
           .where((t) => t.message == l10n.chatSelectorLockedReason);
       expect(lockedTooltips, isNotEmpty);
 
-      for (final select in tester.widgetList<HiveSelect<dynamic>>(
-        find.byType(HiveSelect<dynamic>),
-      )) {
-        expect(select.onChanged, isNull);
-      }
-
       final stopCompleter = Completer<Result<ChatTurn>>();
       repo.stopCompleter = stopCompleter;
       await tester.tap(stopFinder);
       await tester.pump();
-      final stoppingButton = tester.widget<HiveButton>(stopFinder);
+      final stoppingButton = tester.widget<HiveIconButton>(stopFinder);
       expect(stoppingButton.loading, isTrue);
       expect(stoppingButton.onPressed, isNull);
 
@@ -530,14 +538,19 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await mountChatPage(tester, chatRepo: idleRepo, chatId: 'c1');
 
-      final sendFinder = find.byKey(const Key('chat_send_button'));
-      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNull);
+      final sendFinder = find.byWidgetPredicate(
+        (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+      );
+      expect(tester.widget<HiveIconButton>(sendFinder).onPressed, isNull);
 
-      final inputFinder = find.byKey(const Key('chat_composer_input'));
+      final inputFinder = find.descendant(
+        of: find.byKey(const Key('chat_composer_input')),
+        matching: find.byType(TextField),
+      );
       await tester.tap(inputFinder);
       await tester.enterText(inputFinder, 'Ping');
       await tester.pump();
-      expect(tester.widget<HiveButton>(sendFinder).onPressed, isNotNull);
+      expect(tester.widget<HiveIconButton>(sendFinder).onPressed, isNotNull);
 
       // Hover smoke check on Send button.
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -556,7 +569,7 @@ void main() {
       idleRepo.sendCompleter = sendCompleter;
       await tester.tap(sendFinder);
       await tester.pump();
-      expect(tester.widget<HiveButton>(sendFinder).loading, isTrue);
+      expect(tester.widget<HiveIconButton>(sendFinder).loading, isTrue);
       sendCompleter.complete(
         Success<ChatTurn>(
           ChatTurn(
@@ -579,13 +592,20 @@ void main() {
       );
       addTearDown(repo.dispose);
       await mountChatPage(tester, chatRepo: repo, chatId: 'c1', offline: true);
-      final inputFinder = find.byKey(const Key('chat_composer_input'));
+      final inputFinder = find.descendant(
+        of: find.byKey(const Key('chat_composer_input')),
+        matching: find.byType(TextField),
+      );
       await tester.tap(inputFinder);
       await tester.enterText(inputFinder, 'Ping');
       await tester.pump();
       expect(
         tester
-            .widget<HiveButton>(find.byKey(const Key('chat_send_button')))
+            .widget<HiveIconButton>(
+              find.byWidgetPredicate(
+                (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+              ),
+            )
             .onPressed,
         isNull,
       );

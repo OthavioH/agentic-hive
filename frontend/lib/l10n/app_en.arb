@@ -4951,13 +4951,9 @@
   "@chatComposerHint": {
     "description": "Placeholder text inside the chat message composer."
   },
-  "chatWorkspaceLabel": "Workspace",
-  "@chatWorkspaceLabel": {
-    "description": "Label for the workspace selector on the new chat screen."
-  },
-  "chatTargetLabel": "Target",
-  "@chatTargetLabel": {
-    "description": "Label for the run target selector on the new chat screen."
+  "chatComposerNewChatHint": "Ask anything…",
+  "@chatComposerNewChatHint": {
+    "description": "Placeholder text inside the New Chat message composer."
   },
   "chatTargetScratch": "No workspace (scratch folder)",
   "@chatTargetScratch": {
@@ -4995,7 +4991,7 @@
   "@chatAgentLabel": {
     "description": "Label for the agent selector in the chat composer."
   },
-  "chatNoAgent": "No Agent",
+  "chatNoAgent": "No agent",
   "@chatNoAgent": {
     "description": "Option label for running a chat without an agent."
   },
@@ -5006,6 +5002,10 @@
   "chatFullPermissions": "Full permissions",
   "@chatFullPermissions": {
     "description": "Label for the full permissions switch in chat header and welcome."
+  },
+  "chatAttach": "Attach",
+  "@chatAttach": {
+    "description": "Short label on the attach tool chip in the chat composer toolbar."
   },
   "chatAttachFiles": "Attach files",
   "@chatAttachFiles": {
@@ -5019,13 +5019,100 @@
   "@chatStop": {
     "description": "Stop button label in the chat composer while a turn is active."
   },
-  "chatSending": "Sending…",
-  "@chatSending": {
-    "description": "Loading label on the send button while sending a message."
+  "chatModelSettings": "Model settings",
+  "@chatModelSettings": {
+    "description": "Semantic label for the model settings chip in the chat composer."
   },
-  "chatStopping": "Stopping…",
-  "@chatStopping": {
-    "description": "Loading label on the stop button while stopping a turn."
+  "chatModelSection": "MODEL",
+  "@chatModelSection": {
+    "description": "Section header inside the model settings menu."
+  },
+  "chatEffortDefault": "Default",
+  "@chatEffortDefault": {
+    "description": "Default effort option label in the model settings menu."
+  },
+  "chatEffortNotSupported": "Not supported by this model",
+  "@chatEffortNotSupported": {
+    "description": "Disabled reason when effort is not supported by the selected harness or model."
+  },
+  "chatNotOffered": "{value} · not offered",
+  "@chatNotOffered": {
+    "description": "Label for a stored model or effort value not offered by the catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchModels": "Search models",
+  "@chatSearchModels": {
+    "description": "Search input hint inside the model submenu."
+  },
+  "chatTypeEffort": "Type an effort",
+  "@chatTypeEffort": {
+    "description": "Free-text input hint inside the effort submenu when no catalog is available."
+  },
+  "chatLoadingModels": "Loading models…",
+  "@chatLoadingModels": {
+    "description": "Loading label shown in model and effort submenus while probing the catalog."
+  },
+  "chatNoModelsMatch": "No models match",
+  "@chatNoModelsMatch": {
+    "description": "Empty search message inside the model submenu."
+  },
+  "chatUseValue": "Use \"{value}\"",
+  "@chatUseValue": {
+    "description": "Action label to apply a custom typed model or effort value.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWorkspaceSection": "WORKSPACE",
+  "@chatWorkspaceSection": {
+    "description": "Section header for workspaces inside the workspace menu."
+  },
+  "chatTargetSection": "TARGET",
+  "@chatTargetSection": {
+    "description": "Section header for target selection inside the workspace menu."
+  },
+  "chatWorkspaceGlobal": "Global",
+  "@chatWorkspaceGlobal": {
+    "description": "Label for the global (no repository) workspace option."
+  },
+  "chatWorkspaceNoRepository": "No repository",
+  "@chatWorkspaceNoRepository": {
+    "description": "Muted value and tooltip for the global workspace option."
+  },
+  "chatWorktreesAvailable": "{count, plural, =1{1 available} other{{count} available}}",
+  "@chatWorktreesAvailable": {
+    "description": "Count of existing worktrees available for the selected workspace.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatWorktreesNoneAvailable": "None available",
+  "@chatWorktreesNoneAvailable": {
+    "description": "Value and disabled reason when a workspace has no existing worktrees."
+  },
+  "chatWorkspaceReadOnly": "A chat stays in its folder",
+  "@chatWorkspaceReadOnly": {
+    "description": "Tooltip and semantic value for the read-only workspace chip on an active chat."
+  },
+  "chatSettingChanged": "{setting} set to {value}",
+  "@chatSettingChanged": {
+    "description": "Screen reader announcement when a chat composer setting changes.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
   },
   "chatRunning": "Running…",
   "@chatRunning": {
@@ -5038,18 +5125,6 @@
   "chatSelectorLockedReason": "Cannot change while a turn is running",
   "@chatSelectorLockedReason": {
     "description": "Tooltip reason explaining why chat selectors are disabled during an active turn."
-  },
-  "chatHarnessUnavailableHint": "{harness} needs {adapter} to chat. Install it from Harnesses.",
-  "@chatHarnessUnavailableHint": {
-    "description": "Helper text under the harness selector naming an unavailable ACP harness.",
-    "placeholders": {
-      "harness": {
-        "type": "String"
-      },
-      "adapter": {
-        "type": "String"
-      }
-    }
   },
   "chatFolderMissing": "This chat's folder no longer exists. History is read-only.",
   "@chatFolderMissing": {
