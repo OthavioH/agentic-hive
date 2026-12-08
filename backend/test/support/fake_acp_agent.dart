@@ -23,7 +23,9 @@ Future<void> main(List<String> args) async {
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
   var promptIndex = 0;
+  var messagesRead = 0;
   while (await lines.moveNext()) {
+    messagesRead++;
     final message = jsonDecode(lines.current) as Map<String, Object?>;
     final id = message['id'];
     final params = message['params'];
@@ -131,7 +133,10 @@ Future<void> main(List<String> args) async {
         await _runSteps(steps, id, lines);
     }
   }
-  stderr.writeln('fake agent exit 0: stdin closed');
+  stderr.writeln(
+    'fake agent exit 0: stdin closed '
+    '(pid=$pid, messages=$messagesRead)',
+  );
   await stderr.flush();
 }
 

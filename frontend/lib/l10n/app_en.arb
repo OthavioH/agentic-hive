@@ -4947,7 +4947,7 @@
   "@chatWelcomeSubtitle": {
     "description": "Subtitle on the empty New Chat welcome screen."
   },
-  "chatComposerHint": "Message…",
+  "chatComposerHint": "Reply…",
   "@chatComposerHint": {
     "description": "Placeholder text inside the chat message composer."
   },
@@ -5142,9 +5142,26 @@
   "@chatOffline": {
     "description": "Warning banner shown when the backend WebSocket is disconnected."
   },
-  "chatPermissionRequested": "Permission requested",
-  "@chatPermissionRequested": {
-    "description": "Title of the inline permission request card in the chat transcript."
+  "chatCopyMessage": "Copy message",
+  "@chatCopyMessage": {
+    "description": "Tooltip and semantics label for copying a chat message or turn."
+  },
+  "chatCopied": "Copied",
+  "@chatCopied": {
+    "description": "Toast message shown after copying a chat message or turn."
+  },
+  "chatPermissionTitle": "{harness} wants to run a command",
+  "@chatPermissionTitle": {
+    "description": "Title of the inline permission request block in the chat transcript.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPermissionWaiting": "Waiting for your approval",
+  "@chatPermissionWaiting": {
+    "description": "Live-region status label on a pending permission request block."
   },
   "chatQuestionFromAgent": "Question from agent",
   "@chatQuestionFromAgent": {

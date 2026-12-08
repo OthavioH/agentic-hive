@@ -22,6 +22,17 @@ void main() {
     }
   });
 
+  Future<void> waitUntilActive(
+    PtySessionRegistry registry,
+    PtySessionKey key,
+  ) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (!registry.isActive(key) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(registry.isActive(key), isTrue);
+  }
+
   test('currentPtyRunner spawns real process, streams output, accepts input '
       'and resize, and exits cleanly', () async {
     final registry = PtySessionRegistry(
@@ -68,10 +79,10 @@ void main() {
       ),
     );
 
-    // Wait briefly for the shell to start, then send echo + exit via
+    // Wait for the shell session to register, then send echo + exit via
     // PtySessionRegistry.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(registry.isActive(key), isTrue);
+    await waitUntilActive(registry, key);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
 
     final resizeRes = await registry.resize(key, cols: 100, rows: 30);
     expect(resizeRes.isSuccess, isTrue);
@@ -128,8 +139,8 @@ void main() {
         ),
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      expect(registry.isActive(key), isTrue);
+      await waitUntilActive(registry, key);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
 
       final killResult = await managedKiller.killer.killTree(
         runId: key.runId,

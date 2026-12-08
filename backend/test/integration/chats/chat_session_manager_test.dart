@@ -835,7 +835,12 @@ void main() {
         (attTxt, 'a3.txt'),
       ],
     );
-    await doneFull;
+    final finishedFull = (await doneFull) as ChatEventTurnFinished;
+    expect(
+      finishedFull.turn.status,
+      ChatTurnStatus.completed,
+      reason: finishedFull.turn.errorMessage,
+    );
 
     final promptFull = jsonDecode(
       File(p.join(chatA.targetPath, 'prompt.json')).readAsStringSync(),
@@ -1426,9 +1431,13 @@ void main() {
       chat.id,
       const SendChatMessageRequest(text: 'Next'),
     );
-    await t2Done;
+    final t2 = await t2Done;
     final pid2 = readPid(chat.targetPath);
-    expect(mgr.isLive(chat.id), isTrue);
+    expect(
+      mgr.isLive(chat.id),
+      isTrue,
+      reason: 't2 status=${t2.status}, error=${t2.errorMessage}',
+    );
 
     final clearedModel = await service.updateSettings(
       chat.id,
