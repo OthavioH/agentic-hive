@@ -43,7 +43,7 @@ import '../../support/fake_chat_repository.dart';
 import '../../support/fake_model_catalog_repository.dart';
 
 const String _defaultGalleryDir =
-    'test/presentation/chats/gallery_composer_wireframe';
+    'test/presentation/chats/gallery_composer_styled';
 const String _envCaptureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
 const ValueKey<String> _boundaryKey = ValueKey<String>(
   'composer_gallery_boundary',
@@ -438,7 +438,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await _capture(tester, '12_model_submenu_empty_search_${vp.label}');
 
-        // 13 effort_segmented (<= 5)
+        // 13 effort_submenu_short (<= 5)
         await mountScene(
           tester,
           size: vp.size,
@@ -454,8 +454,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('chat_model_chip')));
         await tester.pumpAndSettle();
+        await openSubmenu(tester, 'Effort');
         expect(tester.takeException(), isNull);
-        await _capture(tester, '13_effort_segmented_${vp.label}');
+        await _capture(tester, '13_effort_submenu_short_${vp.label}');
 
         // 14 effort_submenu (> 5)
         await mountScene(
@@ -669,7 +670,7 @@ void main() {
       });
     }
 
-    testWidgets('captures 01 and 09 at 1.5x text scale on 1024x720 dark', (
+    testWidgets('captures 01, 08, and 09 at 1.5x text scale on 1024x720 dark', (
       tester,
     ) async {
       await mountScene(
@@ -684,6 +685,30 @@ void main() {
         tester,
         '01_new_chat_default_workspace_1024x720_dark_1_5x',
       );
+
+      await mountScene(
+        tester,
+        size: const Size(1024, 720),
+        theme: HiveTheme.dark(),
+        textScale: 1.5,
+        workspaces: defaultWorkspaces(
+          firstName:
+              'Very Long Workspace Name That Must Truncate At 200 Pixels',
+        ),
+        chatRepo: FakeChatRepository(
+          initialPreset: const ChatPreset(
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-sonnet-4-6-very-long-model-identifier',
+            effort: 'high',
+            fullPermissions: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '08_model_menu_open_1024x720_dark_1_5x');
 
       await mountScene(
         tester,
@@ -720,6 +745,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await _capture(tester, '09_model_menu_locked_1024x720_dark_1_5x');
+    });
+
+    testWidgets('New Chat toolbar stays one row at 1.5x with long names', (
+      tester,
+    ) async {
+      await mountScene(
+        tester,
+        size: const Size(1024, 720),
+        theme: HiveTheme.dark(),
+        textScale: 1.5,
+        workspaces: defaultWorkspaces(
+          firstName:
+              'Very Long Workspace Name That Must Truncate At 200 Pixels',
+        ),
+        chatRepo: FakeChatRepository(
+          initialPreset: const ChatPreset(
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-sonnet-4-6-very-long-model-identifier',
+            effort: 'high',
+            fullPermissions: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final attachY = tester
+          .getCenter(find.byKey(const Key('chat_attach_button')))
+          .dy;
+      final modelY = tester
+          .getCenter(find.byKey(const Key('chat_model_chip')))
+          .dy;
+      final wsY = tester
+          .getCenter(find.byKey(const Key('chat_workspace_chip')))
+          .dy;
+      final sendY = tester.getCenter(find.byType(HiveIconButton)).dy;
+      expect((attachY - modelY).abs(), lessThan(1.0));
+      expect((modelY - wsY).abs(), lessThan(1.0));
+      expect((wsY - sendY).abs(), lessThan(1.0));
+
+      for (final chipKey in const <Key>[
+        Key('chat_model_chip'),
+        Key('chat_workspace_chip'),
+      ]) {
+        final labelText = tester.widget<Text>(
+          find
+              .descendant(of: find.byKey(chipKey), matching: find.byType(Text))
+              .first,
+        );
+        expect(labelText.maxLines, 1);
+        expect(labelText.overflow, TextOverflow.ellipsis);
+      }
+
+      await tester.tap(find.byKey(const Key('chat_model_chip')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final handle = tester.ensureSemantics();
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
     });
   });
 }
