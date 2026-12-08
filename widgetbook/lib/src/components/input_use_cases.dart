@@ -455,3 +455,299 @@ class _PromptViewToggleState extends State<_PromptViewToggle> {
     );
   }
 }
+
+List<Widget> _composerToolbar() => <Widget>[
+  const HiveToolChip(
+    label: 'Attach',
+    semanticLabel: 'Attach',
+    icon: HiveIcons.add,
+    showChevron: false,
+    onPressed: _noop,
+  ),
+  const HiveToolChip(
+    label: 'Claude Code · Opus 4.6 · High',
+    semanticLabel: 'Model',
+    icon: HiveIcons.model,
+    onPressed: _noop,
+  ),
+  const HiveToolChip(
+    label: 'agentic-hive',
+    semanticLabel: 'Workspace',
+    icon: HiveIcons.folder,
+    onPressed: _noop,
+  ),
+];
+
+/// `HiveChatComposer`: empty, ready, attachments, sending, stop, stopping,
+/// offline, 1.5x text scale, and interactive states.
+WidgetbookComponent chatComposerComponent() {
+  return WidgetbookComponent(
+    name: 'HiveChatComposer',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Composer · Empty',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            hintText: 'Ask anything…',
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              disabledReason: 'Type a message to send',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Ready',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            initialText: 'Explain the graph engine checkpoint flow.',
+            hintText: 'Ask anything…',
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Attachments',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            initialText: 'Review the login flow against the spec.',
+            hintText: 'Reply…',
+            attachments: const <Widget>[
+              HiveChip.removable(
+                label: 'login-mockup.png · 248 KB',
+                removeSemanticLabel: 'Remove login-mockup.png',
+                onRemoved: _noop,
+              ),
+              HiveChip.removable(
+                label: 'spec.md · 4 KB',
+                removeSemanticLabel: 'Remove spec.md',
+                onRemoved: _noop,
+              ),
+            ],
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Sending',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            initialText: 'Summarize the changes in this branch.',
+            enabled: false,
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              onPressed: _noop,
+              busy: true,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Stop (streaming)',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            hintText: 'Reply…',
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerStop(
+              semanticLabel: 'Stop',
+              tooltip: 'Stop response',
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Stopping',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            hintText: 'Reply…',
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerStop(
+              semanticLabel: 'Stop',
+              tooltip: 'Stop response',
+              onPressed: _noop,
+              busy: true,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Offline',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            hintText: 'Ask anything…',
+            toolbar: _composerToolbar(),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              disabledReason: 'Backend offline…',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · 1.5× text',
+        builder: (context) => UseCaseFrame(
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: _StaticComposer(
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar(),
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: _noop,
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Interactive',
+        builder: (context) => const UseCaseFrame(child: _InteractiveComposer()),
+      ),
+    ],
+  );
+}
+
+class _StaticComposer extends StatefulWidget {
+  const new({
+    required this.action,
+    this.initialText = '',
+    this.hintText,
+    this.enabled = true,
+    this.attachments = const <Widget>[],
+    this.toolbar = const <Widget>[],
+  });
+
+  final String initialText;
+  final String? hintText;
+  final bool enabled;
+  final List<Widget> attachments;
+  final List<Widget> toolbar;
+  final HiveChatComposerAction action;
+
+  @override
+  State<_StaticComposer> createState() => _StaticComposerState();
+}
+
+class _StaticComposerState extends State<_StaticComposer> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return HiveChatComposer(
+      controller: _controller,
+      semanticLabel: 'Message input',
+      hintText: widget.hintText,
+      enabled: widget.enabled,
+      attachments: widget.attachments,
+      toolbar: widget.toolbar,
+      action: widget.action,
+    );
+  }
+}
+
+enum _ComposerPhase { idle, sending, streaming }
+
+class _InteractiveComposer extends StatefulWidget {
+  const new();
+
+  @override
+  State<_InteractiveComposer> createState() => _InteractiveComposerState();
+}
+
+class _InteractiveComposerState extends State<_InteractiveComposer> {
+  final TextEditingController _controller = TextEditingController();
+  _ComposerPhase _phase = _ComposerPhase.idle;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_onTextChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() => setState(() {});
+
+  Future<void> _send() async {
+    setState(() => _phase = _ComposerPhase.sending);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    _controller.clear();
+    setState(() => _phase = _ComposerPhase.streaming);
+  }
+
+  void _stop() => setState(() => _phase = _ComposerPhase.idle);
+
+  @override
+  Widget build(BuildContext context) {
+    final canSend = _controller.text.trim().isNotEmpty;
+    final HiveChatComposerAction action;
+    switch (_phase) {
+      case _ComposerPhase.idle:
+        action = HiveChatComposerSend(
+          semanticLabel: 'Send',
+          tooltip: 'Send message',
+          onPressed: canSend ? _send : null,
+          disabledReason: 'Type a message to send',
+        );
+      case _ComposerPhase.sending:
+        action = HiveChatComposerSend(
+          semanticLabel: 'Send',
+          tooltip: 'Send message',
+          onPressed: _send,
+          busy: true,
+        );
+      case _ComposerPhase.streaming:
+        action = HiveChatComposerStop(
+          semanticLabel: 'Stop',
+          tooltip: 'Stop response',
+          onPressed: _stop,
+        );
+    }
+
+    return HiveChatComposer(
+      controller: _controller,
+      semanticLabel: 'Message input',
+      hintText: _phase == _ComposerPhase.streaming ? 'Reply…' : 'Ask anything…',
+      enabled: _phase != _ComposerPhase.sending,
+      toolbar: _composerToolbar(),
+      action: action,
+    );
+  }
+}

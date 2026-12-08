@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Diameter of a [HiveAgentAvatar], as a spacing token.
 enum HiveAvatarSize {
+  /// `space3` (24).
+  xSmall(_space3),
+
   /// `space5` (40).
   small(_space5),
 
@@ -23,6 +26,7 @@ enum HiveAvatarSize {
   final double Function(HiveSpacing spacing) diameter;
 }
 
+double _space3(HiveSpacing s) => s.space3;
 double _space5(HiveSpacing s) => s.space5;
 double _space6(HiveSpacing s) => s.space6;
 double _space8(HiveSpacing s) => s.space8;

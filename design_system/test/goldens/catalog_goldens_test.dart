@@ -4,6 +4,7 @@
 library;
 
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,7 @@ void main() {
         String name,
         Widget child, {
         Size size = const Size(480, 240),
+        Finder? matchFinder,
       }) async {
         await tester.binding.setSurfaceSize(size);
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -40,7 +42,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await expectLater(
-          find.byType(HiveSurface),
+          matchFinder ?? find.byType(HiveSurface),
           matchesGoldenFile('goldens/${name}_$themeName.png'),
         );
       }
@@ -274,6 +276,143 @@ void main() {
         );
       });
 
+      testWidgets('HiveSideRail workspace expanded', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_side_rail_workspace_expanded',
+          SizedBox(
+            height: 520,
+            child: HiveSideRail(
+              destinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.overview,
+                  label: 'Overview',
+                ),
+                HiveRailDestination(
+                  icon: HiveIcons.workflows,
+                  label: 'Workflows',
+                ),
+              ],
+              footerDestinations: const <HiveRailDestination>[
+                HiveRailDestination(
+                  icon: HiveIcons.settings,
+                  label: 'Settings',
+                ),
+              ],
+              selectedIndex: 0,
+              onSelected: (_) {},
+              initiallyExpanded: true,
+              markLabel: 'Agentic Hive',
+              expandLabel: 'Expand',
+              collapseLabel: 'Collapse',
+              workspaceSelector: HiveRailWorkspaceSelector(
+                selector: HiveTreeItem(
+                  label: 'Global',
+                  leading: const HiveIcon(HiveIcons.global),
+                  onPressed: () {},
+                ),
+                icon: HiveIcons.global,
+                semanticLabel: 'Global',
+                panel: const SizedBox.shrink(),
+              ),
+              collapsibleSection: HiveCollapsibleSection(
+                title: 'Chats',
+                initiallyExpanded: true,
+                child: Column(
+                  children: <Widget>[
+                    HiveTreeItem(label: 'Refactor side rail', onPressed: () {}),
+                    HiveTreeItem(label: 'Fix golden tests', onPressed: () {}),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          size: const Size(360, 560),
+        );
+      });
+
+      testWidgets('HiveSideRail workspace flyout open', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 520));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SizedBox(
+                  height: 488,
+                  child: HiveSideRail(
+                    destinations: const <HiveRailDestination>[
+                      HiveRailDestination(
+                        icon: HiveIcons.overview,
+                        label: 'Overview',
+                      ),
+                      HiveRailDestination(
+                        icon: HiveIcons.workflows,
+                        label: 'Workflows',
+                      ),
+                    ],
+                    footerDestinations: const <HiveRailDestination>[
+                      HiveRailDestination(
+                        icon: HiveIcons.settings,
+                        label: 'Settings',
+                      ),
+                    ],
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                    markLabel: 'Agentic Hive',
+                    expandLabel: 'Expand',
+                    collapseLabel: 'Collapse',
+                    workspaceSelector: HiveRailWorkspaceSelector(
+                      selector: HiveTreeItem(
+                        label: 'Global',
+                        leading: const HiveIcon(HiveIcons.global),
+                        onPressed: () {},
+                      ),
+                      icon: HiveIcons.global,
+                      semanticLabel: 'Global',
+                      panel: ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: <Widget>[
+                          HiveTreeItem(
+                            label: 'Global',
+                            leading: const HiveIcon(HiveIcons.global),
+                            selected: true,
+                            onPressed: () {},
+                          ),
+                          HiveTreeItem(
+                            label: 'agentic-hive',
+                            leading: const HiveIcon(HiveIcons.folder),
+                            onPressed: () {},
+                          ),
+                          HiveTreeItem(
+                            label: 'docs-site',
+                            leading: const HiveIcon(HiveIcons.folder),
+                            onPressed: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.bySemanticsLabel('Global'));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_side_rail_workspace_flyout_open_$themeName.png',
+          ),
+        );
+      });
+
       testWidgets('HiveRailItem', (tester) async {
         await pumpAndMatch(
           tester,
@@ -284,6 +423,46 @@ void main() {
             selected: true,
             expanded: true,
             onPressed: () {},
+          ),
+        );
+      });
+
+      testWidgets('HiveRailCollapsibleSection collapsed', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_rail_collapsible_section_collapsed',
+          SizedBox(
+            width: 240,
+            child: HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: false,
+              onExpansionChanged: (_) {},
+              child: HiveTreeItem(
+                label: 'Refactor side rail',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('HiveRailCollapsibleSection expanded', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_rail_collapsible_section_expanded',
+          SizedBox(
+            width: 240,
+            child: HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: true,
+              onExpansionChanged: (_) {},
+              child: HiveTreeItem(
+                label: 'Refactor side rail',
+                onPressed: () {},
+              ),
+            ),
           ),
         );
       });
@@ -367,6 +546,97 @@ void main() {
             icon: HiveIcons.close,
             semanticLabel: 'Close',
             onPressed: () {},
+          ),
+        );
+      });
+
+      testWidgets('HiveIconButton round accent', (tester) async {
+        final hovered = WidgetStatesController(<WidgetState>{
+          WidgetState.hovered,
+        });
+        final focused = WidgetStatesController(<WidgetState>{
+          WidgetState.focused,
+        });
+        addTearDown(() {
+          hovered.dispose();
+          focused.dispose();
+        });
+
+        await pumpAndMatch(
+          tester,
+          'hive_icon_button_round_accent',
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: context.hiveSpacing.space1,
+                children: <Widget>[
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: () {},
+                  ),
+                  const HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send disabled',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: null,
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send hovered',
+                    variant: HiveButtonVariant.primary,
+                    statesController: hovered,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Send focused',
+                    variant: HiveButtonVariant.primary,
+                    statesController: focused,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.send,
+                    semanticLabel: 'Sending',
+                    variant: HiveButtonVariant.primary,
+                    loading: true,
+                    onPressed: () {},
+                  ),
+                  HiveIconButton(
+                    icon: HiveIcons.stop,
+                    semanticLabel: 'Stop',
+                    variant: HiveButtonVariant.primary,
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('HiveIcons chat', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_icons_chat',
+          Builder(
+            builder: (context) => Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: context.hiveSpacing.space2,
+              children: const <Widget>[
+                HiveIcon(HiveIcons.global, semanticLabel: 'Global'),
+                HiveIcon(HiveIcons.model, semanticLabel: 'Model'),
+                HiveIcon(HiveIcons.effort, semanticLabel: 'Effort'),
+                HiveIcon(
+                  HiveIcons.worktreeExisting,
+                  semanticLabel: 'Existing worktree',
+                ),
+                HiveIcon(HiveIcons.send, semanticLabel: 'Send'),
+              ],
+            ),
           ),
         );
       });
@@ -466,6 +736,26 @@ void main() {
             ),
           ),
           size: const Size(480, 220),
+        );
+      });
+
+      testWidgets('HiveBanner compact shrinkWrap', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_banner_compact_shrink_wrap',
+          const SizedBox(
+            width: 320,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HiveBanner(
+                tone: HiveFeedbackTone.danger,
+                density: HiveBannerDensity.compact,
+                shrinkWrap: true,
+                title: "Couldn't load chats",
+              ),
+            ),
+          ),
+          size: const Size(400, 120),
         );
       });
 
@@ -939,18 +1229,25 @@ void main() {
               id: 'div',
               label: 'Harness changed to Codex',
             ),
-            HiveTranscriptSlot(
-              id: 'slot',
-              child: HiveCard(
-                surface: HiveCardSurface.surface2,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    const Text('Allow edit_file?'),
-                    HiveButton(label: 'Allow once', onPressed: () {}),
-                  ],
+            HiveTranscriptPermissionRequest(
+              id: 'perm',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test --tags golden',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  variant: HiveButtonVariant.secondary,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
                 ),
-              ),
+                HiveButton(
+                  label: 'Reject',
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
             ),
           ],
         );
@@ -964,6 +1261,121 @@ void main() {
             child: HiveTranscriptView(controller: controller, labels: labels),
           ),
           size: const Size(600, 760),
+        );
+      });
+
+      testWidgets('HiveTranscriptView chat mode', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        const claudeVisual = NodeVisual(
+          icon: HiveIcons.harnessClaudeCode,
+          labelKey: 'claude',
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Run the golden tests and summarize.',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:34 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:34 PM',
+                copyLabel: 'Copy message',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code · claude-opus-5-5 · High',
+            ),
+            const HiveTranscriptMessage(
+              id: 'm1',
+              markdown: 'Running `flutter test --tags golden` now.',
+            ),
+            HiveTranscriptTurnMeta(
+              id: 'tm1',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:35 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:35 PM',
+                copyLabel: 'Copy reply',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptTurnAuthor(
+              id: 'a2',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+            ),
+            const HiveTranscriptMessage(
+              id: 'm2',
+              markdown: 'Legacy turn without settings label.',
+            ),
+            HiveTranscriptPermissionRequest(
+              id: 'perm',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test --tags golden',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  variant: HiveButtonVariant.secondary,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+                HiveButton(
+                  label: 'Reject',
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_chat_mode',
+          ColoredBox(
+            color: theme.extension<HiveColors>()!.background,
+            child: SizedBox(
+              width: 800,
+              height: 760,
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: labels,
+                framed: false,
+              ),
+            ),
+          ),
+          size: const Size(840, 800),
+        );
+      });
+
+      testWidgets('HiveMarkdownView inline code', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_inline_code',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              data:
+                  '### Running `flutter test`\n\n'
+                  'Use `dart analyze --fatal-infos` before committing.\n\n'
+                  '- Run `dart format` on changed files.',
+            ),
+          ),
+          size: const Size(560, 220),
         );
       });
 
@@ -1086,6 +1498,504 @@ void main() {
             ),
           ),
           size: const Size(400, 360),
+        );
+      });
+
+      testWidgets('HiveToolChip', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_tool_chip',
+          Builder(
+            builder: (context) => Wrap(
+              spacing: context.hiveSpacing.space2,
+              runSpacing: context.hiveSpacing.space2,
+              children: <Widget>[
+                HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  open: true,
+                  onPressed: () {},
+                ),
+                const HiveToolChip(
+                  label: 'my-repo',
+                  semanticLabel: 'Folder',
+                  icon: HiveIcons.folder,
+                  tooltip: 'A chat stays in its folder',
+                ),
+                HiveToolChip(
+                  label: 'Effort: High',
+                  semanticLabel: 'Effort',
+                  icon: HiveIcons.effort,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High · Extra Long Name',
+                  semanticLabel: 'Model settings',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+          size: const Size(480, 160),
+        );
+      });
+
+      testWidgets('HiveMenuPanel open', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    const HiveMenuSectionHeader('MODEL'),
+                    HiveMenuSubmenu<String>(
+                      label: 'Harness',
+                      icon: HiveIcons.model,
+                      value: 'Claude Code',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'claude',
+                          label: 'Claude Code',
+                        ),
+                      ],
+                      selected: 'claude',
+                      onSelected: (_) {},
+                    ),
+                    HiveMenuSegmentedRow<String>(
+                      label: 'Effort',
+                      segments: const <HiveSegment<String>>[
+                        HiveSegment<String>(value: 'low', label: 'Low'),
+                        HiveSegment<String>(value: 'med', label: 'Med'),
+                        HiveSegment<String>(value: 'high', label: 'High'),
+                      ],
+                      selected: 'high',
+                      onChanged: (_) {},
+                    ),
+                    const HiveMenuDivider(),
+                    HiveMenuSwitchRow(
+                      label: 'Full permissions',
+                      value: true,
+                      onChanged: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Claude Code · Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    icon: HiveIcons.model,
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/hive_menu_panel_open_$themeName.png'),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu search', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: 'Opus 4.6',
+                      searchHint: 'Search models',
+                      emptyLabel: 'No models match',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                        HiveSelectOption<String>(
+                          value: 'sonnet',
+                          label: 'Sonnet 4.5',
+                        ),
+                      ],
+                      selected: 'opus',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'op');
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_search_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu loading', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: const <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      loading: true,
+                      loadingLabel: 'Loading models…',
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_loading_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu error', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      errorText: 'Could not reach catalog',
+                      retryLabel: 'Retry',
+                      onRetry: () {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_error_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu empty search', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      searchHint: 'Search models',
+                      emptyLabel: 'No models match',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                      ],
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'zzz');
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_empty_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveChatComposer empty', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_empty',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'agentic-hive',
+                  semanticLabel: 'Workspace',
+                  icon: HiveIcons.folder,
+                  onPressed: () {},
+                ),
+              ],
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                disabledReason: 'Type a message to send',
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveChatComposer attachments', (tester) async {
+        final controller = TextEditingController(
+          text: 'Review the login flow against the spec and mockup.',
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_attachments',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Reply…',
+              attachments: <Widget>[
+                HiveChip.removable(
+                  label: 'login-mockup.png · 248 KB',
+                  removeSemanticLabel: 'Remove login-mockup.png',
+                  onRemoved: () {},
+                ),
+                HiveChip.removable(
+                  label: 'spec.md · 4 KB',
+                  removeSemanticLabel: 'Remove spec.md',
+                  onRemoved: () {},
+                ),
+              ],
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 400),
+        );
+      });
+
+      testWidgets('HiveChatComposer sending', (tester) async {
+        final controller = TextEditingController(
+          text: 'Summarize the changes in this branch.',
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(960, 320));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: HiveChatComposer(
+                  controller: controller,
+                  semanticLabel: 'Message input',
+                  enabled: false,
+                  toolbar: <Widget>[
+                    HiveToolChip(
+                      label: 'Claude Code · Opus 4.6 · High',
+                      semanticLabel: 'Model',
+                      icon: HiveIcons.model,
+                      onPressed: () {},
+                    ),
+                  ],
+                  action: HiveChatComposerSend(
+                    semanticLabel: 'Send',
+                    tooltip: 'Send message',
+                    onPressed: () {},
+                    busy: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_chat_composer_sending_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveChatComposer stop', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_stop',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Reply…',
+              toolbar: <Widget>[
+                HiveToolChip(
+                  label: 'Attach',
+                  semanticLabel: 'Attach',
+                  icon: HiveIcons.add,
+                  showChevron: false,
+                  onPressed: () {},
+                ),
+                HiveToolChip(
+                  label: 'Claude Code · Opus 4.6 · High',
+                  semanticLabel: 'Model',
+                  icon: HiveIcons.model,
+                  onPressed: () {},
+                ),
+              ],
+              action: HiveChatComposerStop(
+                semanticLabel: 'Stop',
+                tooltip: 'Stop response',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
         );
       });
     });

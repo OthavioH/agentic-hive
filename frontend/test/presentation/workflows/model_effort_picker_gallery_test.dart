@@ -421,7 +421,9 @@ void main() {
             NodeTypeId.antigravity: const ModelCatalogResponse.unavailable(
               nodeType: NodeTypeId.antigravity,
               reason: ModelCatalogUnavailableReason.probeFailed,
-              message: 'ACP handshake timed out',
+              message:
+                  'Antigravity did not answer within 60 seconds. Refresh to '
+                  'try again.',
             ),
           },
         );

@@ -247,24 +247,29 @@ void main() {
 
       test('readModelCatalog returns adapterMissing without calling acp when '
           'adapter is notInstalled or outdated', () async {
-        for (final status in [
-          HarnessAdapterStatus.notInstalled,
-          HarnessAdapterStatus.outdated,
-        ]) {
-          detector.next = HarnessAdapterDetection(status: status);
+        final harnessName = setup.id.displayName;
+        final expectedMessages = {
+          HarnessAdapterStatus.notInstalled:
+              '$harnessName lists its models only when the ${setup.exe} '
+              'add-on is installed. Install it, then refresh. Until then, '
+              'type the model and effort.',
+          HarnessAdapterStatus.outdated:
+              'The ${setup.exe} add-on for $harnessName is too old (needs '
+              '${detector.minimumVersion} or newer). Update it, then refresh. '
+              'Until then, type the model and effort.',
+        };
+        for (final entry in expectedMessages.entries) {
+          detector.next = HarnessAdapterDetection(status: entry.key);
 
           final response = await node.readModelCatalog(workingDirectory: '.');
 
           expect(
             response,
-            isA<ModelCatalogUnavailable>()
-                .having((r) => r.nodeType, 'nodeType', setup.type)
-                .having(
-                  (r) => r.reason,
-                  'reason',
-                  ModelCatalogUnavailableReason.adapterMissing,
-                )
-                .having((r) => r.message, 'message', isNotEmpty),
+            ModelCatalogResponse.unavailable(
+              nodeType: setup.type,
+              reason: ModelCatalogUnavailableReason.adapterMissing,
+              message: entry.value,
+            ),
           );
         }
         expect(acp.catalogCalls, 0);
@@ -321,6 +326,9 @@ void main() {
           ModelCatalogResponse.unavailable(
             nodeType: node.typeId,
             reason: ModelCatalogUnavailableReason.adapterMissing,
+            message:
+                'This harness does not share a list of models. Type the model '
+                'name yourself.',
           ),
         );
       }

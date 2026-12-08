@@ -1,4 +1,4 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -26,13 +26,18 @@ Widget _view(
   ThemeData? theme,
   double width = 560,
   double height = 400,
+  bool framed = true,
 }) {
   return hiveTestApp(
     theme: theme,
     child: SizedBox(
       width: width,
       height: height,
-      child: HiveTranscriptView(controller: controller, labels: _labels),
+      child: HiveTranscriptView(
+        controller: controller,
+        labels: _labels,
+        framed: framed,
+      ),
     ),
   );
 }
@@ -1053,6 +1058,510 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Count: 1'), findsOneWidget);
+    });
+  });
+
+  group('Chat mode & turn metadata (#527)', () {
+    const claudeVisual = NodeVisual(
+      icon: HiveIcons.harnessClaudeCode,
+      labelKey: 'claude',
+    );
+
+    testWidgets('user bubble has maxWidth 560, right alignment, and 8px tail', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptUserMessage(
+            id: 'u1',
+            text:
+                'This is a very long user prompt that should wrap at the '
+                '560px maximum bubble width instead of stretching across the '
+                'entire 1200px viewport.',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, width: 1200, height: 400));
+
+      final bubbleFinder = find.ancestor(
+        of: find.textContaining('This is a very long user prompt'),
+        matching: find.byType(Container),
+      );
+      final bubbleBox = tester.getRect(bubbleFinder.first);
+      expect(bubbleBox.width, lessThanOrEqualTo(560));
+
+      final listRect = tester.getRect(find.byType(ListView));
+      // ListView has space2 (16) padding on all sides.
+      expect(bubbleBox.right, closeTo(listRect.right - 16, 0.5));
+
+      final container = tester.widget<Container>(bubbleFinder.first);
+      final decoration = container.decoration! as BoxDecoration;
+      final resolved = decoration.borderRadius!.resolve(TextDirection.ltr);
+      expect(resolved.topLeft, const Radius.circular(24));
+      expect(resolved.topRight, const Radius.circular(24));
+      expect(resolved.bottomLeft, const Radius.circular(24));
+      expect(resolved.bottomRight, const Radius.circular(8));
+    });
+
+    testWidgets('default mode omits Chat author and meta rows', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[
+          HiveTranscriptUserMessage(id: 'u1', text: 'Run tests'),
+          const HiveTranscriptMessage(id: 'm1', markdown: 'All good.'),
+          const HiveTranscriptThinking(id: 'th', text: 'Thinking'),
+          const HiveTranscriptToolCall(id: 'tc', name: 'read_file', input: 'a'),
+          const HiveTranscriptToolResult(id: 'tr', text: 'ok'),
+          const HiveTranscriptError(id: 'err', message: 'oops'),
+          const HiveTranscriptFinalResult(
+            id: 'fin',
+            statusLabel: 'Succeeded',
+            tone: HiveFeedbackTone.success,
+          ),
+          const HiveTranscriptPlainText(id: 'pt', text: 'done'),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 800));
+
+      expect(find.byType(HiveAgentAvatar), findsNothing);
+      expect(find.byType(HiveIconButton), findsNothing);
+      expect(find.bySemanticsLabel('Copy message'), findsNothing);
+    });
+
+    testWidgets('user meta renders copy button and time with tooltip', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        var copied = 0;
+        const fullDate = 'Tuesday, December 8, 2026 at 2:34 PM';
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Hello',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:34 PM',
+                fullDateTime: fullDate,
+                copyLabel: 'Copy message',
+                onCopy: () => copied++,
+              ),
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller));
+
+        final copyButton = find.bySemanticsLabel('Copy message');
+        expect(copyButton, findsOneWidget);
+        await tester.tap(copyButton);
+        await tester.pump();
+        expect(copied, 1);
+
+        final timeFinder = find.text('2:34 PM');
+        expect(timeFinder, findsOneWidget);
+        final tooltipFinder = find.ancestor(
+          of: timeFinder,
+          matching: find.byType(HiveTooltip),
+        );
+        expect(
+          tester.widget<HiveTooltip>(tooltipFinder.first).message,
+          fullDate,
+        );
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+        await gesture.moveTo(tester.getCenter(timeFinder));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text(fullDate), findsOneWidget);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('HiveTranscriptTurnAuthor renders avatar and optional label', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code · claude-opus-5-5 · High',
+            ),
+            HiveTranscriptTurnAuthor(
+              id: 'a2',
+              visual: claudeVisual,
+              harnessName: 'Legacy Harness',
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller));
+
+        expect(find.byType(HiveAgentAvatar), findsNWidgets(2));
+        expect(
+          find.text('Claude Code · claude-opus-5-5 · High'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Claude Code'), findsOneWidget);
+        expect(find.bySemanticsLabel('Legacy Harness'), findsOneWidget);
+        expect(find.text('Legacy Harness'), findsNothing);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('HiveTranscriptTurnMeta aligns start and triggers copy', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        var copied = 0;
+        const fullDate = 'Tuesday, December 8, 2026 at 2:35 PM';
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptTurnMeta(
+              id: 'tm1',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:35 PM',
+                fullDateTime: fullDate,
+                copyLabel: 'Copy reply',
+                onCopy: () => copied++,
+              ),
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, width: 800));
+
+        final copyFinder = find.bySemanticsLabel('Copy reply');
+        expect(copyFinder, findsOneWidget);
+        await tester.tap(copyFinder);
+        await tester.pump();
+        expect(copied, 1);
+
+        expect(find.text('2:35 PM'), findsOneWidget);
+        final listRect = tester.getRect(find.byType(ListView));
+        final copyRect = tester.getRect(copyFinder);
+        expect(copyRect.left, closeTo(listRect.left + 16, 1.0));
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets('HiveTranscriptPermissionRequest (${entry.key})', (
+        tester,
+      ) async {
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptPermissionRequest(
+              id: 'perm-1',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test --tags golden',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  size: HiveButtonSize.small,
+                  variant: HiveButtonVariant.secondary,
+                  onPressed: () {},
+                ),
+                HiveButton(
+                  label: 'Reject',
+                  size: HiveButtonSize.small,
+                  variant: HiveButtonVariant.ghost,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+            const HiveTranscriptPermissionRequest(
+              id: 'perm-2',
+              title: 'Allow file write?',
+              statusLabel: 'Approved',
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _view(controller, theme: entry.value, height: 600),
+        );
+
+        final expectedWarning = entry.value.extension<HiveColors>()!.warning;
+        final cardFinder = find.ancestor(
+          of: find.text('Claude Code wants to run a command'),
+          matching: find.byType(Container),
+        );
+        final container = tester.widget<Container>(cardFinder.first);
+        final decoration = container.decoration! as BoxDecoration;
+        expect(decoration.border!.top.color, expectedWarning);
+
+        expect(find.byType(HiveCodeBlock), findsOneWidget);
+        expect(find.text('flutter test --tags golden'), findsOneWidget);
+        expect(find.text('Allow once'), findsOneWidget);
+        expect(find.text('Reject'), findsOneWidget);
+
+        final statusFinder = find.text('Waiting for your approval');
+        expect(statusFinder, findsOneWidget);
+        final semanticsFinder = find.ancestor(
+          of: statusFinder,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        );
+        expect(semanticsFinder, findsOneWidget);
+      });
+    }
+
+    testWidgets('framed controls outer surface1 DecoratedBox', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptMessage(id: 'm1', markdown: 'Hello'),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_view(controller));
+      final framedSurface = HiveColors.dark.surface1;
+      bool isSurface1Box(Widget w) {
+        if (w is! DecoratedBox) return false;
+        final dec = w.decoration;
+        return dec is BoxDecoration && dec.color == framedSurface;
+      }
+
+      expect(
+        find.descendant(
+          of: find.byType(HiveTranscriptView),
+          matching: find.byWidgetPredicate(isSurface1Box),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(_view(controller, framed: false));
+      expect(
+        find.descendant(
+          of: find.byType(HiveTranscriptView),
+          matching: find.byWidgetPredicate(isSurface1Box),
+        ),
+        findsNothing,
+      );
+    });
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets('chat mode meets accessibility guidelines (${entry.key})', (
+        tester,
+      ) async {
+        final colors = entry.value.extension<HiveColors>()!;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Check status',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:34 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:34 PM',
+                copyLabel: 'Copy message',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code · claude-opus-5-5 · High',
+            ),
+            const HiveTranscriptMessage(
+              id: 'm1',
+              markdown: 'Running `flutter test` now.',
+            ),
+            HiveTranscriptTurnMeta(
+              id: 'tm1',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:35 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:35 PM',
+                copyLabel: 'Copy reply',
+                onCopy: () {},
+              ),
+            ),
+            HiveTranscriptPermissionRequest(
+              id: 'perm-1',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  size: HiveButtonSize.small,
+                  variant: HiveButtonVariant.secondary,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            hiveTestApp(
+              theme: entry.value,
+              child: ColoredBox(
+                color: colors.background,
+                child: SizedBox(
+                  width: 800,
+                  height: 800,
+                  child: HiveTranscriptView(
+                    controller: controller,
+                    labels: _labels,
+                    framed: false,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      });
+    }
+
+    testWidgets(
+      'unframed transcript aligns start to bounds and reserves end scrollbar '
+      'gutter',
+      (tester) async {
+        const spacing = HiveSpacing.standard;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            for (var i = 0; i < 20; i++)
+              HiveTranscriptPlainText(id: 'pad-$i', text: 'Filler line $i'),
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Hello',
+              meta: HiveTranscriptMessageMeta(
+                time: '7:16 AM',
+                fullDateTime: 'Monday, 7:16 AM',
+                copyLabel: 'Copy',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptMessage(id: 'm1', markdown: 'World'),
+          ],
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          _view(controller, width: 800, height: 240, framed: false),
+        );
+        await tester.pumpAndSettle();
+
+        final viewRect = tester.getRect(find.byType(HiveTranscriptView));
+        final bubbleFinder = find.ancestor(
+          of: find.text('Hello'),
+          matching: find.byType(Container),
+        );
+        final bubbleRect = tester.getRect(bubbleFinder.first);
+        final metaRect = tester.getRect(find.text('7:16 AM'));
+        final msgRect = tester.getRect(find.byType(HiveMarkdownView).first);
+
+        expect(msgRect.left, closeTo(viewRect.left, 0.5));
+        expect(bubbleRect.right, closeTo(viewRect.right - spacing.space2, 0.5));
+        expect(metaRect.right, closeTo(viewRect.right - spacing.space2, 0.5));
+
+        final scrollbarPaint = tester
+            .widgetList<CustomPaint>(
+              find.descendant(
+                of: find.byType(Scrollbar),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .firstWhere((cp) => cp.foregroundPainter is ScrollbarPainter);
+        final painter = scrollbarPaint.foregroundPainter! as ScrollbarPainter;
+        final thumbLeft =
+            viewRect.right - (painter.thickness + painter.crossAxisMargin);
+
+        expect(bubbleRect.right, lessThan(thumbLeft));
+        expect(metaRect.right, lessThan(thumbLeft));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'turn spacing uses space3 before user/author and space2 after author',
+      (tester) async {
+        const spacing = HiveSpacing.standard;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(id: 'u1', text: 'Question'),
+            const HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code',
+            ),
+            const HiveTranscriptMessage(id: 'm1', markdown: 'Answer'),
+          ],
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(_view(controller, width: 800, framed: false));
+
+        final userRect = tester.getRect(
+          find.byKey(const ValueKey<String>('u1')),
+        );
+        final authorRowRect = tester.getRect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('a1')),
+            matching: find.byType(Row),
+          ),
+        );
+        final msgRect = tester.getRect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('m1')),
+            matching: find.byType(HiveMarkdownView),
+          ),
+        );
+
+        expect(
+          authorRowRect.top - userRect.bottom,
+          closeTo(spacing.space3, 0.5),
+        );
+        expect(
+          msgRect.top - authorRowRect.bottom,
+          closeTo(spacing.space2, 0.5),
+        );
+      },
+    );
+
+    testWidgets('framed transcript keeps space2 padding', (tester) async {
+      const spacing = HiveSpacing.standard;
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptMessage(id: 'm1', markdown: 'Hello'),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_view(controller, width: 800));
+
+      final listView = tester.widget<ListView>(find.byType(ListView));
+      expect(listView.padding, EdgeInsets.all(spacing.space2));
     });
   });
 }

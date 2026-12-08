@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -14,15 +15,15 @@ final class ChatListState {
   /// Creates a [ChatListState].
   const new({
     required this.items,
-    this.workspaceFilter,
+    this.workspaceId,
     this.stoppingIds = const <String>{},
   });
 
-  /// Ordered list of chats matching [workspaceFilter].
+  /// Ordered list of chats matching [workspaceId].
   final List<Chat> items;
 
-  /// Active workspace filter (`null` = all workspaces).
-  final String? workspaceFilter;
+  /// Active rail workspace scope (`null` = Global, all chats).
+  final String? workspaceId;
 
   /// Chat ids currently being deleted (stopping active turn before removal).
   final Set<String> stoppingIds;
@@ -30,13 +31,11 @@ final class ChatListState {
   /// Returns a copy with updated fields.
   ChatListState copyWith({
     List<Chat>? items,
-    String? Function()? workspaceFilter,
+    String? Function()? workspaceId,
     Set<String>? stoppingIds,
   }) => ChatListState(
     items: items ?? this.items,
-    workspaceFilter: workspaceFilter != null
-        ? workspaceFilter()
-        : this.workspaceFilter,
+    workspaceId: workspaceId != null ? workspaceId() : this.workspaceId,
     stoppingIds: stoppingIds ?? this.stoppingIds,
   );
 }
@@ -44,20 +43,29 @@ final class ChatListState {
 /// Manages the Chats list in the side rail and live status updates.
 @riverpod
 class ChatListController extends _$ChatListController {
-  String? _workspaceFilter;
-
   @override
   Future<ChatListState> build() async {
     final watchEvents = ref.watch(watchChatEventsProvider);
     final sub = watchEvents().listen(_onChatEvent);
     ref.onDispose(() => unawaited(sub.cancel()));
 
+    String? workspaceId;
+    try {
+      workspaceId = await ref.watch(
+        workspaceRegistryControllerProvider.selectAsync(
+          (s) => s.currentWorkspaceId,
+        ),
+      );
+    } on Object {
+      workspaceId = null;
+    }
+
     final listChats = ref.watch(listChatsProvider);
-    final result = await listChats(workspaceId: _workspaceFilter);
+    final result = await listChats(workspaceId: workspaceId);
     return switch (result) {
       Success<List<Chat>>(:final value) => ChatListState(
         items: value,
-        workspaceFilter: _workspaceFilter,
+        workspaceId: workspaceId,
       ),
       FailureResult<List<Chat>>(:final failure) => throw StateError(
         failure.message,
@@ -65,24 +73,19 @@ class ChatListController extends _$ChatListController {
     };
   }
 
-  /// Changes the workspace filter and reloads chats.
-  Future<void> setFilter(String? workspaceId) async {
-    _workspaceFilter = workspaceId;
-    await refresh();
-  }
-
-  /// Reloads chats using the active workspace filter.
+  /// Reloads chats using the active workspace scope.
   Future<void> refresh() async {
     final listChats = ref.read(listChatsProvider);
+    final workspaceId = state.asData?.value.workspaceId;
     final currentStopping = state.asData?.value.stoppingIds ?? const <String>{};
-    final result = await listChats(workspaceId: _workspaceFilter);
+    final result = await listChats(workspaceId: workspaceId);
     if (!ref.mounted) return;
     switch (result) {
       case Success<List<Chat>>(:final value):
         state = AsyncData<ChatListState>(
           ChatListState(
             items: value,
-            workspaceFilter: _workspaceFilter,
+            workspaceId: workspaceId,
             stoppingIds: currentStopping,
           ),
         );
@@ -135,15 +138,13 @@ class ChatListController extends _$ChatListController {
     return result;
   }
 
-  /// Inserts or replaces [chat] in the local list.
+  /// Inserts or replaces [chat] in the local list when it matches the active
+  /// workspace scope.
   void upsert(Chat chat) {
     final current = state.asData?.value;
     if (current == null) return;
-    final filter = current.workspaceFilter;
-    if (filter != null && filter != '__none__' && chat.workspaceId != filter) {
-      return;
-    }
-    if (filter == '__none__' && chat.workspaceId != null) {
+    if (current.workspaceId != null &&
+        chat.workspaceId != current.workspaceId) {
       return;
     }
     final nextItems = <Chat>[

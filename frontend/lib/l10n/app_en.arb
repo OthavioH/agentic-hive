@@ -3066,14 +3066,6 @@
   "@overviewFailureUnexpected": {
     "description": "Fallback localized error message on Overview."
   },
-  "workspaceCurrentLabel": "Current workspace",
-  "@workspaceCurrentLabel": {
-    "description": "Label for the active workspace selector in the shell bar."
-  },
-  "workspaceNoneSelected": "No workspace registered",
-  "@workspaceNoneSelected": {
-    "description": "Placeholder text shown when no workspaces are registered."
-  },
   "workspaceLoading": "Loading workspaces…",
   "@workspaceLoading": {
     "description": "Status text while registered workspaces are loading."
@@ -3086,9 +3078,29 @@
   "@workspaceRetryAction": {
     "description": "Button label to retry loading workspaces."
   },
-  "workspaceManageAction": "Workspaces",
-  "@workspaceManageAction": {
-    "description": "Button label to open the workspace registry dialog."
+  "workspaceGlobalLabel": "Global",
+  "@workspaceGlobalLabel": {
+    "description": "Label for the fixed Global scope entry in the side rail workspace selector and Global chat meta line."
+  },
+  "railWorkspaceAdd": "Add workspace",
+  "@railWorkspaceAdd": {
+    "description": "Menu item in the side rail workspace selector to register a new workspace."
+  },
+  "railWorkspaceManage": "Manage workspaces",
+  "@railWorkspaceManage": {
+    "description": "Menu item in the side rail workspace selector to open the workspace registry dialog."
+  },
+  "railWorkspaceLoadError": "Couldn't load workspaces",
+  "@railWorkspaceLoadError": {
+    "description": "Error label in the side rail workspace selector when loading workspaces fails."
+  },
+  "railWorkspaceOffline": "Backend disconnected",
+  "@railWorkspaceOffline": {
+    "description": "Tooltip and semantic label for the side rail workspace selector when offline."
+  },
+  "railWorkspaceSemantic": "Workspace",
+  "@railWorkspaceSemantic": {
+    "description": "Accessibility label for the side rail workspace selector trigger."
   },
   "workspaceRegistryTitle": "Workspaces",
   "@workspaceRegistryTitle": {
@@ -3558,10 +3570,6 @@
   "runsGlobalEmptyDescription": "Select a workspace in the side rail to view its runs. Only workflows and agents can be global.",
   "@runsGlobalEmptyDescription": {
     "description": "Empty state description on the Runs page when Global is selected."
-  },
-  "sideRailTreeGlobalLabel": "Global",
-  "@sideRailTreeGlobalLabel": {
-    "description": "Label for the fixed Global entry in the side rail tree."
   },
   "workspaceRemoveActiveRunsConflict": "Cannot remove workspace while runs are active. Finish or cancel active runs first.",
   "@workspaceRemoveActiveRunsConflict": {
@@ -4429,9 +4437,9 @@
       }
     }
   },
-  "modelEffortAdapterMissing": "Model list unavailable: the {harness} ACP adapter is not installed. Type the model and effort.",
+  "modelEffortAdapterMissing": "{harness} can't share its model list right now. Type the model and effort.",
   "@modelEffortAdapterMissing": {
-    "description": "Message shown below free-text model and effort fields when the harness ACP adapter is not installed.",
+    "description": "Message shown below free-text model and effort fields when the harness cannot share its model list.",
     "placeholders": {
       "harness": {
         "type": "String"
@@ -4447,18 +4455,14 @@
       }
     }
   },
-  "modelEffortProbeFailed": "Model list unavailable: {reason}. Refresh to try again.",
+  "modelEffortProbeFailed": "The {harness} model list is unavailable right now. Refresh to try again, or type the model and effort.",
   "@modelEffortProbeFailed": {
     "description": "Message shown below free-text model and effort fields when probing the harness fails.",
     "placeholders": {
-      "reason": {
+      "harness": {
         "type": "String"
       }
     }
-  },
-  "modelEffortProbeFailedUnknown": "the probe failed",
-  "@modelEffortProbeFailedUnknown": {
-    "description": "Fallback reason inserted into modelEffortProbeFailed when no error message is provided."
   },
   "modelEffortEmpty": "{harness} reported no models. Type the model and effort.",
   "@modelEffortEmpty": {
@@ -4826,11 +4830,7 @@
   },
   "chatsSectionTitle": "Chats",
   "@chatsSectionTitle": {
-    "description": "Collapsible section title for chats inside the Workspaces rail panel."
-  },
-  "chatsFilterAll": "All workspaces",
-  "@chatsFilterAll": {
-    "description": "Workspace filter option showing chats across all workspaces."
+    "description": "Collapsible section title for chats inside the side rail."
   },
   "chatsFilterNoWorkspace": "No workspace",
   "@chatsFilterNoWorkspace": {
@@ -4840,9 +4840,36 @@
   "@chatsEmpty": {
     "description": "Empty state copy in the side-rail Chats section when no chats exist."
   },
-  "chatsEmptyFiltered": "No chats in this workspace",
-  "@chatsEmptyFiltered": {
-    "description": "Empty state copy in the side-rail Chats section when the workspace filter has no matches."
+  "chatsTimeNow": "now",
+  "@chatsTimeNow": {
+    "description": "Relative timestamp for chats updated less than a minute ago."
+  },
+  "chatsTimeMinutes": "{count}m",
+  "@chatsTimeMinutes": {
+    "description": "Relative timestamp in minutes for chats updated under an hour ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeHours": "{count}h",
+  "@chatsTimeHours": {
+    "description": "Relative timestamp in hours for chats updated under a day ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeDays": "{count}d",
+  "@chatsTimeDays": {
+    "description": "Relative timestamp in days for chats updated under a week ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "chatsLoadError": "Couldn't load chats",
   "@chatsLoadError": {
@@ -4920,17 +4947,13 @@
   "@chatWelcomeSubtitle": {
     "description": "Subtitle on the empty New Chat welcome screen."
   },
-  "chatComposerHint": "Message…",
+  "chatComposerHint": "Reply…",
   "@chatComposerHint": {
     "description": "Placeholder text inside the chat message composer."
   },
-  "chatWorkspaceLabel": "Workspace",
-  "@chatWorkspaceLabel": {
-    "description": "Label for the workspace selector on the new chat screen."
-  },
-  "chatTargetLabel": "Target",
-  "@chatTargetLabel": {
-    "description": "Label for the run target selector on the new chat screen."
+  "chatComposerNewChatHint": "Ask anything…",
+  "@chatComposerNewChatHint": {
+    "description": "Placeholder text inside the New Chat message composer."
   },
   "chatTargetScratch": "No workspace (scratch folder)",
   "@chatTargetScratch": {
@@ -4968,7 +4991,7 @@
   "@chatAgentLabel": {
     "description": "Label for the agent selector in the chat composer."
   },
-  "chatNoAgent": "No Agent",
+  "chatNoAgent": "No agent",
   "@chatNoAgent": {
     "description": "Option label for running a chat without an agent."
   },
@@ -4979,6 +5002,10 @@
   "chatFullPermissions": "Full permissions",
   "@chatFullPermissions": {
     "description": "Label for the full permissions switch in chat header and welcome."
+  },
+  "chatAttach": "Attach",
+  "@chatAttach": {
+    "description": "Short label on the attach tool chip in the chat composer toolbar."
   },
   "chatAttachFiles": "Attach files",
   "@chatAttachFiles": {
@@ -4992,13 +5019,100 @@
   "@chatStop": {
     "description": "Stop button label in the chat composer while a turn is active."
   },
-  "chatSending": "Sending…",
-  "@chatSending": {
-    "description": "Loading label on the send button while sending a message."
+  "chatModelSettings": "Model settings",
+  "@chatModelSettings": {
+    "description": "Semantic label for the model settings chip in the chat composer."
   },
-  "chatStopping": "Stopping…",
-  "@chatStopping": {
-    "description": "Loading label on the stop button while stopping a turn."
+  "chatModelSection": "MODEL",
+  "@chatModelSection": {
+    "description": "Section header inside the model settings menu."
+  },
+  "chatEffortDefault": "Default",
+  "@chatEffortDefault": {
+    "description": "Default effort option label in the model settings menu."
+  },
+  "chatEffortNotSupported": "Not supported by this model",
+  "@chatEffortNotSupported": {
+    "description": "Disabled reason when effort is not supported by the selected harness or model."
+  },
+  "chatNotOffered": "{value} · not offered",
+  "@chatNotOffered": {
+    "description": "Label for a stored model or effort value not offered by the catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchModels": "Search models",
+  "@chatSearchModels": {
+    "description": "Search input hint inside the model submenu."
+  },
+  "chatTypeEffort": "Type an effort",
+  "@chatTypeEffort": {
+    "description": "Free-text input hint inside the effort submenu when no catalog is available."
+  },
+  "chatLoadingModels": "Loading models…",
+  "@chatLoadingModels": {
+    "description": "Loading label shown in model and effort submenus while probing the catalog."
+  },
+  "chatNoModelsMatch": "No models match",
+  "@chatNoModelsMatch": {
+    "description": "Empty search message inside the model submenu."
+  },
+  "chatUseValue": "Use \"{value}\"",
+  "@chatUseValue": {
+    "description": "Action label to apply a custom typed model or effort value.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWorkspaceSection": "WORKSPACE",
+  "@chatWorkspaceSection": {
+    "description": "Section header for workspaces inside the workspace menu."
+  },
+  "chatTargetSection": "TARGET",
+  "@chatTargetSection": {
+    "description": "Section header for target selection inside the workspace menu."
+  },
+  "chatWorkspaceGlobal": "Global",
+  "@chatWorkspaceGlobal": {
+    "description": "Label for the global (no repository) workspace option."
+  },
+  "chatWorkspaceNoRepository": "No repository",
+  "@chatWorkspaceNoRepository": {
+    "description": "Muted value and tooltip for the global workspace option."
+  },
+  "chatWorktreesAvailable": "{count, plural, =1{1 available} other{{count} available}}",
+  "@chatWorktreesAvailable": {
+    "description": "Count of existing worktrees available for the selected workspace.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatWorktreesNoneAvailable": "None available",
+  "@chatWorktreesNoneAvailable": {
+    "description": "Value and disabled reason when a workspace has no existing worktrees."
+  },
+  "chatWorkspaceReadOnly": "A chat stays in its folder",
+  "@chatWorkspaceReadOnly": {
+    "description": "Tooltip and semantic value for the read-only workspace chip on an active chat."
+  },
+  "chatSettingChanged": "{setting} set to {value}",
+  "@chatSettingChanged": {
+    "description": "Screen reader announcement when a chat composer setting changes.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
   },
   "chatRunning": "Running…",
   "@chatRunning": {
@@ -5011,18 +5125,6 @@
   "chatSelectorLockedReason": "Cannot change while a turn is running",
   "@chatSelectorLockedReason": {
     "description": "Tooltip reason explaining why chat selectors are disabled during an active turn."
-  },
-  "chatHarnessUnavailableHint": "{harness} needs {adapter} to chat. Install it from Harnesses.",
-  "@chatHarnessUnavailableHint": {
-    "description": "Helper text under the harness selector naming an unavailable ACP harness.",
-    "placeholders": {
-      "harness": {
-        "type": "String"
-      },
-      "adapter": {
-        "type": "String"
-      }
-    }
   },
   "chatFolderMissing": "This chat's folder no longer exists. History is read-only.",
   "@chatFolderMissing": {
@@ -5040,9 +5142,26 @@
   "@chatOffline": {
     "description": "Warning banner shown when the backend WebSocket is disconnected."
   },
-  "chatPermissionRequested": "Permission requested",
-  "@chatPermissionRequested": {
-    "description": "Title of the inline permission request card in the chat transcript."
+  "chatCopyMessage": "Copy message",
+  "@chatCopyMessage": {
+    "description": "Tooltip and semantics label for copying a chat message or turn."
+  },
+  "chatCopied": "Copied",
+  "@chatCopied": {
+    "description": "Toast message shown after copying a chat message or turn."
+  },
+  "chatPermissionTitle": "{harness} wants to run a command",
+  "@chatPermissionTitle": {
+    "description": "Title of the inline permission request block in the chat transcript.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPermissionWaiting": "Waiting for your approval",
+  "@chatPermissionWaiting": {
+    "description": "Live-region status label on a pending permission request block."
   },
   "chatQuestionFromAgent": "Question from agent",
   "@chatQuestionFromAgent": {

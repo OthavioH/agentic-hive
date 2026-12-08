@@ -73,3 +73,13 @@ Future<ChatOptions> chatOptions(Ref ref, {String? workspaceId}) async {
     agents: scopeChatAgents(allAgents, workspaceId: workspaceId),
   );
 }
+
+/// Loads git worktrees for [workspaceId], returning an empty list on failure.
+@riverpod
+Future<List<Worktree>> chatWorktrees(Ref ref, String workspaceId) async {
+  final result = await ref.watch(listWorktreesProvider)(workspaceId);
+  return switch (result) {
+    Success<List<Worktree>>(:final value) => value,
+    FailureResult<List<Worktree>>() => const <Worktree>[],
+  };
+}

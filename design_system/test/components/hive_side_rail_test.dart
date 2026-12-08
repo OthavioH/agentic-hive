@@ -25,6 +25,8 @@ void main() {
     bool initiallyExpanded = false,
     ValueChanged<bool>? onExpandedChanged,
     HiveRailSection? section,
+    HiveRailWorkspaceSelector? workspaceSelector,
+    Widget? collapsibleSection,
   }) {
     return hiveTestApp(
       child: Row(
@@ -41,6 +43,8 @@ void main() {
             initiallyExpanded: initiallyExpanded,
             onExpandedChanged: onExpandedChanged,
             section: section,
+            workspaceSelector: workspaceSelector,
+            collapsibleSection: collapsibleSection,
           ),
         ],
       ),
@@ -809,6 +813,457 @@ void main() {
           expect(sectionRect.height, 40);
           expect(sectionRect.top - lastItemRect.bottom, 4);
         }
+      },
+    );
+  });
+
+  group('HiveSideRail workspace selector and collapsible section', () {
+    HiveRailWorkspaceSelector buildWorkspaceSelector({
+      HiveRailSectionController? controller,
+      Widget? panel,
+    }) {
+      return HiveRailWorkspaceSelector(
+        selector: const Text('Expanded Selector'),
+        icon: HiveIcons.global,
+        semanticLabel: 'Global',
+        controller: controller,
+        panel:
+            panel ??
+            ListView(
+              children: <Widget>[
+                HiveButton(label: 'Pick Global', onPressed: () {}),
+              ],
+            ),
+      );
+    }
+
+    testWidgets(
+      'expanded rail renders the selector slot under the header and the '
+      'collapsible section below destinations',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(
+            initiallyExpanded: true,
+            workspaceSelector: buildWorkspaceSelector(),
+            collapsibleSection: const HiveCollapsibleSection(
+              title: 'Chats',
+              initiallyExpanded: true,
+              child: Text('Chat 1'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final toggleRect = tester.getRect(
+          find.bySemanticsLabel('Collapse navigation'),
+        );
+        final selectorRect = tester.getRect(find.text('Expanded Selector'));
+        final firstItemRect = tester.getRect(find.byType(HiveRailItem).first);
+        final lastItemRect = tester.getRect(find.byType(HiveRailItem).last);
+        final sectionRect = tester.getRect(find.text('Chats'));
+
+        expect(selectorRect.top, greaterThan(toggleRect.bottom));
+        expect(selectorRect.bottom, lessThan(firstItemRect.top));
+        expect(sectionRect.top, greaterThan(lastItemRect.bottom));
+        expect(find.text('Chat 1'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'collapsed rail renders a 40px HiveIconButton trigger and hides the '
+      'collapsible section',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(
+            workspaceSelector: buildWorkspaceSelector(),
+            collapsibleSection: const HiveCollapsibleSection(
+              title: 'Chats',
+              initiallyExpanded: true,
+              child: Text('Chat 1'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final triggerFinder = find.bySemanticsLabel('Global');
+        expect(triggerFinder, findsOneWidget);
+        expect(tester.getSize(triggerFinder), const Size(40, 40));
+        expect(find.text('Expanded Selector'), findsNothing);
+        expect(find.text('Chats'), findsNothing);
+        expect(find.text('Chat 1'), findsNothing);
+      },
+    );
+
+    testWidgets('trigger opens a right-side flyout as tall as the rail', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        buildRail(workspaceSelector: buildWorkspaceSelector()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pick Global'), findsNothing);
+
+      await tester.tap(find.bySemanticsLabel('Global'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pick Global'), findsOneWidget);
+
+      final railRect = tester.getRect(find.byType(HiveSideRail));
+      final panelContainer = find.ancestor(
+        of: find.text('Pick Global'),
+        matching: find.byType(Container),
+      );
+      final flyoutRect = tester.getRect(panelContainer.last);
+
+      expect(flyoutRect.left, railRect.right + 8);
+      expect(flyoutRect.top, railRect.top);
+      expect(flyoutRect.height, railRect.height);
+    });
+
+    testWidgets(
+      'outside tap closes the flyout, Escape closes and returns focus, and '
+      'Enter opens and focuses first panel control',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(workspaceSelector: buildWorkspaceSelector()),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap trigger to open, then tap outside to close.
+        await tester.tap(find.bySemanticsLabel('Global'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+
+        await tester.tapAt(const Offset(900, 400));
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+
+        // Focus trigger via Tab (toggle -> trigger) and press Enter to open.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveIconButton>()
+              ?.semanticLabel,
+          'Global',
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveButton>()
+              ?.label,
+          'Pick Global',
+        );
+
+        // Escape closes flyout and returns focus to the trigger.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveIconButton>()
+              ?.semanticLabel,
+          'Global',
+        );
+      },
+    );
+
+    testWidgets(
+      'expanding the rail closes the flyout, and controller open/close work',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = HiveRailSectionController();
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          buildRail(
+            workspaceSelector: buildWorkspaceSelector(controller: controller),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Controller open() opens flyout when collapsed.
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+
+        // Controller close() closes it.
+        controller.close();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+
+        // Open again, then expand the rail -> flyout closes.
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('Expand navigation'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+
+        // Controller open() is a no-op while expanded.
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'opening the workspace flyout closes an open section panel and vice '
+      'versa',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(
+            workspaceSelector: buildWorkspaceSelector(),
+            section: const HiveRailSection(
+              icon: HiveIcons.folder,
+              label: 'Workspaces',
+              title: 'Workspaces',
+              child: Text('Section Body'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open section panel first.
+        await tester.tap(find.bySemanticsLabel('Workspaces'));
+        await tester.pumpAndSettle();
+        expect(find.text('Section Body'), findsOneWidget);
+        expect(find.text('Pick Global'), findsNothing);
+
+        // Open workspace flyout -> section panel closes.
+        await tester.tap(find.bySemanticsLabel('Global'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+        expect(find.text('Section Body'), findsNothing);
+
+        // Open section panel -> workspace flyout closes.
+        await tester.tap(find.bySemanticsLabel('Workspaces'));
+        await tester.pumpAndSettle();
+        expect(find.text('Section Body'), findsOneWidget);
+        expect(find.text('Pick Global'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'focuses toggle, workspace selector, destinations, section, collapsible '
+      'section, then footer in order',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(
+            initiallyExpanded: true,
+            workspaceSelector: HiveRailWorkspaceSelector(
+              selector: HiveButton(label: 'Workspace', onPressed: () {}),
+              icon: HiveIcons.global,
+              semanticLabel: 'Global',
+              panel: const SizedBox.shrink(),
+            ),
+            section: const HiveRailSection(
+              icon: HiveIcons.folder,
+              label: 'Workspaces',
+              title: 'Workspaces',
+              child: SizedBox.shrink(),
+            ),
+            collapsibleSection: const HiveCollapsibleSection(
+              title: 'Chats',
+              child: SizedBox.shrink(),
+            ),
+            footerDestinations: const <HiveRailDestination>[
+              HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Toggle
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveIconButton>(),
+          isNotNull,
+        );
+
+        // 2. Expanded selector
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveButton>()
+              ?.label,
+          'Workspace',
+        );
+
+        // 3. Destinations
+        for (var i = 0; i < 3; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          final item = FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveRailItem>();
+          expect(item, isNotNull);
+          expect(item!.label, destinations[i].label);
+        }
+
+        // 4. Section entry
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveRailItem>(),
+          isNull,
+        );
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveCollapsibleSection>(),
+          isNull,
+        );
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveSideRail>(),
+          isNotNull,
+        );
+
+        // 5. Collapsible section header
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<HiveCollapsibleSection>()
+              ?.title,
+          'Chats',
+        );
+
+        // 6. Footer
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final footerItem = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HiveRailItem>();
+        expect(footerItem, isNotNull);
+        expect(footerItem!.label, 'Settings');
+      },
+    );
+
+    testWidgets(
+      'meets tap target semantics guidelines when collapsed and with flyout '
+      'open',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildRail(workspaceSelector: buildWorkspaceSelector()),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+        await tester.tap(find.bySemanticsLabel('Global'));
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      },
+    );
+
+    testWidgets(
+      'handles controller toggle, pinned section with flyout, short rail '
+      'scroll, and dispose while open',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = HiveRailSectionController();
+        addTearDown(controller.dispose);
+
+        // Short expanded rail with long collapsible section scrolls cleanly.
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: SizedBox(
+              height: 400,
+              child: HiveSideRail(
+                destinations: destinations,
+                selectedIndex: 0,
+                onSelected: (_) {},
+                markLabel: 'Agentic Hive',
+                expandLabel: 'Expand navigation',
+                collapseLabel: 'Collapse navigation',
+                initiallyExpanded: true,
+                workspaceSelector: buildWorkspaceSelector(
+                  controller: controller,
+                ),
+                collapsibleSection: HiveCollapsibleSection(
+                  title: 'Chats',
+                  initiallyExpanded: true,
+                  child: Column(
+                    children: <Widget>[
+                      for (var i = 0; i < 12; i++) Text('Chat $i'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // Collapsed rail with pinned section + workspace flyout.
+        await tester.pumpWidget(
+          buildRail(
+            workspaceSelector: buildWorkspaceSelector(controller: controller),
+            section: const HiveRailSection(
+              icon: HiveIcons.folder,
+              label: 'Workspaces',
+              title: 'Workspaces',
+              pinned: true,
+              child: Text('Pinned Body'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pinned Body'), findsOneWidget);
+
+        controller.toggle();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+
+        controller.toggle();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsNothing);
+
+        // Re-open and dispose while open.
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.text('Pick Global'), findsOneWidget);
+
+        await tester.pumpWidget(hiveTestApp(child: const SizedBox.shrink()));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       },
     );
   });

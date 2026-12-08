@@ -12,6 +12,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_b
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_dialogs.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_header.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/new_chat_welcome.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
@@ -79,7 +80,8 @@ class _NewChatBody extends ConsumerWidget {
     final draftAsync = ref.watch(newChatControllerProvider);
 
     return draftAsync.when(
-      loading: () => _ChatLoadingSkeleton(label: l10n.chatLoading),
+      loading: () =>
+          NewChatWelcome(draft: null, offline: offline, onStart: (_, _) {}),
       error: (error, _) => Center(
         child: SingleChildScrollView(
           child: HiveEmptyState(
@@ -160,11 +162,11 @@ class _ActiveChatBody extends ConsumerWidget {
         final notifier = ref.read(
           activeChatControllerProvider(chatId).notifier,
         );
-        String? workspaceName;
+        Workspace? workspace;
         if (chat.workspaceId != null) {
           for (final ws in workspaces) {
             if (ws.id == chat.workspaceId) {
-              workspaceName = ws.name;
+              workspace = ws;
               break;
             }
           }
@@ -176,128 +178,158 @@ class _ActiveChatBody extends ConsumerWidget {
             children: <Widget>[
               ChatHeader(
                 chat: chat,
-                workspaceName: workspaceName,
-                locked: state.selectorsLocked,
-                onFullPermissionsChanged: (value) => unawaited(
-                  notifier.updateSettings(
-                    UpdateChatSettingsRequest(
-                      harnessId: chat.harnessId,
-                      model: chat.model,
-                      effort: chat.effort,
-                      agentId: chat.agentId,
-                      fullPermissions: value,
-                    ),
-                  ),
-                ),
+                workspaceName: workspace?.name,
                 onRename: () =>
                     unawaited(_handleRename(context, notifier, chat)),
                 onDelete: () => unawaited(_handleDelete(context, ref, chat)),
               ),
               Expanded(
-                child: ChatTranscript(
-                  detail: state.detail,
-                  pendingPermissions: state.pendingPermissions,
-                  pendingQuestions: state.pendingQuestions,
-                  answeringIds: state.answeringIds,
-                  onAnswerPermission: (requestId, optionId) =>
-                      unawaited(notifier.answerPermission(requestId, optionId)),
-                  onAnswerQuestion: (questionId, answers) =>
-                      unawaited(notifier.answerQuestion(questionId, answers)),
-                  isRetrying: state.isSending,
-                  onRetry: () => unawaited(notifier.retry()),
-                ),
-              ),
-              if (state.selectorsLocked) ...<Widget>[
-                SizedBox(height: spacing.space1),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    l10n.chatRunning,
-                    style: context.hiveTypography.bodySmall.copyWith(
-                      color: context.hiveColors.onSurfaceMuted,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: spacing.space8 * 12 + spacing.space4,
                     ),
-                  ),
-                ),
-              ],
-              if (state.readOnly) ...<Widget>[
-                SizedBox(height: spacing.space2),
-                HiveBanner(
-                  key: const Key('chat_folder_missing_banner'),
-                  tone: HiveFeedbackTone.warning,
-                  title: l10n.chatFolderMissing,
-                ),
-              ],
-              if (state.sendError case final failure?) ...<Widget>[
-                SizedBox(height: spacing.space2),
-                HiveBanner(
-                  key: const Key('chat_send_error_banner'),
-                  tone: HiveFeedbackTone.danger,
-                  density: HiveBannerDensity.compact,
-                  title: failure.message,
-                ),
-              ],
-              SizedBox(height: spacing.space2),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight:
-                      constraints.maxHeight *
-                      (constraints.maxHeight < spacing.space8 * 8
-                          ? 0.30
-                          : 0.55),
-                ),
-                child: SingleChildScrollView(
-                  reverse: true,
-                  child: ChatComposerBar(
-                    chatKey: chatId,
-                    workspaceId: chat.workspaceId,
-                    harnessId: chat.harnessId,
-                    model: chat.model,
-                    effort: chat.effort,
-                    agentId: chat.agentId,
-                    selectorsLocked: state.selectorsLocked,
-                    isTurnActive: state.activeTurn != null,
-                    isSending: state.isSending,
-                    isStopping: state.isStopping,
-                    offline: offline,
-                    readOnly: state.readOnly,
-                    onHarnessChanged: (harness) {
-                      if (harness == null) return;
-                      unawaited(
-                        notifier.updateSettings(
-                          UpdateChatSettingsRequest(
-                            harnessId: harness,
-                            agentId: chat.agentId,
-                            fullPermissions: chat.fullPermissions,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Expanded(
+                          child: ChatTranscript(
+                            detail: state.detail,
+                            pendingPermissions: state.pendingPermissions,
+                            pendingQuestions: state.pendingQuestions,
+                            answeringIds: state.answeringIds,
+                            onAnswerPermission: (requestId, optionId) =>
+                                unawaited(
+                                  notifier.answerPermission(
+                                    requestId,
+                                    optionId,
+                                  ),
+                                ),
+                            onAnswerQuestion: (questionId, answers) =>
+                                unawaited(
+                                  notifier.answerQuestion(questionId, answers),
+                                ),
+                            isRetrying: state.isSending,
+                            onRetry: () => unawaited(notifier.retry()),
                           ),
                         ),
-                      );
-                    },
-                    onModelEffortChanged: (model, effort) => unawaited(
-                      notifier.updateSettings(
-                        UpdateChatSettingsRequest(
-                          harnessId: chat.harnessId,
-                          model: model,
-                          effort: effort,
-                          agentId: chat.agentId,
-                          fullPermissions: chat.fullPermissions,
+                        if (state.selectorsLocked) ...<Widget>[
+                          SizedBox(height: spacing.space1),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              l10n.chatRunning,
+                              style: context.hiveTypography.bodySmall.copyWith(
+                                color: context.hiveColors.onSurfaceMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (state.readOnly) ...<Widget>[
+                          SizedBox(height: spacing.space2),
+                          HiveBanner(
+                            key: const Key('chat_folder_missing_banner'),
+                            tone: HiveFeedbackTone.warning,
+                            title: l10n.chatFolderMissing,
+                          ),
+                        ],
+                        if (state.sendError case final failure?) ...<Widget>[
+                          SizedBox(height: spacing.space2),
+                          HiveBanner(
+                            key: const Key('chat_send_error_banner'),
+                            tone: HiveFeedbackTone.danger,
+                            density: HiveBannerDensity.compact,
+                            title: failure.message,
+                          ),
+                        ],
+                        SizedBox(height: spacing.space2),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight:
+                                constraints.maxHeight *
+                                (constraints.maxHeight < spacing.space8 * 8 ||
+                                        constraints.maxWidth <
+                                            spacing.space8 * 8
+                                    ? 0.30
+                                    : 0.55),
+                          ),
+                          child: SingleChildScrollView(
+                            reverse: true,
+                            child: ChatComposerBar(
+                              chatKey: chatId,
+                              workspaceId: chat.workspaceId,
+                              workspaceChip: ChatWorkspaceMenu.readOnly(
+                                workspaceName: workspace?.name,
+                                rootPath: workspace?.rootPath,
+                              ),
+                              harnessId: chat.harnessId,
+                              model: chat.model,
+                              effort: chat.effort,
+                              agentId: chat.agentId,
+                              fullPermissions: chat.fullPermissions,
+                              locked: state.selectorsLocked || state.isSending,
+                              isTurnActive: state.activeTurn != null,
+                              isSending: state.isSending,
+                              isStopping: state.isStopping,
+                              offline: offline,
+                              readOnly: state.readOnly,
+                              hintText: l10n.chatComposerHint,
+                              onHarnessChanged: (harness) {
+                                if (harness == null) return;
+                                unawaited(
+                                  notifier.updateSettings(
+                                    UpdateChatSettingsRequest(
+                                      harnessId: harness,
+                                      agentId: chat.agentId,
+                                      fullPermissions: chat.fullPermissions,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onModelEffortChanged: (model, effort) =>
+                                  unawaited(
+                                    notifier.updateSettings(
+                                      UpdateChatSettingsRequest(
+                                        harnessId: chat.harnessId,
+                                        model: model,
+                                        effort: effort,
+                                        agentId: chat.agentId,
+                                        fullPermissions: chat.fullPermissions,
+                                      ),
+                                    ),
+                                  ),
+                              onAgentChanged: (agentId) => unawaited(
+                                notifier.updateSettings(
+                                  UpdateChatSettingsRequest(
+                                    harnessId: chat.harnessId,
+                                    model: chat.model,
+                                    effort: chat.effort,
+                                    agentId: agentId,
+                                    fullPermissions: chat.fullPermissions,
+                                  ),
+                                ),
+                              ),
+                              onFullPermissionsChanged: (value) => unawaited(
+                                notifier.updateSettings(
+                                  UpdateChatSettingsRequest(
+                                    harnessId: chat.harnessId,
+                                    model: chat.model,
+                                    effort: chat.effort,
+                                    agentId: chat.agentId,
+                                    fullPermissions: value,
+                                  ),
+                                ),
+                              ),
+                              onSend: (text, attachments) => unawaited(
+                                notifier.send(text, attachments: attachments),
+                              ),
+                              onStop: () => unawaited(notifier.stop()),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    onAgentChanged: (agentId) => unawaited(
-                      notifier.updateSettings(
-                        UpdateChatSettingsRequest(
-                          harnessId: chat.harnessId,
-                          model: chat.model,
-                          effort: chat.effort,
-                          agentId: agentId,
-                          fullPermissions: chat.fullPermissions,
-                        ),
-                      ),
-                    ),
-                    onSend: (text, attachments) => unawaited(
-                      notifier.send(text, attachments: attachments),
-                    ),
-                    onStop: () => unawaited(notifier.stop()),
                   ),
                 ),
               ),

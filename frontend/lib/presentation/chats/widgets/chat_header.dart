@@ -9,10 +9,8 @@ class ChatHeader extends StatelessWidget {
   const new({
     required this.chat,
     required this.workspaceName,
-    required this.onFullPermissionsChanged,
     required this.onRename,
     required this.onDelete,
-    this.locked = false,
     super.key,
   });
 
@@ -22,22 +20,18 @@ class ChatHeader extends StatelessWidget {
   /// Display name of the chat's workspace, or `null` when scratch.
   final String? workspaceName;
 
-  /// Called when the Full permissions switch is toggled.
-  final ValueChanged<bool>? onFullPermissionsChanged;
-
   /// Called when the user clicks Rename.
   final VoidCallback onRename;
 
   /// Called when the user clicks Delete.
   final VoidCallback onDelete;
 
-  /// Whether settings changes are locked while a turn is active.
-  final bool locked;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final colors = context.hiveColors;
     final title = chat.title.trim().isEmpty ? l10n.chatUntitled : chat.title;
     final targetLabel = switch (chat.targetKind) {
       ChatTargetKind.scratch => l10n.chatTargetScratch,
@@ -49,52 +43,56 @@ class ChatHeader extends StatelessWidget {
             ' · ${l10n.chatWorktreeLabel}',
     };
 
-    final actions = <Widget>[
-      HiveSwitch(
-        key: const Key('chat_header_full_permissions'),
-        value: chat.fullPermissions,
-        label: l10n.chatFullPermissions,
-        onChanged: chat.folderMissing ? null : onFullPermissionsChanged,
+    return Padding(
+      padding: EdgeInsets.only(bottom: spacing.space3),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Flexible(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: typography.title.copyWith(
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: spacing.spaceHalf),
+                    HiveIconButton(
+                      key: const Key('chat_header_rename'),
+                      icon: HiveIcons.edit,
+                      size: HiveButtonSize.small,
+                      semanticLabel: l10n.chatRenameAction,
+                      onPressed: onRename,
+                    ),
+                  ],
+                ),
+                SizedBox(height: spacing.spaceHalf),
+                Text(
+                  targetLabel,
+                  style: typography.body.copyWith(color: colors.onSurfaceMuted),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: spacing.space1),
+          HiveIconButton(
+            key: const Key('chat_header_delete'),
+            icon: HiveIcons.delete,
+            semanticLabel: l10n.chatDeleteAction,
+            onPressed: onDelete,
+          ),
+        ],
       ),
-      SizedBox(width: spacing.space1),
-      HiveIconButton(
-        key: const Key('chat_header_rename'),
-        icon: HiveIcons.edit,
-        semanticLabel: l10n.chatRenameAction,
-        onPressed: onRename,
-      ),
-      HiveIconButton(
-        key: const Key('chat_header_delete'),
-        icon: HiveIcons.delete,
-        semanticLabel: l10n.chatDeleteAction,
-        onPressed: onDelete,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < spacing.space8 * 15) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              HivePageHeader(title: title, subtitle: targetLabel),
-              Wrap(
-                spacing: spacing.space1,
-                runSpacing: spacing.space1,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: actions,
-              ),
-              SizedBox(height: spacing.space2),
-            ],
-          );
-        }
-        return HivePageHeader(
-          title: title,
-          subtitle: targetLabel,
-          actions: actions,
-        );
-      },
     );
   }
 }

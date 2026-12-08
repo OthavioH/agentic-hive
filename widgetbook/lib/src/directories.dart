@@ -8,6 +8,7 @@ import 'package:hive_widgetbook/src/components/display_use_cases.dart';
 import 'package:hive_widgetbook/src/components/feedback_use_cases.dart';
 import 'package:hive_widgetbook/src/components/form_use_cases.dart' as forms;
 import 'package:hive_widgetbook/src/components/input_use_cases.dart';
+import 'package:hive_widgetbook/src/components/menu_use_cases.dart';
 import 'package:hive_widgetbook/src/components/overlay_use_cases.dart';
 import 'package:hive_widgetbook/src/components/terminal_use_cases.dart';
 import 'package:hive_widgetbook/src/foundations/icon_pages.dart';
@@ -59,6 +60,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         children: <WidgetbookNode>[
           sideRailComponent(),
           railItemComponent(),
+          railCollapsibleSectionComponent(),
           treeItemComponent(),
           hexMarkComponent(),
         ],
@@ -72,6 +74,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         children: <WidgetbookNode>[
           textFieldComponent(),
           textAreaComponent(),
+          chatComposerComponent(),
           chipComponent(),
           segmentedControlComponent(),
         ],
@@ -81,6 +84,8 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
         children: <WidgetbookNode>[
           forms.textFieldComponent(),
           forms.selectComponent(),
+          toolChipComponent(),
+          menuPanelComponent(),
           forms.switchComponent(),
           forms.filterChipComponent(),
           forms.suggestionButtonComponent(),

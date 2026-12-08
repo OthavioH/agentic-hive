@@ -398,4 +398,75 @@ void main() {
     final missingSet = await repo.setExternalSessionId('missing', 'sess-x');
     expect(missingSet.failureOrNull, isA<NotFoundFailure>());
   });
+
+  test('startTurn persists turn settings and getDetail returns them', () async {
+    await repo.create(makeChat('c-turn-settings'));
+
+    final turn1 = ChatTurn(
+      id: 't-1',
+      chatId: 'c-turn-settings',
+      sequence: 1,
+      status: ChatTurnStatus.running,
+      startedAt: t0,
+      harnessId: HarnessId.claudeCode,
+      model: 'sonnet',
+      effort: 'high',
+      agentId: 'agent-1',
+    );
+    final res1 = await repo.startTurn(
+      'c-turn-settings',
+      turn: turn1,
+      userMessage: ChatBlockUserMessage(
+        id: 'b-1',
+        sequence: 1,
+        turnId: 't-1',
+        createdAt: t0,
+        text: 'hello',
+      ),
+      now: t0,
+    );
+    expect(res1.isSuccess, isTrue);
+
+    final turn2 = ChatTurn(
+      id: 't-2',
+      chatId: 'c-turn-settings',
+      sequence: 2,
+      status: ChatTurnStatus.running,
+      startedAt: t1,
+      harnessId: HarnessId.codex,
+    );
+    final res2 = await repo.startTurn(
+      'c-turn-settings',
+      turn: turn2,
+      userMessage: ChatBlockUserMessage(
+        id: 'b-2',
+        sequence: 2,
+        turnId: 't-2',
+        createdAt: t1,
+        text: 'world',
+      ),
+      now: t1,
+    );
+    expect(res2.isSuccess, isTrue);
+
+    final detail1 = (await repo.getDetail('c-turn-settings')).valueOrNull!;
+    expect(detail1.turns, [turn1, turn2]);
+
+    await repo.updateSettings(
+      'c-turn-settings',
+      harnessId: HarnessId.geminiCli,
+      model: 'gemini-2.5-pro',
+      effort: 'low',
+      agentId: 'other-agent',
+      fullPermissions: true,
+      now: t2,
+    );
+    await repo.finishTurn('t-1', ChatTurnStatus.completed, finishedAt: t2);
+
+    final detail2 = (await repo.getDetail('c-turn-settings')).valueOrNull!;
+    expect(
+      detail2.turns.first,
+      turn1.copyWith(status: ChatTurnStatus.completed, finishedAt: t2),
+    );
+  });
 }

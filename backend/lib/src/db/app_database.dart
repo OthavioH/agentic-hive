@@ -514,6 +514,18 @@ class ChatTurns extends Table {
   /// Optional UTC ISO-8601 finish timestamp.
   TextColumn get finishedAt => text().nullable()();
 
+  /// Harness wire name that ran this turn; null on turns before ADR 0044.
+  TextColumn get harnessId => text().nullable()();
+
+  /// Model override used for this turn, or null for the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Reasoning effort override for this turn, or null for the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Agent identifier selected for this turn, or null when none.
+  TextColumn get agentId => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -633,7 +645,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -764,6 +776,12 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(idxChatTurnsChatSequence);
         await m.createIndex(idxChatBlocksChatSequence);
         await m.createIndex(idxChatAttachmentsChatId);
+      }
+      if (from == 20) {
+        await m.addColumn(chatTurns, chatTurns.harnessId);
+        await m.addColumn(chatTurns, chatTurns.model);
+        await m.addColumn(chatTurns, chatTurns.effort);
+        await m.addColumn(chatTurns, chatTurns.agentId);
       }
     },
     beforeOpen: (details) async {

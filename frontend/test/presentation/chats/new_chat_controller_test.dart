@@ -142,13 +142,46 @@ void main() {
       final container = createContainer(chatRepo: chatRepo);
 
       await container.read(workspaceRegistryControllerProvider.future);
-      container
+      await container
           .read(workspaceRegistryControllerProvider.notifier)
           .selectGlobal();
 
       final draft = await container.read(newChatControllerProvider.future);
       expect(draft.workspaceId, isNull);
       expect(draft.targetKind, NewChatTargetKind.scratch);
+    });
+
+    test('defaults to rail-selected workspace with primary target', () async {
+      final chatRepo = FakeChatRepository();
+      final container = createContainer(
+        chatRepo: chatRepo,
+        lastWorkspaceId: 'ws-2',
+      );
+
+      final registry = await container.read(
+        workspaceRegistryControllerProvider.future,
+      );
+      final draft = await container.read(newChatControllerProvider.future);
+      expect(draft.workspaceId, registry.currentWorkspaceId);
+      expect(draft.workspaceId, 'ws-2');
+      expect(draft.targetKind, NewChatTargetKind.primary);
+    });
+
+    test('setWorkspace resets target to primary and clears worktree', () async {
+      final chatRepo = FakeChatRepository();
+      final container = createContainer(chatRepo: chatRepo);
+
+      await container.read(newChatControllerProvider.future);
+      final notifier = container.read(newChatControllerProvider.notifier)
+        ..setTargetKind(NewChatTargetKind.existingWorktree)
+        ..setWorktreeId('wt-1');
+
+      await notifier.setWorkspace('ws-2');
+
+      final updated = container.read(newChatControllerProvider).requireValue;
+      expect(updated.workspaceId, 'ws-2');
+      expect(updated.targetKind, NewChatTargetKind.primary);
+      expect(updated.worktreeId, isNull);
     });
 
     test('changing workspace clears agentId when out of scope', () async {

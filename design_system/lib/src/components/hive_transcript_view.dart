@@ -1,8 +1,12 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
+import 'package:design_system/src/components/hive_agent_avatar.dart';
 import 'package:design_system/src/components/hive_banner.dart';
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_chip.dart';
+import 'package:design_system/src/components/hive_code_block.dart';
+import 'package:design_system/src/components/hive_icon_button.dart';
 import 'package:design_system/src/components/hive_log_stream_viewer.dart';
 import 'package:design_system/src/components/hive_markdown_view.dart';
 import 'package:design_system/src/foundation/hive_feedback_tone.dart';
@@ -12,7 +16,9 @@ import 'package:design_system/src/foundation/hive_log_line_row.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
+import 'package:design_system/src/tokens/hive_spacing.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:design_system/src/visuals/node_visual.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Maximum number of lines shown before a block body is cut with a
@@ -89,6 +95,32 @@ class HiveTranscriptDiff {
   final String diff;
 }
 
+/// Optional metadata (timestamp and copy action) for a transcript message or
+/// agent turn.
+@immutable
+class HiveTranscriptMessageMeta {
+  /// Creates message metadata with pre-formatted [time] and [fullDateTime].
+  const new({
+    required this.time,
+    required this.fullDateTime,
+    required this.copyLabel,
+    required this.onCopy,
+  });
+
+  /// Local wall-clock time, such as `2:34 PM`.
+  final String time;
+
+  /// Full date and time for the tooltip and semantics, such as
+  /// `Tuesday, December 8, 2026 at 2:34 PM`.
+  final String fullDateTime;
+
+  /// Tooltip and semantics label for the copy button, such as `Copy message`.
+  final String copyLabel;
+
+  /// Called when the copy button is activated.
+  final VoidCallback onCopy;
+}
+
 /// One entry in a [HiveTranscriptView].
 ///
 /// Each subclass draws itself via [_buildBlock]; the view never switches on
@@ -101,6 +133,8 @@ sealed class HiveTranscriptBlock {
   /// Stable identifier used to update streamed blocks in place and preserve
   /// per-block UI state (expanded and show-all).
   final String id;
+
+  double _gapBefore(HiveSpacing spacing) => spacing.space1;
 
   Widget _buildBlock(BuildContext context, _BlockScope scope);
 }
@@ -432,11 +466,15 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   /// Creates a user message block.
   ///
   /// Either [text] must be non-blank or [attachments] must be non-empty.
-  new({required super.id, this.text = '', this.attachments = const <String>[]})
-    : assert(
-        text.trim().isNotEmpty || attachments.isNotEmpty,
-        'User message must have non-blank text or at least one attachment.',
-      );
+  new({
+    required super.id,
+    this.text = '',
+    this.attachments = const <String>[],
+    this.meta,
+  }) : assert(
+         text.trim().isNotEmpty || attachments.isNotEmpty,
+         'User message must have non-blank text or at least one attachment.',
+       );
 
   /// Optional message text; blank text renders attachments only.
   final String text;
@@ -444,12 +482,25 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   /// Display filenames for attached files.
   final List<String> attachments;
 
+  /// Optional timestamp and copy action rendered below the bubble.
+  final HiveTranscriptMessageMeta? meta;
+
+  @override
+  double _gapBefore(HiveSpacing spacing) => spacing.space3;
+
   @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final hasText = text.trim().isNotEmpty;
+    final cornerRadius = context.hiveRadii.card.topLeft;
+    final bubbleRadius = BorderRadiusDirectional.only(
+      topStart: cornerRadius,
+      topEnd: cornerRadius,
+      bottomStart: cornerRadius,
+      bottomEnd: Radius.circular(spacing.space1),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -458,12 +509,17 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
         if (hasText)
           LayoutBuilder(
             builder: (context, constraints) => ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.8),
+              constraints: BoxConstraints(
+                maxWidth: math.min(
+                  constraints.maxWidth,
+                  spacing.space8 * 8 + spacing.space6,
+                ),
+              ),
               child: Container(
                 padding: EdgeInsets.all(spacing.space2),
                 decoration: BoxDecoration(
                   color: colors.surface2,
-                  borderRadius: context.hiveRadii.card,
+                  borderRadius: bubbleRadius,
                   border: Border.all(
                     color: colors.borderSubtle,
                     width: context.hiveElevation.hairline,
@@ -492,7 +548,174 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
               for (final name in attachments) HiveChip.readOnly(label: name),
             ],
           ),
+        if (meta != null) ...<Widget>[
+          SizedBox(height: spacing.spaceHalf),
+          _MetaRow(meta: meta!, alignEnd: true),
+        ],
       ],
+    );
+  }
+}
+
+/// Author header for an agent turn in a chat transcript.
+final class HiveTranscriptTurnAuthor extends HiveTranscriptBlock {
+  /// Creates an agent turn author block.
+  const new({
+    required super.id,
+    required this.visual,
+    required this.harnessName,
+    this.settingsLabel,
+  });
+
+  /// Harness or node visual shown in the avatar.
+  final NodeVisual visual;
+
+  /// Localized harness name used as the avatar's semantics label.
+  final String harnessName;
+
+  /// Optional caller-formatted settings summary, such as
+  /// `Claude Code · claude-opus-5-5 · High`. Omitted when null.
+  final String? settingsLabel;
+
+  @override
+  double _gapBefore(HiveSpacing spacing) => spacing.space3;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final spacing = context.hiveSpacing;
+    final label = settingsLabel;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: spacing.space1),
+      child: Row(
+        children: <Widget>[
+          Semantics(
+            container: true,
+            child: HiveAgentAvatar(
+              visual: visual,
+              semanticLabel: harnessName,
+              size: HiveAvatarSize.xSmall,
+            ),
+          ),
+          if (label != null) ...<Widget>[
+            SizedBox(width: spacing.space1),
+            Flexible(
+              child: HiveTooltip(
+                message: label,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.hiveTypography.label.copyWith(
+                    color: context.hiveColors.onSurfaceMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Footer metadata (copy action and timestamp) for a finished agent turn.
+final class HiveTranscriptTurnMeta extends HiveTranscriptBlock {
+  /// Creates an agent turn metadata block.
+  const new({required super.id, required this.meta});
+
+  /// Timestamp and copy callback for the turn.
+  final HiveTranscriptMessageMeta meta;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    return _MetaRow(meta: meta, alignEnd: false);
+  }
+}
+
+/// A permission request card prompting the user to approve or reject an action.
+final class HiveTranscriptPermissionRequest extends HiveTranscriptBlock {
+  /// Creates a permission request block.
+  const new({
+    required super.id,
+    required this.title,
+    required this.statusLabel,
+    this.command,
+    this.actions = const <Widget>[],
+  });
+
+  /// Request title, such as `Claude Code wants to run a command`.
+  final String title;
+
+  /// Live-region status line, such as `Waiting for your approval`.
+  final String statusLabel;
+
+  /// Optional command or payload shown in a [HiveCodeBlock].
+  final String? command;
+
+  /// Caller-built action buttons, laid out in a wrapping row.
+  final List<Widget> actions;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+
+    return Container(
+      padding: EdgeInsets.all(spacing.space2),
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: context.hiveRadii.card,
+        border: Border.all(
+          color: colors.warning,
+          width: context.hiveElevation.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            title,
+            style: typography.labelLarge.copyWith(color: colors.onSurface),
+          ),
+          if (command != null) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            HiveCodeBlock(code: command!, maxHeight: spacing.space8 * 3),
+          ],
+          if (actions.isNotEmpty) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            Wrap(
+              spacing: spacing.space1,
+              runSpacing: spacing.space1,
+              children: actions,
+            ),
+          ],
+          SizedBox(height: spacing.space1),
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              children: <Widget>[
+                HiveIcon(
+                  HiveIcons.clock,
+                  size: spacing.space2,
+                  color: colors.warning,
+                ),
+                SizedBox(width: spacing.space1),
+                Expanded(
+                  child: Text(
+                    statusLabel,
+                    style: typography.bodySmall.copyWith(
+                      color: colors.onSurfaceMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -720,8 +943,9 @@ final class HiveTranscriptDivider extends HiveTranscriptBlock {
   }
 }
 
-/// An inline widget slot in a [HiveTranscriptView] for interactive cards such
-/// as permission requests or `ask_human` prompts.
+/// An inline widget slot in a [HiveTranscriptView] for custom interactive
+/// cards such as `ask_human` prompts. For permission cards, prefer
+/// [HiveTranscriptPermissionRequest].
 ///
 /// The [child] preserves its own `State` across `upsert` calls because the view
 /// keys each row by `ValueKey(id)`.
@@ -791,17 +1015,26 @@ class HiveTranscriptController extends ChangeNotifier {
 
 /// A lazy, auto-following transcript of [HiveTranscriptBlock]s.
 ///
-/// Sits on `surface1` with a hairline border and `radiusCard`, and fills its
-/// parent, which must give it bounded constraints.
+/// When [framed] is true (default), sits on `surface1` with a hairline border
+/// and `radiusCard`; when false, renders directly on the parent background.
+/// Fills its parent, which must give it bounded constraints.
 class HiveTranscriptView extends StatefulWidget {
   /// Creates a transcript view driven by [controller].
-  const new({required this.controller, required this.labels, super.key});
+  const new({
+    required this.controller,
+    required this.labels,
+    this.framed = true,
+    super.key,
+  });
 
   /// The blocks to display; the view rebuilds when it changes.
   final HiveTranscriptController controller;
 
   /// Localized labels for headers, buttons, and semantics.
   final HiveTranscriptLabels labels;
+
+  /// Whether to wrap the list in the `surface1` card frame.
+  final bool framed;
 
   @override
   State<HiveTranscriptView> createState() => HiveTranscriptViewState();
@@ -902,14 +1135,22 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
         child: SelectionArea(
           child: ListView.builder(
             controller: followScrollController,
-            padding: EdgeInsets.all(spacing.space2),
+            padding: widget.framed
+                ? EdgeInsets.all(spacing.space2)
+                : EdgeInsetsDirectional.only(
+                    top: spacing.space3,
+                    bottom: spacing.space3,
+                    end: spacing.space2,
+                  ),
             itemCount: blocks.length,
             itemBuilder: (context, index) {
               final block = blocks[index];
               final built = block._buildBlock(context, scope);
               return Padding(
                 key: ValueKey<String>(block.id),
-                padding: EdgeInsets.only(top: index == 0 ? 0 : spacing.space1),
+                padding: EdgeInsets.only(
+                  top: index == 0 ? 0 : block._gapBefore(spacing),
+                ),
                 child: built,
               );
             },
@@ -918,27 +1159,31 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
       );
     }
 
+    final stack = Stack(
+      children: <Widget>[
+        Positioned.fill(child: body),
+        if (!isFollowing && blocks.isNotEmpty)
+          buildJumpToBottomButton(widget.labels.jumpToBottom),
+      ],
+    );
+
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: widget.labels.semanticLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface1,
-          borderRadius: context.hiveRadii.card,
-          border: Border.all(color: colors.borderSubtle, width: hairline),
-        ),
-        child: ClipRRect(
-          borderRadius: context.hiveRadii.card,
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(child: body),
-              if (!isFollowing && blocks.isNotEmpty)
-                buildJumpToBottomButton(widget.labels.jumpToBottom),
-            ],
-          ),
-        ),
-      ),
+      child: widget.framed
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface1,
+                borderRadius: context.hiveRadii.card,
+                border: Border.all(color: colors.borderSubtle, width: hairline),
+              ),
+              child: ClipRRect(
+                borderRadius: context.hiveRadii.card,
+                child: stack,
+              ),
+            )
+          : stack,
     );
   }
 }
@@ -1235,6 +1480,57 @@ class _DiffLine extends StatelessWidget {
               line,
               style: context.hiveTypography.mono.copyWith(
                 color: colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  const new({required this.meta, required this.alignEnd});
+
+  final HiveTranscriptMessageMeta meta;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+
+    return Align(
+      alignment: alignEnd
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            container: true,
+            child: HiveTooltip(
+              message: meta.copyLabel,
+              child: HiveIconButton(
+                icon: HiveIcons.copy,
+                semanticLabel: meta.copyLabel,
+                size: HiveButtonSize.small,
+                onPressed: meta.onCopy,
+              ),
+            ),
+          ),
+          SizedBox(width: spacing.spaceHalf),
+          HiveTooltip(
+            message: meta.fullDateTime,
+            child: Semantics(
+              label: meta.fullDateTime,
+              excludeSemantics: true,
+              child: Text(
+                meta.time,
+                style: typography.bodySmall.copyWith(
+                  color: colors.onSurfaceMuted,
+                ),
               ),
             ),
           ),

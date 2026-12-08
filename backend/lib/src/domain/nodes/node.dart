@@ -46,6 +46,9 @@ abstract base class Node {
   }) async => ModelCatalogResponse.unavailable(
     nodeType: typeId,
     reason: ModelCatalogUnavailableReason.adapterMissing,
+    message:
+        'This harness does not share a list of models. Type the model name '
+        'yourself.',
   );
 
   /// Resolves [relativePath] inside [targetFolder], returning a

@@ -23,6 +23,13 @@ SemanticsNode#
        │   │   label: "Collapse navigation rail"
        │   │
        │   ├─SemanticsNode#
+       │   │ │ traversalParentIdentifier: _OverlayPortalState#
+       │   │ │
+       │   │ └─SemanticsNode#
+       │   │     label: "Workspace"
+       │   │     value: "Global"
+       │   │
+       │   ├─SemanticsNode#
        │   │ │ flags: hasImplicitScrolling
        │   │ │ scrollExtentMin: 0.0
        │   │ │ scrollPosition: 0.0
@@ -63,49 +70,51 @@ SemanticsNode#
        │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
        │   │ │   label: "Harnesses"
        │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: focus, tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, isFocusable,
+       │   │ │     hasSelectedState
+       │   │ │   label: "Workspaces"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState,
+       │   │ │     isExpanded
+       │   │ │   label: "Chats"
+       │   │ │
        │   │ └─SemanticsNode#
-       │   │     actions: focus, tap
-       │   │     flags: isButton, hasEnabledState, isEnabled, isFocusable,
-       │   │       hasSelectedState
-       │   │     label: "Workspaces"
+       │   │     label: "No chats yet"
        │   │
        │   └─SemanticsNode#
        │       actions: tap
        │       flags: isButton, hasEnabledState, isEnabled, hasSelectedState
        │       label: "Settings"
        │
-       ├─SemanticsNode#
-       │   label: "No workspace registered"
-       │
-       ├─SemanticsNode#
-       │ │ flags: isLiveRegion
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Installed the Agentic Hive skill and MCP for Claude Code,
-       │ │     Codex."
-       │ │
-       │ ├─SemanticsNode#
-       │ │   actions: tap
-       │ │   flags: isButton, hasEnabledState, isEnabled
-       │ │   label: "Dismiss notice"
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Claude Code: /home/user/.claude/skills/agentic-hive"
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Codex: /home/user/.agents/skills/agentic-hive"
-       │ │
-       │ └─SemanticsNode#
-       │     actions: tap
-       │     flags: isButton, hasEnabledState, isEnabled
-       │     label: "Undo"
-       │
        └─SemanticsNode#
-           actions: tap
-           flags: isButton, hasEnabledState, isEnabled
-           label: "Workspaces"
+         │ flags: isLiveRegion
+         │
+         ├─SemanticsNode#
+         │   label: "Installed the Agentic Hive skill and MCP for Claude Code,
+         │     Codex."
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled
+         │   label: "Dismiss notice"
+         │
+         ├─SemanticsNode#
+         │   label: "Claude Code: /home/user/.claude/skills/agentic-hive"
+         │
+         ├─SemanticsNode#
+         │   label: "Codex: /home/user/.agents/skills/agentic-hive"
+         │
+         └─SemanticsNode#
+             actions: tap
+             flags: isButton, hasEnabledState, isEnabled
+             label: "Undo"
 
 --- texts ---
+Global
 Overview
 New Chat
 Workflows
@@ -114,9 +123,9 @@ Pauses
 Agents
 Harnesses
 Workspaces
+Chats
+No chats yet
 Settings
-No workspace registered
-Workspaces
 Installed the Agentic Hive skill and MCP for Claude Code, Codex.
 Claude Code: /home/user/.claude/skills/agentic-hive
 Codex: /home/user/.agents/skills/agentic-hive

@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_permission_card.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_permission_actions.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_question_card.dart';
 import 'package:agentic_hive_frontend/presentation/shared/transcript_tool_call_details.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Scrollable chat transcript rendering [ChatDetail] blocks, per-turn outcome
@@ -86,6 +91,10 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
   void _syncBlocks() {
     final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final visualRegistry = context
+        .dependOnInheritedWidgetOfExactType<NodeVisualScope>()
+        ?.registry;
     final detail = widget.detail;
     final attachmentsByBlock = <String, List<String>>{};
     for (final att in detail.attachments) {
@@ -119,16 +128,52 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
     // Unassociated blocks (turnId == null), if any.
     for (final block in blocksByTurn[null] ?? const <ChatBlock>[]) {
-      final converted = _toBlock(l10n, block, attachmentsByBlock);
+      final converted = _toBlock(
+        l10n,
+        locale,
+        block,
+        attachmentsByBlock,
+        includeMeta: false,
+      );
       if (converted != null) mapped.add(converted);
     }
 
     final latestTurnId = detail.turns.isNotEmpty ? detail.turns.last.id : null;
 
     for (final turn in detail.turns) {
-      for (final block in blocksByTurn[turn.id] ?? const <ChatBlock>[]) {
-        final converted = _toBlock(l10n, block, attachmentsByBlock);
+      final turnBlocks = blocksByTurn[turn.id] ?? const <ChatBlock>[];
+      for (final block in turnBlocks) {
+        if (block is! ChatBlockUserMessage) continue;
+        final converted = _toBlock(l10n, locale, block, attachmentsByBlock);
         if (converted != null) mapped.add(converted);
+      }
+
+      mapped.add(_authorBlock(l10n, visualRegistry, turn));
+
+      for (final block in turnBlocks) {
+        if (block is ChatBlockUserMessage) continue;
+        final converted = _toBlock(l10n, locale, block, attachmentsByBlock);
+        if (converted != null) mapped.add(converted);
+      }
+
+      if (!turn.status.isActive && turn.finishedAt != null) {
+        final agentMarkdowns = <String>[
+          for (final block in turnBlocks)
+            if (block is ChatBlockAgentMessage) block.markdown,
+        ];
+        if (agentMarkdowns.isNotEmpty) {
+          mapped.add(
+            HiveTranscriptTurnMeta(
+              id: 'meta_${turn.id}',
+              meta: _meta(
+                l10n,
+                locale,
+                turn.finishedAt!,
+                agentMarkdowns.join('\n\n'),
+              ),
+            ),
+          );
+        }
       }
 
       if (turn.status == ChatTurnStatus.failed) {
@@ -180,20 +225,26 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         );
       }
 
+      final permHarness = (turn.harnessId ?? detail.chat.harnessId).displayName;
       for (final perm
           in permissionsByTurn[turn.id] ??
               const <ChatEventPermissionRequested>[]) {
         mapped.add(
-          HiveTranscriptSlot(
-            id: 'slot_perm_${perm.requestId}',
-            child: ChatPermissionCard(
-              event: perm,
-              busy: widget.answeringIds.contains(perm.requestId),
-              onSelected: widget.onAnswerPermission == null
-                  ? null
-                  : (optionId) =>
-                        widget.onAnswerPermission!(perm.requestId, optionId),
-            ),
+          HiveTranscriptPermissionRequest(
+            id: 'perm_${perm.requestId}',
+            title: l10n.chatPermissionTitle(permHarness),
+            statusLabel: l10n.chatPermissionWaiting,
+            command: perm.details ?? perm.toolTitle,
+            actions: <Widget>[
+              ChatPermissionActions(
+                event: perm,
+                busy: widget.answeringIds.contains(perm.requestId),
+                onSelected: widget.onAnswerPermission == null
+                    ? null
+                    : (optionId) =>
+                          widget.onAnswerPermission!(perm.requestId, optionId),
+              ),
+            ],
           ),
         );
       }
@@ -221,19 +272,77 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       ..upsertAll(mapped);
   }
 
+  HiveTranscriptTurnAuthor _authorBlock(
+    AppLocalizations l10n,
+    NodeVisualRegistry? registry,
+    ChatTurn turn,
+  ) {
+    final harnessId = turn.harnessId;
+    if (harnessId == null) {
+      return HiveTranscriptTurnAuthor(
+        id: 'author_${turn.id}',
+        visual: NodeVisual.fallback,
+        harnessName: l10n.chatAgentLabel,
+      );
+    }
+    final harnessName = harnessId.displayName;
+    final visual =
+        registry?.resolve('harness.${harnessId.wireName}') ??
+        NodeVisual.fallback;
+    return HiveTranscriptTurnAuthor(
+      id: 'author_${turn.id}',
+      visual: visual,
+      harnessName: harnessName,
+      settingsLabel: chatModelSummary(
+        harness: harnessName,
+        model: turn.model,
+        effort: turn.effort,
+      ),
+    );
+  }
+
+  HiveTranscriptMessageMeta _meta(
+    AppLocalizations l10n,
+    String locale,
+    DateTime at,
+    String copyText,
+  ) {
+    final local = at.toLocal();
+    return HiveTranscriptMessageMeta(
+      time: DateFormat.jm(locale).format(local),
+      fullDateTime: DateFormat.yMMMMEEEEd(locale).add_jm().format(local),
+      copyLabel: l10n.chatCopyMessage,
+      onCopy: () {
+        unawaited(Clipboard.setData(ClipboardData(text: copyText)));
+        if (mounted) {
+          HiveToast.show(
+            context,
+            tone: HiveToastTone.success,
+            message: l10n.chatCopied,
+          );
+        }
+      },
+    );
+  }
+
   HiveTranscriptBlock? _toBlock(
     AppLocalizations l10n,
+    String locale,
     ChatBlock block,
-    Map<String, List<String>> attachmentsByBlock,
-  ) {
+    Map<String, List<String>> attachmentsByBlock, {
+    bool includeMeta = true,
+  }) {
     return switch (block) {
-      ChatBlockUserMessage(:final id, :final text) => () {
+      ChatBlockUserMessage(:final id, :final text, :final createdAt) => () {
         final files = attachmentsByBlock[id] ?? const <String>[];
         if (text.trim().isEmpty && files.isEmpty) return null;
         return HiveTranscriptUserMessage(
           id: id,
           text: text,
           attachments: files,
+          meta: includeMeta && text.trim().isNotEmpty
+              ? _meta(l10n, locale, createdAt, text)
+              : null,
         );
       }(),
       ChatBlockAgentMessage(:final id, :final markdown) =>
@@ -316,6 +425,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     final l10n = AppLocalizations.of(context)!;
     return HiveTranscriptView(
       controller: _controller,
+      framed: false,
       labels: HiveTranscriptLabels(
         semanticLabel: l10n.runDetailTabTranscript,
         jumpToBottom: l10n.runDetailOutputJumpToBottom,

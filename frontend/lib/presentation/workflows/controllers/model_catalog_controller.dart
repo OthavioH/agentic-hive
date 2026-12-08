@@ -18,12 +18,10 @@ class ModelCatalogController extends _$ModelCatalogController {
     final result = await getModelCatalog(nodeType, refresh: refresh);
     return switch (result) {
       Success<ModelCatalogResponse>(:final value) => value,
-      FailureResult<ModelCatalogResponse>(:final failure) =>
-        ModelCatalogResponse.unavailable(
-          nodeType: nodeType,
-          reason: ModelCatalogUnavailableReason.probeFailed,
-          message: failure.message,
-        ),
+      FailureResult<ModelCatalogResponse>() => ModelCatalogResponse.unavailable(
+        nodeType: nodeType,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+      ),
     };
   }
 
