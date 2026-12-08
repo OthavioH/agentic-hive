@@ -113,7 +113,7 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 
 #499 addition:
 - `HiveTranscriptToolCall` thin one-line row (`_Disclosure(dense: true)` with `space2`/`space1` padding, `typography.label` name + `bodySmall` `onSurfaceMuted` preview on one `Row`) and optional `paths` + `diffs` (`HiveTranscriptDiff`), with `success`/`danger` coloring only the `spaceHalf` diff gutter markers (text stays `onSurface`).
-- Five new sealed `HiveTranscriptBlock` variants: `HiveTranscriptUserMessage` (end-aligned `surface2` bubble up to 80% width, `_CutText`, `HiveChip.readOnly` attachments, attachments-only when text is blank, `assert` when both are empty), `HiveTranscriptPlan` (`surface2` card with `HiveTranscriptPlanItem` rows and `HiveTranscriptPlanStatus` icons in `onSurfaceMuted`/`statusRunning`/`success`), `HiveTranscriptEditedFiles` (`surface2` card with `HiveIcons.edit` and truncated `_PathLine`s), `HiveTranscriptDivider` (centered `label` between two `borderSubtle` hairlines), and `HiveTranscriptSlot` (inline widget slot preserving `State` across `upsert` via `ValueKey(id)`).
+- Five new sealed `HiveTranscriptBlock` variants: `HiveTranscriptUserMessage` (end-aligned `surface2` bubble up to `560` width (`space8 * 8 + space6`), `_CutText`, `HiveChip.readOnly` attachments, attachments-only when text is blank, `assert` when both are empty), `HiveTranscriptPlan` (`surface2` card with `HiveTranscriptPlanItem` rows and `HiveTranscriptPlanStatus` icons in `onSurfaceMuted`/`statusRunning`/`success`), `HiveTranscriptEditedFiles` (`surface2` card with `HiveIcons.edit` and truncated `_PathLine`s), `HiveTranscriptDivider` (centered `label` between two `borderSubtle` hairlines), and `HiveTranscriptSlot` (inline widget slot preserving `State` across `upsert` via `ValueKey(id)`).
 - `HiveMarkdownView` image fallback (`case 'img'`): renders muted `alt` text or `src` URL when `alt` is blank; never fetches images.
 
 #522 addition: chat icons `HiveIcons.global`, `model`, `effort`, `worktreeExisting`, `send`. The round accent icon button for Send / Stop is `HiveIconButton(variant: HiveButtonVariant.primary)` at the default `medium` (40×40) size; Stop swaps the icon to `HiveIcons.stop`; sending uses `loading`.
@@ -124,6 +124,15 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 
 #526 addition:
 - `HiveChatComposer`: centered 800px (`space8*12+space4`) `surface1` card with `radiusCard` + `borderSubtle` hairline and a `focusRing` while the text area is focused; borderless `TextField` (min `space8` tall, grows to 8 lines); caller-built attachment chips in a `space1` `Wrap`, hidden when empty; one vertically centered toolbar row of `Flexible` slots; trailing `HiveChatComposerAction` (`HiveChatComposerSend` / `HiveChatComposerStop`) rendered as the 40×40 primary `HiveIconButton` (`busy` → spinner, null `onPressed` + `disabledReason` → disabled/offline, tooltip while enabled). Enter/paste/drop handling stays with the consumer.
+
+#527 addition:
+- `HiveTranscriptUserMessage`: `surface2` bubble capped at 560 (`space8 * 8 + space6`) with `bottomEnd` `space1` tail corner and optional `meta`.
+- `HiveTranscriptMessageMeta` + `_MetaRow`: opt-in Copy `HiveIconButton` (small ghost, wrapped in `HiveTooltip`) and pre-formatted `time` with `fullDateTime` tooltip.
+- `HiveTranscriptTurnAuthor`: small `HiveAgentAvatar` with optional `settingsLabel` (omitted when null, ellipsized with tooltip).
+- `HiveTranscriptTurnMeta`: start-aligned `_MetaRow` footer for a finished agent turn.
+- `HiveTranscriptPermissionRequest`: `surface2` card with `warning` hairline border, optional `HiveCodeBlock` command, wrapping `actions`, and live-region `statusLabel` (`warning` colors only border and clock icon, never text).
+- `HiveTranscriptView.framed`: defaults to `true` (`surface1` card frame); `false` renders directly on the parent background.
+- `HiveMarkdownView` inline code: `WidgetSpan` pill chip (`surface3`, `radiusPill`, `borderSubtle` hairline, `mono`).
 
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 

@@ -1067,7 +1067,26 @@ final List<HiveTranscriptBlock> _sampleChatBlocks = <HiveTranscriptBlock>[
     id: 'chat-div-1',
     label: 'Harness changed to Codex',
   ),
-  HiveTranscriptSlot(id: 'chat-slot-1', child: _permissionSlotCard()),
+  const HiveTranscriptPermissionRequest(
+    id: 'chat-perm-1',
+    title: 'Claude Code wants to run a command',
+    command: 'flutter test --tags golden',
+    statusLabel: 'Waiting for your approval',
+    actions: <Widget>[
+      HiveButton(
+        label: 'Allow once',
+        variant: HiveButtonVariant.secondary,
+        size: HiveButtonSize.small,
+        onPressed: _noop,
+      ),
+      HiveButton(
+        label: 'Reject',
+        variant: HiveButtonVariant.ghost,
+        size: HiveButtonSize.small,
+        onPressed: _noop,
+      ),
+    ],
+  ),
 ];
 
 Widget _permissionSlotCard() {
@@ -1410,6 +1429,89 @@ WidgetbookComponent transcriptViewComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Chat (metadata enabled)',
+        builder: (context) {
+          final colors = context.hiveColors;
+          final spacing = context.hiveSpacing;
+          const claudeVisual = NodeVisual(
+            icon: HiveIcons.harnessClaudeCode,
+            labelKey: 'claude',
+          );
+          return frame(
+            context,
+            ColoredBox(
+              color: colors.background,
+              child: SizedBox(
+                width: spacing.space8 * 12 + spacing.space4,
+                child: _TranscriptHost(
+                  framed: false,
+                  initialBlocks: <HiveTranscriptBlock>[
+                    HiveTranscriptUserMessage(
+                      id: 'meta-u1',
+                      text: 'Run the golden tests and summarize.',
+                      meta: const HiveTranscriptMessageMeta(
+                        time: '2:34 PM',
+                        fullDateTime: 'Tuesday, December 8, 2026 at 2:34 PM',
+                        copyLabel: 'Copy message',
+                        onCopy: _noop,
+                      ),
+                    ),
+                    const HiveTranscriptTurnAuthor(
+                      id: 'meta-a1',
+                      visual: claudeVisual,
+                      harnessName: 'Claude Code',
+                      settingsLabel: 'Claude Code · claude-opus-5-5 · High',
+                    ),
+                    const HiveTranscriptMessage(
+                      id: 'meta-m1',
+                      markdown: 'Running `flutter test --tags golden` now.',
+                    ),
+                    const HiveTranscriptTurnMeta(
+                      id: 'meta-tm1',
+                      meta: HiveTranscriptMessageMeta(
+                        time: '2:35 PM',
+                        fullDateTime: 'Tuesday, December 8, 2026 at 2:35 PM',
+                        copyLabel: 'Copy reply',
+                        onCopy: _noop,
+                      ),
+                    ),
+                    const HiveTranscriptTurnAuthor(
+                      id: 'meta-a2',
+                      visual: claudeVisual,
+                      harnessName: 'Claude Code',
+                    ),
+                    const HiveTranscriptMessage(
+                      id: 'meta-m2',
+                      markdown: 'Legacy turn without settings label.',
+                    ),
+                    const HiveTranscriptPermissionRequest(
+                      id: 'meta-perm-1',
+                      title: 'Claude Code wants to run a command',
+                      command: 'flutter test --tags golden',
+                      statusLabel: 'Waiting for your approval',
+                      actions: <Widget>[
+                        HiveButton(
+                          label: 'Allow once',
+                          variant: HiveButtonVariant.secondary,
+                          size: HiveButtonSize.small,
+                          onPressed: _noop,
+                        ),
+                        HiveButton(
+                          label: 'Reject',
+                          variant: HiveButtonVariant.ghost,
+                          size: HiveButtonSize.small,
+                          onPressed: _noop,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      WidgetbookUseCase(
         name: 'Long tool result · 200-line cut',
         builder: (context) {
           final lines = <String>[
@@ -1504,11 +1606,13 @@ class _TranscriptHost extends StatefulWidget {
     this.initialBlocks = const <HiveTranscriptBlock>[],
     this.expandIds = const <String>[],
     this.live = false,
+    this.framed = true,
   });
 
   final List<HiveTranscriptBlock> initialBlocks;
   final List<String> expandIds;
   final bool live;
+  final bool framed;
 
   @override
   State<_TranscriptHost> createState() => _TranscriptHostState();
@@ -1577,6 +1681,7 @@ class _TranscriptHostState extends State<_TranscriptHost> {
       key: _viewKey,
       controller: _controller,
       labels: _transcriptLabels,
+      framed: widget.framed,
     );
   }
 }
