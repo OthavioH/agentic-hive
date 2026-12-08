@@ -1169,18 +1169,25 @@ void main() {
               id: 'div',
               label: 'Harness changed to Codex',
             ),
-            HiveTranscriptSlot(
-              id: 'slot',
-              child: HiveCard(
-                surface: HiveCardSurface.surface2,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    const Text('Allow edit_file?'),
-                    HiveButton(label: 'Allow once', onPressed: () {}),
-                  ],
+            HiveTranscriptPermissionRequest(
+              id: 'perm',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test --tags golden',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  variant: HiveButtonVariant.secondary,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
                 ),
-              ),
+                HiveButton(
+                  label: 'Reject',
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
             ),
           ],
         );
@@ -1194,6 +1201,121 @@ void main() {
             child: HiveTranscriptView(controller: controller, labels: labels),
           ),
           size: const Size(600, 760),
+        );
+      });
+
+      testWidgets('HiveTranscriptView chat mode', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        const claudeVisual = NodeVisual(
+          icon: HiveIcons.harnessClaudeCode,
+          labelKey: 'claude',
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptUserMessage(
+              id: 'u1',
+              text: 'Run the golden tests and summarize.',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:34 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:34 PM',
+                copyLabel: 'Copy message',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptTurnAuthor(
+              id: 'a1',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+              settingsLabel: 'Claude Code · claude-opus-5-5 · High',
+            ),
+            const HiveTranscriptMessage(
+              id: 'm1',
+              markdown: 'Running `flutter test --tags golden` now.',
+            ),
+            HiveTranscriptTurnMeta(
+              id: 'tm1',
+              meta: HiveTranscriptMessageMeta(
+                time: '2:35 PM',
+                fullDateTime: 'Tuesday, December 8, 2026 at 2:35 PM',
+                copyLabel: 'Copy reply',
+                onCopy: () {},
+              ),
+            ),
+            const HiveTranscriptTurnAuthor(
+              id: 'a2',
+              visual: claudeVisual,
+              harnessName: 'Claude Code',
+            ),
+            const HiveTranscriptMessage(
+              id: 'm2',
+              markdown: 'Legacy turn without settings label.',
+            ),
+            HiveTranscriptPermissionRequest(
+              id: 'perm',
+              title: 'Claude Code wants to run a command',
+              command: 'flutter test --tags golden',
+              statusLabel: 'Waiting for your approval',
+              actions: <Widget>[
+                HiveButton(
+                  label: 'Allow once',
+                  variant: HiveButtonVariant.secondary,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+                HiveButton(
+                  label: 'Reject',
+                  variant: HiveButtonVariant.ghost,
+                  size: HiveButtonSize.small,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_chat_mode',
+          ColoredBox(
+            color: theme.extension<HiveColors>()!.background,
+            child: SizedBox(
+              width: 800,
+              height: 760,
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: labels,
+                framed: false,
+              ),
+            ),
+          ),
+          size: const Size(840, 800),
+        );
+      });
+
+      testWidgets('HiveMarkdownView inline code', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_inline_code',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              data:
+                  '### Running `flutter test`\n\n'
+                  'Use `dart analyze --fatal-infos` before committing.\n\n'
+                  '- Run `dart format` on changed files.',
+            ),
+          ),
+          size: const Size(560, 220),
         );
       });
 

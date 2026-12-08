@@ -50,5 +50,48 @@ void main() {
       );
       expect(client.requested, isFalse);
     });
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets('renders inline code as pill chip (${entry.key})', (
+        tester,
+      ) async {
+        final colors = entry.value.extension<HiveColors>()!;
+        final radii = entry.value.extension<HiveRadii>()!;
+        final typography = entry.value.extension<HiveTypography>()!;
+
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            hiveTestApp(
+              theme: entry.value,
+              child: const HiveMarkdownView(data: 'Run `flutter test` now.'),
+            ),
+          );
+
+          final codeTextFinder = find.text('flutter test');
+          expect(codeTextFinder, findsOneWidget);
+          final codeText = tester.widget<Text>(codeTextFinder);
+          expect(codeText.style?.fontFamily, typography.mono.fontFamily);
+
+          final containerFinder = find.ancestor(
+            of: codeTextFinder,
+            matching: find.byType(Container),
+          );
+          expect(containerFinder, findsOneWidget);
+          final container = tester.widget<Container>(containerFinder);
+          final decoration = container.decoration! as BoxDecoration;
+          expect(decoration.color, colors.surface3);
+          expect(decoration.borderRadius, radii.pill);
+          expect(decoration.border?.top.color, colors.borderSubtle);
+
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      });
+    }
   });
 }
