@@ -5,7 +5,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// Usage probe for Antigravity (`agy -p /usage --output-format json`).
+/// Usage probe for Antigravity (`agy usage --json`).
 final class AntigravityUsageProbe extends CommandUsageProbe {
   /// Creates an Antigravity usage probe.
   new({
@@ -23,12 +23,12 @@ final class AntigravityUsageProbe extends CommandUsageProbe {
   String get executableName => 'agy';
 
   @override
-  List<String> get arguments => const [
-    '-p',
-    '/usage',
-    '--output-format',
-    'json',
-  ];
+  List<String> get arguments => const ['usage', '--json'];
+
+  @override
+  Map<String, String> get environment => const {
+    'AGY_CLI_DISABLE_AUTO_UPDATE': 'true',
+  };
 
   @override
   Result<List<UsageLimitGroup>> parse(String stdout) {

@@ -5,7 +5,8 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// Usage probe for Claude Code (`claude -p /usage --output-format json`).
+/// Usage probe for Claude Code (`claude -p /usage --output-format json` with
+/// workspace/MCP/settings isolation flags).
 final class ClaudeCodeUsageProbe extends CommandUsageProbe {
   /// Creates a Claude Code usage probe.
   new({
@@ -15,7 +16,7 @@ final class ClaudeCodeUsageProbe extends CommandUsageProbe {
   });
 
   static final _linePattern = RegExp(
-    r'^\s*(.+?):\s*(\d+(?:\.\d+)?)%\s*used(?:\s*[·•|-]\s*resets\s+(.+?))?\s*$',
+    r'^\s*(.+?):\s*(\d+(?:\.\d+)?)%\s*used(?:\s*[·•|-]\s*[^·•|]*?)*?(?:\s*[·•|-]\s*resets\s+(.+?))?\s*$',
   );
   static final _nonAlphanumericRun = RegExp('[^a-z0-9]+');
   static final _edgeDashes = RegExp(r'^-+|-+$');
@@ -32,6 +33,10 @@ final class ClaudeCodeUsageProbe extends CommandUsageProbe {
     '/usage',
     '--output-format',
     'json',
+    '--strict-mcp-config',
+    '--no-session-persistence',
+    '--setting-sources',
+    '',
   ];
 
   @override

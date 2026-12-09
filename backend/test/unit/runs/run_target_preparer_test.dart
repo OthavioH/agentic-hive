@@ -432,6 +432,8 @@ final class _RacingBranchRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     final result = await const IoProcessRunner().run(
       executable,
