@@ -6,24 +6,24 @@ import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dar
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
-import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
-import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:fake_async/fake_async.dart';
-import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 void main() {
   late _FakeHarnessService harnessService;
   late _FakeSettingsService settingsService;
+  late _FakeSnapshotRepository snapshotRepo;
   late DateTime currentTime;
 
   setUp(() {
     harnessService = _FakeHarnessService();
     settingsService = _FakeSettingsService();
+    snapshotRepo = _FakeSnapshotRepository();
     currentTime = DateTime.utc(2026, 12, 3, 12);
   });
 
@@ -32,17 +32,33 @@ void main() {
     await settingsService.dispose();
   });
 
-  HarnessInfo readyInfo(HarnessId id) => HarnessInfo(
+  HarnessInfo readyInfo(HarnessId id, {String? executablePath}) => HarnessInfo(
     id: id,
     displayName: id.displayName,
     status: HarnessStatus.ready,
     checkedAt: currentTime,
+    executablePath: executablePath,
   );
 
-  UsageThresholdDetector createDetector() {
+  UsageLimitGroup sampleGroup({
+    double usedFraction = 0.25,
+    DateTime? resetsAt,
+    String id = '5h',
+  }) => UsageLimitGroup(
+    windows: [
+      UsageLimitWindow(
+        id: id,
+        durationMinutes: 300,
+        usedFraction: usedFraction,
+        resetsAt: resetsAt ?? currentTime.add(const Duration(hours: 4)),
+      ),
+    ],
+  );
+
+  UsageThresholdDetector createDetector({DateTime Function()? now}) {
     final detector = UsageThresholdDetector(
       repository: _InMemoryAnnouncementRepository(),
-      now: () => currentTime,
+      now: now ?? () => currentTime,
     );
     addTearDown(detector.dispose);
     return detector;
@@ -51,454 +67,619 @@ void main() {
   HarnessUsageService createService({
     required List<HarnessUsageProbe> probes,
     UsageThresholdDetector? detector,
+    DateTime Function()? now,
   }) {
     final service = HarnessUsageService(
       harnessService: harnessService,
       settingsService: settingsService,
       probes: HarnessUsageProbeRegistry(probes),
-      thresholdDetector: detector ?? createDetector(),
-      now: () => currentTime,
+      thresholdDetector: detector ?? createDetector(now: now),
+      snapshots: snapshotRepo,
+      now: now ?? () => currentTime,
     );
     addTearDown(service.dispose);
     return service;
   }
 
   group('HarnessUsageService', () {
-    test('caches results for TTL and re-probes when stale', () async {
-      harnessService.setInfo(readyInfo(HarnessId.antigravity));
-      final probe = _FakeProbe(HarnessId.antigravity);
-      final service = createService(probes: [probe]);
-
-      final first = await service.read();
-      expect(first, isA<Success<HarnessUsageReport>>());
-      expect(probe.calls, 1);
-
-      // Still fresh within 5 minutes.
-      currentTime = currentTime.add(const Duration(minutes: 4, seconds: 59));
-      await service.read();
-      expect(probe.calls, 1);
-
-      // Stale at now + 5 minutes.
-      currentTime = currentTime.add(const Duration(seconds: 1));
-      await service.read();
-      expect(probe.calls, 2);
-    });
-
-    test('deduplicates concurrent calls with single-flight', () async {
-      harnessService.setInfo(readyInfo(HarnessId.antigravity));
-      final completer = Completer<Result<List<UsageLimitGroup>>>();
-      final probe = _FakeProbe(
-        HarnessId.antigravity,
-        onProbe: () => completer.future,
-      );
-      final service = createService(probes: [probe]);
-
-      final f1 = service.read();
-      final f2 = service.read();
-      await Future<void>.delayed(Duration.zero);
-      expect(probe.calls, 1);
-
-      completer.complete(const Success([]));
-      final results = await Future.wait([f1, f2]);
-      expect(results[0], isA<Success<HarnessUsageReport>>());
-      expect(results[1], isA<Success<HarnessUsageReport>>());
-      expect(
-        (results[0] as Success<HarnessUsageReport>).value,
-        (results[1] as Success<HarnessUsageReport>).value,
-      );
-
-      // Subsequent read uses the populated cache.
-      await service.read();
-      expect(probe.calls, 1);
-    });
-
-    test(
-      'refresh: true ignores cache and probes eligible harnesses in parallel',
-      () async {
-        harnessService
-          ..setInfo(readyInfo(HarnessId.antigravity))
-          ..setInfo(readyInfo(HarnessId.codex));
-
-        final c1 = Completer<Result<List<UsageLimitGroup>>>();
-        final c2 = Completer<Result<List<UsageLimitGroup>>>();
-        final p1 = _FakeProbe(HarnessId.antigravity, onProbe: () => c1.future);
-        final p2 = _FakeProbe(HarnessId.codex, onProbe: () => c2.future);
-
-        final service = createService(probes: [p1, p2]);
-
-        // Warm cache first.
-        c1.complete(const Success([]));
-        c2.complete(const Success([]));
-        await service.read();
-        expect(p1.calls, 1);
-        expect(p2.calls, 1);
-
-        // Now refresh: true with new pending completers.
-        final r1 = Completer<Result<List<UsageLimitGroup>>>();
-        final r2 = Completer<Result<List<UsageLimitGroup>>>();
-        p1.onProbe = () => r1.future;
-        p2.onProbe = () => r2.future;
-
-        final refreshFuture = service.read(refresh: true);
-        await Future<void>.delayed(Duration.zero);
-
-        // Both probes started before either completer finishes.
-        expect(p1.calls, 2);
-        expect(p2.calls, 2);
-
-        r1.complete(const Success([]));
-        r2.complete(const Success([]));
-        final report = await refreshFuture;
-        expect(report, isA<Success<HarnessUsageReport>>());
-        expect(
-          (report as Success<HarnessUsageReport>).value.harnesses
-              .map((h) => h.harnessId)
-              .toList(),
-          [HarnessId.antigravity, HarnessId.codex],
-        );
-      },
-    );
-
-    test('leaves out failed and throwing probes and logs a warning', () async {
-      final prevLevel = Logger.root.level;
-      Logger.root.level = Level.ALL;
-      final records = <LogRecord>[];
-      final sub = Logger.root.onRecord.listen(records.add);
-      addTearDown(() async {
-        await sub.cancel();
-        Logger.root.level = prevLevel;
-      });
-
+    test('read is non-blocking and lanes emit updates independently', () async {
       harnessService
-        ..setInfo(readyInfo(HarnessId.antigravity))
+        ..setInfo(readyInfo(HarnessId.claudeCode))
         ..setInfo(readyInfo(HarnessId.codex));
 
-      final failingProbe = _FakeProbe(
-        HarnessId.antigravity,
-        onProbe: () async =>
-            const FailureResult(HarnessUsageProbeFailure('boom')),
+      final claudeGate = Completer<Result<List<UsageLimitGroup>>>();
+      final claudeProbe = _FakeProbe(
+        HarnessId.claudeCode,
+        onProbe: () => claudeGate.future,
       );
-      final throwingProbe = _FakeProbe(
+      final codexProbe = _FakeProbe(
         HarnessId.codex,
-        onProbe: () async => throw StateError('unexpected'),
+        onProbe: () async => Success([sampleGroup(usedFraction: 0.4)]),
       );
 
-      final service = createService(probes: [failingProbe, throwingProbe]);
+      final service = createService(probes: [claudeProbe, codexProbe]);
+      final emitted = <HarnessUsageReport>[];
+      final sub = service.updates.listen(emitted.add);
+      addTearDown(sub.cancel);
 
-      final result = await service.read();
-      expect(result, isA<Success<HarnessUsageReport>>());
-      expect((result as Success<HarnessUsageReport>).value.harnesses, isEmpty);
+      final initial = await service.read();
+      final report = (initial as Success<HarnessUsageReport>).value;
+      expect(report.harnesses, isEmpty);
+      expect(report.anyRefreshing, isTrue);
 
-      // Failed probe is cached for TTL so it is not re-spawned.
-      await service.read();
-      expect(failingProbe.calls, 1);
-
-      final warningLogs = records.where((r) => r.level == Level.WARNING);
+      // Let fast codex probe finish while claude is still pending.
+      await pumpEventQueue();
       expect(
-        warningLogs.any(
+        emitted.any(
           (r) =>
-              r.message == 'harness_usage.probe_failed' &&
-              r.object is LogEvent &&
-              (r.object! as LogEvent).fields['harnessId'] == 'antigravity',
+              r.harnesses.length == 1 &&
+              r.harnesses.single.harnessId == HarnessId.codex &&
+              r.anyRefreshing,
         ),
         isTrue,
       );
+
+      claudeGate.complete(Success([sampleGroup(usedFraction: 0.6)]));
+      await pumpEventQueue();
+      expect(emitted.last.harnesses, hasLength(2));
+      expect(emitted.last.anyRefreshing, isFalse);
     });
 
-    test('never probes non-ready harnesses', () async {
-      for (final status in [
-        HarnessStatus.notInstalled,
-        HarnessStatus.authError,
-        HarnessStatus.unavailable,
-        HarnessStatus.outdated,
-      ]) {
-        harnessService = _FakeHarnessService()
-          ..setInfo(
-            HarnessInfo(
-              id: HarnessId.antigravity,
-              displayName: 'Antigravity',
-              status: status,
-              checkedAt: currentTime,
-            ),
-          );
-        final probe = _FakeProbe(HarnessId.antigravity);
+    test(
+      'deduplicates concurrent read and refreshHarness with single-flight',
+      () async {
+        harnessService.setInfo(readyInfo(HarnessId.codex));
+        final gate = Completer<Result<List<UsageLimitGroup>>>();
+        final probe = _FakeProbe(HarnessId.codex, onProbe: () => gate.future);
         final service = createService(probes: [probe]);
 
-        final result = await service.read();
-        expect(
-          (result as Success<HarnessUsageReport>).value.harnesses,
-          isEmpty,
+        await service.read(refresh: true);
+        await service.read(refresh: true);
+        await service.refreshHarness(HarnessId.codex);
+        await pumpEventQueue();
+        expect(probe.calls, 1);
+
+        gate.complete(Success([sampleGroup()]));
+        await pumpEventQueue();
+        expect(probe.calls, 1);
+      },
+    );
+
+    test(
+      'read(refresh: false) probes only when due (>= 5m) unless refresh: true',
+      () async {
+        harnessService.setInfo(readyInfo(HarnessId.codex));
+        final probe = _FakeProbe(
+          HarnessId.codex,
+          onProbe: () async => Success([sampleGroup()]),
         );
-        expect(probe.calls, 0);
-        await harnessService.dispose();
-      }
-    });
+        final service = createService(probes: [probe]);
 
-    test('excludes ready harnesses with no registered probe', () async {
-      harnessService.setInfo(readyInfo(HarnessId.geminiCli));
-      final probe = _FakeProbe(HarnessId.antigravity);
-      final service = createService(probes: [probe]);
+        await service.read();
+        await pumpEventQueue();
+        expect(probe.calls, 1);
 
-      final result = await service.read();
-      expect((result as Success<HarnessUsageReport>).value.harnesses, isEmpty);
-      expect(probe.calls, 0);
-    });
+        currentTime = currentTime.add(const Duration(minutes: 4, seconds: 59));
+        await service.read();
+        await pumpEventQueue();
+        expect(probe.calls, 1);
 
-    test('forwards harnessOverrides from settings to probe', () async {
-      harnessService.setInfo(readyInfo(HarnessId.antigravity));
-      settingsService.overrides = {HarnessId.antigravity: r'C:\custom\agy.exe'};
-      final probe = _FakeProbe(HarnessId.antigravity);
-      final service = createService(probes: [probe]);
+        currentTime = currentTime.add(const Duration(seconds: 1));
+        await service.read();
+        await pumpEventQueue();
+        expect(probe.calls, 2);
 
-      await service.read();
-      expect(probe.lastOverride, r'C:\custom\agy.exe');
-    });
+        await service.read(refresh: true);
+        await pumpEventQueue();
+        expect(probe.calls, 3);
+      },
+    );
 
-    test('propagates listHarnesses failure', () async {
-      harnessService.listFailure = const PersistenceFailure('db error');
-      final service = createService(probes: []);
+    test('hydrates <=30m snapshots as stale, prunes expired windows, drops '
+        '>30m/all-expired, and skips threshold detector', () async {
+      harnessService
+        ..setInfo(readyInfo(HarnessId.codex))
+        ..setInfo(readyInfo(HarnessId.claudeCode))
+        ..setInfo(readyInfo(HarnessId.antigravity));
 
-      final result = await service.read();
-      expect(result, isA<FailureResult<HarnessUsageReport>>());
-    });
+      snapshotRepo.seed([
+        // 29m old: 1 expired window + 1 live window at 0.95 (no crossing!).
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: currentTime.subtract(const Duration(minutes: 29)),
+          groups: [
+            UsageLimitGroup(
+              windows: [
+                UsageLimitWindow(
+                  id: 'expired',
+                  durationMinutes: 60,
+                  usedFraction: 0.5,
+                  resetsAt: currentTime.subtract(const Duration(minutes: 1)),
+                ),
+                UsageLimitWindow(
+                  id: 'live',
+                  durationMinutes: 300,
+                  usedFraction: 0.95,
+                  resetsAt: currentTime.add(const Duration(hours: 2)),
+                ),
+              ],
+            ),
+          ],
+        ),
+        // 31m old: dropped and deleted.
+        HarnessUsage(
+          harnessId: HarnessId.claudeCode,
+          checkedAt: currentTime.subtract(const Duration(minutes: 31)),
+          groups: [sampleGroup()],
+        ),
+        // All windows expired: dropped and deleted.
+        HarnessUsage(
+          harnessId: HarnessId.antigravity,
+          checkedAt: currentTime.subtract(const Duration(minutes: 5)),
+          groups: [
+            UsageLimitGroup(
+              windows: [
+                UsageLimitWindow(
+                  id: 'done',
+                  durationMinutes: 60,
+                  usedFraction: 0.8,
+                  resetsAt: currentTime,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ]);
 
-    test('read() probe returning 0.75 emits 70 crossing and cache hit does not '
-        're-run detector', () async {
-      harnessService.setInfo(readyInfo(HarnessId.antigravity));
-      final repo = _CountingAnnouncementRepository();
-      final detector = UsageThresholdDetector(
-        repository: repo,
-        now: () => currentTime,
-      );
-      addTearDown(detector.dispose);
+      final detector = createDetector();
       final crossings = <UsageLimitThresholdCrossed>[];
       final sub = detector.crossings.listen(crossings.add);
       addTearDown(sub.cancel);
 
-      final probe = _FakeProbe(
-        HarnessId.antigravity,
-        onProbe: () async => Success([
-          UsageLimitGroup(
-            name: 'Gemini Models',
-            windows: [
-              UsageLimitWindow(
-                id: 'gemini-5h',
-                durationMinutes: 300,
-                usedFraction: 0.75,
-                resetsAt: currentTime.add(const Duration(hours: 2)),
-              ),
-            ],
-          ),
-        ]),
+      final gate = Completer<Result<List<UsageLimitGroup>>>();
+      final service = createService(
+        probes: [
+          _FakeProbe(HarnessId.codex, onProbe: () => gate.future),
+          _FakeProbe(HarnessId.claudeCode, onProbe: () => gate.future),
+          _FakeProbe(HarnessId.antigravity, onProbe: () => gate.future),
+        ],
+        detector: detector,
       );
-      final service = createService(probes: [probe], detector: detector);
 
-      await service.read();
-      await Future<void>.delayed(Duration.zero);
-      expect(crossings, hasLength(1));
-      expect(crossings.single.threshold, 70);
-      expect(repo.pruneCalls, 1);
+      await service.start();
+      final report =
+          (await service.read() as Success<HarnessUsageReport>).value;
 
-      // Cached read within TTL does not invoke detector again.
-      await service.read();
-      await Future<void>.delayed(Duration.zero);
-      expect(repo.pruneCalls, 1);
+      expect(report.harnesses, hasLength(1));
+      final codex = report.harnesses.single;
+      expect(codex.harnessId, HarnessId.codex);
+      expect(codex.isStale, isTrue);
+      expect(codex.groups.single.windows.map((w) => w.id), ['live']);
+      expect(
+        snapshotRepo.deleted,
+        unorderedEquals([HarnessId.claudeCode, HarnessId.antigravity]),
+      );
+      expect(crossings, isEmpty);
+
+      gate.complete(const Success([]));
+      await pumpEventQueue();
     });
 
-    test('background refresh runs every 15m only for previously successful '
-        'harnesses', () {
-      fakeAsync((async) {
-        harnessService
-          ..setInfo(readyInfo(HarnessId.antigravity))
-          ..setInfo(readyInfo(HarnessId.codex));
+    test('start() succeeds even when snapshot loadAll fails', () async {
+      harnessService.setInfo(readyInfo(HarnessId.codex));
+      snapshotRepo.loadFailure = const PersistenceFailure('corrupt db');
+      final probe = _FakeProbe(
+        HarnessId.codex,
+        onProbe: () async => Success([sampleGroup()]),
+      );
+      final service = createService(probes: [probe]);
 
-        final agyProbe = _FakeProbe(
-          HarnessId.antigravity,
+      await service.start();
+      await pumpEventQueue();
+      expect(probe.calls, 1);
+    });
+
+    test('warm-up probes ready harnesses with probes and clears isStale on '
+        'success', () async {
+      harnessService
+        ..setInfo(readyInfo(HarnessId.codex))
+        ..setInfo(
+          HarnessInfo(
+            id: HarnessId.claudeCode,
+            displayName: 'Claude Code',
+            status: HarnessStatus.notInstalled,
+            checkedAt: currentTime,
+          ),
+        )
+        ..setInfo(readyInfo(HarnessId.geminiCli));
+
+      snapshotRepo.seed([
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: currentTime.subtract(const Duration(minutes: 10)),
+          groups: [sampleGroup()],
+        ),
+      ]);
+
+      final codexProbe = _FakeProbe(
+        HarnessId.codex,
+        onProbe: () async => Success([sampleGroup(usedFraction: 0.3)]),
+      );
+      final claudeProbe = _FakeProbe(HarnessId.claudeCode);
+      final service = createService(probes: [codexProbe, claudeProbe]);
+
+      await service.start();
+      await pumpEventQueue();
+
+      expect(codexProbe.calls, 1);
+      expect(claudeProbe.calls, 0);
+
+      final report =
+          (await service.read() as Success<HarnessUsageReport>).value;
+      expect(report.harnesses.single.isStale, isFalse);
+      expect(snapshotRepo.saved, hasLength(1));
+    });
+
+    test('stale retention keeps windows on failure, emits on empty failure, '
+        'and expires after 30m', () {
+      fakeAsync((async) {
+        final start = DateTime.utc(2026, 12, 3, 12);
+        DateTime fakeNow() => async.getClock(start).now();
+        harnessService.setInfo(readyInfo(HarnessId.codex));
+
+        var shouldFail = false;
+        final probe = _FakeProbe(
+          HarnessId.codex,
+          onProbe: () async => shouldFail
+              ? const FailureResult(HarnessUsageProbeFailure('boom'))
+              : Success([
+                  sampleGroup(resetsAt: start.add(const Duration(hours: 2))),
+                ]),
+        );
+        final service = createService(probes: [probe], now: fakeNow);
+        final emitted = <HarnessUsageReport>[];
+        final sub = service.updates.listen(emitted.add);
+
+        unawaited(service.start());
+        async.flushMicrotasks();
+        expect(snapshotRepo.saved, hasLength(1));
+
+        // Failure after success keeps windows as stale.
+        shouldFail = true;
+        unawaited(service.refreshHarness(HarnessId.codex));
+        async.flushMicrotasks();
+        expect(emitted.last.harnesses.single.isStale, isTrue);
+
+        // Advance past 30m retention (next 30s tick at +30m30s) -> tick
+        // prunes lane and deletes snapshot.
+        async.elapse(const Duration(minutes: 30, seconds: 30));
+        expect(emitted.last.harnesses, isEmpty);
+        expect(snapshotRepo.deleted, contains(HarnessId.codex));
+
+        // Failure with no prior reading leaves harness absent and still emits.
+        emitted.clear();
+        unawaited(service.refreshHarness(HarnessId.codex));
+        async.flushMicrotasks();
+        expect(emitted, isNotEmpty);
+        expect(emitted.last.harnesses, isEmpty);
+
+        unawaited(sub.cancel());
+        unawaited(service.dispose());
+      });
+    });
+
+    test('exponential backoff retries at +30s, +60s, +120s, +240s, +480s, '
+        '+900s, +900s and resets on success', () {
+      fakeAsync((async) {
+        final start = DateTime.utc(2026, 12, 3, 12);
+        DateTime fakeNow() => async.getClock(start).now();
+        harnessService.setInfo(readyInfo(HarnessId.codex));
+
+        var shouldFail = true;
+        final callTimes = <Duration>[];
+        final probe = _FakeProbe(
+          HarnessId.codex,
+          onProbe: () async {
+            callTimes.add(fakeNow().difference(start));
+            if (shouldFail) {
+              return const FailureResult(HarnessUsageProbeFailure('down'));
+            }
+            return Success([
+              sampleGroup(resetsAt: start.add(const Duration(hours: 6))),
+            ]);
+          },
+        );
+        final service = createService(probes: [probe], now: fakeNow);
+
+        unawaited(service.start());
+        async.flushMicrotasks();
+        expect(callTimes, [Duration.zero]);
+
+        // Expected retry offsets: +30s, +90s, +210s, +450s, +930s, +1830s,
+        // +2730s.
+        for (final expectedDelta in [30, 60, 120, 240, 480, 900, 900]) {
+          final beforeCount = callTimes.length;
+          if (expectedDelta > 30) {
+            async.elapse(Duration(seconds: expectedDelta - 30));
+            expect(callTimes.length, beforeCount);
+          }
+          async.elapse(const Duration(seconds: 30));
+          expect(callTimes.length, beforeCount + 1);
+        }
+
+        // Now succeed on next retry (+900s) -> streak resets -> next healthy
+        // refresh at +900s (15m).
+        shouldFail = false;
+        async.elapse(const Duration(minutes: 15));
+        final afterRecovery = callTimes.length;
+        async.elapse(const Duration(minutes: 14, seconds: 59));
+        expect(callTimes.length, afterRecovery);
+        async.elapse(const Duration(seconds: 1));
+        expect(callTimes.length, afterRecovery + 1);
+
+        unawaited(service.dispose());
+      });
+    });
+
+    test('healthy background refresh runs every 15m and triggers threshold '
+        'detector', () {
+      fakeAsync((async) {
+        final start = DateTime.utc(2026, 12, 3, 12);
+        DateTime fakeNow() => async.getClock(start).now();
+        harnessService.setInfo(readyInfo(HarnessId.codex));
+
+        var fraction = 0.2;
+        final probe = _FakeProbe(
+          HarnessId.codex,
           onProbe: () async => Success([
-            UsageLimitGroup(
-              windows: [
-                UsageLimitWindow(
-                  id: 'w1',
-                  durationMinutes: 300,
-                  usedFraction: 0.75,
-                  resetsAt: currentTime.add(const Duration(hours: 3)),
-                ),
-              ],
+            sampleGroup(
+              usedFraction: fraction,
+              resetsAt: start.add(const Duration(hours: 4)),
             ),
           ]),
         );
-        final codexProbe = _FakeProbe(
-          HarnessId.codex,
-          onProbe: () async =>
-              const FailureResult(HarnessUsageProbeFailure('codex failed')),
-        );
-        final detector = UsageThresholdDetector(
-          repository: _InMemoryAnnouncementRepository(),
-          now: () => currentTime,
-        );
+        final detector = createDetector(now: fakeNow);
         final crossings = <UsageLimitThresholdCrossed>[];
         final sub = detector.crossings.listen(crossings.add);
 
-        final service = HarnessUsageService(
-          harnessService: harnessService,
-          settingsService: settingsService,
-          probes: HarnessUsageProbeRegistry([agyProbe, codexProbe]),
-          thresholdDetector: detector,
-          now: () => currentTime,
-        )..startBackgroundRefresh();
+        final service = createService(
+          probes: [probe],
+          detector: detector,
+          now: fakeNow,
+        );
+        unawaited(service.start());
+        async.flushMicrotasks();
+        expect(probe.calls, 1);
+        expect(crossings, isEmpty);
 
+        // Cached read emits no crossing.
         unawaited(service.read());
         async.flushMicrotasks();
-        expect(agyProbe.calls, 1);
-        expect(codexProbe.calls, 1);
-        expect(crossings, hasLength(1));
-        expect(crossings.single.threshold, 70);
+        expect(crossings, isEmpty);
 
-        // Just before 15 minutes: no new probes.
-        async.elapse(const Duration(minutes: 14, seconds: 59));
-        expect(agyProbe.calls, 1);
-        expect(codexProbe.calls, 1);
-
-        // Update antigravity probe to 0.95 and advance 1 second to 15m.
-        agyProbe.onProbe = () async => Success([
-          UsageLimitGroup(
-            windows: [
-              UsageLimitWindow(
-                id: 'w1',
-                durationMinutes: 300,
-                usedFraction: 0.95,
-                resetsAt: currentTime.add(const Duration(hours: 3)),
-              ),
-            ],
-          ),
-        ]);
-        async.elapse(const Duration(seconds: 1));
-        expect(agyProbe.calls, 2);
-        expect(codexProbe.calls, 1);
-        expect(crossings, hasLength(2));
-        expect(crossings.last.threshold, 90);
-
-        // Another 15 minutes: antigravity re-probed again.
+        // Next 15m background refresh sees 0.75 -> emits 70 crossing.
+        fraction = 0.75;
         async.elapse(const Duration(minutes: 15));
-        expect(agyProbe.calls, 3);
-        expect(codexProbe.calls, 1);
-
-        // dispose() stops further ticks.
-        service.dispose();
-        async.elapse(const Duration(minutes: 30));
-        expect(agyProbe.calls, 3);
+        expect(probe.calls, 2);
+        expect(crossings.map((c) => c.threshold), [70]);
 
         unawaited(sub.cancel());
-        unawaited(detector.dispose());
+        unawaited(service.dispose());
       });
     });
 
-    test('background refresh with no prior read probes nothing', () {
-      fakeAsync((async) {
-        harnessService.setInfo(readyInfo(HarnessId.antigravity));
-        final probe = _FakeProbe(HarnessId.antigravity);
-        final detector = UsageThresholdDetector(
-          repository: _InMemoryAnnouncementRepository(),
-          now: () => currentTime,
-        );
-        final service = HarnessUsageService(
-          harnessService: harnessService,
-          settingsService: settingsService,
-          probes: HarnessUsageProbeRegistry([probe]),
-          thresholdDetector: detector,
-          now: () => currentTime,
-        )..startBackgroundRefresh();
+    test('statusUpdates clears lane on leaving ready, probes on returning, and '
+        'discards stale in-flight results', () async {
+      harnessService.setInfo(readyInfo(HarnessId.codex));
+      final gate = Completer<Result<List<UsageLimitGroup>>>();
+      var useGate = true;
+      final probe = _FakeProbe(
+        HarnessId.codex,
+        onProbe: () =>
+            useGate ? gate.future : Future.value(Success([sampleGroup()])),
+      );
+      final service = createService(probes: [probe]);
+      final emitted = <HarnessUsageReport>[];
+      final sub = service.updates.listen(emitted.add);
+      addTearDown(sub.cancel);
 
-        async.elapse(const Duration(minutes: 30));
-        expect(probe.calls, 0);
+      // Start service (subscribes to statusUpdates and runs initial warm-up).
+      useGate = false;
+      await service.start();
+      await pumpEventQueue();
+      expect(snapshotRepo.saved, hasLength(1));
 
-        service.dispose();
-        unawaited(detector.dispose());
-      });
+      // Now start a gated probe, then harness leaves ready before it
+      // completes.
+      useGate = true;
+      await service.read(refresh: true);
+      harnessService.emitStatus(
+        HarnessInfo(
+          id: HarnessId.codex,
+          displayName: 'Codex',
+          status: HarnessStatus.notInstalled,
+          checkedAt: currentTime,
+        ),
+      );
+      await pumpEventQueue();
+      expect(snapshotRepo.deleted, contains(HarnessId.codex));
+      expect(emitted.last.harnesses, isEmpty);
+
+      // Late completion is discarded (not saved, not shown).
+      gate.complete(Success([sampleGroup(usedFraction: 0.9)]));
+      await pumpEventQueue();
+      expect(snapshotRepo.saved, hasLength(1));
+      final report =
+          (await service.read() as Success<HarnessUsageReport>).value;
+      expect(report.harnesses, isEmpty);
+
+      // Returning to ready starts a fresh probe.
+      useGate = false;
+      harnessService.emitStatus(readyInfo(HarnessId.codex));
+      await pumpEventQueue();
+      expect(probe.calls, 3);
+      expect(snapshotRepo.saved, hasLength(2));
+    });
+
+    test('refreshHarness targets only the requested harness and returns '
+        'ConflictFailure for non-ready or unsupported', () async {
+      harnessService
+        ..setInfo(readyInfo(HarnessId.codex))
+        ..setInfo(
+          HarnessInfo(
+            id: HarnessId.claudeCode,
+            displayName: 'Claude Code',
+            status: HarnessStatus.notInstalled,
+            checkedAt: currentTime,
+          ),
+        )
+        ..setInfo(readyInfo(HarnessId.geminiCli));
+
+      final codexProbe = _FakeProbe(
+        HarnessId.codex,
+        onProbe: () async => Success([sampleGroup()]),
+      );
+      final claudeProbe = _FakeProbe(HarnessId.claudeCode);
+      final service = createService(probes: [codexProbe, claudeProbe]);
+
+      final ok = await service.refreshHarness(HarnessId.codex);
+      expect(ok, isA<Success<HarnessUsageReport>>());
+      await pumpEventQueue();
+      expect(codexProbe.calls, 1);
+      expect(claudeProbe.calls, 0);
+
+      final notReady = await service.refreshHarness(HarnessId.claudeCode);
+      expect(
+        notReady,
+        isA<FailureResult<HarnessUsageReport>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<ConflictFailure>(),
+        ),
+      );
+
+      final unsupported = await service.refreshHarness(HarnessId.geminiCli);
+      expect(
+        unsupported,
+        isA<FailureResult<HarnessUsageReport>>().having(
+          (r) => r.failure,
+          'failure',
+          isA<ConflictFailure>(),
+        ),
+      );
     });
 
     test(
-      'background refresh logs warning and skips probes when settings fail',
-      () {
-        fakeAsync((async) {
-          harnessService.setInfo(readyInfo(HarnessId.antigravity));
-          final probe = _FakeProbe(HarnessId.antigravity);
-          final detector = UsageThresholdDetector(
-            repository: _InMemoryAnnouncementRepository(),
-            now: () => currentTime,
+      'forwards overrides and cached executablePath, propagates listHarnesses '
+      'failure, and skips non-ready',
+      () async {
+        harnessService
+          ..setInfo(
+            readyInfo(HarnessId.codex, executablePath: '/detected/codex'),
+          )
+          ..setInfo(
+            HarnessInfo(
+              id: HarnessId.claudeCode,
+              displayName: 'Claude Code',
+              status: HarnessStatus.notInstalled,
+              checkedAt: currentTime,
+            ),
           );
-          final service = HarnessUsageService(
-            harnessService: harnessService,
-            settingsService: settingsService,
-            probes: HarnessUsageProbeRegistry([probe]),
-            thresholdDetector: detector,
-            now: () => currentTime,
-          )..startBackgroundRefresh();
 
-          unawaited(service.read());
-          async.flushMicrotasks();
-          expect(probe.calls, 1);
+        final codexProbe = _FakeProbe(
+          HarnessId.codex,
+          onProbe: () async => Success([sampleGroup()]),
+        );
+        final claudeProbe = _FakeProbe(HarnessId.claudeCode);
+        final service = createService(probes: [codexProbe, claudeProbe]);
 
-          settingsService.getFailure = const PersistenceFailure(
-            'settings error',
-          );
-          async.elapse(const Duration(minutes: 15));
-          expect(probe.calls, 1);
+        await service.read();
+        await pumpEventQueue();
+        expect(codexProbe.lastOverride, isNull);
+        expect(codexProbe.lastExecutablePath, '/detected/codex');
+        expect(claudeProbe.calls, 0);
 
-          service.dispose();
-          unawaited(detector.dispose());
-        });
+        settingsService.overrides = {HarnessId.codex: '/custom/codex'};
+        await service.read(refresh: true);
+        await pumpEventQueue();
+        expect(codexProbe.lastOverride, '/custom/codex');
+
+        harnessService.listFailure = const PersistenceFailure('list failed');
+        final failed = await service.read();
+        expect(failed, isA<FailureResult<HarnessUsageReport>>());
       },
     );
   });
 }
 
-final class _FakeProbe extends CommandUsageProbe {
+final class _FakeSnapshotRepository implements UsageSnapshotRepository {
+  final Map<HarnessId, HarnessUsage> _store = {};
+  final List<HarnessUsage> saved = [];
+  final List<HarnessId> deleted = [];
+  Failure? loadFailure;
+
+  void seed(List<HarnessUsage> usages) {
+    for (final u in usages) {
+      _store[u.harnessId] = u;
+    }
+  }
+
+  @override
+  Future<Result<List<HarnessUsage>>> loadAll() async {
+    if (loadFailure != null) return FailureResult(loadFailure!);
+    return Success(_store.values.toList());
+  }
+
+  @override
+  Future<Result<void>> save(HarnessUsage usage) async {
+    _store[usage.harnessId] = usage;
+    saved.add(usage);
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<void>> delete(HarnessId harnessId) async {
+    _store.remove(harnessId);
+    deleted.add(harnessId);
+    return const Success<void>(null);
+  }
+}
+
+final class _FakeProbe extends HarnessUsageProbe {
   new(this.harnessId, {this.onProbe})
-    : super(executableLocator: _NoopLocator(), processRunner: _NoopRunner());
+    : super(executableLocator: _NoopLocator());
 
   @override
   final HarnessId harnessId;
 
-  Future<Result<List<UsageLimitGroup>>> Function()? onProbe;
+  final Future<Result<List<UsageLimitGroup>>> Function()? onProbe;
   int calls = 0;
   String? lastOverride;
+  String? lastExecutablePath;
 
   @override
   String get executableName => harnessId.wireName;
 
   @override
-  List<String> get arguments => const [];
-
-  @override
-  Result<List<UsageLimitGroup>> parse(String stdout) => const Success([]);
-
-  @override
   Future<Result<List<UsageLimitGroup>>> probe({
     String? executableOverride,
     String? executablePath,
-  }) async {
+  }) {
     calls++;
     lastOverride = executableOverride;
-    if (onProbe != null) return await onProbe!();
-    return const Success([]);
+    lastExecutablePath = executablePath;
+    return onProbe?.call() ?? Future.value(const Success([]));
   }
+
+  @override
+  Future<Result<List<UsageLimitGroup>>> probeExecutable(
+    String executable,
+  ) async => const Success([]);
 }
 
 final class _NoopLocator implements ExecutableLocator {
   @override
   Future<String?> locate(String executableName) async => null;
-}
-
-final class _NoopRunner implements ProcessRunner {
-  @override
-  Future<ProcessRunResult> run(
-    String executable,
-    List<String> arguments, {
-    required Duration timeout,
-    String? workingDirectory,
-    Map<String, String>? environment,
-  }) async => const ProcessRunResult(exitCode: 0, stdout: '', stderr: '');
 }
 
 final class _FakeSettingsService implements SettingsService {
@@ -544,6 +725,13 @@ final class _FakeHarnessService implements HarnessService {
 
   void setInfo(HarnessInfo info) {
     _cache[info.id] = info;
+  }
+
+  void emitStatus(HarnessInfo info) {
+    _cache[info.id] = info;
+    if (!_statusUpdates.isClosed) {
+      _statusUpdates.add(info);
+    }
   }
 
   @override
@@ -625,15 +813,4 @@ class _InMemoryAnnouncementRepository
   @override
   Future<Result<void>> pruneResetBefore(DateTime now) async =>
       const Success<void>(null);
-}
-
-final class _CountingAnnouncementRepository
-    extends _InMemoryAnnouncementRepository {
-  int pruneCalls = 0;
-
-  @override
-  Future<Result<void>> pruneResetBefore(DateTime now) {
-    pruneCalls++;
-    return super.pruneResetBefore(now);
-  }
 }
