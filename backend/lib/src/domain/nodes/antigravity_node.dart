@@ -1,9 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_model_listing.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// Antigravity CLI harness, driven over ACP (`agy acp`).
 final class AntigravityNode extends AcpHarnessNode {
@@ -13,6 +20,12 @@ final class AntigravityNode extends AcpHarnessNode {
     required super.resultContract,
     required super.agentPromptResolver,
   });
+
+  static const int _maxStderrLength = 1024 * 1024;
+  static final Logger _catalogLog = Logger('model_catalog');
+
+  /// Maximum time to wait for `agy models` before falling back to ACP.
+  static const Duration nativeListingTimeout = Duration(seconds: 15);
 
   static final RegExp _authPattern = RegExp(
     r'\b(not authenticated|sign in required|authentication failed|'
@@ -87,6 +100,115 @@ final class AntigravityNode extends AcpHarnessNode {
       'model': match.group(1),
       if (effortBlank) 'effort': match.group(2),
     };
+  }
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 60),
+    ModelCatalogTrace? trace,
+  }) async {
+    final native = await _listNativeModels(workingDirectory, trace);
+    if (native != null) return native;
+    return await super.readModelCatalog(
+      workingDirectory: workingDirectory,
+      timeout: timeout,
+      trace: trace,
+    );
+  }
+
+  Future<ModelCatalogResponse?> _listNativeModels(
+    String workingDirectory,
+    ModelCatalogTrace? trace,
+  ) async {
+    final spawnStopwatch = Stopwatch()..start();
+    final started = await processLauncher.start(
+      ProcessInvocation(
+        executable: executable,
+        arguments: const <String>['models'],
+        workingDirectory: workingDirectory,
+        runId: 'model-catalog',
+        nodeId: typeId,
+      ),
+    );
+    if (started case FailureResult<DuplexProcess>(:final failure)) {
+      _catalogLog.info(
+        'nodeType=$typeId native listing failed reason=spawn_failed: '
+        '${failure.message}; falling back to ACP',
+      );
+      return null;
+    }
+    trace?.phasesMs['spawnMs'] = spawnStopwatch.elapsedMilliseconds;
+
+    final listStopwatch = Stopwatch()..start();
+    final process = started.valueOrNull!;
+    final stderr = StringBuffer();
+    final stderrLines = const Utf8Decoder(allowMalformed: true)
+        .bind(process.stderr)
+        .transform(const LineSplitter())
+        .listen((line) {
+          if (stderr.length + line.length < _maxStderrLength) {
+            stderr.writeln(line);
+          }
+        }, onError: (Object _) {});
+
+    try {
+      final stdoutFuture = const Utf8Decoder(allowMalformed: true)
+          .bind(process.stdout)
+          .join();
+      final results = await Future.wait<Object>(<Future<Object>>[
+        stdoutFuture,
+        process.exitCode,
+      ]).timeout(nativeListingTimeout);
+      final stdoutText = results[0] as String;
+      final exitCode = results[1] as int;
+
+      if (exitCode != 0) {
+        final lastLine = _lastNonEmptyLine('$stderr');
+        _catalogLog.info(
+          'nodeType=$typeId native listing failed reason=exit_code=$exitCode'
+          '${lastLine == null ? '' : ' ($lastLine)'}; falling back to ACP',
+        );
+        return null;
+      }
+
+      final catalog = parseAgyModels(stdoutText, nodeType: typeId);
+      if (catalog == null) {
+        _catalogLog.info(
+          'nodeType=$typeId native listing failed reason=no_models; '
+          'falling back to ACP',
+        );
+        return null;
+      }
+
+      trace?.source = ModelCatalogSource.native;
+      trace?.phasesMs['listMs'] = listStopwatch.elapsedMilliseconds;
+      return ModelCatalogResponse.available(catalog: catalog);
+    } on TimeoutException {
+      _catalogLog.info(
+        'nodeType=$typeId native listing failed reason=timeout; '
+        'falling back to ACP',
+      );
+      return null;
+    } finally {
+      final killed = await process.killTree();
+      if (killed case FailureResult<void>(:final failure)) {
+        _catalogLog.warning(
+          'Failed to kill native model listing tree for $typeId: '
+          '${failure.message}',
+        );
+      }
+      unawaited(stderrLines.cancel());
+    }
+  }
+
+  static String? _lastNonEmptyLine(String text) {
+    final lines = const LineSplitter().convert(text);
+    for (var i = lines.length - 1; i >= 0; i--) {
+      final trimmed = lines[i].trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
   }
 
   @override
