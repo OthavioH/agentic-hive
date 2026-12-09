@@ -11,6 +11,9 @@ Future<void> main(List<String> args) async {
     await Future<void>.delayed(const Duration(minutes: 10));
     return;
   }
+  if (args.length > 1 && args[1] == 'models') {
+    exit(1);
+  }
   final scenario =
       jsonDecode(File(args.first).readAsStringSync()) as Map<String, Object?>;
   _record('argv.json', args.sublist(1));
