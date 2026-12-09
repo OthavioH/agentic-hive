@@ -462,6 +462,11 @@ void main() {
     await tester.pump();
     await gesture.moveTo(tester.getCenter(badge));
     await tester.pump(_tooltipHoverDelay);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Last refresh failed. Showing cached limits.'),
+      findsOneWidget,
+    );
   }
 
   for (final size in const <Size>[
