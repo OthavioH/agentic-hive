@@ -74,6 +74,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          modelListLauncher: acpProcessLauncher,
         );
         final detector = adapters[HarnessId.codex];
         if (detector == null) return headless;
