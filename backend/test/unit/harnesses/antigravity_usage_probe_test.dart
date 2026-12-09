@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
@@ -230,7 +231,11 @@ void main() {
       await probe.probe();
 
       expect(runner.lastExecutable, '/usr/bin/agy');
-      expect(runner.lastArguments, ['-p', '/usage', '--output-format', 'json']);
+      expect(runner.lastArguments, ['usage', '--json']);
+      expect(runner.lastWorkingDirectory, Directory.systemTemp.path);
+      expect(runner.lastEnvironment, const {
+        'AGY_CLI_DISABLE_AUTO_UPDATE': 'true',
+      });
     });
 
     test('uses executableOverride without calling locator', () async {
@@ -304,16 +309,22 @@ final class _FakeProcessRunner implements ProcessRunner {
   int calls = 0;
   String? lastExecutable;
   List<String>? lastArguments;
+  String? lastWorkingDirectory;
+  Map<String, String>? lastEnvironment;
 
   @override
   Future<ProcessRunResult> run(
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls++;
     lastExecutable = executable;
     lastArguments = arguments;
+    lastWorkingDirectory = workingDirectory;
+    lastEnvironment = environment;
     return result;
   }
 }

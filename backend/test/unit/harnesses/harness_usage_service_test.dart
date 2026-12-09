@@ -476,6 +476,7 @@ final class _FakeProbe extends CommandUsageProbe {
   @override
   Future<Result<List<UsageLimitGroup>>> probe({
     String? executableOverride,
+    String? executablePath,
   }) async {
     calls++;
     lastOverride = executableOverride;
@@ -495,6 +496,8 @@ final class _NoopRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async => const ProcessRunResult(exitCode: 0, stdout: '', stderr: '');
 }
 
