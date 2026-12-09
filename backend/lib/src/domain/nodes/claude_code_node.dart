@@ -1,11 +1,16 @@
 import 'dart:convert';
 
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_model_list.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// Claude Code headless harness (`claude -p`).
 final class ClaudeCodeNode extends HeadlessHarnessNode {
@@ -40,8 +45,70 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     'mcp__hive__ask_human',
   ];
 
+  static final Logger _catalogLog = Logger('model_catalog');
+
+  static const Duration _listModelsTimeout = Duration(seconds: 15);
+
   @override
   String get typeId => NodeTypeId.claudeCode;
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    trace?.source = ModelCatalogSource.native;
+    trace?.executable = 'claude';
+    final watch = Stopwatch()..start();
+    final result = await processRunner.run(
+      ProcessInvocation(
+        executable: 'claude',
+        arguments: const <String>[
+          '-p',
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '--verbose',
+          '--strict-mcp-config',
+          '--settings',
+          '{"disableAllHooks":true}',
+        ],
+        workingDirectory: workingDirectory,
+        stdinContent: claudeListModelsRequestLine(),
+        timeout: _listModelsTimeout,
+      ),
+    );
+    trace?.phasesMs['listMs'] = watch.elapsedMilliseconds;
+
+    final String failureReason;
+    switch (result) {
+      case FailureResult<ProcessExecutionResult>(:final failure):
+        failureReason = 'failed to start: ${failure.message}';
+      case Success<ProcessExecutionResult>(:final value):
+        if (value.timedOut) {
+          failureReason = 'timeout after 15 s';
+        } else if (value.exitCode != 0) {
+          failureReason = 'exit code ${value.exitCode}';
+        } else {
+          switch (parseClaudeModelList(value.stdout)) {
+            case Success<ModelCatalog>(:final value):
+              return ModelCatalogResponse.available(catalog: value);
+            case FailureResult<ModelCatalog>(:final failure):
+              failureReason = failure.message;
+          }
+        }
+    }
+
+    _catalogLog.info(
+      'nodeType=claude_code native_listing_failed reason=$failureReason',
+    );
+    return ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: ModelCatalogUnavailableReason.probeFailed,
+      message: 'Claude Code could not list its models. Refresh to try again.',
+    );
+  }
 
   @override
   List<String> buildPermissionArgs({

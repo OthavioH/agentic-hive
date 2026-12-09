@@ -39,11 +39,18 @@ final class HarnessModeNode extends Node {
   @override
   String? get modelCatalogExecutable => acp.modelCatalogExecutable;
 
+  /// Tries the native headless listing first, then falls back to the ACP probe
+  /// when the adapter is usable (ADR 0045).
   @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
     ModelCatalogTrace? trace,
   }) async {
+    final native = await headless.readModelCatalog(
+      workingDirectory: workingDirectory,
+      trace: trace,
+    );
+    if (native is ModelCatalogAvailable) return native;
     final detection = await adapterDetector.detect();
     if (detection.status == HarnessAdapterStatus.acpInUse) {
       return await acp.readModelCatalog(
