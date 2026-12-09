@@ -55,6 +55,7 @@ Future<void> main(List<String> arguments) async {
       config: config,
       platformPaths: platformPaths,
       enableSkillAutoInstall: true,
+      enableUsageWarmUp: true,
     );
   } on BackendAlreadyRunningException catch (e) {
     stderr.writeln(e);
