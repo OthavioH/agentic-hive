@@ -1,18 +1,25 @@
-# Graph Report - agentic-hive  (2026-12-02)
+# Graph Report - issue-561  (2026-12-09)
 
 ## Corpus Check
-- Large corpus: 2348 files · ~2,020,738 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
+- 1619 files · ~3,550,696 words
+- Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 66 file(s) not represented in the graph (top: (none) 14, .xcconfig 12, .plist 6)
 
 ## Summary
-- 18068 nodes · 29606 edges · 616 communities (489 shown, 127 thin omitted)
+- 23181 nodes · 38293 edges · 857 communities (669 shown, 188 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 47 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
+## Graph Freshness
+- Built from commit: `3fa4b495`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
+
 ## Community Hubs (Navigation)
 - Run Target Test
-- Pause Repository
+- FormatException
 - Runs Handler
-- Workspace Snapshots Test
+- WorkflowRepository
 - App Shell Side Rail
 - Hive Splitter Test
 - Persistence Harness
@@ -20,82 +27,82 @@
 - Graph Engine Permission Request
 - Windows Pty Runner
 - Ask Human Wireframe Gallery
-- Use Case Providers
-- Skill Wireframe Gallery Test
-- Action Use Cases
-- Run Service Preparation Cancel
-- Use Case Providers
+- use_case_providers.dart
+- skill_wireframe_gallery_test.dart
+- action_use_cases.dart
+- run_service_preparation_cancel_test.dart
+- agent_slug_and_use_cases_test.dart
 - Graph Engine
-- Change Harness Inspector Test
-- Settings Service
+- AgentRepository
+- settings_service_test.dart
 - Settings Page
-- Run Detail Controller Test
-- Fan Out Config Form
+- bool get
+- fan_out_config_form_test.dart
 - Workspaces Handler Test
 - Windows Process Tree Killer
-- Full Permissions Wireframe Gallery
-- Settings Controller Test
+- static const String
+- SettingsRepository
 - Hive Text Area
 - Hive Button
 - Codex Node
 - Side Rail Tree Test
 - Harnesses Page Test
-- Snapshot Card
-- Run Repository Impl
+- runs_page.dart
+- package:agentic_hive_frontend/domain/runs/run_repository.dart
 - Run Service
 - Harness Mode Node Test
 - Harness Node Test
-- Hive Confirm Dialog
+- package:design_system/src/icons/hive_icons.dart
 - Node Registry Test
 - Hive Key Value Editor
 - Skill Styled Gallery Test
 - App Database
 - Antigravity Transcript Test
-- Drift Pause Repository
+- status_handler.dart
 - Codex Mcp Installer
-- Workflows Page Scope Test
-- Command Config Form
-- Run Graph View
-- Hive Mcp
-- Fan Out Config Structure
-- Overview Controller Test
-- Run Detail Inspector Gallery
-- Fake Acp Support
+- runs_list_nested_test.dart
+- command_config_form.dart
+- run_graph_view.dart
+- server.dart
+- fan_out_config_structure_test.dart
+- shell_pages_gallery_test.dart
+- run_detail_inspector_gallery_test.dart
+- fake_acp_support.dart
 - Hive Icons
-- Runs List Controller Test
+- chat_page_gallery_test.dart
 - Fan Out Gallery Test
 - Workflow Handler Scope Test
 - Hive Side Rail
-- Runs Remote Data Source
-- Harness Service Test
+- BackendClient
+- skill_auto_install_integration_test.dart
 - Worktree Service
 - Hive Transcript View
-- Start Run Dialog Test
+- full_permissions_wireframe_gallery_test.dart
 - Run Detail Controller
-- Hive Banner
-- Os Executable Locator
+- package:design_system/src/tokens/hive_tokens_context.dart
+- Duration
 - Acp Ui Contrast Test
 - Node Descriptor
 - Hive Toast
-- Pauses Repository Test
+- side_rail_tree_controller_test.dart
 - Create Workspace
 - Antigravity Acp Node Test
-- Hive Terminal View Test
+- node_visuals.dart
 - Run Preparing Gallery Test
 - Pty Session Lifecycle Test
 - Hive Text Input
-- App Lifecycle Controller Test
+- app_lifecycle_controller_test.dart
 - Pty Session Runner
 - Workflow Editor Live Reload
 - Hive Result Contract
 - Side Rail Tree Controller
-- Delete Workflow Tool
+- workflow_write_tools_test.dart
 - Run Detail Page
 - Edit Workflow Tool
 - Node Ports
-- Rotating File Log Sink
+- settings_service.dart
 - Hive App Test
-- Workflow Repository Impl
+- workflow_repository_impl.dart
 - Fan Out Config Gallery
 - Posix Process Tree Killer
 - List Building Blocks Tool
@@ -104,13 +111,13 @@
 - Run Attachments Gallery Test
 - Start Run Dialog
 - Ws Harness
-- Backend Connection Test
+- backend_connection_state.dart
 - Agents Migration Repository Test
-- Layered Agent Repository
+- _
 - Hive Colors
 - Harness Node
 - Runs Handler Test
-- Create Workflow
+- package:agentic_hive_shared/agentic_hive_shared.dart
 - Skill Auto Install Service
 - Hive Select
 - Terminal Harness Node Test
@@ -120,20 +127,20 @@
 - Fake Workspace Repository
 - App Router Test
 - Display Use Cases
-- Node Configs
+- @freezed
 - Skill Auto Install Service
 - Lifecycle Ui Test
 - Theme Preference Controller
-- File Workspace Workflow Repository
-- Workflow Write Tools Test
+- chat_page_test.dart
+- fan_out_worktree_cleanup_test.dart
 - Workflow Service References Test
 - Workflow Repository Delete Test
-- Run Dtos
+- Run
 - Other Nodes Test
 - Agent List Pane
-- Hive Feedback Tone
+- hive_banner.dart
 - Fake Ports
-- Agent Prompt Resolver Integration
+- package:agentic_hive_backend/src/domain/nodes/node_ports.dart
 - Overview Controller
 - Workflow Editor Controller
 - Mcp Delete Tool Handler
@@ -143,36 +150,36 @@
 - Window Lifecycle Service
 - Agents Controller
 - Workflow Editor Page
-- Directory Harness Skill Installer
-- Workspace Agent Watchers Test
+- bundled_skill.dart
+- workspace_agent_watchers_test.dart
 - Settings Use Cases Test
 - Agent Detail Pane
 - Run Fallback Gallery Test
 - Win32 Window
 - Workflow Service
-- Harness Broadcast Test
-- Feedback Use Cases
+- usage_updated_broadcast_test.dart
+- feedback_use_cases.dart
 - Hive Markdown View
 - Workflow Inspector Panel
 - Run Transcript Service Test
 - Harness Service
 - Workflow Service Fan Out
-- Skill Notice State
+- package:freezed_annotation/freezed_annotation.dart
 - Backend Launcher
 - Tray Service
 - Pty Repository Impl
 - Hive Interaction
-- Resume Input
+- dart_process_runner.dart
 - Acp Harness Node
 - Ws Gateway
-- Run Detail Page Test
-- Harness Skill Installers Test
-- Run Recovery Service
+- run_detail_page_test.dart
+- List
+- run_recovery_service.dart
 - Execution Settings Service
 - Shadow Snapshot Service
 - Mainflutterwindow
-- Workflow Dtos
-- Socket Backend Web Socket
+- _
+- dart:async
 - Workspace Settings Remote Data
 - Fallback List Editor
 - Workflow Delete Gallery Test
@@ -181,36 +188,36 @@
 - Side Rail Tree
 - Unix Socket Backend Client
 - Hive Text Field
-- Workspace Registry Ui Test
-- Connecting Page Test
+- rail_workspace_selector_test.dart
+- ChatRepository
 - Human Approval Proposal Gallery
-- Ws Envelope
+- package:agentic_hive_shared/src/json_fields.dart
 - Agent Markdown Codec
-- Workspace Selection Store Test
+- workspace_providers.dart
 - Run Detail Inspector Widget
 - Failure
-- Overview Handler Test
+- overview_handler_test.dart
 - Agent Directory Watcher Test
 - Harness Model Effort Gallery
-- Platform Paths
+- config/platform_paths.dart
 - Debounced Folder Watcher
-- Workspace Workflow Watcher
+- worktree_service_test.dart
 - In Memory Repositories
 - Workflow Delete Controller
 - Harness Config Form
-- Hive Tokens Context
+- hive_tokens_context.dart
 - Run Transcript Service
 - Delete Workflow Tool Test
-- Backend Server
+- local_socket.dart
 - Fan Out Node Test
 - Hive Status
-- Hive Code Block
+- State
 - Scripted Skill Notice Repository
 - Pauses Controller
 - Workflow Service Async Delete
 - Pty Terminal Controller
 - Unix Socket Backend Client
-- Workspace Repository
+- lib/domain/workspace/workspace_repository.dart
 - Run Output Panel
 - Checklist Validator Config Form
 - Mcp Installer Helpers
@@ -223,44 +230,44 @@
 - Pause Detail Pane
 - Workflow Graph Painter
 - Harness Model Effort Structure
-- Acp Log Filter Test
+- acp_client_test.dart
 - Backend Connection
 - File Run Log Store
 - Child Run Port
-- Pause Service
-- Skill Auto Install Integration
+- chat_session_manager.dart
+- hive_menu_panel.dart
 - App Lifecycle Controller
 - Harness Card
 - Runs List Controller
 - Fan Out Config Form
-- Runs List Nested Test
+- chat_workspace_menu_test.dart
 - Change Harness Gallery Test
 - Workflow Deletion
 - Native Attachment Input Source
 - Scripted Workflow Repository
 - Hive Splitter
-- Backend Client
+- workflow_references_remote_data_source.dart
 - Workspace Settings Dialog
 - Terminal Use Cases
 - Result
 - Os Process Platform
 - Human Pause Gateway
-- Side Rail Pin Controller
+- chat_gallery_test.dart
 - Pauses State
 - Agents State
-- Terminal Harness Node
+- terminal_harness_node.dart
 - Validator Nodes
-- Hive Tree Item
-- Harnesses Remote Data Source
+- rail_workspace_scope_gallery_test.dart
+- harness_repository_impl.dart
 - Window Lifecycle Service Test
 - Window Use Cases Test
 - Agents Controller Workspace Test
-- Agents Directory Migration
+- agents_directory_migration.dart
 - Overview Repository Impl
 - Workflow Service Scope Test
-- Agents Repository Test
+- no_literal_radius.dart
 - File Outdated Banner Store
-- Skill Notice Remote Data
+- notifications_settings_gallery_test.dart
 - Overview Event
 - Harnesses Page
 - Workflows Page
@@ -268,76 +275,76 @@
 - Ws Message Type
 - Config Loader
 - Workflow Edit Copy
-- Harness Skill Row
+- harness_usage_probe.dart
 - Harness Use Cases Test
-- Workflow Editor Toolbar Gallery
-- Content Use Cases
+- workflow_editor_toolbar_gallery_test.dart
+- review_validator_config_form.dart
 - Fan Out Children Controller
 - Dart Duplex Process Launcher
-- Edit Workflow Tool Test
-- Hive Badge
+- workflow_patcher_test.dart
+- harness_usage_service_test.dart
 - Hive Title Bar
 - Utils
-- Agents Remote Data Source
-- Pauses Controller Test
+- agent_providers.dart
+- settings_page_test.dart
 - Human Approval Config Form
 - Run Use Cases Test
-- App Routes
-- Agent Directory Watcher
-- File Run Attachment Store
+- run_notification_host_test.dart
+- WorkspaceRepository
+- input_use_cases.dart
 - Connection Registry
 - Workspace Registry Dialog
-- Drift Run Event Repository
+- run_service_start_deleting_test.dart
 - Acp Permission Policy
 - Backend Connection Config
 - Generate App Icons
 - App
 - Run Detail Splitter Preference
-- Run Repository Impl Test
-- Workflow Repository Impl Test
+- workflow_repository_impl_test.dart
+- app_shell_side_rail_section_test.dart
 - Workspace Registry Use Cases
 - Harness Adapter Detector
 - Connecting Page
 - App Config
-- Adapter Acp Nodes Test
+- chat_session_manager_test.dart
 - Workflow Patcher
 - Test Data Sandbox Test
 - Hive Typography
 - Fan Out Progress
 - Workspace Registry Controller
 - Outdated Tools Controller
-- Fan Out Workflow Select
+- workflows_list_controller_test.dart
 - Node Config Form Registry
 - Snapshots Controller
-- Permission Request
+- HarnessInfo
 - Acp Smoke Test
 - Workspace Workflow Watcher Test
 - Hive Mcp Locator
 - Workflow Handler Test
 - Fakes
-- Unix Socket Backend Client
-- Fake Pause Repository
-- Workflows List Controller
-- Hive Collapsible Section
-- Hive List Editors Test
-- Run Chat Outputs Panel
+- fake_chat_repository.dart
+- chat_page.dart
+- workflows_list_controller.dart
+- VoidCallback
+- BackendWebSocketSession
+- build_run_output_messages.dart
 - Run L10N
 - Snapshots Panel
-- Fake Workspace Settings Repository
+- workspace_settings_remote_data_source.dart
 - Node Category
 - Attachment Input Source
 - Lifecycle Test
 - Harness Skill Installer
 - Workflow Editor Page
-- Pause Repository Impl
+- form_use_cases.dart
 - Harnesses Controller
-- Overview Pending Pauses Section
+- ValueChanged
 - Settings Controller
-- Workspace Repository Impl Test
-- Workspace Settings Repository Impl
+- harness_usage_service.dart
+- fake_usage_limits_repository.dart
 - Workflow Validation
-- Lifecycle Test
-- Workflow References Handler Test
+- temporary_worktree_wireframe_gallery_test.dart
+- chat_composer_bar.dart
 - My Application
 - Pause L10N
 - Agents Controller Test
@@ -346,69 +353,69 @@
 - Node Config Validation
 - Pause Dtos
 - Api Error
-- Drift Run Repository
+- workspace_snapshots_test.dart
 - Harness Mcp Installer
 - Building Blocks Text Formatter
 - Gemini Cli Node
 - Run Attachment Validator
-- Log Sink
-- Mcp Scope Resolver Test
-- Hive Tray Assets Test
+- json_rpc.dart
+- worktree_service.dart
+- chat_service.dart
 - Window Controls Repository Impl
 - Run Attachment Drafts
-- Harnesses Data Test
-- Run Fallback Structure Test
+- composer_menus_gallery_test.dart
+- run_service_attachments_test.dart
 - Flutter Window
-- Pause Service Test
-- Pty Websocket Test
+- chat_repository_impl.dart
+- workflow_handler_scope_test.dart
 - Workflow Deletion Operation
 - Workspace Registry Dtos
 - Hive Motion Tokens
-- Harnesses Remote Data Source
+- package:riverpod_annotation/riverpod_annotation.dart
 - Workflow Remote Data Source
 - Workspace Remote Data Source
-- Answer Pause Use Case
+- notification_sound_player.dart
 - Pty Terminal Panel
-- Fake Overview Repository
+- hive_io.dart
 - Repository Overview Repository
-- Directory Bundled Skill Loader
+- usage_notification_host_test.dart
 - Workflow Auto Layout
 - Acp Capture
 - Hive Mcp Tool Catalog
 - Hive Spacing
-- Settings Remote Data Source
+- chat_attachment_drafts.dart
 - Validate Proposal Draft
-- Workflow Reference Repository Impl
-- Workflow Delete Controller Test
-- Definition Scope
-- Overview State
-- Workflow Create Input
+- StreamSubscription
+- harness_usage_handler_test.dart
+- @immutable
+- overview_usage_limits_section.dart
+- runs_page_test.dart
 - Workflow Edit Operations
-- Workflow Text Formatter
+- model_effort_picker_gallery_test.dart
 - Run Repository
-- Overview Handler Test
+- ProcessRunner
 - Support
 - Hive Radii
-- Run Detail Splitter Preference
+- io_process_runner_test.dart
 - Workspace Repository Impl
-- Workflow Deleting Badge
-- Workflow Delete Notice Banner
-- Workflow Deletion Registry
+- node_execution_context.dart
+- class
+- desktop_notifier.dart
 - Workspace Preparation Service
 - Hive Mcp Tools Client
-- Failure
+- chat_notification_host_test.dart
 - Snapshot L10N
 - Ws Error Payload
 - Agents Changed Payload
 - App Database
-- Hive Mcp Server
+- wave_plan.dart
 - Fake Acp Agent
 - Acp Permission Policy Test
-- Agents
-- Pause Repository
+- design_system/AGENTS.md
+- lib/domain/pauses/pause_repository.dart
 - Window Controls Repository
 - Skill Auto Install Notice
-- Run Attachment
+- hive_chat_composer.dart
 - My Application
 - Agents Migration Service
 - Harness Version
@@ -419,35 +426,35 @@
 - Harness List Response
 - Transcript Entry
 - Agents
-- Hive Skill Sidecar
+- active_chat_controller.dart
 - Hive Mcp Socket Client
 - Hive Tray Assets
-- Run Detail Splitter Preference
-- Overview Controller Test
+- no_literal_radius_test.dart
+- no_literal_spacing_test.dart
 - Workflow Graph
 - Settings State
 - Main
-- Status Response
-- Run Status
+- status_response.dart
+- run_recovery_pending_worktree_cleanup_test.dart
 - Toggle Maximize Window Use
-- Harness Repository
-- Agents Migration Status
+- HarnessRepository
+- result_contract_handler.dart
 - Overview L10N
 - Node Type Change
-- Acp Session Gate
-- Overview Service
-- Workflow Graph Painter
+- workflow_validator.dart
+- package:agentic_hive_backend/src/domain/harnesses/process_runner.dart
+- codex_node.dart
 - Pause Event
 - My Application
 - Worktrees Changed Payload
 - My Application
 - Output Truncation
-- Run Preparation Registry
+- run_worktree_events_test.dart
 - Runtime Mode
 - Skill Tool Names
 - Ofl
-- Harness Repository Impl
-- Get Harnesses Use Case
+- RunRepository
+- human_approval_proposal_structure_test.dart
 - Minimize Window Use Case
 - Run Event Payload
 - Settings Updated Payload
@@ -455,17 +462,17 @@
 - Snapshot File Change
 - Cmakelists
 - Snapshot Change Type
-- Active Node Status
-- Workflow Auto Layout Test
-- Hive Log Stream Viewer
-- Create Agent Request
-- Workspace Isolation Mode
-- Install Harness Mcp Use
-- Install Harness Skill Use
-- Refresh Harness Use Case
-- Refresh Harnesses Use Case
-- Remove Harness Skill Use
-- Watch Harness Updates Use
+- no_raw_catalog_widget_test.dart
+- smoke_result.dart
+- codex_usage_probe_test.dart
+- new_chat_controller.dart
+- return
+- chat_transcript.dart
+- chat_event_payload.dart
+- chat_options_provider.dart
+- src/acp_client.dart
+- dart_duplex_process_launcher.dart
+- settings_controller_test.dart
 - Get Window Chrome Use
 - Hide Window To Tray
 - Set Window Title Use
@@ -473,31 +480,31 @@
 - Start Window Drag Use
 - Watch Window Maximized Use
 - Health Response
-- Active Node Summary
+- change_harness_inspector_test.dart
 - Pause Status
 - Pty Output Payload
-- Pty Subscribe Payload
+- spec_setup.dart
 - Pty Unsubscribe Payload
-- Run Subscribe Payload
-- Run Unsubscribe Payload
-- Update Agent Request
+- model_effort_picker.dart
+- overlay_use_cases.dart
+- no_direct_icon_package_test.dart
 - Shutdown Request
 - Run Output Stream
-- Workflow Edge
+- menu_use_cases.dart
 - Workflow Delete Failed Payload
 - Workflow Deleted Payload
 - Generated Plugin Registrant
-- Agents
+- ACP fixtures
 - Workflow Slug
-- Fallback Config Test
+- delete_workflow_tool.dart
 - Overview Providers
 - Agents State
 - Agents State
 - Win32 Window
 - Win32 Window
+- bundle_layout.dart
 - Win32 Window
-- Win32 Window
-- Pty Session Runner
+- run_notification_host.dart
 - Proposal Path
 - Hive Robot
 - Cmakelists
@@ -512,79 +519,284 @@
 - Side Rail Tree Controller
 - Readme
 - App Icon 512
+- transcript_tool_call_details.dart
+- tests_validator_config_form.dart
+- workflow_editor_controller_test.dart
+- hive_mcp.dart
+- src/domain/chats/chat_repository.dart
+- claude_code_usage_probe_test.dart
+- agents_migration_banner_test.dart
+- no_literal_color_test.dart
+- in_memory_pipe.dart
+- fake_web_socket_channel.dart
+- workflow_deletion_update.dart
+- agents_page_test.dart
+- chat_block.dart
+- node_visual.dart
+- fan_out_children_panel.dart
+- workflow_deletion_providers.dart
+- agents_page_workspace_test.dart
+- new_chat_controller_test.dart
+- bundle_smoke.dart
+- version_bump.dart
+- hive_mcp_server_tools_test.dart
+- backend_assembly.dart
+- chat_attachment.dart
+- lib/domain/chats/chat_repository.dart
+- chat_workspace_menu.dart
+- usage_limits_l10n.dart
+- chat_notification_host.dart
+- change_harness_structure_test.dart
+- build_backend_bundle.dart
+- ci_checks.dart
+- hive_spinner.dart
+- codex_mcp_installer.dart
+- chat_attachment_validator.dart
+- repository_agent_prompt_resolver_test.dart
+- run_service_broken_worktree_test.dart
+- _
+- runs_remote_data_source.dart
+- chat_composer_controller.dart
+- no_flutter_material_import_test.dart
+- directories.dart
+- static const
+- chat_question_card.dart
+- desktop_notifier_test.dart
+- chip_list_editor.dart
+- chat_dialogs.dart
+- backend_assembly_test.dart
+- file_workspace_settings_store.dart
+- WorkflowResponse
+- Harness MCP Installation Research
+- backend/platform_paths.dart
+- run_repository_impl.dart
+- chat_timeline.dart
+- chat_list_controller.dart
+- hive_lints/lib/main.dart
+- Agentic Hive
+- bump_version.dart
+- mcp_tool_test.dart
+- ws_probe.dart
+- settings_repository_impl.dart
+- ast_helpers.dart
+- chat_transcript_replay.dart
+- run_polling.dart
+- building_blocks_text_formatter_test.dart
+- frontend/AGENTS.md
+- WindowLifecycleService
+- lib/domain/runs/run_repository.dart
+- lib/domain/workflows/workflow_deletion_events.dart
+- chat_permission_actions.dart
+- bundle/server_info.dart
+- README.md
+- AGENTS.md
+- Ticket implementer
+- git_client.dart
+- RemoveWorktreeResponse
+- Decisions
+- WorkflowDeletionEventsSource
+- no_literal_spacing.dart
+- dart
+- skill_bundling_test.dart
+- mcp_handshake.dart
+- CI fixer
+- CI investigator
+- Dart Unit Tester
+- Design System Builder
+- Design System Tester
+- Flutter Backend Integration Tester
+- Flutter Flow Integration Tester
+- Flutter Widget Tester
+- go_router Navigation
+- go_router Tester
+- Goal writer
+- Harness Process Integration Tester
+- HTTP API Integration Tester
+- Lint Rule Tester
+- Persistence Integration Tester
+- Riverpod DI
+- Riverpod State
+- Riverpod Unit Tester
+- Shelf Handler Tester
+- Shelf REST API
+- Shelf WebSocket
+- Ticket planner
+- Ticket reviewer
+- WebSocket Integration Tester
+- Workspace Snapshot Integration Tester
+- AnalysisRule
+- backend/AGENTS.md
+- UsageSnapshotRepository
+- acp_log_filter_test.dart
+- Agentic Hive backend
+- lib/domain/workflows/workflow_repository.dart
+- skill_notice_controller.dart
+- SimpleAstVisitor
+- merge_wave.dart
+- next_wave.dart
+- UsageLimitAnnouncementRepository
+- src/domain/pauses/pause_repository.dart
+- HttpClient
+- lib/domain/agents/agent_repository.dart
+- test_data_sandbox.dart
+- attempt_node_type.dart
+- src/domain/workflows/workflow_repository.dart
+- src/domain/workspace/workspace_repository.dart
+- Issue tracker: GitHub
+- lib/domain/settings/settings_repository.dart
+- mcp_tool_call.dart
+- workflows_changed_payload.dart
+- ticket_items_test.dart
+- wait_ci.dart
+- backend/AGENTS.md
+- workspace_workflow_repository.dart
+- Agentic Hive workflows
+- config/platform_paths_test.dart
+- Install the Hive MCP server into each harness CLI's user configuration
+- Domain Docs
+- pause_kind.dart
+- workspace_tree_changes_test.dart
+- fan_out_validation_test.dart
+- chat_title.dart
+- snapshot_repository.dart
+- hive_mcp_tool_catalog.dart
+- Development
+- chat_presence_payload.dart
+- Custom design system package, Widgetbook, and first-party analyzer lints
+- Headless harness permission policy
+- Run input propagation and input scope
+- Release pipeline and Bundle layout
+- Fan-out runs each item as a child run of a saved workflow
+- Temporary worktrees are removed when their run finishes, opt-in
+- ACP harness findings (spec #336)
+- ServerInfo
+- get_node_logs.dart
+- get_run.dart
+- get_workflow.dart
+- list_workflows.dart
+- workflow_l10n.dart
+- Agentic Hive
+- acp_client/AGENTS.md
+- question.dart
+- snapshot_service.dart
+- StreamConsumer
+- WebSocketSink
+- chat_transcript_replay_test.dart
+- Flutter desktop + local Dart backend, with our own graph engine
+- One workspace per run, with snapshots in a shadow git repository
+- Frontend with Riverpod (state and dependency injection) and go_router
+- Harnesses reach the MCP server through a stdio proxy
+- Layer-first, feature-second architecture with a Result type
+- Hybrid lifecycle for `ask_human` pauses across live sessions and backend restarts
+- hive-mcp serves workflow tools outside runs
+- Workflow deletion is an asynchronous operation
+- The Agentic Hive skill is installed by copy into each harness, tracked by a sidecar file
+- Run attachments live in the run data folder and end with the run
+- The terminal emulator is `xterm2`, with clipboard writes and read-only pointer input turned off
+- Repository layout: `tool/` for scripts, `packages/` for internal packages
+- Model catalog read through ACP, and Effort in the harness's own terms
+- Chat attachments live with their chat and travel as ACP blocks when the harness accepts them
+- pauseRepository
+- runRepository
+- sideRailTreeDebounceProvider
+- workflow_scope_contract_test.dart
+- Orchestrate the user's harnesses instead of calling LLM APIs
+- A node's success comes from the result contract, not the exit code
+- Harnesses run headless; a PTY is the generic fallback
+- State in SQLite: a checkpoint per node and an event log
+- Windows and Linux now, macOS designed in
+- Backend stack: shelf, get_it, drift and YAML configuration
+- very_good_analysis with zero tolerance
+- The app owns the tray icon; the backend is an independent process
+- The app draws its own title bar on Windows and Linux
+- PTY session lifecycle: shared base, bounded isolate startup, and observed exit
+- Desktop notifications and notification sounds for run activity
+- runLogStreamController
+- frontend
+- transcript_tool_call_details_test.dart
+- worktree_cleanup.dart
+- widgetbook
+- CLAUDE.md
+- 0006-node-hierarchy.md
+- 0008-local-server-security.md
+- 0009-cancellation-with-job-objects.md
+- 0042-no-antigravity-session-limit.md
+- triage-labels.md
+- build
+- sideRailTreeNow
 
 ## God Nodes (most connected - your core abstractions)
-1. `_` - 192 edges
+1. `_` - 195 edges
 2. `_` - 182 edges
-3. `_` - 114 edges
-4. `_` - 72 edges
-5. `_` - 68 edges
+3. `_` - 123 edges
+4. `_` - 114 edges
+5. `_` - 72 edges
 6. `_` - 68 edges
-7. `_` - 38 edges
-8. `_` - 33 edges
-9. `BackendClient` - 32 edges
-10. `_` - 31 edges
+7. `_` - 68 edges
+8. `_` - 55 edges
+9. `BackendWebSocketSession` - 44 edges
+10. `BackendClient` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `_` --references--> `ServerHelloPayload`  [EXTRACTED]
   frontend/lib/core/backend/socket_backend_web_socket_session.dart → shared/lib/src/ws/server_hello_payload.dart
 - `FakeOverviewRepository` --calls--> `RunEvent`  [EXTRACTED]
   frontend/test/presentation/overview/fake_overview_repository.dart → shared/lib/src/runs/run_event.dart
+- `_AotPlatform` --implements--> `BundlePlatform`  [EXTRACTED]
+  test/tool/bundle/backend_assembly_test.dart → tool/src/bundle/bundle_platform.dart
 - `hive_widgetbook pubspec` --references--> `design_system pubspec`  [EXTRACTED]
   widgetbook/pubspec.yaml → design_system/pubspec.yaml
 - `Widgetbook Desktop Catalog` --references--> `design_system pubspec`  [EXTRACTED]
   widgetbook/README.md → design_system/pubspec.yaml
-- `Frontend Layer-First Dependency Direction` --semantically_similar_to--> `Backend Layer-First Feature-Second Architecture`  [EXTRACTED] [semantically similar]
-  frontend/AGENTS.md → backend/AGENTS.md
 
 ## Import Cycles
 - None detected.
 
 ## Hyperedges (group relationships)
 - **design_system Core Architecture** — design_system_agents_design_system_package, design_system_agents_ui_contract_tokens, design_system_agents_hive_icons, design_system_agents_node_visual_registry, design_system_agents_hive_motion [EXTRACTED 1.00]
-- **design_system Bundled SIL OFL Fonts** — design_system_pubspec_package, design_system_assets_fonts_bricolage_grotesque_ofl_bricolage_grotesque_license, design_system_assets_fonts_geist_ofl_geist_license, design_system_assets_fonts_geist_mono_ofl_geist_mono_license [INFERRED 0.85]
-- **Widgetbook Desktop Runners** — widgetbook_pubspec_package, widgetbook_linux_cmakelists_linux_build, widgetbook_windows_cmakelists_windows_build [INFERRED 0.85]
-- **Backend ACP Harness Execution and Verification** — backend_agents_harness_node_hierarchy, backend_agents_acp_session_gate, backend_test_fixtures_acp_readme_acp_fixtures, backend_dart_test_test_tags [INFERRED 0.85]
 - **Frontend Reactive Clean Architecture Stack** — frontend_agents_layer_direction, frontend_agents_result_failure, frontend_agents_riverpod_di_state, frontend_agents_go_router_navigation, frontend_agents_design_system_consumption [EXTRACTED 1.00]
+- **Backend ACP Harness Execution and Verification** — backend_agents_harness_node_hierarchy, backend_agents_acp_session_gate, backend_test_fixtures_acp_readme_acp_fixtures, backend_dart_test_test_tags [INFERRED 0.85]
+- **design_system Bundled SIL OFL Fonts** — design_system_pubspec_package, design_system_assets_fonts_bricolage_grotesque_ofl_bricolage_grotesque_license, design_system_assets_fonts_geist_ofl_geist_license, design_system_assets_fonts_geist_mono_ofl_geist_mono_license [INFERRED 0.85]
 - **Cross-Platform Desktop Bundle Pipeline** — backend_readme_dart_build_cli, backend_readme_release_smoke_test, frontend_linux_cmakelists_linux_build, frontend_windows_cmakelists_windows_build [INFERRED 0.85]
+- **Widgetbook Desktop Runners** — widgetbook_pubspec_package, widgetbook_linux_cmakelists_linux_build, widgetbook_windows_cmakelists_windows_build [INFERRED 0.85]
 
-## Communities (616 total, 127 thin omitted)
+## Communities (857 total, 188 thin omitted)
 
 ### Community 0 - "Run Target Test"
 Cohesion: 0.01
-Nodes (248): Backend, join, scriptRelativeDevConfig, ResultContractValidator, _capabilities, create, _defaultName, _findByRoot (+240 more)
+Nodes (232): Backend, join, scriptRelativeDevConfig, WorkspaceService, canonicalFolder, canonicalize, dataDir, main (+224 more)
 
-### Community 1 - "Pause Repository"
-Cohesion: 0.01
-Nodes (163): effective, entriesOf, FallbackConfig, getSnapshot, OverviewRepository, formatHumanAnswer, cancelPendingForNode, cancelPendingForRun (+155 more)
+### Community 1 - "FormatException"
+Cohesion: 0.03
+Nodes (44): _formatErrorNaming, main, _overTheWire, updatedAt, checkedAt, _formatErrorNaming, main, _overTheWire (+36 more)
 
 ### Community 2 - "Runs Handler"
-Cohesion: 0.01
-Nodes (145): AgentsHandler, create, _decodePathId, delete, getById, _invalidPercentEscape, list, new (+137 more)
+Cohesion: 0.02
+Nodes (135): AgentsHandler, create, _decodePathId, delete, getById, _invalidPercentEscape, list, new (+127 more)
 
-### Community 3 - "Workspace Snapshots Test"
-Cohesion: 0.01
-Nodes (170): _capabilities, getDiff, listSnapshots, new, restoreSnapshot, _snapshots, WorkspaceHandler, IoProcessRunner (+162 more)
+### Community 3 - "WorkflowRepository"
+Cohesion: 0.02
+Nodes (86): create, _db, delete, DriftWorkflowRepository, _encodeDefinition, _fromRow, getById, listAll (+78 more)
 
 ### Community 4 - "App Shell Side Rail"
 Cohesion: 0.01
-Nodes (168): build, _hasUserSelection, _loadSaved, setPinned, _StreamWorkspaceTreeChangesSource, workspaceTreeChangeFor, call, new (+160 more)
+Nodes (181): build, _hasUserSelection, _loadSaved, setExpanded, workspaceTreeChangeFor, build, _finalRunStatuses, _knownIds (+173 more)
 
 ### Community 5 - "Hive Splitter Test"
 Cohesion: 0.02
-Nodes (109): HiveEmptyState, HiveToastHandle, HiveTranscriptLabels, HiveFocusRing, HiveIcon, HiveColors, main, main (+101 more)
+Nodes (161): HiveConfirmTone, HiveToastHandle, HiveTranscriptLabels, HiveToneBadge, HiveFocusRing, HiveIcon, HiveColors, HiveRadii (+153 more)
 
 ### Community 6 - "Persistence Harness"
 Cohesion: 0.02
-Nodes (122): _db, DriftMetadataRepository, MetadataRepository, read, write, client, dataDir, main (+114 more)
+Nodes (121): _db, pruneResetBefore, recordIfHigher, main, client, dataDir, main, _openSeedDatabase (+113 more)
 
 ### Community 7 - "Posix Pty Runner"
 Cohesion: 0.01
 Nodes (159): _, _allocStringArray, buf, bufSize, bytes, canWriteInput, chunkSize, cleanup (+151 more)
 
 ### Community 8 - "Graph Engine Permission Request"
-Cohesion: 0.02
-Nodes (112): LocalAgentRepository, FileWorkspaceWorkflowRepository, id, _maxSlugLength, _slugPattern, validateAgentLookupId, validateAgentSlug, _windowsReservedNames (+104 more)
+Cohesion: 0.01
+Nodes (170): create, delete, _extension, _fileFor, FileWorkspaceWorkflowRepository, getById, listAll, _path (+162 more)
 
 ### Community 9 - "Windows Pty Runner"
 Cohesion: 0.01
@@ -592,311 +804,311 @@ Nodes (148): _, arguments, backslashes, buf, buffer, bufSize, _buildCommandLine,
 
 ### Community 10 - "Ask Human Wireframe Gallery"
 Cohesion: 0.02
-Nodes (133): HiveTextArea, build, new, OutdatedToolsBanner, _askHumanPause, boundaryKey, _capture, _captureDir (+125 more)
+Nodes (151): HiveTextArea, choice, confirmOverwriteModifiedSkill, confirmRemoveSkill, l10n, build, new, _PausesLoadingSkeleton (+143 more)
 
-### Community 11 - "Use Case Providers"
+### Community 11 - "use_case_providers.dart"
 Cohesion: 0.01
-Nodes (142): agentRepositoryProvider, agentsMigrationRepositoryProvider, agentsRemoteDataSourceProvider, createWorkflowProvider, filePickerRepositoryProvider, backendClient, backendClientProvider, acknowledgeOutdatedVersionUseCase (+134 more)
+Nodes (218): chatRepositoryProvider, chatsRemoteDataSourceProvider, createWorkflowProvider, duplicateWorkflowProvider, backendClient, backendClientProvider, acknowledgeOutdatedVersionUseCase, answerChatPermission (+210 more)
 
-### Community 12 - "Skill Wireframe Gallery Test"
-Cohesion: 0.02
-Nodes (114): BackendFailure, build, new, RouteErrorPage, build, location, new, SkillNoticeHost (+106 more)
+### Community 12 - "skill_wireframe_gallery_test.dart"
+Cohesion: 0.03
+Nodes (60): answerPause, boundaryKey, cancelRun, _captureHarnessState, _captureSettingsState, _captureShellState, _captureWidget, changes (+52 more)
 
-### Community 13 - "Action Use Cases"
-Cohesion: 0.02
-Nodes (134): HiveLogStreamViewer, HiveLogStreamViewerState, HiveTranscriptView, HiveTranscriptViewState, HiveFollowBottomMixin, build, _busyRowContent, buttonComponent (+126 more)
+### Community 13 - "action_use_cases.dart"
+Cohesion: 0.04
+Nodes (53): build, _busyRowContent, buttonComponent, _CaptionButtonsPreview, cardComponent, colors, _controller, createState (+45 more)
 
-### Community 14 - "Run Service Preparation Cancel"
-Cohesion: 0.02
-Nodes (118): create, _events, list, new, remove, _workspaces, _worktrees, WorktreesHandler (+110 more)
+### Community 14 - "run_service_preparation_cancel_test.dart"
+Cohesion: 0.04
+Nodes (49): main, activeTargetFolders, _branchExists, _branchSha, createCommandWorkflow, getById, _git, main (+41 more)
 
-### Community 15 - "Use Case Providers"
-Cohesion: 0.02
-Nodes (72): duplicateWorkflowProvider, createAgentUseCase, createWorkspace, createAgentUseCaseProvider, createWorkspaceProvider, deleteRunProvider, deleteWorkflowProvider, getExecutionSettingsProvider (+64 more)
+### Community 15 - "agent_slug_and_use_cases_test.dart"
+Cohesion: 0.11
+Nodes (10): changes, createAgent, deleteAgent, _FakeAgentRepository, getAgent, listAgents, main, sampleDetail (+2 more)
 
 ### Community 16 - "Graph Engine"
-Cohesion: 0.02
-Nodes (126): _activateQueuedResumes, _active, _activeFutures, _ActiveNode, _alreadyExecuting, _applyLiveResumeInput, _attachmentFilesOf, _attachments (+118 more)
+Cohesion: 0.01
+Nodes (137): _activateQueuedResumes, _active, _activeFutures, _ActiveNode, _alreadyExecuting, _applyLiveResumeInput, _attachmentFilesOf, _attachments (+129 more)
 
-### Community 17 - "Change Harness Inspector Test"
-Cohesion: 0.02
-Nodes (108): _FakeAgentRepository, call, CreateAgentUseCase, new, _repository, call, DeleteAgentUseCase, new (+100 more)
+### Community 17 - "AgentRepository"
+Cohesion: 0.04
+Nodes (52): create, delete, getById, global, _globalOrOverride, LayeredAgentRepository, list, _nameKey (+44 more)
 
-### Community 18 - "Settings Service"
-Cohesion: 0.02
-Nodes (100): AgentDirectoryWatcher, close, _closed, _debounceDuration, _log, _path, _queue, _registry (+92 more)
+### Community 18 - "settings_service_test.dart"
+Cohesion: 0.04
+Nodes (43): applyChanges, _db, DriftSettingsRepository, getAll, currentExecutableValidator, executableValidatorFor, isExecutable, new (+35 more)
 
 ### Community 19 - "Settings Page"
 Cohesion: 0.02
-Nodes (105): _SectionBadge, animation, build, _builders, child, children, _emptyPage, HiveFadeIn (+97 more)
+Nodes (116): _CutText, _DiffLine, _Disclosure, _MetaRow, _PathLine, animation, build, _builders (+108 more)
 
-### Community 20 - "Run Detail Controller Test"
+### Community 20 - "bool get"
 Cohesion: 0.02
-Nodes (99): isRequested, request, _requested, BackendFailureCode, close, connectionRefused, degraded, done (+91 more)
+Nodes (115): exitCode, kill, killSignals, main, pid, stderr, stdin, stdout (+107 more)
 
-### Community 21 - "Fan Out Config Form"
-Cohesion: 0.02
-Nodes (104): agentRepo, _buildHost, _changes, createAgent, deleteAgent, dispose, getAgent, listAgents (+96 more)
+### Community 21 - "fan_out_config_form_test.dart"
+Cohesion: 0.04
+Nodes (50): HiveSelect, _HiveSelectState, HiveTextField, _HiveTextFieldState, createAgent, createWorkflow, deleteAgent, deleteWorkflow (+42 more)
 
 ### Community 22 - "Workspaces Handler Test"
 Cohesion: 0.02
-Nodes (83): handler, _jsonRequest, main, parse, tempDir, globalDir, handler, _json (+75 more)
+Nodes (131): buildApiHandler, _notFound, router, healthHandler, errorResponse, _jsonHeaders, jsonResponse, requestIdContextKey (+123 more)
 
 ### Community 24 - "Windows Process Tree Killer"
 Cohesion: 0.02
 Nodes (95): _PollFd, _WinSize, _ProcessInformation, _StartupInfoExW, _StartupInfoW, _, activeProcesses, activeProcessLimit (+87 more)
 
-### Community 25 - "Full Permissions Wireframe Gallery"
+### Community 25 - "static const String"
 Cohesion: 0.02
-Nodes (94): HiveToast, AppThemePreference, fromStorageName, system, toThemeMode, _hasUserSelection, _loadSavedPreference, setPreference (+86 more)
+Nodes (121): appendOutput, close, deleteRunLogs, outputs, readLogs, truncationMarkerChunk, _file, _fileName (+113 more)
 
-### Community 26 - "Settings Controller Test"
-Cohesion: 0.02
-Nodes (79): _MemorySettings, getExecutionSettings, getSettings, new, _remoteDataSource, SettingsRepositoryImpl, updateExecutionSettings, updateSettings (+71 more)
+### Community 26 - "SettingsRepository"
+Cohesion: 0.05
+Nodes (35): call, GetExecutionSettings, new, _repository, call, GetSettings, new, _repository (+27 more)
 
 ### Community 27 - "Hive Text Area"
 Cohesion: 0.02
-Nodes (90): build, busy, child, color, _decorated, focusNode, HiveCard, HiveCardSurface (+82 more)
+Nodes (118): build, busy, child, color, _decorated, focusNode, HiveCard, new (+110 more)
 
 ### Community 28 - "Hive Button"
-Cohesion: 0.02
-Nodes (87): _accent, autofocus, background, border, _borderSubtle, build, _danger, focusNode (+79 more)
+Cohesion: 0.03
+Nodes (61): _accent, autofocus, background, border, _borderSubtle, build, _danger, focusNode (+53 more)
 
 ### Community 29 - "Codex Node"
-Cohesion: 0.02
-Nodes (86): isValid, pattern, WorkflowNodeIds, AcpTranscript, _chunk, interpret, _runFirst, _runIsThought (+78 more)
+Cohesion: 0.03
+Nodes (65): buildAdditionalDirectories, buildLaunchArguments, configureSession, executable, harnessId, processLauncher, rateLimitPattern, AcpSessionGate (+57 more)
 
 ### Community 30 - "Side Rail Tree Test"
 Cohesion: 0.02
-Nodes (85): changes, WorkspaceTreeChange, answerPause, cancelRun, changes, controller, createContainer, deleteRun (+77 more)
+Nodes (72): HiveStatusDot, _HiveStatusDotState, build, child, createState, _DestinationSpec, dispose, location (+64 more)
 
 ### Community 31 - "Harnesses Page Test"
-Cohesion: 0.03
-Nodes (70): main, HiveBadge, HiveBanner, HiveButton, HiveDiffStat, HiveIconButton, build, dismiss (+62 more)
-
-### Community 32 - "Snapshot Card"
 Cohesion: 0.02
-Nodes (73): build, HiveLogLineRow, isStderr, new, stderrSemanticLabel, text, main, AgentsMigrationBanner (+65 more)
+Nodes (83): HiveBadge, HiveBanner, HiveButton, HiveIconButton, barrierDismissible, build, _confirm, hiveTestApp (+75 more)
 
-### Community 33 - "Run Repository Impl"
-Cohesion: 0.03
-Nodes (71): _FakeRunRepository, _HookedRunRepository, cancelRun, deleteRun, getNodeLogs, getRun, getRunCheckpoints, getRunEvents (+63 more)
+### Community 32 - "runs_page.dart"
+Cohesion: 0.05
+Nodes (33): RunsListState, build, _buildRunsList, _confirmDelete, new, _RunRow, _RunsFilterBar, RunsPage (+25 more)
+
+### Community 33 - "package:agentic_hive_frontend/domain/runs/run_repository.dart"
+Cohesion: 0.06
+Nodes (24): call, CancelRun, new, _repository, call, DeleteRun, new, _repository (+16 more)
 
 ### Community 34 - "Run Service"
 Cohesion: 0.02
-Nodes (82): _activeExecutions, activeRunsOfWorkflow, _applyOverrides, _attachments, cancelChildRun, _canceller, cancelling, _cancelPreparation (+74 more)
+Nodes (87): cancel, _cancels, register, RunPreparationRegistry, unregister, _activeExecutions, activeRunsOfWorkflow, _applyOverrides (+79 more)
 
 ### Community 35 - "Harness Mode Node Test"
-Cohesion: 0.03
-Nodes (71): definitionScope, GlobalMcpScope, header, label, McpScope, McpScopeSource, new, source (+63 more)
+Cohesion: 0.02
+Nodes (98): HarnessAdapterDetector, FanOutNode, acp, adapterDetector, createTranscriptInterpreter, execute, headless, new (+90 more)
 
 ### Community 36 - "Harness Node Test"
-Cohesion: 0.02
-Nodes (78): HiveResultContractSession, PtyInvocation, PtyRunner, ResultContractSession, _FakeSession, _FileSession, _RecordingPtyRunner, _ScriptedResultContractSession (+70 more)
-
-### Community 37 - "Hive Confirm Dialog"
 Cohesion: 0.03
-Nodes (73): HiveButtonSize, HiveButtonVariant, autofocusConfirm, build, cancelLabel, choice, colors, confirmLabel (+65 more)
+Nodes (77): HiveResultContractSession, PtyRunner, ResultContractSession, _FakeSession, _FileSession, _RecordingPtyRunner, _ScriptedResultContractSession, agentPromptResolver (+69 more)
+
+### Community 37 - "package:design_system/src/icons/hive_icons.dart"
+Cohesion: 0.02
+Nodes (87): _accentMuted, background, border, _borderStrong, build, _danger, foreground, HiveBadgeTone (+79 more)
 
 ### Community 38 - "Node Registry Test"
 Cohesion: 0.03
-Nodes (70): HarnessAdapterDetector, AcpHarnessNode, AntigravityNode, ClaudeCodeAcpNode, ClaudeCodeNode, CodexAcpNode, CodexNode, CommandNode (+62 more)
+Nodes (63): AcpHarnessProfile, AcpHarnessNode, AntigravityNode, ClaudeCodeAcpNode, ClaudeCodeNode, CodexAcpNode, CodexNode, GeminiCliNode (+55 more)
 
 ### Community 39 - "Hive Key Value Editor"
-Cohesion: 0.03
-Nodes (77): _add, addButtonLabel, _addFocus, build, createState, didUpdateWidget, dispose, duplicateKeyText (+69 more)
+Cohesion: 0.02
+Nodes (99): build, code, _copy, copyLabel, createState, dispose, emptyLabel, _horizontal (+91 more)
 
 ### Community 40 - "Skill Styled Gallery Test"
 Cohesion: 0.03
-Nodes (76): filePickerDataSourceProvider, FilePickerDataSource, FileSelectorDataSource, new, pickDirectory, pickFile, _dataSource, new (+68 more)
+Nodes (72): filePickerDataSourceProvider, FilePickerDataSource, FileSelectorDataSource, new, pickDirectory, pickFile, answerPause, boundaryKey (+64 more)
 
 ### Community 41 - "App Database"
-Cohesion: 0.03
-Nodes (73): addedCount, allowFeedback, answer, answeredAt, answersJson, attachmentsJson, _attachRunsToWorkspaces, attemptsByEdgeJson (+65 more)
+Cohesion: 0.02
+Nodes (99): addedCount, agentId, allowFeedback, announcedAt, answer, answeredAt, answersJson, attachmentsJson (+91 more)
 
 ### Community 42 - "Antigravity Transcript Test"
 Cohesion: 0.03
-Nodes (61): HiveResultContract, AgentPromptResolver, ResultContract, _FakeResultContract, FileResultContract, ToolAgentResolver, _EmptyAgentPromptResolver, _ScriptedResultContract (+53 more)
+Nodes (69): HiveResultContract, AgentPromptResolver, ResultContract, _FakeResultContract, _IdAgentResolver, _FakeAgentPromptResolver, _FakeResultContract, FileResultContract (+61 more)
 
-### Community 43 - "Drift Pause Repository"
-Cohesion: 0.03
-Nodes (65): cancelPendingForNode, cancelPendingForRun, close, create, created, _createdController, _db, DriftPauseRepository (+57 more)
+### Community 43 - "status_handler.dart"
+Cohesion: 0.12
+Nodes (15): DatabaseHealthCheck, DriftDatabaseHealthCheck, call, _databaseHealthCheck, _dataDir, _noActiveRuns, _startedAt, StatusHandler (+7 more)
 
 ### Community 44 - "Codex Mcp Installer"
-Cohesion: 0.03
-Nodes (62): AntigravityMcpInstaller, configPath, detect, _hiveRowPattern, id, install, _installTimeout, new (+54 more)
+Cohesion: 0.04
+Nodes (48): AntigravityMcpInstaller, configPath, detect, _hiveRowPattern, id, install, _installTimeout, new (+40 more)
 
-### Community 45 - "Workflows Page Scope Test"
-Cohesion: 0.03
-Nodes (63): call, DeleteWorkflow, new, _repository, _connectionState, consumeRememberedLocation, notifier, rememberedLocation (+55 more)
+### Community 45 - "runs_list_nested_test.dart"
+Cohesion: 0.02
+Nodes (113): call, DeleteWorkflow, new, _repository, call, new, _repository, UpdateWorkflow (+105 more)
 
-### Community 46 - "Command Config Form"
-Cohesion: 0.03
-Nodes (69): build, ChipListEditor, _ChipListEditorState, _controller, createState, dispose, hintText, items (+61 more)
+### Community 46 - "command_config_form.dart"
+Cohesion: 0.11
+Nodes (19): _args, build, CommandConfigForm, _CommandConfigFormState, _commandController, createState, didUpdateWidget, dispose (+11 more)
 
-### Community 47 - "Run Graph View"
-Cohesion: 0.03
-Nodes (64): NodeVisualScope, FanOutProgress, build, new, now, onSelectPause, PauseListPane, pauses (+56 more)
+### Community 47 - "run_graph_view.dart"
+Cohesion: 0.08
+Nodes (22): build, createState, dispose, fanOutProgress, isSelected, new, node, nodeStatuses (+14 more)
 
-### Community 48 - "Hive Mcp"
-Cohesion: 0.03
-Nodes (54): args, attemptRaw, client, discovered, env, main, nodeId, _nonEmpty (+46 more)
+### Community 48 - "server.dart"
+Cohesion: 0.10
+Nodes (17): args, backend, complete, completer, config, _devConfigCandidates, main, parser (+9 more)
 
-### Community 49 - "Fan Out Config Structure"
-Cohesion: 0.03
-Nodes (62): getReferences, new, _remoteDataSource, WorkflowReferenceRepositoryImpl, call, GetWorkflowReferences, new, _repository (+54 more)
+### Community 49 - "fan_out_config_structure_test.dart"
+Cohesion: 0.06
+Nodes (33): createAgent, createWorkflow, deleteAgent, deleteWorkflow, duplicateWorkflow, _fanOutNode, getAgent, getReferences (+25 more)
 
-### Community 50 - "Overview Controller Test"
-Cohesion: 0.03
-Nodes (54): controller, _isEmptyOperationalState, new, snapshot, _twoColumnBreakpoint, _ActiveNodeCard, new, node (+46 more)
+### Community 50 - "shell_pages_gallery_test.dart"
+Cohesion: 0.02
+Nodes (122): build, controller, _isEmptyOperationalState, new, _OverviewBody, OverviewPage, snapshot, _twoColumnBreakpoint (+114 more)
 
-### Community 51 - "Run Detail Inspector Gallery"
+### Community 51 - "run_detail_inspector_gallery_test.dart"
 Cohesion: 0.03
-Nodes (63): boundary, bytes, cancelRun, _capture, _captureDir, close, deleteRun, dir (+55 more)
+Nodes (66): build, new, now, onSelectPause, PauseListPane, pauses, selectedPauseId, _shortId (+58 more)
 
-### Community 52 - "Fake Acp Support"
-Cohesion: 0.03
-Nodes (65): CancelSignal, attempt, availableOutputs, cancelSignal, config, fileName, fullPermissions, harness (+57 more)
+### Community 52 - "fake_acp_support.dart"
+Cohesion: 0.06
+Nodes (32): allowed, arguments, attempt, command, _context, _contract, deleteFolder, denied (+24 more)
 
 ### Community 53 - "Hive Icons"
 Cohesion: 0.03
-Nodes (66): add, agents, alert, _asset, branch, build, check, chevronDown (+58 more)
+Nodes (72): add, agents, alert, _asset, branch, build, chat, check (+64 more)
 
-### Community 54 - "Runs List Controller Test"
+### Community 54 - "chat_page_gallery_test.dart"
 Cohesion: 0.03
-Nodes (65): call, LoadLastWorkspaceId, new, _store, call, new, SaveLastWorkspaceId, _store (+57 more)
+Nodes (71): call, LoadLastWorkspaceId, new, _store, call, new, SaveLastWorkspaceId, _store (+63 more)
 
 ### Community 55 - "Fan Out Gallery Test"
 Cohesion: 0.03
 Nodes (68): _baseTime, boundaryKey, cancelRun, _captureDetail, _captureDir, _capturePanel, _captureRunsList, checkpoints (+60 more)
 
 ### Community 56 - "Workflow Handler Scope Test"
-Cohesion: 0.03
-Nodes (61): call, _formatter, _globalWorkflows, name, new, _workspaces, _workspaceWorkflows, FanOutReferenceFinder (+53 more)
+Cohesion: 0.04
+Nodes (54): call, _formatter, _globalWorkflows, name, new, _workspaces, _workspaceWorkflows, FanOutReferenceFinder (+46 more)
 
 ### Community 57 - "Hive Side Rail"
-Cohesion: 0.03
-Nodes (63): badgeCount, build, _buildPanel, _buildSectionEntry, _cancelTimers, child, close, _closePanel (+55 more)
+Cohesion: 0.02
+Nodes (84): badgeCount, build, _buildPanel, _buildSectionEntry, _buildWorkspaceFlyout, _cancelTimers, child, close (+76 more)
 
-### Community 58 - "Runs Remote Data Source"
-Cohesion: 0.03
-Nodes (58): appendOutput, close, deleteRunLogs, outputs, readLogs, truncationMarkerChunk, client, _client (+50 more)
+### Community 58 - "BackendClient"
+Cohesion: 0.02
+Nodes (131): BackendClient, client, UnixSocketBackendClient, _client, _decode, dismiss, getStatus, new (+123 more)
 
-### Community 59 - "Harness Service Test"
-Cohesion: 0.03
-Nodes (54): BundledSkillsLocator, DirectoryBundledSkillLoader, load, LocatedBundledSkillLoader, locator, BundledSkillLoader, load, _FakeBundledSkillLoader (+46 more)
+### Community 59 - "skill_auto_install_integration_test.dart"
+Cohesion: 0.01
+Nodes (173): _appVersion, _bundledSkillLoader, _conflictDetection, _conflictMessage, createDirectory, DefaultSkillInstallerFileOps, _deleteBestEffort, deleteDirectory (+165 more)
 
 ### Community 60 - "Worktree Service"
-Cohesion: 0.03
-Nodes (62): _baseBranch, _branch, complete, discard, ExistingWorktreePreparer, FolderClaim, forTarget, _name (+54 more)
+Cohesion: 0.06
+Nodes (33): _baseBranch, _branch, complete, discard, ExistingWorktreePreparer, FolderClaim, forTarget, _name (+25 more)
 
 ### Community 61 - "Hive Transcript View"
-Cohesion: 0.03
-Nodes (62): _blocks, _BlockScope, body, build, _buildBlock, clear, controller, createState (+54 more)
+Cohesion: 0.02
+Nodes (97): actions, alignEnd, attachments, _blocks, _BlockScope, body, build, _buildBlock (+89 more)
 
-### Community 62 - "Start Run Dialog Test"
-Cohesion: 0.03
-Nodes (49): RunsListState, build, _buildRunsList, _confirmDelete, new, _RunRow, _startNewRun, state (+41 more)
+### Community 62 - "full_permissions_wireframe_gallery_test.dart"
+Cohesion: 0.04
+Nodes (48): addPointer, _app, boundary, _boundaryKey, bytes, _capture, _captureDir, cell (+40 more)
 
 ### Community 63 - "Run Detail Controller"
 Cohesion: 0.03
-Nodes (65): actionFailure, activeNodeId, _appendLogChunk, _appendLogPayload, _applyEventToGraphState, availableAttempts, build, cancelRun (+57 more)
+Nodes (63): actionFailure, activeNodeId, _appendLogChunk, _appendLogPayload, _applyEventToGraphState, availableAttempts, cancelRun, checkpoints (+55 more)
 
-### Community 64 - "Hive Banner"
+### Community 64 - "package:design_system/src/tokens/hive_tokens_context.dart"
 Cohesion: 0.03
-Nodes (55): actions, _bodySmallStyle, _bodyStyle, build, _compactPadding, density, detail, dismissSemanticLabel (+47 more)
+Nodes (61): autofocusConfirm, build, cancelLabel, choice, colors, confirmLabel, confirmVariant, detail (+53 more)
 
-### Community 65 - "Os Executable Locator"
-Cohesion: 0.03
-Nodes (54): currentExecutableLocator, executableLocatorFor, _isRunnableWindowsExtension, locate, _lookupTimeout, new, PosixExecutableLocator, _processRunner (+46 more)
+### Community 65 - "Duration"
+Cohesion: 0.07
+Nodes (26): currentExecutableLocator, executableLocatorFor, _isRunnableWindowsExtension, locate, _lookupTimeout, new, PosixExecutableLocator, _processRunner (+18 more)
 
 ### Community 66 - "Acp Ui Contrast Test"
-Cohesion: 0.04
-Nodes (51): checkRatio, layer, main, over, reportRows, main, requiredKeys, checkRatio (+43 more)
+Cohesion: 0.03
+Nodes (59): checkRatio, layer, main, over, reportRows, checkRatio, layer, main (+51 more)
 
 ### Community 67 - "Node Descriptor"
 Cohesion: 0.03
 Nodes (60): all, antigravity, _antigravityFields, _args, availableOutputs, byTypeId, category, _checklistFields (+52 more)
 
 ### Community 68 - "Hive Toast"
-Cohesion: 0.03
-Nodes (57): _, background, border, _borderSubtle, build, child, _controller, createState (+49 more)
-
-### Community 69 - "Pauses Repository Test"
 Cohesion: 0.04
-Nodes (42): close, _forward, LoggingSetup, _sinks, _subscription, appVersion, appVersionProvider, attachedSession (+34 more)
+Nodes (45): _, background, border, _borderSubtle, build, child, _controller, createState (+37 more)
+
+### Community 69 - "side_rail_tree_controller_test.dart"
+Cohesion: 0.01
+Nodes (130): _FakePauseRepository, InMemoryPauseRepository, attachedSession, attachSession, eventsController, repository, sessionSub, answerPause (+122 more)
 
 ### Community 70 - "Create Workspace"
 Cohesion: 0.04
-Nodes (50): _FakeWorkspaceRepository, _Workspaces, _FakeWorkspaceRepository, _FakeWorkspaceRepository, _FakeWorkspaceRepository, _FakeWorkspaceRepository, _FakeWorkspaceRepository, _GitWorkspaceRepository (+42 more)
+Nodes (40): call, CreateWorkspace, new, _repository, call, GetSnapshotDiff, new, _repository (+32 more)
 
 ### Community 71 - "Antigravity Acp Node Test"
 Cohesion: 0.04
-Nodes (57): _DartDuplexProcess, DartDuplexProcessLauncher, defaultExitConfirmTimeout, exitCode, exitConfirmTimeout, _exited, killTree, new (+49 more)
+Nodes (50): _DartDuplexProcess, DuplexProcess, DuplexProcessLauncher, chosenOptions, exists, exitCode, expectSucceeded, _FailingLauncher (+42 more)
 
-### Community 72 - "Hive Terminal View Test"
-Cohesion: 0.03
-Nodes (52): a, jsonEquals, barrierDismissible, build, _confirm, hiveTestApp, _launcher, main (+44 more)
+### Community 72 - "node_visuals.dart"
+Cohesion: 0.15
+Nodes (12): createNodeVisualRegistry, entries, l10n, registerCanonicalNodeVisuals, registry, resolveNodeCategoryLabel, resolveNodeTypeLabel, resolveNodeVisualLabel (+4 more)
 
 ### Community 73 - "Run Preparing Gallery Test"
-Cohesion: 0.03
-Nodes (58): answerPause, _baseTime, boundaryKey, cancelRun, _captureDir, _captureRunDetail, changes, clockNow (+50 more)
+Cohesion: 0.02
+Nodes (97): HiveDiffStat, main, main, _pump, pumpAndSettle, pumpWidget, answerPause, _baseTime (+89 more)
 
 ### Community 74 - "Pty Session Lifecycle Test"
 Cohesion: 0.04
-Nodes (54): PtyIsolateSpawner, PosixProcessTreeKiller, WindowsProcessTreeKiller, isRunCancelling, killTree, ProcessTreeKiller, ProcessTreeTracker, track (+46 more)
+Nodes (48): currentPtyRunner, ptyRunnerFor, PtyIsolateSpawner, currentProcessTreeKiller, ManagedProcessTreeKiller, processTreeKillerFor, args, _buildRunner (+40 more)
 
 ### Community 76 - "Hive Text Input"
-Cohesion: 0.04
-Nodes (53): autofocus, build, controller, createState, didUpdateWidget, dispose, enabled, errorText (+45 more)
+Cohesion: 0.05
+Nodes (39): autofocus, build, controller, createState, didUpdateWidget, dispose, enabled, errorText (+31 more)
 
-### Community 77 - "App Lifecycle Controller Test"
-Cohesion: 0.03
-Nodes (57): cancel, checkStatus, close, configureTitleBar, connectWebSocket, createContainer, delete, dispose (+49 more)
+### Community 77 - "app_lifecycle_controller_test.dart"
+Cohesion: 0.02
+Nodes (110): BackendLauncher, backendLauncherProvider, trayServiceProvider, TrayService, repository, cancel, checkStatus, close (+102 more)
 
 ### Community 78 - "Pty Session Runner"
 Cohesion: 0.04
-Nodes (55): _PosixPtyChild, PosixPtyRunner, _active, add, attachWriter, canWriteInput, close, closeHandles (+47 more)
+Nodes (54): PosixPtyRunner, _active, add, attachWriter, _CallbackStringSink, canWriteInput, close, closeHandles (+46 more)
 
 ### Community 79 - "Workflow Editor Live Reload"
-Cohesion: 0.04
-Nodes (53): _StreamWorkflowChangesSource, call, new, _source, WatchWorkflowChanges, WorkflowChangesSource, _at, _change (+45 more)
+Cohesion: 0.06
+Nodes (32): _StreamWorkflowChangesSource, call, new, _source, WatchWorkflowChanges, WorkflowChangesSource, _at, _change (+24 more)
 
 ### Community 80 - "Hive Result Contract"
 Cohesion: 0.04
-Nodes (52): askHuman, _coordinator, _humanPauseGateway, new, _parseQuestions, _parseStringList, reportResult, ResultContractHandler (+44 more)
+Nodes (50): arguments, attempt, command, coordinator, dataDir, dispose, _disposed, env (+42 more)
 
 ### Community 81 - "Side Rail Tree Controller"
 Cohesion: 0.04
-Nodes (54): activeRuns, build, _buildFallbackWorktreeNode, _buildWorktreeNode, clock, copyWith, currentWorkspaceId, _debounceTimer (+46 more)
+Nodes (53): activeRuns, build, _buildFallbackWorktreeNode, _buildWorktreeNode, clock, copyWith, currentWorkspaceId, _debounceTimer (+45 more)
 
-### Community 82 - "Delete Workflow Tool"
-Cohesion: 0.04
-Nodes (52): McpScopeResolver, arguments, call, cwd, McpTool, McpToolInput, name, new (+44 more)
+### Community 82 - "workflow_write_tools_test.dart"
+Cohesion: 0.06
+Nodes (37): McpScopeResolver, arguments, call, cwd, McpTool, McpToolInput, name, new (+29 more)
 
 ### Community 83 - "Run Detail Page"
 Cohesion: 0.04
-Nodes (51): actions, attachments, _buildAttachmentChip, _buildFallbackSummary, _buildTranscriptTab, checkpoints, _collapseCharThreshold, _collapseLineThreshold (+43 more)
+Nodes (52): actions, attachments, _buildAttachmentChip, _buildFallbackSummary, _buildTranscriptTab, _buildWorktreeSummary, checkpoints, _collapseCharThreshold (+44 more)
 
 ### Community 84 - "Edit Workflow Tool"
-Cohesion: 0.05
-Nodes (43): getById, new, _service, WorkflowDeletionHandler, draftLine, events, formatter, name (+35 more)
+Cohesion: 0.04
+Nodes (56): getById, new, _service, WorkflowDeletionHandler, byName, _index, names, _tools (+48 more)
 
 ### Community 85 - "Node Ports"
 Cohesion: 0.04
 Nodes (53): allowedTools, allowFeedback, arguments, artifacts, attempt, cols, command, decision (+45 more)
 
-### Community 86 - "Rotating File Log Sink"
-Cohesion: 0.04
-Nodes (41): failureResponse, HttpFailureMapping, jsonResponse, _log, mapFailureToHttp, mapped, requestId, errorResponse (+33 more)
+### Community 86 - "settings_service.dart"
+Cohesion: 0.01
+Nodes (173): AgentDirectoryWatcher, _agentsDir, close, _closed, _debounceDuration, _flush, _folder, _log (+165 more)
 
 ### Community 87 - "Hive App Test"
 Cohesion: 0.04
 Nodes (51): checkStatus, close, configureDesktopWindow, configureTitleBar, connectWebSocket, delete, desktopSize, dispose (+43 more)
 
-### Community 88 - "Workflow Repository Impl"
-Cohesion: 0.04
-Nodes (47): decodeWorkflowDeletionEvent, decodeWorkflowDeletionProgress, deleted, failed, attachSession, workflowDeletionEventsSourceProvider, finished, new (+39 more)
+### Community 88 - "workflow_repository_impl.dart"
+Cohesion: 0.11
+Nodes (17): createWorkflow, defaultPollInterval, deleteWorkflow, _deletionEvents, duplicateWorkflow, _endedFor, _endedForVanishedOperation, _follow (+9 more)
 
 ### Community 89 - "Fan Out Config Gallery"
 Cohesion: 0.04
@@ -907,16 +1119,16 @@ Cohesion: 0.04
 Nodes (49): _, cancelAttempted, _cancellingRuns, _collectTreePids, confirmationTimeout, errno, _errnoLocation, _ErrnoPtrDart (+41 more)
 
 ### Community 91 - "List Building Blocks Tool"
-Cohesion: 0.04
-Nodes (39): AgentService, BuildingBlocksTextFormatter, _agents, _formatter, name, new, runInScope, _agent (+31 more)
+Cohesion: 0.05
+Nodes (37): call, calls, deletions, edit, fixture, global, main, seed (+29 more)
 
 ### Community 92 - "Run Service Force Delete"
-Cohesion: 0.04
-Nodes (44): GraphEngine, cancel, RunCanceller, InMemoryRunRepository, calls, cancel, canceller, deletedRunIds (+36 more)
+Cohesion: 0.03
+Nodes (62): GraphEngine, ChildRunPort, RunCanceller, RunService, InMemoryRunRepository, _FakeChildRunPort, _FakeChildRunPort, calls (+54 more)
 
 ### Community 93 - "Hive Terminal View"
 Cohesion: 0.04
-Nodes (45): _accentMutedRole, acceptsInput, add, appendBytes, appendText, _attach, autofocus, build (+37 more)
+Nodes (43): _accentMutedRole, acceptsInput, add, appendBytes, appendText, _attach, autofocus, build (+35 more)
 
 ### Community 94 - "Run Attachments Gallery Test"
 Cohesion: 0.04
@@ -924,23 +1136,23 @@ Nodes (50): _baseTime, boundaryKey, cancelRun, _captureDetail, _captureDialog, _
 
 ### Community 95 - "Start Run Dialog"
 Cohesion: 0.04
-Nodes (50): _addCandidates, _appliedInitialWorktree, _attachmentErrors, _attachments, _branchController, build, _buildTarget, _capabilities (+42 more)
+Nodes (52): _addCandidates, _appliedInitialWorktree, _attachmentErrors, _attachments, _branchController, build, _buildTarget, _capabilities (+44 more)
 
 ### Community 96 - "Ws Harness"
 Cohesion: 0.04
-Nodes (50): _DiscardConsumer, _NullConsumer, _, addStream, _arrival, backend, _clients, close (+42 more)
+Nodes (47): _, addStream, _arrival, backend, _clients, close, closeClients, closeCode (+39 more)
 
-### Community 97 - "Backend Connection Test"
-Cohesion: 0.04
-Nodes (48): attempt, BackendConnected, BackendConnecting, BackendConnectionState, BackendDisconnected, ConnectionFailureReason, copyWith, detail (+40 more)
+### Community 97 - "backend_connection_state.dart"
+Cohesion: 0.09
+Nodes (23): attempt, BackendConnected, BackendConnecting, BackendConnectionState, BackendDisconnected, ConnectionFailureReason, copyWith, detail (+15 more)
 
 ### Community 98 - "Agents Migration Repository Test"
-Cohesion: 0.04
-Nodes (39): attachSession, controller, lastEffectiveAgentsDir, sessionSub, AgentsMigrationRemoteDataSource, AgentsMigrationRepositoryImpl, dismiss, getStatus (+31 more)
+Cohesion: 0.05
+Nodes (35): AgentsMigrationRemoteDataSource, AgentsMigrationRepositoryImpl, dismiss, getStatus, new, _remoteDataSource, AgentsMigrationRepository, dismiss (+27 more)
 
-### Community 99 - "Layered Agent Repository"
-Cohesion: 0.04
-Nodes (41): create, delete, getById, global, _globalOrOverride, LayeredAgentRepository, list, _nameKey (+33 more)
+### Community 99 - "_"
+Cohesion: 0.02
+Nodes (100): _, AcpAvailableCommand, AcpBlobResourceBlock, AcpConfigOption, AcpConfigValue, AcpContentBlock, AcpImageBlock, AcpPermissionOption (+92 more)
 
 ### Community 100 - "Hive Colors"
 Cohesion: 0.04
@@ -948,35 +1160,35 @@ Nodes (47): accent, accentMuted, background, backgroundRole, borderStrong, borde
 
 ### Community 101 - "Harness Node"
 Cohesion: 0.04
-Nodes (44): new, _repository, RepositoryAgentPromptResolver, resolveAgent, resolvePrompt, accessDirectories, agentPromptResolver, analyzeCliOutput (+36 more)
+Nodes (47): _cache, DefaultModelCatalogService, _inFlight, _log, ModelCatalogService, _probe, read, _registry (+39 more)
 
 ### Community 102 - "Runs Handler Test"
-Cohesion: 0.04
-Nodes (41): deleted, failed, progress, WorkflowDeletionRegistry, append, checkpointCounts, checkpointsRepo, countByStatusFinishedSince (+33 more)
-
-### Community 103 - "Create Workflow"
 Cohesion: 0.05
-Nodes (41): _SingleWorkflowRepository, _FakeWorkflowRepository, call, CreateWorkflow, new, _repository, call, DuplicateWorkflow (+33 more)
+Nodes (39): append, _db, DriftCheckpointRepository, _fromRow, getLatestForRun, listForRun, CheckpointRepository, append (+31 more)
+
+### Community 103 - "package:agentic_hive_shared/agentic_hive_shared.dart"
+Cohesion: 0.02
+Nodes (61): effective, entriesOf, FallbackConfig, getSnapshot, OverviewRepository, formatHumanAnswer, append, getLatestForRun (+53 more)
 
 ### Community 104 - "Skill Auto Install Service"
 Cohesion: 0.04
-Nodes (47): applyExecutableOverrides, applyPersistedSettings, autoInstallSkills, buildService, _cache, cachedInfo, _controller, detect (+39 more)
+Nodes (48): applyExecutableOverrides, applyPersistedSettings, autoInstallSkills, buildService, _cache, cachedInfo, _controller, detect (+40 more)
 
 ### Community 105 - "Hive Select"
-Cohesion: 0.04
-Nodes (43): autofocus, build, createState, didUpdateWidget, dispose, errorText, focusNode, helperText (+35 more)
+Cohesion: 0.05
+Nodes (41): autofocus, build, createState, didUpdateWidget, dispose, errorText, focusNode, helperText (+33 more)
 
 ### Community 106 - "Terminal Harness Node Test"
 Cohesion: 0.04
-Nodes (43): currentPtyRunner, ptyRunnerFor, arguments, attempt, command, coordinator, defaultShell, dispose (+35 more)
+Nodes (53): currentDefaultShellProvider, defaultShellProviderFor, new, PosixShellProvider, WindowsShellProvider, DefaultShellProvider, PtyInvocation, _FixedShell (+45 more)
 
 ### Community 107 - "Fan Out Node"
 Cohesion: 0.04
 Nodes (43): _awaitFinal, _ChildPlan, childRuns, _collect, _entry, error, execute, _finalStatuses (+35 more)
 
 ### Community 108 - "Run Detail Fan Out"
-Cohesion: 0.04
-Nodes (43): _checkpoint, main, _node, nodes, _now, useCase, _withSummary, _baseTime (+35 more)
+Cohesion: 0.06
+Nodes (32): _baseTime, cancelRun, checkpoints, _childRun, childRuns, childSummaries, _childSummary, close (+24 more)
 
 ### Community 109 - "Fan Out Structure Test"
 Cohesion: 0.04
@@ -987,20 +1199,20 @@ Cohesion: 0.04
 Nodes (42): capabilities, capabilityPaths, createWorkspace, createWorkspaceResult, diffCalls, diffResult, getCapabilities, getSnapshotDiff (+34 more)
 
 ### Community 111 - "App Router Test"
-Cohesion: 0.04
-Nodes (39): _active, cancel, checkStatus, close, configureTitleBar, connectWebSocket, delete, dispose (+31 more)
+Cohesion: 0.03
+Nodes (63): AgentsRoute, AppShellRoute, build, builder, buildPage, ChatRoute, ConnectingRoute, HarnessesRoute (+55 more)
 
 ### Community 112 - "Display Use Cases"
-Cohesion: 0.04
-Nodes (47): agentAvatarComponent, badgeComponent, build, _checkpointPayload, codeBlockComponent, connectionIndicatorComponent, _controller, _ControllerHost (+39 more)
+Cohesion: 0.03
+Nodes (63): HiveLogStreamController, HiveRailSectionController, HiveTranscriptController, _BackendConnectionRefreshNotifier, add, _buffer, maxLines, OutputTail (+55 more)
 
-### Community 113 - "Node Configs"
-Cohesion: 0.05
-Nodes (29): factory, fromJson, McpToolCallRequest, McpToolCallResponse, _, ChecklistRule, ChecklistRuleKind, ChecklistValidatorNodeConfig (+21 more)
+### Community 113 - "@freezed"
+Cohesion: 0.04
+Nodes (46): AnswerChatPermissionRequest, AnswerChatQuestionRequest, ChatDetail, ChatListResponse, ChatPreset, CreateChatRequest, factory, fromJson (+38 more)
 
 ### Community 114 - "Skill Auto Install Service"
-Cohesion: 0.04
-Nodes (42): isMarked, _keyFor, mark, markKeyPrefix, _metadata, MetadataSkillAutoInstallMarkStore, isMarked, mark (+34 more)
+Cohesion: 0.03
+Nodes (52): isMarked, _keyFor, mark, markKeyPrefix, _metadata, MetadataSkillAutoInstallMarkStore, _db, DriftMetadataRepository (+44 more)
 
 ### Community 115 - "Lifecycle Ui Test"
 Cohesion: 0.04
@@ -1008,51 +1220,51 @@ Nodes (46): cancel, checkStatus, close, configureDesktopWindow, configureTitleBa
 
 ### Community 116 - "Theme Preference Controller"
 Cohesion: 0.04
-Nodes (44): BackendConnection, backendConnectionProvider, AppLifecycleController, appLifecycleControllerProvider, runDetailSplitterPreferenceControllerProvider, RunDetailSplitterPreferenceController, sideRailPinControllerProvider, SideRailPinController (+36 more)
+Nodes (50): BackendConnection, backendConnectionProvider, AppLifecycleController, appLifecycleControllerProvider, runDetailSplitterPreferenceControllerProvider, RunDetailSplitterPreferenceController, ChatsSectionExpandedController, chatsSectionExpandedControllerProvider (+42 more)
 
-### Community 117 - "File Workspace Workflow Repository"
-Cohesion: 0.04
-Nodes (39): agentsDir, create, delete, ensureDirectory, getById, list, _path, _safeFileFor (+31 more)
+### Community 117 - "chat_page_test.dart"
+Cohesion: 0.03
+Nodes (73): _client, ModelCatalogRepositoryImpl, new, _parse, _probeTimeout, _probeTimeoutSeconds, read, call (+65 more)
 
-### Community 118 - "Workflow Write Tools Test"
-Cohesion: 0.05
-Nodes (38): DuplicateWorkflowTool, events, formatter, name, new, runInScope, _success, workflows (+30 more)
+### Community 118 - "fan_out_worktree_cleanup_test.dart"
+Cohesion: 0.03
+Nodes (71): _activeStatuses, activeTargetFolders, new, RunRepositoryActiveRunLookup, _runs, ActiveRunLookup, _NoActiveRuns, _NoActiveRuns (+63 more)
 
 ### Community 119 - "Workflow Service References Test"
-Cohesion: 0.05
-Nodes (44): WorkflowRunsDeleter, activeRuns, activeRunsOfWorkflow, create, createWorkflow, delete, deleter, deleteRunsOfWorkflow (+36 more)
+Cohesion: 0.08
+Nodes (26): WorkflowRunsDeleter, _GatedRunsDeleter, _RecordingRunsDeleter, GatedRunsDeleter, _GatedRunsDeleter, activeRuns, activeRunsOfWorkflow, counter (+18 more)
 
 ### Community 120 - "Workflow Repository Delete Test"
-Cohesion: 0.06
-Nodes (44): WorkflowRepositoryImpl, deletedRuns, failure, new, operationId, orphanedRuns, phase, runsDeleted (+36 more)
+Cohesion: 0.07
+Nodes (27): collect, deleteCalls, deleteResult, _deleteTimeout, _deleteTimeoutSeconds, deleteWorkflow, finished, finishedController (+19 more)
 
-### Community 121 - "Run Dtos"
-Cohesion: 0.05
-Nodes (25): ActiveRunSummary, factory, fromJson, factory, fromJson, OverviewSnapshot, factory, fromJson (+17 more)
+### Community 121 - "Run"
+Cohesion: 0.09
+Nodes (16): ActiveRunSummary, factory, fromJson, factory, fromJson, Run, factory, fromJson (+8 more)
 
 ### Community 122 - "Other Nodes Test"
 Cohesion: 0.05
-Nodes (41): HumanApprovalPort, HumanApprovalRequest, CountingApprovalPort, main, _FakeHumanApprovalPort, arguments, attempt, command (+33 more)
+Nodes (41): HumanApprovalPort, HumanApprovalRequest, PausingHumanApprovalPort, CountingApprovalPort, _FakeHumanApprovalPort, arguments, attempt, command (+33 more)
 
 ### Community 123 - "Agent List Pane"
-Cohesion: 0.05
-Nodes (40): build, cell, fill, _hexagon, HiveHexMark, new, paint, semanticLabel (+32 more)
+Cohesion: 0.06
+Nodes (30): build, cell, fill, _hexagon, HiveHexMark, new, paint, semanticLabel (+22 more)
 
-### Community 124 - "Hive Feedback Tone"
+### Community 124 - "hive_banner.dart"
 Cohesion: 0.04
-Nodes (39): HiveConfirmTone, build, _display, HiveMetricTile, HiveMetricTileSize, label, new, _number (+31 more)
+Nodes (45): actions, _bodySmallStyle, _bodyStyle, build, _compactPadding, density, detail, dismissSemanticLabel (+37 more)
 
 ### Community 125 - "Fake Ports"
 Cohesion: 0.05
 Nodes (42): active, attachmentsDir, _behaviors, captured, captureFailure, captureSnapshot, confirmation, confirmed (+34 more)
 
-### Community 126 - "Agent Prompt Resolver Integration"
-Cohesion: 0.05
-Nodes (40): NodeProcessRunner, ProcessInvocation, arguments, attempt, _CapturingProcessRunner, command, dispose, env (+32 more)
+### Community 126 - "package:agentic_hive_backend/src/domain/nodes/node_ports.dart"
+Cohesion: 0.04
+Nodes (46): new, _repository, RepositoryAgentPromptResolver, resolveAgent, resolvePrompt, answer, ApprovalDecisionInput, decision (+38 more)
 
 ### Community 127 - "Overview Controller"
-Cohesion: 0.05
-Nodes (40): approvePause, build, _clock, overviewControllerProvider, _defaultNow, defaultResyncDebounce, defaultTickInterval, dismissPauseError (+32 more)
+Cohesion: 0.03
+Nodes (62): approvePause, build, _clock, overviewControllerProvider, _defaultNow, defaultResyncDebounce, defaultTickInterval, dismissPauseError (+54 more)
 
 ### Community 128 - "Workflow Editor Controller"
 Cohesion: 0.05
@@ -1060,43 +1272,43 @@ Nodes (43): addEdge, addNode, _applyDraft, build, changeNodeType, clearSelection
 
 ### Community 129 - "Mcp Delete Tool Handler"
 Cohesion: 0.06
-Nodes (31): call, McpToolsHandler, new, _registry, byName, _index, McpToolRegistry, names (+23 more)
+Nodes (31): workflowChanged, WorkflowEvents, workflowSummaryOf, WsWorkflowEvents, deleter, _Events, handler, main (+23 more)
 
 ### Community 130 - "Graph Engine Harness Outputs"
-Cohesion: 0.05
-Nodes (41): currentDefaultShellProvider, defaultShellProviderFor, new, PosixShellProvider, WindowsShellProvider, DefaultShellProvider, _FixedShell, arguments (+33 more)
+Cohesion: 0.06
+Nodes (30): arguments, attempt, command, defaultShell, dispose, env, _extractPromptInputsJson, instructions (+22 more)
 
 ### Community 131 - "Pty Session"
-Cohesion: 0.05
-Nodes (40): append, appendOutput, _buffer, capacityBytes, coalesceTimer, coalesceWindow, defaultCapacityBytes, defaultCoalesceWindow (+32 more)
+Cohesion: 0.04
+Nodes (46): _PosixPtyChild, PtyChildSession, _WindowsPtyChild, append, appendOutput, _buffer, capacityBytes, coalesceTimer (+38 more)
 
 ### Community 132 - "Win32 Window"
-Cohesion: 0.09
-Nodes (10): EnableFullDpiSupportIfAvailable(), Scale(), Win32Window, child_content_, quit_on_close_, Win32Window::Win32Window(), window_handle_, WindowClassRegistrar (+2 more)
+Cohesion: 0.08
+Nodes (13): EnableFullDpiSupportIfAvailable(), Point, x, y, Scale(), Win32Window, child_content_, quit_on_close_ (+5 more)
 
 ### Community 133 - "Window Lifecycle Service"
-Cohesion: 0.05
-Nodes (40): activateAppOnShow, _activeWindow, _appListenerId, applyTitleBarStyle, configureTitleBar, currentWindowLifecycleService, windowLifecycleServiceProvider, dispose (+32 more)
+Cohesion: 0.06
+Nodes (33): activateAppOnShow, _activeWindow, _appListenerId, applyTitleBarStyle, configureTitleBar, currentWindowLifecycleService, dispose, _disposed (+25 more)
 
 ### Community 134 - "Agents Controller"
-Cohesion: 0.05
-Nodes (42): addAllowedTool, addDeniedTool, addRequiredSkill, addRequiredTool, addTag, _applySaveResult, build, _changesSub (+34 more)
+Cohesion: 0.04
+Nodes (52): addAllowedTool, addDeniedTool, addRequiredSkill, addRequiredTool, addTag, AgentsController, _applySaveResult, build (+44 more)
 
 ### Community 135 - "Workflow Editor Page"
-Cohesion: 0.05
-Nodes (38): _NudgeIntent, _PasteIntent, _animateToCanvasPoint, _bindEditorSubscription, _buildCanvas, _buildToolbar, _canvasViewportKey, _confirmReload (+30 more)
+Cohesion: 0.04
+Nodes (51): _NudgeIntent, _PasteIntent, _animateToCanvasPoint, _bindEditorSubscription, _buildCanvas, _buildToolbar, _canvasViewportKey, _confirmReload (+43 more)
 
-### Community 136 - "Directory Harness Skill Installer"
-Cohesion: 0.05
-Nodes (40): _appVersion, _bundledSkillLoader, _conflictDetection, _conflictMessage, createDirectory, _deleteBestEffort, deleteDirectory, detect (+32 more)
+### Community 136 - "bundled_skill.dart"
+Cohesion: 0.11
+Nodes (15): agenticHiveSkillName, builder, BundledSkill, computeSkillContentHash, contentHash, convert, files, keys (+7 more)
 
-### Community 137 - "Workspace Agent Watchers Test"
-Cohesion: 0.05
-Nodes (36): _FakeWebSocketSink, add, addError, addStream, close, _controller, deadline, done (+28 more)
+### Community 137 - "workspace_agent_watchers_test.dart"
+Cohesion: 0.10
+Nodes (18): add, addError, addStream, close, _controller, deadline, done, events (+10 more)
 
 ### Community 138 - "Settings Use Cases Test"
-Cohesion: 0.05
-Nodes (30): FilePickerRepositoryImpl, FilePickerRepository, pickDirectory, pickFile, call, new, PickDirectory, _repository (+22 more)
+Cohesion: 0.04
+Nodes (37): filePickerRepositoryProvider, _dataSource, filePickerRepository, FilePickerRepositoryImpl, new, pickDirectory, pickFile, FilePickerRepository (+29 more)
 
 ### Community 139 - "Agent Detail Pane"
 Cohesion: 0.05
@@ -1104,55 +1316,55 @@ Nodes (40): AgentDetailPane, _AgentDetailPaneState, build, _buildActionBar, _bui
 
 ### Community 140 - "Run Fallback Gallery Test"
 Cohesion: 0.05
-Nodes (38): boundary, bytes, _capture, _captureDir, cells, detected, fonts, _info (+30 more)
+Nodes (40): boundary, bytes, cancelRun, _capture, _captureDir, deleteRun, dir, events (+32 more)
 
 ### Community 141 - "Win32 Window"
 Cohesion: 0.09
 Nodes (10): EnableFullDpiSupportIfAvailable(), Scale(), Win32Window, child_content_, quit_on_close_, Win32Window::Win32Window(), window_handle_, WindowClassRegistrar (+2 more)
 
 ### Community 142 - "Workflow Service"
-Cohesion: 0.05
-Nodes (38): createWorkflow, _deleteDefinition, deleteWorkflow, _deletingFailure, _deletionEvents, _deletions, duplicateWorkflow, _exists (+30 more)
+Cohesion: 0.03
+Nodes (56): deleted, failed, progress, WorkflowDeletionEvents, WorkflowDeletionRegistry, createWorkflow, _deleteDefinition, deleteWorkflow (+48 more)
 
-### Community 143 - "Harness Broadcast Test"
-Cohesion: 0.05
-Nodes (33): WsGateway, clients, connect, dir, httpServer, logs, main, registry (+25 more)
+### Community 143 - "usage_updated_broadcast_test.dart"
+Cohesion: 0.01
+Nodes (137): PtySessionKey, PtySessionRegistry, requestIdMiddleware, BackendServer, _connections, _handler, isRunning, _log (+129 more)
 
-### Community 144 - "Feedback Use Cases"
-Cohesion: 0.05
-Nodes (24): HiveConfirmChoice, HiveToastTone, build, hiveAppBuilder, HiveWidgetbook, main, new, bannerComponent (+16 more)
+### Community 144 - "feedback_use_cases.dart"
+Cohesion: 0.11
+Nodes (17): HiveConfirmChoice, HiveToastTone, bannerComponent, build, confirmDialogComponent, createState, _DialogLauncher, _last (+9 more)
 
 ### Community 145 - "Hive Markdown View"
 Cohesion: 0.05
-Nodes (37): _block, _blocks, _blockTags, _body, build, cardRadius, checked, _codeBlock (+29 more)
+Nodes (38): _block, _blocks, _blockTags, _body, build, cardRadius, checked, _codeBlock (+30 more)
 
 ### Community 146 - "Workflow Inspector Panel"
-Cohesion: 0.05
-Nodes (40): build, _buildEdgeInspector, _buildNodeInspector, _buildValidationSection, _buildWorkflowInspector, _changeHarness, configFormRegistry, createState (+32 more)
+Cohesion: 0.04
+Nodes (50): NodeVisualScope, build, _message, new, notice, onDismiss, onReload, onRetry (+42 more)
 
 ### Community 147 - "Run Transcript Service Test"
 Cohesion: 0.05
 Nodes (36): FileRunLogStore, RunLogStore, main, store, tempDir, _RecordingLogStore, _RecordingLogStore, _RecordingLogStore (+28 more)
 
 ### Community 148 - "Harness Service"
-Cohesion: 0.05
-Nodes (38): _adapterDetectors, applyExecutableOverrides, _cache, cachedInfo, DefaultHarnessService, _detectionController, detections, _detectors (+30 more)
+Cohesion: 0.06
+Nodes (35): _adapterDetectors, applyExecutableOverrides, _cache, cachedInfo, _detectionController, detections, _detectors, dispose (+27 more)
 
 ### Community 149 - "Workflow Service Fan Out"
 Cohesion: 0.05
-Nodes (34): create, delete, _FakeWorkflowRepository, getById, globalRepo, listAll, main, now (+26 more)
+Nodes (38): createdAt, main, makeWorkflow, updatedAt, create, delete, _FakeWorkflowRepository, getById (+30 more)
 
-### Community 150 - "Skill Notice State"
-Cohesion: 0.05
-Nodes (29): factory, fromJson, ServerInfo, _, factory, isPartial, SkillNoticeFailure, SkillNoticeState (+21 more)
+### Community 150 - "package:freezed_annotation/freezed_annotation.dart"
+Cohesion: 0.04
+Nodes (37): factory, HarnessesState, _, factory, isPartial, SkillNoticeFailure, SkillNoticeState, SkillNoticeStep (+29 more)
 
 ### Community 151 - "Backend Launcher"
-Cohesion: 0.06
-Nodes (39): arguments, backendBinEnvVar, backendEntrypointEnvVar, BackendLauncher, backendLauncherFor, BackendLaunchTarget, _backendPackageDir, bundledServerBinaryName (+31 more)
+Cohesion: 0.07
+Nodes (32): arguments, backendBinEnvVar, backendEntrypointEnvVar, backendLauncherFor, BackendLaunchTarget, _backendPackageDir, bundledServerBinaryName, context (+24 more)
 
 ### Community 152 - "Tray Service"
-Cohesion: 0.06
-Nodes (36): _currentItems, _currentMenu, currentTrayService, trayServiceProvider, dispose, _disposed, _disposeMenuResources, environment (+28 more)
+Cohesion: 0.07
+Nodes (29): _currentItems, _currentMenu, currentTrayService, dispose, _disposed, _disposeMenuResources, environment, hasDisplay (+21 more)
 
 ### Community 153 - "Pty Repository Impl"
 Cohesion: 0.06
@@ -1162,53 +1374,53 @@ Nodes (33): _generateId, _nextId, resize, _sendEnvelope, sendInput, subscribe, u
 Cohesion: 0.05
 Nodes (36): _activate, alphaBlend, autofocus, build, builder, busy, child, color (+28 more)
 
-### Community 155 - "Resume Input"
-Cohesion: 0.06
-Nodes (31): _collectStream, DartProcessRunner, defaultDrainTimeout, defaultMaxOutputLength, drainTimeout, maxOutputLength, new, platform (+23 more)
+### Community 155 - "dart_process_runner.dart"
+Cohesion: 0.08
+Nodes (25): _collectStream, DartProcessRunner, defaultDrainTimeout, defaultMaxOutputLength, drainTimeout, maxOutputLength, new, platform (+17 more)
 
 ### Community 156 - "Acp Harness Node"
-Cohesion: 0.05
-Nodes (37): _applyModelAndEffort, _askHuman, _askHumanNote, authPattern, _authRequiredCode, buildAdditionalDirectories, buildLaunchArguments, bypassModeIds (+29 more)
+Cohesion: 0.04
+Nodes (45): acpAskHumanNote, _applyModelAndEffort, _askHuman, _askHumanNote, authPattern, _authRequiredCode, buildAdditionalDirectories, buildLaunchArguments (+37 more)
 
 ### Community 157 - "Ws Gateway"
-Cohesion: 0.05
-Nodes (37): _broadcastHarnessStatus, _broadcastPauseCreated, _broadcastPauseResolved, _broadcastPtyOutput, _broadcastRunEvent, _broadcastRunOutput, _broadcastSettingsUpdated, _broadcastSkillAutoInstalled (+29 more)
+Cohesion: 0.04
+Nodes (45): _broadcastChatEvent, _broadcastHarnessStatus, _broadcastPauseCreated, _broadcastPauseResolved, _broadcastPtyOutput, _broadcastRunEvent, _broadcastRunOutput, _broadcastSettingsUpdated (+37 more)
 
-### Community 158 - "Run Detail Page Test"
-Cohesion: 0.05
-Nodes (38): HiveStatusDot, _HiveStatusDotState, FakeRunRepository, _LiveFakeRunRepository, attachments, _buildRouterHost, cancelCalls, cancelRun (+30 more)
+### Community 158 - "run_detail_page_test.dart"
+Cohesion: 0.03
+Nodes (76): FakeRunRepository, _LiveFakeRunRepository, addShellWireframeTests, attachments, _buildRouterHost, cancelCalls, cancelRun, close (+68 more)
 
-### Community 159 - "Harness Skill Installers Test"
-Cohesion: 0.06
-Nodes (31): AntigravitySkillInstaller, ClaudeCodeSkillInstaller, harnessIds, new, skillsRootSegments, DefaultSkillInstallerFileOps, DirectoryHarnessSkillInstaller, SkillInstallerFileOps (+23 more)
+### Community 159 - "List"
+Cohesion: 0.07
+Nodes (25): AntigravitySkillInstaller, harnessIds, new, skillsRootSegments, ClaudeCodeSkillInstaller, harnessIds, new, skillsRootSegments (+17 more)
 
-### Community 160 - "Run Recovery Service"
-Cohesion: 0.05
-Nodes (34): append, _db, DriftCheckpointRepository, _fromRow, getLatestForRun, listForRun, append, CheckpointRepository (+26 more)
+### Community 160 - "run_recovery_service.dart"
+Cohesion: 0.04
+Nodes (43): attachmentsDir, deleteRun, _fileName, filePath, FileRunAttachmentStore, listRunIds, _path, _runsDir (+35 more)
 
 ### Community 161 - "Execution Settings Service"
-Cohesion: 0.06
-Nodes (33): _file, fileName, FileWorkspaceSettingsStore, folderName, _path, read, write, builtInIsolationMode (+25 more)
+Cohesion: 0.09
+Nodes (20): builtInIsolationMode, _decodeGlobal, defaultShellKey, effectiveFor, fullPermissionsKey, getForWorkspace, getGlobal, ignorePatternsKey (+12 more)
 
 ### Community 162 - "Shadow Snapshot Service"
-Cohesion: 0.05
-Nodes (36): _buildExclusions, _captureLocked, _CaptureOptions, captureSnapshot, _clearStaleIndexLock, _commit, configureRunExclusions, defaultMaxFileSizeBytes (+28 more)
+Cohesion: 0.04
+Nodes (45): _buildExclusions, _captureLocked, _CaptureOptions, captureSnapshot, _clearStaleIndexLock, _commit, configureRunExclusions, defaultMaxFileSizeBytes (+37 more)
 
 ### Community 163 - "Mainflutterwindow"
 Cohesion: 0.07
-Nodes (14): Cocoa, file_selector_macos, FlutterMacOS, Foundation, RegisterGeneratedPlugins(), AppDelegate, MainFlutterWindow, RunnerTests (+6 more)
+Nodes (16): Cocoa, file_selector_macos, flutter_local_notifications, flutter_soloud, FlutterMacOS, Foundation, RegisterGeneratedPlugins(), AppDelegate (+8 more)
 
-### Community 164 - "Workflow Dtos"
-Cohesion: 0.06
-Nodes (24): _, factory, fromJson, isEmpty, NodeOverride, NodeOverrideValidation, validate, FanOutValidation (+16 more)
+### Community 164 - "_"
+Cohesion: 0.12
+Nodes (11): _, factory, fromJson, isEmpty, NodeOverride, NodeOverrideValidation, validate, FanOutValidation (+3 more)
 
-### Community 165 - "Socket Backend Web Socket"
-Cohesion: 0.06
-Nodes (37): BackendWebSocketSession, _, close, connect, done, _doneCompleter, _handleDone, _handlePostHandshakeFrame (+29 more)
+### Community 165 - "dart:async"
+Cohesion: 0.02
+Nodes (74): _busy, _release, _waiting, callTool, main, callTool, main, _ (+66 more)
 
 ### Community 166 - "Workspace Settings Remote Data"
 Cohesion: 0.06
-Nodes (29): workspaceSettingsRemoteDataSource, workspaceSettingsRepository, _client, _decode, getSettings, HttpWorkspaceSettingsRemoteDataSource, new, _path (+21 more)
+Nodes (28): getSettings, new, _remote, updateSettings, WorkspaceSettingsRepositoryImpl, call, GetWorkspaceSettings, new (+20 more)
 
 ### Community 167 - "Fallback List Editor"
 Cohesion: 0.05
@@ -1219,84 +1431,84 @@ Cohesion: 0.05
 Nodes (35): _activeRunsRefusal, boundaryKey, _capture, _confirm, _confirmStopRuns, dimensions, dir, drive (+27 more)
 
 ### Community 169 - "Engine Harness"
-Cohesion: 0.05
+Cohesion: 0.06
 Nodes (30): approvalNode, approvalPort, approvals, at, attachments, buildWorkflow, checkpoints, createRun (+22 more)
 
 ### Community 170 - "Hive Terminal Colors"
 Cohesion: 0.05
-Nodes (32): ansi, background, black, blue, brightBlack, brightBlue, brightCyan, brightGreen (+24 more)
+Nodes (33): ansi, background, black, blue, brightBlack, brightBlue, brightCyan, brightGreen (+25 more)
 
 ### Community 171 - "Side Rail Tree"
-Cohesion: 0.06
-Nodes (34): HiveApp, HarnessesPage, OverviewPage, build, _CheckpointInspectorColumn, _EventTimelineColumn, _PreparingBody, RunDetailPage (+26 more)
+Cohesion: 0.05
+Nodes (35): build, ChatsRailSection, _ChatsRailSkeleton, currentLocation, _handleDelete, _handleRename, label, new (+27 more)
 
 ### Community 172 - "Unix Socket Backend Client"
-Cohesion: 0.06
-Nodes (29): _bodyDelay, close, closedCount, _closeDelay, _connectTimeoutMs, contentType, context, _dataDir (+21 more)
+Cohesion: 0.07
+Nodes (26): _bodyDelay, close, closedCount, _closeDelay, _connectTimeoutMs, contentType, context, _dataDir (+18 more)
 
 ### Community 173 - "Hive Text Field"
-Cohesion: 0.06
-Nodes (34): autofocus, build, controller, createState, didUpdateWidget, dispose, enabled, errorText (+26 more)
+Cohesion: 0.04
+Nodes (42): autofocus, build, controller, createState, didUpdateWidget, dispose, enabled, errorText (+34 more)
 
-### Community 174 - "Workspace Registry Ui Test"
-Cohesion: 0.06
-Nodes (28): FakeWorkspaceRepository, container, main, provider, repository, runRepository, createContainer, _FakeSelectionStore (+20 more)
+### Community 174 - "rail_workspace_selector_test.dart"
+Cohesion: 0.03
+Nodes (56): announce, build, _buildErrorRow, _buildSelector, _currentTriggerMeta, _isOffline, l10n, new (+48 more)
 
-### Community 175 - "Connecting Page Test"
-Cohesion: 0.05
-Nodes (35): _active, _baseOverrides, _buildTestApp, cancel, checkStatus, close, configureTitleBar, connectWebSocket (+27 more)
+### Community 175 - "ChatRepository"
+Cohesion: 0.03
+Nodes (60): ChatRepositoryImpl, AnswerChatPermission, call, new, _repository, AnswerChatQuestion, call, new (+52 more)
 
 ### Community 176 - "Human Approval Proposal Gallery"
 Cohesion: 0.05
 Nodes (36): _approvalNode, boundaryKey, _capture, _captureDir, _changes, createAgent, deleteAgent, dims (+28 more)
 
-### Community 177 - "Ws Envelope"
-Cohesion: 0.05
-Nodes (25): factory, fromJson, factory, fromJson, OverviewMetrics, factory, fromJson, Question (+17 more)
+### Community 177 - "package:agentic_hive_shared/src/json_fields.dart"
+Cohesion: 0.04
+Nodes (35): CreateAgentRequest, factory, fromJson, factory, fromJson, ShutdownResponse, ActiveNodeSummary, factory (+27 more)
 
 ### Community 178 - "Agent Markdown Codec"
-Cohesion: 0.06
-Nodes (33): afterClose, afterOpen, AgentMarkdownCodec, body, closeMatch, computeContentHash, decode, DecodedAgentMarkdown (+25 more)
+Cohesion: 0.07
+Nodes (28): afterClose, afterOpen, AgentMarkdownCodec, body, closeMatch, computeContentHash, decode, DecodedAgentMarkdown (+20 more)
 
-### Community 179 - "Workspace Selection Store Test"
-Cohesion: 0.06
-Nodes (26): workspaceRemoteDataSource, workspaceRepository, _file, _fileName, FileWorkspaceSelectionStore, load, new, _platformPaths (+18 more)
+### Community 179 - "workspace_providers.dart"
+Cohesion: 0.22
+Nodes (6): workspaceRemoteDataSource, workspaceRepository, workspaceSelectionStore, workspaceRemoteDataSourceProvider, workspaceRepositoryProvider, workspaceSelectionStoreProvider
 
 ### Community 180 - "Run Detail Inspector Widget"
-Cohesion: 0.06
-Nodes (34): cancelRun, close, deleteRun, _done, entries, failLogs, getNodeLogs, getRun (+26 more)
+Cohesion: 0.05
+Nodes (35): cancelRun, close, deleteRun, _done, entries, failLogs, getNodeLogs, getRun (+27 more)
 
 ### Community 181 - "Failure"
-Cohesion: 0.08
-Nodes (30): activeRuns, cause, ConflictFailure, currentRevision, details, exitCode, Failure, HarnessAuthenticationFailure (+22 more)
+Cohesion: 0.05
+Nodes (50): activeRuns, cause, ChatFolderMissingFailure, ConflictFailure, currentRevision, details, exitCode, Failure (+42 more)
 
-### Community 182 - "Overview Handler Test"
-Cohesion: 0.06
-Nodes (33): agents, agentsRepo, append, cancelPendingForNode, cancelPendingForRun, countByStatusFinishedSince, create, delete (+25 more)
+### Community 182 - "overview_handler_test.dart"
+Cohesion: 0.02
+Nodes (73): cancelPendingForNode, cancelPendingForRun, close, create, created, _createdController, _db, DriftPauseRepository (+65 more)
 
 ### Community 183 - "Agent Directory Watcher Test"
-Cohesion: 0.06
-Nodes (30): add, addError, addStream, channel, close, closeCode, closeReason, _controller (+22 more)
+Cohesion: 0.08
+Nodes (25): add, addError, addStream, channel, close, closeCode, closeReason, _controller (+17 more)
 
 ### Community 184 - "Harness Model Effort Gallery"
 Cohesion: 0.06
 Nodes (34): boundaryKey, _capture, _captureDir, _changes, createAgent, deleteAgent, dims, dispose (+26 more)
 
-### Community 185 - "Platform Paths"
-Cohesion: 0.07
-Nodes (31): context, currentPlatformPaths, defaultDataDir, _environment, homeDir, LinuxPaths, MacOSPaths, maxSocketPathBytes (+23 more)
+### Community 185 - "config/platform_paths.dart"
+Cohesion: 0.14
+Nodes (15): context, currentPlatformPaths, defaultDataDir, _environment, homeDir, LinuxPaths, MacOSPaths, maxSocketPathBytes (+7 more)
 
 ### Community 186 - "Debounced Folder Watcher"
-Cohesion: 0.06
-Nodes (27): close, _closed, _debounce, DebouncedFolderWatcher, _directory, _extensions, _flush, FolderChangeKind (+19 more)
+Cohesion: 0.11
+Nodes (15): close, _closed, _debounce, DebouncedFolderWatcher, _directory, _extensions, _flush, FolderChangeKind (+7 more)
 
-### Community 187 - "Workspace Workflow Watcher"
-Cohesion: 0.07
-Nodes (25): close, _closed, _debounceDuration, _flush, _log, _path, _registry, _repository (+17 more)
+### Community 187 - "worktree_service_test.dart"
+Cohesion: 0.06
+Nodes (31): create, _events, list, new, remove, _workspaces, _worktrees, WorktreesHandler (+23 more)
 
 ### Community 188 - "In Memory Repositories"
 Cohesion: 0.06
-Nodes (33): append, cancelPendingForNode, cancelPendingForRun, checkpoints, countByStatusFinishedSince, create, createFailure, delete (+25 more)
+Nodes (35): append, cancelPendingForNode, cancelPendingForRun, checkpoints, clearWorktreeTemporary, countByStatusFinishedSince, create, createFailure (+27 more)
 
 ### Community 189 - "Workflow Delete Controller"
 Cohesion: 0.07
@@ -1304,11 +1516,11 @@ Nodes (32): activeRunCount, _apply, build, _complete, copyWith, delete, dismissN
 
 ### Community 190 - "Harness Config Form"
 Cohesion: 0.06
-Nodes (33): _agentId, _args, build, _buildEffortSelect, _commandController, createState, didUpdateWidget, dispose (+25 more)
+Nodes (34): _agentId, _args, build, _buildEffortSelect, _commandController, createState, didUpdateWidget, dispose (+26 more)
 
-### Community 191 - "Hive Tokens Context"
-Cohesion: 0.08
-Nodes (21): HiveRailDestination, HiveRailSection, HiveTranscriptMetric, HiveContrastPair, HiveElevation, HiveMotionTokens, HiveRadii, HiveSpacing (+13 more)
+### Community 191 - "hive_tokens_context.dart"
+Cohesion: 0.06
+Nodes (26): build, child, _comfortable, _compact, HiveInsetPadding, HiveInsetPanel, new, padding (+18 more)
 
 ### Community 192 - "Run Transcript Service"
 Cohesion: 0.06
@@ -1318,9 +1530,9 @@ Nodes (30): _AttemptKey, capped, _chain, close, _controller, _eventPageSize, _ev
 Cohesion: 0.06
 Nodes (31): activeRunsOfWorkflow, deletedRuns, deleteRunsOfWorkflow, new, orphanedRuns, phase, runsDeleted, runsStopped (+23 more)
 
-### Community 194 - "Backend Server"
-Cohesion: 0.06
-Nodes (28): BackendServer, _connections, _handler, isRunning, _log, _server, _serverInfo, _socket (+20 more)
+### Community 194 - "local_socket.dart"
+Cohesion: 0.14
+Nodes (12): address, delete, _exists, _isAlive, LocalSocket, maxBytes, maxPathBytes, new (+4 more)
 
 ### Community 195 - "Fan Out Node Test"
 Cohesion: 0.06
@@ -1330,33 +1542,33 @@ Nodes (31): cancelChildRun, cancelled, childRun, _context, finalOutputOf, finalO
 Cohesion: 0.08
 Nodes (30): animation, _cancellationUncertain, _cancelled, _cancelling, color, _failed, HiveAlertTriangleShape, HiveCrossShape (+22 more)
 
-### Community 197 - "Hive Code Block"
+### Community 197 - "State"
 Cohesion: 0.06
-Nodes (28): build, code, _copy, copyLabel, createState, dispose, emptyLabel, HiveCodeBlock (+20 more)
+Nodes (44): HiveCodeBlock, _HiveCodeBlockState, HiveCollapsibleSection, _HiveCollapsibleSectionState, HiveKeyValueEditor, _HiveKeyValueEditorState, HiveMenuPanel, _HiveMenuPanelState (+36 more)
 
 ### Community 198 - "Scripted Skill Notice Repository"
 Cohesion: 0.07
-Nodes (27): SkillNoticeRepositoryImpl, call, DismissSkillNoticeUseCase, new, _repository, call, GetPendingSkillNoticeUseCase, new (+19 more)
+Nodes (25): dismissNotice, getPendingNotice, new, _remoteDataSource, skillNoticeRepository, SkillNoticeRepositoryImpl, watchNotices, call (+17 more)
 
 ### Community 199 - "Pauses Controller"
 Cohesion: 0.06
-Nodes (31): build, clearAnnouncement, _clockTimer, _createdDuringLoad, _defaultNow, defaultRefreshInterval, discardProposalEdit, dismissNotice (+23 more)
+Nodes (33): build, clearAnnouncement, _clockTimer, _createdDuringLoad, pausesControllerProvider, _defaultNow, defaultRefreshInterval, discardProposalEdit (+25 more)
 
 ### Community 200 - "Workflow Service Async Delete"
-Cohesion: 0.06
-Nodes (30): WorkflowDeletionEvents, WsWorkflowDeletionEvents, activeRuns, activeRunsOfWorkflow, buildService, counter, create, createWorkflow (+22 more)
+Cohesion: 0.07
+Nodes (28): activeRuns, activeRunsOfWorkflow, buildService, counter, create, createWorkflow, delete, deleted (+20 more)
 
 ### Community 201 - "Pty Terminal Controller"
-Cohesion: 0.06
-Nodes (28): HiveTerminalController, HiveTerminalMode, build, copyWith, _handleWsEnvelope, hasOutput, _hasReceivedOutput, _isEnded (+20 more)
+Cohesion: 0.07
+Nodes (26): HiveTerminalController, HiveTerminalMode, copyWith, _handleWsEnvelope, hasOutput, _hasReceivedOutput, _isEnded, markEnded (+18 more)
 
 ### Community 202 - "Unix Socket Backend Client"
 Cohesion: 0.06
 Nodes (30): _activeSocketPath, checkStatus, close, _closed, connectTimeout, _connectTimeoutSeconds, connectWebSocket, defaultConnectTimeout (+22 more)
 
-### Community 203 - "Workspace Repository"
-Cohesion: 0.06
-Nodes (29): cancelRun, deleteRun, getNodeLogs, getRun, getRunCheckpoints, getRunEvents, listRuns, resumeRun (+21 more)
+### Community 203 - "lib/domain/workspace/workspace_repository.dart"
+Cohesion: 0.17
+Nodes (11): createWorkspace, getCapabilities, getSnapshotDiff, listSnapshots, listWorkspaces, listWorktrees, removeWorktree, renameWorkspace (+3 more)
 
 ### Community 204 - "Run Output Panel"
 Cohesion: 0.06
@@ -1371,8 +1583,8 @@ Cohesion: 0.06
 Nodes (30): action, actualNormalized, args, command, ctx, decoded, detail, detectMcpFromJsonConfig (+22 more)
 
 ### Community 207 - "Harness Detector"
-Cohesion: 0.08
-Nodes (30): AntigravityDetector, authCheckArgs, _authErrorPatterns, ClaudeCodeDetector, CliHarnessDetector, CodexDetector, defaultHarnessProbeTimeout, detect (+22 more)
+Cohesion: 0.09
+Nodes (24): AntigravityDetector, authCheckArgs, _authErrorPatterns, ClaudeCodeDetector, CliHarnessDetector, CodexDetector, defaultHarnessProbeTimeout, detect (+16 more)
 
 ### Community 208 - "Transcript Interpreter Test"
 Cohesion: 0.07
@@ -1383,8 +1595,8 @@ Cohesion: 0.06
 Nodes (29): addStream, body, _client, close, configFor, createTempDir, delete, deleteWithRetry (+21 more)
 
 ### Community 210 - "Hive Agent Avatar"
-Cohesion: 0.07
-Nodes (26): build, HiveAgentAvatar, HiveAvatarSize, new, semanticLabel, size, _space5, _space6 (+18 more)
+Cohesion: 0.05
+Nodes (34): build, HiveAgentAvatar, HiveAvatarSize, new, semanticLabel, size, _space3, _space5 (+26 more)
 
 ### Community 211 - "Hive Chip"
 Cohesion: 0.07
@@ -1392,63 +1604,63 @@ Nodes (29): background, border, build, children, _ChipFrame, _ChipLabel, color, 
 
 ### Community 212 - "Hive Log Stream Viewer"
 Cohesion: 0.06
-Nodes (27): append, appendLines, build, clear, controller, createState, didUpdateWidget, dispose (+19 more)
+Nodes (31): append, appendLines, build, clear, controller, createState, didUpdateWidget, dispose (+23 more)
 
 ### Community 213 - "Pause Detail Pane"
 Cohesion: 0.07
 Nodes (30): _answerControllers, build, _buildAnswerControllers, _buildApprovalSection, _buildPermissionSection, _buildProposalSection, _buildQuestionSection, createState (+22 more)
 
 ### Community 214 - "Workflow Graph Painter"
-Cohesion: 0.06
-Nodes (29): buildEdgePath, canvasHeight, canvasWidth, colors, _cubicPoint, dotColor, draftEnd, draftStart (+21 more)
+Cohesion: 0.05
+Nodes (35): _HexMarkPainter, _FocusRingPainter, _ArcPainter, HiveStatusShapePainter, buildEdgePath, canvasHeight, canvasWidth, colors (+27 more)
 
 ### Community 215 - "Harness Model Effort Structure"
 Cohesion: 0.06
 Nodes (30): agentKey, _changes, createAgent, deleteAgent, dispose, effortKey, expectStrictlyIncreasingTops, extraArgsKey (+22 more)
 
-### Community 216 - "Acp Log Filter Test"
-Cohesion: 0.07
-Nodes (19): AcpLogFilter, _droppedUpdates, filter, _promptId, _withoutMeta, _fixtureLine, main, _sanitize (+11 more)
+### Community 216 - "acp_client_test.dart"
+Cohesion: 0.05
+Nodes (38): ConfigException, _SpawnFailed, AcpModelRejected, _ModelRejected, BackendAlreadyRunningException, _fixtureLine, main, _sanitize (+30 more)
 
 ### Community 217 - "Backend Connection"
 Cohesion: 0.07
 Nodes (25): backendWsMessagesProvider, _activeSession, _attempt, _attemptConnect, backendWebSocketSession, backendWsMessages, _baseBackoffMs, build (+17 more)
 
 ### Community 218 - "File Run Log Store"
-Cohesion: 0.07
-Nodes (29): appendOutput, bytesWritten, capReached, close, _controller, defaultMaxLogFileBytes, deleteRunLogs, _emitOutput (+21 more)
+Cohesion: 0.04
+Nodes (44): appendOutput, bytesWritten, capReached, close, _controller, defaultMaxLogFileBytes, deleteRunLogs, _emitOutput (+36 more)
 
 ### Community 219 - "Child Run Port"
-Cohesion: 0.07
-Nodes (29): baseCommit, cancelChildRun, ChildRunPlacement, ChildRunRequest, finalOutputOf, fullPermissions, getRun, hasUncommittedChanges (+21 more)
+Cohesion: 0.06
+Nodes (30): baseCommit, cancelChildRun, ChildRunPlacement, ChildRunRequest, childWorktrees, finalOutputOf, fullPermissions, getRun (+22 more)
 
-### Community 220 - "Pause Service"
-Cohesion: 0.08
-Nodes (21): answer, AskHumanPauseAnswerHandler, HumanApprovalPauseAnswerHandler, kind, new, PauseAnswerHandler, PermissionRequestPauseAnswerHandler, ResumePausedRunCallback (+13 more)
+### Community 220 - "chat_session_manager.dart"
+Cohesion: 0.03
+Nodes (74): _ActiveTurn, _activeTurns, addDivider, answerPermission, answerQuestion, applyModelAndEffort, askHuman, bypass (+66 more)
 
-### Community 221 - "Skill Auto Install Integration"
-Cohesion: 0.07
-Nodes (28): agyDetector, buildGraph, bundle, claudeDetector, codexDetector, configPath, dataDir, db (+20 more)
+### Community 221 - "hive_menu_panel.dart"
+Cohesion: 0.03
+Nodes (59): build, builder, children, closeOnActivate, colors, _contentKey, controller, createState (+51 more)
 
 ### Community 222 - "App Lifecycle Controller"
 Cohesion: 0.07
-Nodes (28): activeRunsForConfirmation, build, cancelStopBackendAndQuit, confirmStopBackendAndQuit, copyWith, _disposeAndExitApplication, handleOpenWindow, handleQuitRequested (+20 more)
+Nodes (27): activeRunsForConfirmation, build, cancelStopBackendAndQuit, confirmStopBackendAndQuit, copyWith, _disposeAndExitApplication, handleOpenWindow, handleQuitRequested (+19 more)
 
 ### Community 223 - "Harness Card"
-Cohesion: 0.07
-Nodes (29): _acpInstallCommand, _AcpSection, build, _guidanceIconColor, _guidanceText, harness, HarnessCard, _harnessLogo (+21 more)
+Cohesion: 0.04
+Nodes (47): factory, SkillRowAction, SkillRowError, _acpInstallCommand, _AcpSection, build, _guidanceIconColor, _guidanceText (+39 more)
 
 ### Community 224 - "Runs List Controller"
-Cohesion: 0.07
-Nodes (29): actionFailure, build, busyRunId, childrenOf, clearFilters, copyWith, deleteRun, expandedRunIds (+21 more)
+Cohesion: 0.05
+Nodes (43): watchWorkspaceTreeChangesProvider, watchWorkspaceTreeChanges, actionFailure, build, busyRunId, childrenOf, clearFilters, copyWith (+35 more)
 
 ### Community 225 - "Fan Out Config Form"
 Cohesion: 0.07
-Nodes (28): build, _concurrencyController, _concurrencyInvalid, createState, _currentConfig, didUpdateWidget, dispose, _emit (+20 more)
+Nodes (29): build, _childWorktrees, _concurrencyController, _concurrencyInvalid, createState, _currentConfig, didUpdateWidget, dispose (+21 more)
 
-### Community 226 - "Runs List Nested Test"
-Cohesion: 0.07
-Nodes (29): backendTotalOverride, _baseTime, _buildRouterHost, cancelRun, createWorkflow, deletedIds, deleteRun, deleteWorkflow (+21 more)
+### Community 226 - "chat_workspace_menu_test.dart"
+Cohesion: 0.03
+Nodes (53): HiveEmptyState, HiveMenuItem, HiveToolChip, _agents, defaultHarnesses, _FakeAgentRepo, fonts, getHarnesses (+45 more)
 
 ### Community 227 - "Change Harness Gallery Test"
 Cohesion: 0.07
@@ -1459,44 +1671,44 @@ Cohesion: 0.08
 Nodes (25): _, AgentDetail, factory, fromJson, toJson, _, AgentSummary, factory (+17 more)
 
 ### Community 229 - "Native Attachment Input Source"
-Cohesion: 0.07
-Nodes (21): _controller, decodeClipboardImageBase64, dispose, _disposed, _dropInitAttempted, drops, _dropTarget, _ensureDropTarget (+13 more)
+Cohesion: 0.10
+Nodes (16): _controller, decodeClipboardImageBase64, dispose, _disposed, _dropInitAttempted, drops, _dropTarget, _ensureDropTarget (+8 more)
 
 ### Community 230 - "Scripted Workflow Repository"
-Cohesion: 0.07
-Nodes (24): harnessIds, new, skillsRootSegments, acknowledgedVersion, loadAcknowledgedVersion, pendingLoad, saveAcknowledgedVersion, savedVersions (+16 more)
+Cohesion: 0.11
+Nodes (17): activeRuns, createWorkflow, deleteWorkflow, duplicatedIds, duplicateGate, duplicateWorkflow, getWorkflow, items (+9 more)
 
 ### Community 231 - "Hive Splitter"
-Cohesion: 0.07
-Nodes (28): _applyDelta, axis, build, clamp, _clampExtent, _controller, createState, didUpdateWidget (+20 more)
+Cohesion: 0.04
+Nodes (49): _applyDelta, axis, build, clamp, _clampExtent, _controller, createState, didUpdateWidget (+41 more)
 
-### Community 232 - "Backend Client"
-Cohesion: 0.07
-Nodes (27): BackendClient, checkStatus, close, connectWebSocket, delete, getJson, postJson, putJson (+19 more)
+### Community 232 - "workflow_references_remote_data_source.dart"
+Cohesion: 0.33
+Nodes (6): _client, getReferences, HttpWorkflowReferencesRemoteDataSource, new, WorkflowReferencesRemoteDataSource, WorkflowReferencesResponse
 
 ### Community 233 - "Workspace Settings Dialog"
-Cohesion: 0.07
-Nodes (27): build, copyWith, isSaving, new, response, save, WorkspaceSettingsState, build (+19 more)
+Cohesion: 0.10
+Nodes (20): build, _collect, createState, dispose, _errorMessage, _failureMessage, _fullPermissions, _initialize (+12 more)
 
 ### Community 234 - "Terminal Use Cases"
 Cohesion: 0.07
 Nodes (28): build, _controller, createState, didChangeDependencies, dispose, _endedTail, _esc, frame (+20 more)
 
 ### Community 235 - "Result"
-Cohesion: 0.10
-Nodes (20): failure, failureOrNull, FailureResult, isFailure, isSuccess, new, Result, Success (+12 more)
+Cohesion: 0.04
+Nodes (51): failure, failureOrNull, FailureResult, isFailure, isSuccess, new, Result, Success (+43 more)
 
 ### Community 236 - "Os Process Platform"
-Cohesion: 0.08
-Nodes (24): _, currentProcessPlatform, ensureExecutableExists, getpgid, _GetPgidDart, _GetPgidNative, _hasWindowsBatchShim, instance (+16 more)
+Cohesion: 0.04
+Nodes (43): _, close, _CloseDart, _CloseNative, currentProcessPlatform, devNull, ensureExecutableExists, ensurePosixStdioFdsOpen (+35 more)
 
 ### Community 237 - "Human Pause Gateway"
 Cohesion: 0.07
-Nodes (27): allPending, answered, attempt, cancelAttempt, _cancelMatching, cancelRun, completer, createdAt (+19 more)
+Nodes (28): allPending, answered, attempt, cancelAttempt, _cancelMatching, cancelRun, completer, createdAt (+20 more)
 
-### Community 238 - "Side Rail Pin Controller"
-Cohesion: 0.08
-Nodes (24): sideRailPinStoreProvider, _file, _fileName, FileSideRailPinStore, load, new, _platformPaths, save (+16 more)
+### Community 238 - "chat_gallery_test.dart"
+Cohesion: 0.03
+Nodes (61): build, _hasUserSelection, _loadSaved, setPinned, sideRailPinStoreProvider, SideRailPinStore, context, defaultDataDir (+53 more)
 
 ### Community 239 - "Pauses State"
 Cohesion: 0.08
@@ -1506,25 +1718,25 @@ Nodes (27): answerDraftFor, answerDrafts, answerRequiredPauseId, copyWith, feedb
 Cohesion: 0.08
 Nodes (25): AgentDraft, agents, baselineDraft, copyWith, created, detail, draft, error (+17 more)
 
-### Community 241 - "Terminal Harness Node"
-Cohesion: 0.07
-Nodes (25): defaultTimeout, GitClient, longTimeout, new, _processRunner, run, runAllowingExitCodes, runChecked (+17 more)
+### Community 241 - "terminal_harness_node.dart"
+Cohesion: 0.05
+Nodes (39): appVersion, contentHash, currentSchemaVersion, encode, fileName, HiveSkillSidecar, new, _sha256HexPattern (+31 more)
 
 ### Community 242 - "Validator Nodes"
-Cohesion: 0.08
-Nodes (24): artifacts, data, new, NodeOutcome, outputLabel, ChecklistValidatorNode, commandTimeout, current (+16 more)
+Cohesion: 0.05
+Nodes (43): CommandNode, execute, new, processRunner, typeId, artifacts, data, new (+35 more)
 
-### Community 243 - "Hive Tree Item"
-Cohesion: 0.08
-Nodes (25): build, _controller, createState, didUpdateWidget, dispose, expanded, expandSemanticLabel, focusNode (+17 more)
+### Community 243 - "rail_workspace_scope_gallery_test.dart"
+Cohesion: 0.04
+Nodes (55): call, new, _source, WatchWorkspaceTreeChanges, changes, WorkspaceTreeChange, WorkspaceTreeChangesSource, _NoChangesSource (+47 more)
 
-### Community 244 - "Harnesses Remote Data Source"
-Cohesion: 0.07
-Nodes (24): getHarnesses, installMcp, installSkill, new, refreshAll, refreshHarness, _remoteDataSource, removeSkill (+16 more)
+### Community 244 - "harness_repository_impl.dart"
+Cohesion: 0.14
+Nodes (12): getHarnesses, harnessRepository, HarnessRepositoryImpl, installMcp, installSkill, new, refreshAll, refreshHarness (+4 more)
 
 ### Community 245 - "Window Lifecycle Service Test"
-Cohesion: 0.07
-Nodes (17): repository, initialTheme, main, store, windowService, appliedTitle, appliedTitleBarStyle, controlButtonsVisible (+9 more)
+Cohesion: 0.12
+Nodes (12): appliedTitle, appliedTitleBarStyle, controlButtonsVisible, _FakeWindow, isMaximized, isWindowControlButtonsVisible, main, minimize (+4 more)
 
 ### Community 246 - "Window Use Cases Test"
 Cohesion: 0.07
@@ -1532,31 +1744,31 @@ Nodes (18): _controller, dispose, hasCustomTitleBar, hideToTray, hideToTrayCount
 
 ### Community 247 - "Agents Controller Workspace Test"
 Cohesion: 0.07
-Nodes (24): agents, boot, changes, createAgent, createCalls, deleteAgent, deleteCalls, _detail (+16 more)
+Nodes (26): agents, boot, changes, createAgent, createCalls, deleteAgent, deleteCalls, _detail (+18 more)
 
-### Community 248 - "Agents Directory Migration"
-Cohesion: 0.08
-Nodes (22): AgentsDirectoryMigration, AgentsMigrationReport, conflicts, copied, legacyDir, _log, new, run (+14 more)
+### Community 248 - "agents_directory_migration.dart"
+Cohesion: 0.18
+Nodes (10): AgentsDirectoryMigration, AgentsMigrationReport, conflicts, copied, legacyDir, _log, new, run (+2 more)
 
 ### Community 249 - "Overview Repository Impl"
-Cohesion: 0.09
-Nodes (18): RepositoryOverviewRepository, _eventsStream, getOverview, new, OverviewRepositoryImpl, _remoteDataSource, watchOverviewEvents, getOverview (+10 more)
+Cohesion: 0.05
+Nodes (30): RepositoryOverviewRepository, _eventsStream, getOverview, new, OverviewRepositoryImpl, _remoteDataSource, watchOverviewEvents, getOverview (+22 more)
 
 ### Community 250 - "Workflow Service Scope Test"
-Cohesion: 0.08
-Nodes (23): createdAt, main, makeWorkflow, updatedAt, activeRuns, activeRunsOfWorkflow, create, delete (+15 more)
+Cohesion: 0.10
+Nodes (20): activeRuns, activeRunsOfWorkflow, create, delete, deleteRunsOfWorkflow, getById, _GlobalRepository, idSeq (+12 more)
 
-### Community 251 - "Agents Repository Test"
-Cohesion: 0.08
-Nodes (24): checkStatus, close, connectWebSocket, delete, _done, emit, getJson, isClosed (+16 more)
+### Community 251 - "no_literal_radius.dart"
+Cohesion: 0.06
+Nodes (43): code, diagnosticCode, registerNodeProcessors, rule, visitImportDirective, visitPrefixedIdentifier, code, diagnosticCode (+35 more)
 
 ### Community 252 - "File Outdated Banner Store"
-Cohesion: 0.08
-Nodes (21): _file, _fileName, FileOutdatedBannerStore, loadAcknowledgedVersion, new, outdatedBannerStore, _platformPaths, saveAcknowledgedVersion (+13 more)
+Cohesion: 0.07
+Nodes (27): _file, _fileName, FileOutdatedBannerStore, loadAcknowledgedVersion, new, outdatedBannerStore, _platformPaths, saveAcknowledgedVersion (+19 more)
 
-### Community 253 - "Skill Notice Remote Data"
-Cohesion: 0.08
-Nodes (23): dismissNotice, getPendingNotice, new, _remoteDataSource, skillNoticeRepository, watchNotices, checkStatus, close (+15 more)
+### Community 253 - "notifications_settings_gallery_test.dart"
+Cohesion: 0.04
+Nodes (50): boundary, bytes, _capture, _captureDir, cells, detected, fonts, _info (+42 more)
 
 ### Community 254 - "Overview Event"
 Cohesion: 0.09
@@ -1567,16 +1779,16 @@ Cohesion: 0.08
 Nodes (24): _AcknowledgeOnOpen, _AcknowledgeOnOpenState, build, _copyPath, createState, _HarnessesGrid, initState, _installMcp (+16 more)
 
 ### Community 256 - "Workflows Page"
-Cohesion: 0.08
-Nodes (24): build, _confirmDelete, _CreatedWorkflow, createState, _CreateWorkflowDialog, _CreateWorkflowDialogState, _descriptionController, dispose (+16 more)
+Cohesion: 0.05
+Nodes (34): WorkflowDeletionProgressView, build, _confirmDelete, _CreatedWorkflow, createState, _CreateWorkflowDialog, _CreateWorkflowDialogState, _descriptionController (+26 more)
 
 ### Community 257 - "Scripted Harness Repository"
 Cohesion: 0.08
 Nodes (25): dispose, getHarnesses, getResult, harnessWith, installMcp, installMcpCalls, installMcpResult, installSkill (+17 more)
 
 ### Community 258 - "Ws Message Type"
-Cohesion: 0.08
-Nodes (25): agentsChanged, error, harnessStatusUpdated, pauseCreated, pauseResolved, ptyInput, ptyOutput, ptyResize (+17 more)
+Cohesion: 0.06
+Nodes (30): agentsChanged, chatClosed, chatEvent, chatViewed, error, harnessStatusUpdated, pauseCreated, pauseResolved (+22 more)
 
 ### Community 259 - "Config Loader"
 Cohesion: 0.08
@@ -1586,37 +1798,37 @@ Nodes (23): agentsDir, allowOnly, ConfigLoader, dataDir, devConfigCandidates, _F
 Cohesion: 0.08
 Nodes (24): autoPlace, autoPlaced, describe, description, edges, edgesAdded, edgesRemoved, entryNodeId (+16 more)
 
-### Community 261 - "Harness Skill Row"
-Cohesion: 0.08
-Nodes (20): factory, HarnessesState, factory, SkillRowAction, SkillRowError, build, busyAction, _busyLabel (+12 more)
+### Community 261 - "harness_usage_probe.dart"
+Cohesion: 0.04
+Nodes (48): AntigravityUsageProbe, arguments, environment, executableName, harnessId, parse, _windowMinutes, arguments (+40 more)
 
 ### Community 262 - "Harness Use Cases Test"
 Cohesion: 0.08
 Nodes (19): dispose, getCalls, getHarnesses, getResult, installedMcpIds, installMcp, installMcpResult, installSkill (+11 more)
 
-### Community 263 - "Workflow Editor Toolbar Gallery"
-Cohesion: 0.08
-Nodes (23): boundary, _buildGalleryHost, bytes, _capture, _captureDir, createWorkflow, deleteWorkflow, dir (+15 more)
+### Community 263 - "workflow_editor_toolbar_gallery_test.dart"
+Cohesion: 0.03
+Nodes (69): box, _doubleTapTimeout, hiveTestApp, isMac, main, _mockClipboard, modeLabel, pump (+61 more)
 
-### Community 264 - "Content Use Cases"
-Cohesion: 0.08
-Nodes (24): _AgentEditor, _AgentEditorState, _AgentList, _agentPrompt, body, build, child, collapsibleSectionComponent (+16 more)
+### Community 264 - "review_validator_config_form.dart"
+Cohesion: 0.04
+Nodes (46): build, _controller, createState, dispose, l10n, new, showNewWorktreeDialog, _agentId (+38 more)
 
 ### Community 265 - "Fan Out Children Controller"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (21): _baseTime, cancelRun, deleteRun, _FakeRunRepository, getNodeLogs, getRun, getRunCalls, getRunCheckpoints (+13 more)
 
 ### Community 266 - "Dart Duplex Process Launcher"
-Cohesion: 0.08
-Nodes (20): close, _lines, McpStdioClient, _nextId, _process, sendNotification, sendRequest, afterStart (+12 more)
+Cohesion: 0.10
+Nodes (17): afterStart, agent, _checks, childPath, flush, folder, isRunCancelling, last (+9 more)
 
-### Community 267 - "Edit Workflow Tool Test"
-Cohesion: 0.08
-Nodes (20): call, calls, deletions, edit, fixture, global, main, seed (+12 more)
+### Community 267 - "workflow_patcher_test.dart"
+Cohesion: 0.22
+Nodes (7): apply, error, invalidOps, invalids, main, patcher, workflow
 
-### Community 268 - "Hive Badge"
-Cohesion: 0.08
-Nodes (23): _accentMuted, background, border, _borderStrong, build, _danger, foreground, HiveBadgeTone (+15 more)
+### Community 268 - "harness_usage_service_test.dart"
+Cohesion: 0.04
+Nodes (52): applyExecutableOverrides, applyPersistedSettings, _cache, cachedInfo, calls, _controller, createDetector, createService (+44 more)
 
 ### Community 269 - "Hive Title Bar"
 Cohesion: 0.08
@@ -1626,13 +1838,13 @@ Nodes (23): build, _CaptionButton, close, dangerHover, hashCode, HiveTitleBar, H
 Cohesion: 0.12
 Nodes (8): wWinMain(), CreateAndAttachConsole(), GetCommandLineArguments(), Utf8FromUtf16(), wWinMain(), CreateAndAttachConsole(), GetCommandLineArguments(), Utf8FromUtf16()
 
-### Community 271 - "Agents Remote Data Source"
+### Community 271 - "agent_providers.dart"
 Cohesion: 0.08
-Nodes (22): AgentRepositoryImpl, _changesStream, createAgent, deleteAgent, getAgent, listAgents, new, _remoteDataSource (+14 more)
+Nodes (21): agentRepositoryProvider, agentsMigrationRepositoryProvider, agentsRemoteDataSourceProvider, agentRepository, agentsMigrationRepository, agentsRemoteDataSource, attachSession, controller (+13 more)
 
-### Community 272 - "Pauses Controller Test"
-Cohesion: 0.09
-Nodes (15): build, new, _PausesLoadingSkeleton, PausesPage, l10n, main, _active, cancel (+7 more)
+### Community 272 - "settings_page_test.dart"
+Cohesion: 0.04
+Nodes (48): HiveToast, AppThemePreference, fromStorageName, system, toThemeMode, checkStatus, close, connectWebSocket (+40 more)
 
 ### Community 273 - "Human Approval Config Form"
 Cohesion: 0.09
@@ -1642,17 +1854,17 @@ Nodes (23): _allowFeedback, _blankToNull, build, createState, _currentConfig, di
 Cohesion: 0.08
 Nodes (23): cancelRun, deleteRun, _FakeRunRepository, getNodeLogs, getRun, getRunCheckpoints, getRunEvents, lastAfterSequence (+15 more)
 
-### Community 275 - "App Routes"
-Cohesion: 0.12
-Nodes (19): AgentsRoute, AppShellRoute, build, builder, ConnectingRoute, HarnessesRoute, id, new (+11 more)
+### Community 275 - "run_notification_host_test.dart"
+Cohesion: 0.04
+Nodes (50): activations, activationsController, cancelRun, configureTitleBar, deleteRun, dispose, ev, exitApplication (+42 more)
 
-### Community 276 - "Agent Directory Watcher"
-Cohesion: 0.09
-Nodes (20): _agentsDir, close, _closed, _debounceDuration, _flush, _folder, _log, _path (+12 more)
+### Community 276 - "WorkspaceRepository"
+Cohesion: 0.04
+Nodes (43): globalToken, _path, resolve, _resolveWithList, _workspaces, _worktreesDir, _FakeWorkspaceRepository, _FakeWorkspaceRepository (+35 more)
 
-### Community 277 - "File Run Attachment Store"
-Cohesion: 0.09
-Nodes (19): attachmentsDir, deleteRun, _fileName, filePath, FileRunAttachmentStore, listRunIds, _path, _runsDir (+11 more)
+### Community 277 - "input_use_cases.dart"
+Cohesion: 0.05
+Nodes (48): action, _all, attachments, build, chatComposerComponent, chipComponent, _ComposerPhase, _composerToolbar (+40 more)
 
 ### Community 278 - "Connection Registry"
 Cohesion: 0.09
@@ -1662,9 +1874,9 @@ Nodes (21): add, broadcast, broadcastToPty, broadcastToRun, channel, closeAll, _
 Cohesion: 0.09
 Nodes (22): _addWorkspace, _browseFolder, build, _controller, createState, dispose, _errorMessage, initialName (+14 more)
 
-### Community 280 - "Drift Run Event Repository"
-Cohesion: 0.09
-Nodes (19): append, close, _db, _defaultLimit, DriftRunEventRepository, _eventController, events, findExecutingNodesForRuns (+11 more)
+### Community 280 - "run_service_start_deleting_test.dart"
+Cohesion: 0.04
+Nodes (49): append, close, _db, _defaultLimit, DriftRunEventRepository, _eventController, events, findExecutingNodesForRuns (+41 more)
 
 ### Community 281 - "Acp Permission Policy"
 Cohesion: 0.09
@@ -1679,48 +1891,48 @@ Cohesion: 0.19
 Nodes (10): generate_linux_icon(), generate_macos_icons(), generate_windows_icon(), _macos_sizes_from_contents(), main(), render_macos_tile(), _cell_ring(), _hexagon() (+2 more)
 
 ### Community 284 - "App"
-Cohesion: 0.09
-Nodes (16): build, child, createState, _dialogOpen, didChangeDependencies, _lastPublishedLabels, _lastPublishedTitle, new (+8 more)
+Cohesion: 0.10
+Nodes (17): build, child, createState, _dialogOpen, didChangeDependencies, _lastPublishedLabels, _lastPublishedTitle, _LifecycleBridge (+9 more)
 
 ### Community 285 - "Run Detail Splitter Preference"
-Cohesion: 0.10
-Nodes (17): build, _hasUserSideBySideSelection, _hasUserStackedSelection, _loadSavedPreference, _save, setSideBySide, setStacked, context (+9 more)
+Cohesion: 0.06
+Nodes (31): build, _hasUserSideBySideSelection, _hasUserStackedSelection, _loadSavedPreference, _save, setSideBySide, setStacked, runDetailSplitterPreferenceStoreProvider (+23 more)
 
-### Community 286 - "Run Repository Impl Test"
-Cohesion: 0.09
-Nodes (21): checkStatus, close, connectWebSocket, delete, getJson, lastBody, lastMethod, lastPath (+13 more)
+### Community 286 - "workflow_repository_impl_test.dart"
+Cohesion: 0.02
+Nodes (82): BackendFailure, checkStatus, claude, close, connectWebSocket, delete, _FakeBackendClient, getJson (+74 more)
 
-### Community 287 - "Workflow Repository Impl Test"
-Cohesion: 0.09
-Nodes (21): calls, checkStatus, close, connectWebSocket, delete, finished, getJson, lastBody (+13 more)
+### Community 287 - "app_shell_side_rail_section_test.dart"
+Cohesion: 0.04
+Nodes (46): answerPause, buildPopulatedDeps, cancelRun, changes, container, createWorkflow, deleteRun, deleteWorkflow (+38 more)
 
 ### Community 288 - "Workspace Registry Use Cases"
 Cohesion: 0.09
 Nodes (16): createWorkspace, _FakeWorkspaceRepository, getCapabilities, getSnapshotDiff, lastId, lastName, lastRootPath, listSnapshots (+8 more)
 
 ### Community 289 - "Harness Adapter Detector"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (17): AntigravityAcpDetector, ClaudeAgentAcpDetector, CliHarnessAdapterDetector, CodexAcpDetector, detect, _executableLocator, executableName, executablePath (+9 more)
 
 ### Community 290 - "Connecting Page"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (17): build, ConnectingPage, _ConnectingPageState, _connectionSubscription, _countdownTimer, createState, dispose, initState (+9 more)
 
 ### Community 291 - "App Config"
-Cohesion: 0.10
-Nodes (19): _agentsDir, databasePath, dataDir, defaultLogRetentionDays, defaultPingInterval, legacyAgentsDir, logLevel, logRetentionDays (+11 more)
+Cohesion: 0.09
+Nodes (20): _agentsDir, chatsDir, databasePath, dataDir, defaultLogRetentionDays, defaultPingInterval, legacyAgentsDir, logLevel (+12 more)
 
-### Community 292 - "Adapter Acp Nodes Test"
-Cohesion: 0.10
-Nodes (17): currentProcessTreeKiller, ManagedProcessTreeKiller, processTreeKillerFor, _Adapter, adapters, launcher, main, _option (+9 more)
+### Community 292 - "chat_session_manager_test.dart"
+Cohesion: 0.01
+Nodes (260): HarnessesHandler, _harnessService, installMcp, installSkill, list, new, overwriteModifiedQueryParameter, refreshAll (+252 more)
 
 ### Community 293 - "Workflow Patcher"
 Cohesion: 0.10
 Nodes (17): WorkflowEditTally, apply, description, edges, entryNodeId, _layout, name, new (+9 more)
 
 ### Community 294 - "Test Data Sandbox Test"
-Cohesion: 0.10
-Nodes (17): context, createDirectory, createFile, dataDir, excludedDirs, _redirect, SandboxIOOverrides, sandboxRoot (+9 more)
+Cohesion: 0.18
+Nodes (10): SandboxIOOverrides, context, defaultDataDir, dir, IOOverrides, main, new, _RealIO (+2 more)
 
 ### Community 295 - "Hive Typography"
 Cohesion: 0.10
@@ -1731,148 +1943,148 @@ Cohesion: 0.10
 Nodes (20): deleted, done, emptyList, error, failed, FanOutItem, _finalStatuses, index (+12 more)
 
 ### Community 297 - "Workspace Registry Controller"
-Cohesion: 0.10
-Nodes (18): pendingPausesCountProvider, pendingPausesCount, watch, addWorkspace, build, copyWith, currentWorkspaceId, isGlobalSelected (+10 more)
+Cohesion: 0.12
+Nodes (16): addWorkspace, build, copyWith, currentWorkspaceId, isGlobalSelected, isSubmitting, new, pickWorkspaceFolder (+8 more)
 
 ### Community 298 - "Outdated Tools Controller"
 Cohesion: 0.10
 Nodes (20): acknowledge, acknowledgement, build, outdatedBannerAcknowledgementProvider, outdatedHarnessesProvider, showOutdatedBannerProvider, displayName, harnesses (+12 more)
 
-### Community 299 - "Fan Out Workflow Select"
-Cohesion: 0.10
-Nodes (16): WorkflowsListState, agentId, AgentLibrarySelectField, build, _buildLoaded, new, onChanged, selectKey (+8 more)
+### Community 299 - "workflows_list_controller_test.dart"
+Cohesion: 0.04
+Nodes (44): AgentsPage, build, new, WorkflowsListState, agentId, AgentLibrarySelectField, build, _buildLoaded (+36 more)
 
 ### Community 300 - "Node Config Form Registry"
 Cohesion: 0.10
 Nodes (13): _builders, buildForm, buildHeadlessHarness, contains, createNodeConfigFormRegistry, NodeConfigFormBuilder, NodeConfigFormRegistry, parsed (+5 more)
 
 ### Community 301 - "Snapshots Controller"
-Cohesion: 0.11
-Nodes (20): build, capabilities, copyWith, diffs, dismissRestoreFailure, expandedSnapshotIds, failure, files (+12 more)
-
-### Community 302 - "Permission Request"
 Cohesion: 0.10
-Nodes (13): factory, fromJson, PermissionOption, PermissionRequest, AppSettings, factory, fromJson, factory (+5 more)
+Nodes (21): build, capabilities, copyWith, diffs, dismissRestoreFailure, expandedSnapshotIds, failure, files (+13 more)
+
+### Community 302 - "HarnessInfo"
+Cohesion: 0.07
+Nodes (18): ChatTurn, ChatTurnStatus, factory, fromJson, isActive, factory, fromJson, HarnessInfo (+10 more)
 
 ### Community 303 - "Acp Smoke Test"
-Cohesion: 0.10
-Nodes (17): client, command, _Harness, _harnesses, main, permissions, platform, process (+9 more)
+Cohesion: 0.06
+Nodes (26): AgentRepository, create, delete, getById, LayerAgentRepositories, list, update, client (+18 more)
 
 ### Community 304 - "Workspace Workflow Watcher Test"
-Cohesion: 0.10
-Nodes (17): WorkspaceWorkflowWatcher, channel, create, deadline, delete, events, getById, known (+9 more)
+Cohesion: 0.07
+Nodes (21): channel, create, deadline, delete, events, getById, known, list (+13 more)
 
 ### Community 305 - "Hive Mcp Locator"
-Cohesion: 0.11
-Nodes (19): argumentsFor, baseArguments, _binaryNaming, companionFileNames, _defaultFileExists, executable, HiveMcpLaunchCommand, HiveMcpLocator (+11 more)
+Cohesion: 0.10
+Nodes (20): argumentsFor, baseArguments, _binaryNaming, chatArgumentsFor, companionFileNames, _defaultFileExists, executable, HiveMcpLaunchCommand (+12 more)
 
 ### Community 306 - "Workflow Handler Test"
 Cohesion: 0.10
 Nodes (19): activeRuns, activeRunsOfWorkflow, create, delete, deleteRunsOfWorkflow, _FakeWorkflowRepository, gate, getById (+11 more)
 
 ### Community 307 - "Fakes"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (18): activeRuns, activeRunsOfWorkflow, byRoot, create, delete, deleteRunsOfWorkflow, failingRoots, forceCalls (+10 more)
 
-### Community 308 - "Unix Socket Backend Client"
-Cohesion: 0.10
-Nodes (15): context, _dataDir, defaultDataDir, info, main, serverInfoPath, _TestPlatformPaths, _writeServerJson (+7 more)
+### Community 308 - "fake_chat_repository.dart"
+Cohesion: 0.04
+Nodes (45): answerPermission, answerPermissionCompleter, answerPermissionResult, answerQuestion, answerQuestionCompleter, answerQuestionResult, chats, createCalls (+37 more)
 
-### Community 309 - "Fake Pause Repository"
-Cohesion: 0.10
-Nodes (15): answerPause, _count, dispose, emitCount, emitCreated, emitResolved, emitSyncRequested, _events (+7 more)
+### Community 309 - "chat_page.dart"
+Cohesion: 0.05
+Nodes (32): HiveApp, NewChatDraft, _ActiveChatBody, build, chatId, _ChatLoadingSkeleton, ChatPage, _handleDelete (+24 more)
 
-### Community 310 - "Workflows List Controller"
-Cohesion: 0.10
-Nodes (18): actionFailure, _applyFinishedDeletion, build, busyWorkflowId, copyWith, createWorkflow, duplicateWorkflow, new (+10 more)
+### Community 310 - "workflows_list_controller.dart"
+Cohesion: 0.04
+Nodes (46): definitionScope, GlobalMcpScope, header, label, McpScope, McpScopeSource, new, source (+38 more)
 
-### Community 311 - "Hive Collapsible Section"
-Cohesion: 0.11
-Nodes (19): _bodyVisible, build, child, createState, didUpdateWidget, expanded, _expandedState, focusNode (+11 more)
+### Community 311 - "VoidCallback"
+Cohesion: 0.05
+Nodes (38): build, HiveSegment, HiveSegmentedControl, icon, label, new, onChanged, onPressed (+30 more)
 
-### Community 312 - "Hive List Editors Test"
-Cohesion: 0.11
-Nodes (17): _asMap, build, createState, _editable, enabled, hiveTestApp, _Host, _HostState (+9 more)
+### Community 312 - "BackendWebSocketSession"
+Cohesion: 0.05
+Nodes (41): BackendWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession, _FakeWebSocketSession (+33 more)
 
-### Community 313 - "Run Chat Outputs Panel"
-Cohesion: 0.10
-Nodes (15): RunOutputMessage, RunDetailState, build, detailState, message, new, _OutputMessageBubble, RunChatOutputsPanel (+7 more)
+### Community 313 - "build_run_output_messages.dart"
+Cohesion: 0.22
+Nodes (8): BuildRunOutputMessages, call, checkpointId, new, nodeId, nodeLabel, RunOutputMessage, text
 
 ### Community 314 - "Run L10N"
 Cohesion: 0.10
-Nodes (17): badgeToneFor, eventToneFor, fallbackEntryLabel, formatAttachmentSize, formatDuration, formatElapsedClock, formatTimestamp, isConflict (+9 more)
+Nodes (18): badgeToneFor, eventToneFor, fallbackEntryLabel, formatAttachmentSize, formatDuration, formatElapsedClock, formatTimestamp, isConflict (+10 more)
 
 ### Community 315 - "Snapshots Panel"
-Cohesion: 0.13
-Nodes (16): build, build, _buildData, _confirmRestore, createState, new, _nodeLabel, nodeLabels (+8 more)
+Cohesion: 0.07
+Nodes (29): build, build, _ChangedFiles, diff, expanded, new, nodeLabel, onRestore (+21 more)
 
-### Community 316 - "Fake Workspace Settings Repository"
-Cohesion: 0.11
-Nodes (18): getCalls, getFailure, getGate, getSettings, global, overrides, _response, updateFailure (+10 more)
+### Community 316 - "workspace_settings_remote_data_source.dart"
+Cohesion: 0.12
+Nodes (16): _client, _decode, getSettings, HttpWorkspaceSettingsRemoteDataSource, new, _path, updateSettings, WorkspaceSettingsRemoteDataSource (+8 more)
 
 ### Community 317 - "Node Category"
-Cohesion: 0.10
-Nodes (19): antigravity, approved, changesRequested, checklistValidator, claudeCode, codex, command, fanOut (+11 more)
+Cohesion: 0.11
+Nodes (18): antigravity, approved, changesRequested, checklistValidator, claudeCode, codex, command, fanOut (+10 more)
 
 ### Community 318 - "Attachment Input Source"
-Cohesion: 0.13
-Nodes (14): attachmentInputSourceProvider, AttachmentDragEntered, AttachmentDragExited, AttachmentDropEvent, AttachmentFilesDropped, AttachmentInputSource, dispose, drops (+6 more)
+Cohesion: 0.15
+Nodes (14): AttachmentDragEntered, AttachmentDragExited, AttachmentDropEvent, AttachmentFilesDropped, AttachmentInputSource, attachmentInputSourceProvider, dispose, drops (+6 more)
 
 ### Community 319 - "Lifecycle Test"
 Cohesion: 0.11
-Nodes (16): ConfigException, _ModelRejected, BackendAlreadyRunningException, SocketPathTooLongException, address, base, bind, dataDir (+8 more)
+Nodes (14): SocketPathTooLongException, address, base, bind, dataDir, _dataDirWithSocketLength, join, _leaveStaleSocket (+6 more)
 
 ### Community 320 - "Harness Skill Installer"
-Cohesion: 0.11
-Nodes (15): _byId, detect, harnessIds, HarnessSkillDetection, HarnessSkillInstaller, HarnessSkillInstallerRegistry, install, message (+7 more)
+Cohesion: 0.09
+Nodes (17): _byId, detect, harnessIds, HarnessSkillDetection, HarnessSkillInstaller, HarnessSkillInstallerRegistry, install, message (+9 more)
 
 ### Community 321 - "Workflow Editor Page"
 Cohesion: 0.14
-Nodes (15): _LifecycleBridge, _LifecycleBridgeState, _RunDetailBody, _RunDetailBodyState, StartRunDialog, _StartRunDialogState, _SettingsForm, _SettingsFormState (+7 more)
+Nodes (15): _RunDetailBody, _RunDetailBodyState, StartRunDialog, _StartRunDialogState, _SettingsForm, _SettingsFormState, AppShell, _AppShellState (+7 more)
 
-### Community 322 - "Pause Repository Impl"
-Cohesion: 0.11
-Nodes (18): answerPause, _countController, _createdDuringFetch, dispose, _disposed, _emitCountIfChanged, _eventsStream, _eventsSub (+10 more)
+### Community 322 - "form_use_cases.dart"
+Cohesion: 0.05
+Nodes (42): build, child, createState, dialogComponent, editor, _entries, _environment, _extraArgs (+34 more)
 
 ### Community 323 - "Harnesses Controller"
 Cohesion: 0.11
 Nodes (15): build, clearSkillError, harnessesControllerProvider, harnessStatusByTypeIdProvider, harnesses, HarnessesController, harnessStatusByTypeId, installMcp (+7 more)
 
-### Community 324 - "Overview Pending Pauses Section"
-Cohesion: 0.11
-Nodes (17): build, error, new, now, onApprove, onDismissError, onOpenPauses, onReject (+9 more)
+### Community 324 - "ValueChanged"
+Cohesion: 0.04
+Nodes (43): _ActiveRunCard, new, onOpenRun, onPressed, onViewAll, OverviewActiveRunsSection, run, runs (+35 more)
 
 ### Community 325 - "Settings Controller"
-Cohesion: 0.11
-Nodes (15): browseAgentsDir, browseHarnessExecutable, build, clearHarnessOverride, discard, _disposed, _mergeSavedWithConcurrentEdits, _onSettingsUpdated (+7 more)
+Cohesion: 0.07
+Nodes (24): browseAgentsDir, browseHarnessExecutable, build, clearHarnessOverride, discard, _disposed, _mergeSavedWithConcurrentEdits, _onSettingsUpdated (+16 more)
 
-### Community 326 - "Workspace Repository Impl Test"
-Cohesion: 0.11
-Nodes (18): checkStatus, client, close, connectWebSocket, container, delete, _FakeBackendClient, getJson (+10 more)
+### Community 326 - "harness_usage_service.dart"
+Cohesion: 0.05
+Nodes (41): _backgroundInterval, _backoff, _backoffBase, _buildReport, dispose, _disposed, failureStreak, _freshnessTtl (+33 more)
 
-### Community 327 - "Workspace Settings Repository Impl"
-Cohesion: 0.11
-Nodes (18): checkStatus, client, close, connectWebSocket, container, delete, _FakeBackendClient, getJson (+10 more)
+### Community 327 - "fake_usage_limits_repository.dart"
+Cohesion: 0.05
+Nodes (35): UsageLimitsRepositoryImpl, call, GetUsageLimitsUseCase, new, _repository, call, new, RefreshHarnessUsageUseCase (+27 more)
 
 ### Community 328 - "Workflow Validation"
 Cohesion: 0.11
 Nodes (18): blankName, duplicateEdge, emptyNodes, emptySourceOutput, factory, fromJson, invalidMaxRetries, invalidNodeConfig (+10 more)
 
-### Community 329 - "Lifecycle Test"
-Cohesion: 0.12
-Nodes (14): connect, logs, main, server, client, expectStillServed, main, server (+6 more)
+### Community 329 - "temporary_worktree_wireframe_gallery_test.dart"
+Cohesion: 0.05
+Nodes (40): _app, boundary, _boundaryKey, bytes, cancelRun, _capture, _captureDir, createWorkflow (+32 more)
 
-### Community 330 - "Workflow References Handler Test"
-Cohesion: 0.11
-Nodes (16): create, delete, _FakeWorkflowRepository, _fanOutWorkflow, getById, handler, list, listAll (+8 more)
+### Community 330 - "chat_composer_bar.dart"
+Cohesion: 0.05
+Nodes (38): attachmentInputSourceProvider, agentId, build, ChatComposerBar, _ChatComposerBarState, chatKey, createState, dispose (+30 more)
 
 ### Community 331 - "My Application"
 Cohesion: 0.14
 Nodes (7): fl_register_plugins(), my_application_activate(), my_application_class_init(), my_application_dispose(), my_application_local_command_line(), my_application_shutdown(), my_application_startup()
 
 ### Community 332 - "Pause L10N"
-Cohesion: 0.11
-Nodes (13): badgeTone, formatWaitingTime, kindLabel, label, localizeError, localizeFailure, PauseKindPresentation, PauseL10n (+5 more)
+Cohesion: 0.17
+Nodes (9): badgeTone, formatWaitingTime, kindLabel, label, localizeError, localizeFailure, PauseL10n, prettyJson (+1 more)
 
 ### Community 333 - "Agents Controller Test"
 Cohesion: 0.11
@@ -1895,40 +2107,40 @@ Cohesion: 0.12
 Nodes (10): AnswerPauseRequest, factory, fromJson, PausesListResponse, factory, fromJson, PauseCreatedPayload, factory (+2 more)
 
 ### Community 338 - "Api Error"
-Cohesion: 0.12
-Nodes (16): _, ApiError, ApiErrorCode, badRequest, conflict, factory, fromJson, internalError (+8 more)
+Cohesion: 0.11
+Nodes (17): _, ApiError, ApiErrorCode, badRequest, chatFolderMissing, conflict, factory, fromJson (+9 more)
 
-### Community 339 - "Drift Run Repository"
-Cohesion: 0.12
-Nodes (16): countByStatusFinishedSince, create, _db, delete, deleteAllOfWorkflow, DriftRunRepository, _fromRow, getById (+8 more)
+### Community 339 - "workspace_snapshots_test.dart"
+Cohesion: 0.03
+Nodes (72): _capabilities, getDiff, listSnapshots, new, restoreSnapshot, _snapshots, WorkspaceHandler, clearWorktreeTemporary (+64 more)
 
 ### Community 340 - "Harness Mcp Installer"
-Cohesion: 0.12
-Nodes (15): _byId, configPath, defaultMcpInstallTimeout, defaultMcpProbeTimeout, detect, HarnessMcpDetectionResult, HarnessMcpInstallerRegistry, hiveMcpEnvVarNames (+7 more)
+Cohesion: 0.13
+Nodes (14): _byId, configPath, defaultMcpInstallTimeout, defaultMcpProbeTimeout, detect, HarnessMcpDetectionResult, HarnessMcpInstallerRegistry, hiveMcpEnvVarNames (+6 more)
 
 ### Community 341 - "Building Blocks Text Formatter"
-Cohesion: 0.12
-Nodes (15): _agentLine, _fanOut1, _fanOut2, _fanOut3, _fanOut4, _fanOut5, fanOutNotes, _field (+7 more)
+Cohesion: 0.11
+Nodes (17): _agentLine, effortNote, _fanOut1, _fanOut2, _fanOut3, _fanOut4, _fanOut5, _fanOut6 (+9 more)
 
 ### Community 342 - "Gemini Cli Node"
-Cohesion: 0.12
-Nodes (16): _authPattern, buildInvocation, buildModelArgs, buildPermissionArgs, createTranscriptInterpreter, interpretEvent, _interpretMessage, _interpretResult (+8 more)
+Cohesion: 0.07
+Nodes (27): _authPattern, buildInvocation, buildModelArgs, buildPermissionArgs, createTranscriptInterpreter, interpretEvent, _interpretMessage, _interpretResult (+19 more)
 
 ### Community 343 - "Run Attachment Validator"
 Cohesion: 0.12
 Nodes (15): bytes, decoded, DecodedRunAttachment, decodeRunAttachments, extension, fileName, _matchesAt, _matchesPrefix (+7 more)
 
-### Community 344 - "Log Sink"
-Cohesion: 0.13
-Nodes (15): close, ConsoleLogSink, _currentDay, _dayOf, _deleteExpired, directory, _fileName, _formatter (+7 more)
+### Community 344 - "json_rpc.dart"
+Cohesion: 0.05
+Nodes (39): AcpLineDirection, AcpRawLine, cause, close, _closed, code, data, direction (+31 more)
 
-### Community 345 - "Mcp Scope Resolver Test"
-Cohesion: 0.12
-Nodes (16): create, delete, _FakeWorkspaces, getById, _items, list, listFailure, main (+8 more)
+### Community 345 - "worktree_service.dart"
+Cohesion: 0.05
+Nodes (36): GitClient, getCapabilities, _git, new, _activeRuns, addReserved, base, baseCommit (+28 more)
 
-### Community 346 - "Hive Tray Assets Test"
-Cohesion: 0.12
-Nodes (13): _bytes, data, main, _pngColorType, _pngSize, _prefix, signature, _gif87aBytes (+5 more)
+### Community 346 - "chat_service.dart"
+Cohesion: 0.02
+Nodes (89): addAttachments, _attachmentFromRow, _chatFromRow, create, _db, delete, finishTurn, getById (+81 more)
 
 ### Community 347 - "Window Controls Repository Impl"
 Cohesion: 0.12
@@ -1938,29 +2150,29 @@ Nodes (16): dispose, _disposed, hasCustomTitleBar, hideToTray, isMaximized, _max
 Cohesion: 0.12
 Nodes (16): accepted, bytes, extensionForMime, fileName, mimeType, new, null, rejected (+8 more)
 
-### Community 349 - "Harnesses Data Test"
-Cohesion: 0.12
-Nodes (16): checkStatus, claude, close, connectWebSocket, delete, _FakeBackendClient, getJson, getPaths (+8 more)
+### Community 349 - "composer_menus_gallery_test.dart"
+Cohesion: 0.05
+Nodes (38): _agents, boundary, _boundaryKey, bytes, _capture, checkStatus, close, connectWebSocket (+30 more)
 
-### Community 350 - "Run Fallback Structure Test"
-Cohesion: 0.12
-Nodes (15): cancelRun, deleteRun, events, _FakeRunRepository, getNodeLogs, getRun, getRunCheckpoints, getRunEvents (+7 more)
+### Community 350 - "run_service_attachments_test.dart"
+Cohesion: 0.06
+Nodes (27): main, activeTargetFolders, _EmptyActiveRuns, _FailingPreparingRuns, _inner, listByStatus, main, noSuchMethod (+19 more)
 
 ### Community 351 - "Flutter Window"
 Cohesion: 0.12
 Nodes (4): FlutterWindow, flutter_controller_, FlutterWindow::FlutterWindow(), project_
 
-### Community 352 - "Pause Service Test"
-Cohesion: 0.12
-Nodes (14): PersistenceFailure, cancelFailure, cancelPendingForNode, cancelPendingForRun, create, gateway, getById, _items (+6 more)
+### Community 352 - "chat_repository_impl.dart"
+Cohesion: 0.05
+Nodes (36): answerPermission, answerQuestion, ChatWsSender, createChat, deleteChat, _eventsStream, getChat, getPreset (+28 more)
 
-### Community 353 - "Pty Websocket Test"
-Cohesion: 0.12
-Nodes (15): PtySessionHandle, PtySessionKey, PtySessionRegistry, addStream, close, isActive, key, main (+7 more)
+### Community 353 - "workflow_handler_scope_test.dart"
+Cohesion: 0.05
+Nodes (35): call, _create, _delete, _duplicate, _getById, _list, _references, _revision (+27 more)
 
 ### Community 354 - "Workflow Deletion Operation"
-Cohesion: 0.12
-Nodes (15): copyWith, failure, finishedAt, id, isFinished, new, orphanedRuns, outcome (+7 more)
+Cohesion: 0.07
+Nodes (27): copyWith, failure, finishedAt, id, isFinished, new, orphanedRuns, outcome (+19 more)
 
 ### Community 355 - "Workspace Registry Dtos"
 Cohesion: 0.12
@@ -1970,9 +2182,9 @@ Nodes (9): CreateWorkspaceRequest, factory, fromJson, UpdateWorkspaceRequest, Wo
 Cohesion: 0.12
 Nodes (13): copyWith, curves, durations, emphasizedCurve, exitCurve, lerp, long, medium (+5 more)
 
-### Community 357 - "Harnesses Remote Data Source"
-Cohesion: 0.13
-Nodes (15): _client, getHarnesses, HarnessesRemoteDataSource, HarnessesRemoteDataSourceImpl, installMcp, installSkill, _mapConflictIfNeeded, new (+7 more)
+### Community 357 - "package:riverpod_annotation/riverpod_annotation.dart"
+Cohesion: 0.02
+Nodes (98): appVersion, appVersionProvider, checkStatus, close, connectWebSocket, delete, getJson, postJson (+90 more)
 
 ### Community 358 - "Workflow Remote Data Source"
 Cohesion: 0.13
@@ -1982,85 +2194,85 @@ Nodes (15): _basePath, _client, createWorkflow, deleteWorkflow, duplicateWorkflo
 Cohesion: 0.13
 Nodes (15): _client, createWorkspace, getCapabilities, getSnapshotDiff, HttpWorkspaceRemoteDataSource, listSnapshots, listWorkspaces, listWorktrees (+7 more)
 
-### Community 360 - "Answer Pause Use Case"
-Cohesion: 0.12
-Nodes (12): AnswerPauseUseCase, call, new, _repository, call, ListPendingPausesUseCase, new, _repository (+4 more)
+### Community 360 - "notification_sound_player.dart"
+Cohesion: 0.06
+Nodes (33): _active, assetPath, notificationSoundPlayerProvider, dispose, _disposed, _engine, _init, NotificationAudioEngine (+25 more)
 
 ### Community 361 - "Pty Terminal Panel"
 Cohesion: 0.13
 Nodes (14): attempt, createState, didUpdateWidget, dispose, _focusNode, initState, isEnded, new (+6 more)
 
-### Community 362 - "Fake Overview Repository"
-Cohesion: 0.12
-Nodes (12): dispose, emitPauseCreated, emitPauseResolved, emitReconnectSync, emitRunEvent, _eventsController, FakeOverviewRepository, getOverview (+4 more)
+### Community 362 - "hive_io.dart"
+Cohesion: 0.06
+Nodes (34): allowFailure, base, _blockers, branch, command, data, exitCode, fetchChecks (+26 more)
 
 ### Community 363 - "Repository Overview Repository"
-Cohesion: 0.13
-Nodes (14): _agents, _compareActiveNodes, _compareActiveRuns, _events, _extractAgentId, getSnapshot, _loadAllPendingPauses, _loadRecentRuns (+6 more)
+Cohesion: 0.09
+Nodes (19): _agents, _compareActiveNodes, _compareActiveRuns, _events, _extractAgentId, getSnapshot, _loadAllPendingPauses, _loadRecentRuns (+11 more)
 
-### Community 364 - "Directory Bundled Skill Loader"
-Cohesion: 0.13
-Nodes (12): any, builder, _isTextFile, load, lower, new, _normalizeLineEndings, skillsRoot (+4 more)
+### Community 364 - "usage_notification_host_test.dart"
+Cohesion: 0.06
+Nodes (32): activations, activationsController, configureTitleBar, dispose, exitApplication, fixedNow, getExecutionSettings, getResult (+24 more)
 
 ### Community 365 - "Workflow Auto Layout"
-Cohesion: 0.13
-Nodes (14): AutoLayoutNode, columnStep, _conflicts, id, layout, minGap, new, nodeHeight (+6 more)
+Cohesion: 0.07
+Nodes (25): AutoLayoutNode, columnStep, _conflicts, id, layout, minGap, new, nodeHeight (+17 more)
 
 ### Community 366 - "Acp Capture"
-Cohesion: 0.13
-Nodes (14): acpFixtureHarnesses, acpFixturePath, _asList, _asMap, clean, direction, encodeAcpCaptureLine, entry (+6 more)
+Cohesion: 0.10
+Nodes (20): acpFixtureConfig, acpFixtureHarnesses, acpFixturePath, afterOptions, _asList, _asMap, clean, direction (+12 more)
 
 ### Community 367 - "Hive Mcp Tool Catalog"
-Cohesion: 0.16
-Nodes (9): main, tool, main, tool, tools, main, tool, main (+1 more)
+Cohesion: 0.09
+Nodes (17): client, _forward, _handleAskHuman, _handleReportResult, HiveMcpServer, initialize, _outsideRunMessage, tools (+9 more)
 
 ### Community 369 - "Hive Spacing"
 Cohesion: 0.13
 Nodes (13): copyWith, lerp, new, space1, space2, space3, space4, space5 (+5 more)
 
-### Community 370 - "Settings Remote Data Source"
-Cohesion: 0.14
-Nodes (14): _client, _executionPath, getExecutionSettings, getSettings, new, session, _settingsPath, SettingsRemoteDataSource (+6 more)
+### Community 370 - "chat_attachment_drafts.dart"
+Cohesion: 0.06
+Nodes (30): accepted, bytes, ChatAttachmentDraft, fileName, _hasPdfSignature, imageMime, mimeType, new (+22 more)
 
 ### Community 371 - "Validate Proposal Draft"
-Cohesion: 0.16
+Cohesion: 0.18
 Nodes (11): call, _maxErrors, messages, new, ProposalDraftCheck, ProposalDraftInvalid, ProposalDraftValid, ValidateProposalDraft (+3 more)
 
-### Community 372 - "Workflow Reference Repository Impl"
-Cohesion: 0.13
-Nodes (13): calls, checkStatus, close, connectWebSocket, delete, _FakeBackendClient, getJson, main (+5 more)
+### Community 372 - "StreamSubscription"
+Cohesion: 0.06
+Nodes (27): close, _forward, LoggingSetup, _sinks, _subscription, attachSession, changes, controller (+19 more)
 
-### Community 373 - "Workflow Delete Controller Test"
-Cohesion: 0.13
-Nodes (13): container, controller, key1, key2, main, notifier, repo, start (+5 more)
+### Community 373 - "harness_usage_handler_test.dart"
+Cohesion: 0.06
+Nodes (34): applyExecutableOverrides, applyPersistedSettings, arguments, buildHandler, cachedInfo, calls, _controller, delete (+26 more)
 
-### Community 374 - "Definition Scope"
-Cohesion: 0.15
-Nodes (14): DefinitionScope, fromJson, GlobalScope, hashCode, new, ofWorkspaceId, operator, readWholeJson (+6 more)
+### Community 374 - "@immutable"
+Cohesion: 0.08
+Nodes (28): HiveLogLine, HiveRailDestination, HiveRailSection, HiveRailWorkspaceSelector, HiveTranscriptDiff, HiveTranscriptMessageMeta, HiveTranscriptMetric, HiveTranscriptPlanItem (+20 more)
 
-### Community 375 - "Overview State"
-Cohesion: 0.14
-Nodes (12): copyWith, errorForPause, hasPendingPausesChanged, isRefreshing, new, OverviewPauseAction, OverviewState, pauseErrors (+4 more)
+### Community 375 - "overview_usage_limits_section.dart"
+Cohesion: 0.04
+Nodes (45): agentId, _announce, build, chatModelSummary, effort, _effortRow, enabled, fullPermissions (+37 more)
 
-### Community 376 - "Workflow Create Input"
-Cohesion: 0.14
-Nodes (12): autoPlaced, _bad, description, edges, entryNodeId, layout, name, new (+4 more)
+### Community 376 - "runs_page_test.dart"
+Cohesion: 0.06
+Nodes (31): _buildRouterHost, cancelRun, createWorkflow, deletedIds, deleteRun, deleteWorkflow, duplicateWorkflow, _FakeRunRepository (+23 more)
 
 ### Community 377 - "Workflow Edit Operations"
-Cohesion: 0.22
-Nodes (13): AddNodeOperation, apply, ConnectOperation, DisconnectOperation, name, new, _ok, _reason (+5 more)
+Cohesion: 0.16
+Nodes (15): AddNodeOperation, apply, ConnectOperation, DisconnectOperation, name, new, _ok, _reason (+7 more)
 
-### Community 378 - "Workflow Text Formatter"
-Cohesion: 0.14
-Nodes (13): _bareString, _formatNode, _isEmpty, _maxValueLength, new, summaries, _summaryLine, _truncate (+5 more)
+### Community 378 - "model_effort_picker_gallery_test.dart"
+Cohesion: 0.06
+Nodes (33): agentRepo, animated, boundaryKey, _capture, _captureDir, _changes, createAgent, deleteAgent (+25 more)
 
 ### Community 379 - "Run Repository"
-Cohesion: 0.14
-Nodes (13): countByStatusFinishedSince, create, delete, deleteAllOfWorkflow, getById, getByIds, getReservation, listByStatus (+5 more)
+Cohesion: 0.12
+Nodes (15): clearWorktreeTemporary, countByStatusFinishedSince, create, delete, deleteAllOfWorkflow, getById, getByIds, getReservation (+7 more)
 
-### Community 380 - "Overview Handler Test"
-Cohesion: 0.14
-Nodes (13): _FakePauseRepository, InMemoryPauseRepository, _FakePauseRepository, PauseRepositoryImpl, _FakePauseRepo, _FakePauseRepo, _FakePauseRepo, _FakePauseRepo (+5 more)
+### Community 380 - "ProcessRunner"
+Cohesion: 0.06
+Nodes (30): exitCode, launchError, new, ProcessRunner, ProcessRunResult, run, stderr, stdout (+22 more)
 
 ### Community 381 - "Support"
 Cohesion: 0.14
@@ -2070,85 +2282,85 @@ Nodes (12): attach, buildRequest, calls, check, detach, LogCapture, parse, _prev
 Cohesion: 0.14
 Nodes (11): card, copyWith, lerp, new, panel, pill, radiusCard, radiusPanel (+3 more)
 
-### Community 383 - "Run Detail Splitter Preference"
-Cohesion: 0.15
-Nodes (13): runDetailSplitterPreferenceStoreProvider, _file, _fileName, FileRunDetailSplitterPreferenceStore, load, new, _parseFraction, _platformPaths (+5 more)
+### Community 383 - "io_process_runner_test.dart"
+Cohesion: 0.06
+Nodes (29): close, _lines, McpStdioClient, _nextId, _process, sendNotification, sendRequest, exitCode (+21 more)
 
 ### Community 384 - "Workspace Repository Impl"
 Cohesion: 0.14
 Nodes (13): createWorkspace, getCapabilities, getSnapshotDiff, listSnapshots, listWorkspaces, listWorktrees, new, _remote (+5 more)
 
-### Community 385 - "Workflow Deleting Badge"
-Cohesion: 0.14
-Nodes (10): WorkflowDeletionProgressView, build, new, progress, WorkflowDeletingBadge, workflowDeletingLabel, workflowId, buildBanner (+2 more)
+### Community 385 - "node_execution_context.dart"
+Cohesion: 0.06
+Nodes (28): attempt, availableOutputs, cancelSignal, config, fileName, fullPermissions, harness, humanAnswer (+20 more)
 
-### Community 386 - "Workflow Delete Notice Banner"
-Cohesion: 0.14
-Nodes (11): build, _message, new, notice, onDismiss, onReload, onRetry, _runIds (+3 more)
+### Community 386 - "class"
+Cohesion: 0.08
+Nodes (21): workflowReferenceRepository, workflowReferencesRemoteDataSource, getReferences, new, _remoteDataSource, WorkflowReferenceRepositoryImpl, call, GetWorkflowReferences (+13 more)
 
-### Community 387 - "Workflow Deletion Registry"
-Cohesion: 0.15
-Nodes (12): WorkflowDeletionOperation, byId, _completers, _key, _operations, _prune, retainedOperations, _running (+4 more)
+### Community 387 - "desktop_notifier.dart"
+Cohesion: 0.08
+Nodes (30): activations, chatId, ChatNotificationTarget, desktopNotifierProvider, DesktopNotifier, desktopNotifierProvider, dispose, _disposed (+22 more)
 
 ### Community 388 - "Workspace Preparation Service"
-Cohesion: 0.15
-Nodes (11): isolationMode, new, PreparedWorkspace, reservation, targetFolder, worktreeBranch, worktreePath, baseCommit (+3 more)
+Cohesion: 0.11
+Nodes (14): isolationMode, new, PreparedWorkspace, reservation, targetFolder, worktreeBranch, worktreePath, baseCommit (+6 more)
 
 ### Community 389 - "Hive Mcp Tools Client"
-Cohesion: 0.17
-Nodes (12): callTool, _cwd, defaultTimeout, HiveMcpToolForwarder, HiveMcpToolsClient, _longTimeouts, new, notRunningMessage (+4 more)
-
-### Community 390 - "Failure"
 Cohesion: 0.15
-Nodes (12): cause, code, ConflictFailure, details, Failure, message, NetworkFailure, new (+4 more)
+Nodes (13): callTool, _cwd, defaultTimeout, HiveMcpToolForwarder, HiveMcpToolsClient, _longTimeouts, new, notRunningMessage (+5 more)
+
+### Community 390 - "chat_notification_host_test.dart"
+Cohesion: 0.06
+Nodes (30): activations, activationsController, configureTitleBar, dispose, exitApplication, getExecutionSettings, getResult, getSettings (+22 more)
 
 ### Community 391 - "Snapshot L10N"
 Cohesion: 0.15
 Nodes (10): diffKindFor, localizeChange, localizeKind, localizeRestoreFailure, restoreNotice, SnapshotL10n, toneFor, _gitMissing (+2 more)
 
 ### Community 392 - "Ws Error Payload"
-Cohesion: 0.15
-Nodes (9): serverShuttingDown, WsCloseCode, factory, fromJson, invalidMessage, ptySessionNotActive, unknownMessageType, WsErrorCode (+1 more)
+Cohesion: 0.22
+Nodes (7): factory, fromJson, invalidMessage, ptySessionNotActive, unknownMessageType, WsErrorCode, WsErrorPayload
 
 ### Community 393 - "Agents Changed Payload"
 Cohesion: 0.17
 Nodes (7): AgentListResponse, factory, fromJson, AgentChangeKind, AgentsChangedPayload, factory, fromJson
 
 ### Community 394 - "App Database"
-Cohesion: 0.27
-Nodes (9): AppMetadata, Checkpoints, Pauses, RunEvents, Runs, Settings, Snapshots, Workflows (+1 more)
+Cohesion: 0.19
+Nodes (15): AppMetadata, ChatAttachments, ChatBlocks, Chats, ChatTurns, Checkpoints, HarnessUsageSnapshots, Pauses (+7 more)
 
-### Community 395 - "Hive Mcp Server"
-Cohesion: 0.17
-Nodes (8): client, _forward, _handleAskHuman, _handleReportResult, HiveMcpServer, initialize, _outsideRunMessage, tools
+### Community 395 - "wave_plan.dart"
+Cohesion: 0.06
+Nodes (30): allDone, blockedBy, Blocker, body, closesIssue, describe, done, hasPr (+22 more)
 
 ### Community 396 - "Fake Acp Agent"
-Cohesion: 0.17
-Nodes (11): _append, _awaitCancel, flush, hangAfterResponse, lines, main, _record, requestId (+3 more)
+Cohesion: 0.13
+Nodes (14): _append, _awaitCancel, flush, hangAfterResponse, lines, main, messagesRead, promptIndex (+6 more)
 
 ### Community 397 - "Acp Permission Policy Test"
-Cohesion: 0.17
-Nodes (10): _allKinds, allowed, _answer, denied, full, main, outcome, reply (+2 more)
+Cohesion: 0.11
+Nodes (14): kind, main, options, _request, _allKinds, allowed, _answer, denied (+6 more)
 
-### Community 398 - "Agents"
-Cohesion: 0.17
-Nodes (7): design_system Package, HiveIcons, HiveMotion, design_system Test Tags, HiveColors.contrastPairs, HiveTerminalView, HiveTheme
+### Community 398 - "design_system/AGENTS.md"
+Cohesion: 0.07
+Nodes (26): Catalog & Token Requests, Color Roles, design_system Package, Do and Don't, Elevation & Motion, Enforcement Gates, HiveIcons, HiveMotion (+18 more)
 
-### Community 399 - "Pause Repository"
-Cohesion: 0.17
-Nodes (9): answerPause, listPendingPauses, PauseRepository, watchPauseEvents, watchPendingPausesCount, call, new, _repository (+1 more)
+### Community 399 - "lib/domain/pauses/pause_repository.dart"
+Cohesion: 0.33
+Nodes (5): answerPause, listPendingPauses, PauseRepository, watchPauseEvents, watchPendingPausesCount
 
 ### Community 400 - "Window Controls Repository"
 Cohesion: 0.17
 Nodes (11): hasCustomTitleBar, hideToTray, isMaximized, minimize, setTitle, showSystemMenu, showSystemMenuOnRelease, startDragging (+3 more)
 
 ### Community 401 - "Skill Auto Install Notice"
-Cohesion: 0.18
-Nodes (6): factory, fromJson, SkillAutoInstallNoticeResponse, factory, fromJson, SkillAutoInstallNoticePayload
+Cohesion: 0.12
+Nodes (9): factory, fromJson, SkillAutoInstallHarnessResult, factory, fromJson, SkillAutoInstallNoticeResponse, factory, fromJson (+1 more)
 
-### Community 402 - "Run Attachment"
-Cohesion: 0.17
-Nodes (9): allowedMimeTypes, factory, fromJson, maxBytesEach, maxCount, maxTotalBytes, RunAttachment, RunAttachmentLimits (+1 more)
+### Community 402 - "hive_chat_composer.dart"
+Cohesion: 0.07
+Nodes (27): action, _ActionButton, attachments, build, busy, controller, createState, didUpdateWidget (+19 more)
 
 ### Community 403 - "My Application"
 Cohesion: 0.21
@@ -2163,8 +2375,8 @@ Cohesion: 0.18
 Nodes (10): core, current, dash, floor, isVersionAtLeast, numbers, parseSemver, parts (+2 more)
 
 ### Community 406 - "Hive Mcp Backend Client"
-Cohesion: 0.18
-Nodes (9): askHuman, attempt, _basePath, HiveMcpBackendClient, nodeId, reportResult, runId, _socket (+1 more)
+Cohesion: 0.15
+Nodes (13): askHuman, attempt, _basePath, ChatHiveMcpBackendClient, chatId, HiveMcpBackendClient, new, nodeId (+5 more)
 
 ### Community 407 - "Hive Elevation"
 Cohesion: 0.18
@@ -2179,16 +2391,16 @@ Cohesion: 0.18
 Nodes (6): factory, fromJson, HarnessListResponse, factory, fromJson, HarnessStatusUpdatedPayload
 
 ### Community 411 - "Transcript Entry"
-Cohesion: 0.18
-Nodes (9): agentMessage, error, finalResult, fromJson, plainText, thinking, toolCall, toolResult (+1 more)
+Cohesion: 0.11
+Nodes (12): agentMessage, error, finalResult, fromJson, plainText, thinking, toolCall, toolResult (+4 more)
 
 ### Community 412 - "Agents"
 Cohesion: 0.20
 Nodes (8): Agentic Hive Backend, Backend Development Configuration, agentic_hive_backend Package, Unix Domain Socket Transport, Agentic Hive MCP Workflow Skill, Agentic Hive Frontend, Frontend Localization Configuration, agentic_hive_frontend Package
 
-### Community 413 - "Hive Skill Sidecar"
-Cohesion: 0.20
-Nodes (9): appVersion, contentHash, currentSchemaVersion, encode, fileName, HiveSkillSidecar, new, _sha256HexPattern (+1 more)
+### Community 413 - "active_chat_controller.dart"
+Cohesion: 0.07
+Nodes (27): ActiveChatState, answeringIds, answerPermission, answerQuestion, build, copyWith, detail, _isFolderMissingFailure (+19 more)
 
 ### Community 414 - "Hive Mcp Socket Client"
 Cohesion: 0.20
@@ -2198,45 +2410,45 @@ Nodes (9): BackendToolCallResponse, backendUnreachable, _extractErrorMessage, Hi
 Cohesion: 0.20
 Nodes (8): all, HiveTrayAssets, linux, linux2x, macosTemplate, macosTemplate2x, _root, windows
 
-### Community 416 - "Run Detail Splitter Preference"
-Cohesion: 0.20
-Nodes (8): copyWith, defaultFraction, hashCode, new, operator, RunDetailSplitterPreference, sideBySide, stacked
+### Community 416 - "no_literal_radius_test.dart"
+Cohesion: 0.06
+Nodes (28): copyWith, defaultFraction, hashCode, new, operator, RunDetailSplitterPreference, sideBySide, stacked (+20 more)
 
-### Community 417 - "Overview Controller Test"
-Cohesion: 0.20
-Nodes (9): _FakeTimer, _FakeTimer, _FakeTimer, _FakeTimer, _FakeOneShotTimer, _FakePeriodicTimer, _FakePeriodicTimer, _FakePeriodicTimer (+1 more)
+### Community 417 - "no_literal_spacing_test.dart"
+Cohesion: 0.07
+Nodes (27): _NoDirectIconPackageTest, _NoFlutterMaterialImportTest, _NoLiteralColorTest, _NoLiteralDurationTest, _NoLiteralFontSizeTest, _NoLiteralRadiusTest, a, addFlutterPackageDep (+19 more)
 
 ### Community 418 - "Workflow Graph"
 Cohesion: 0.22
 Nodes (8): _incoming, node, _nodes, _outgoing, _reachable, _reachableFrom, reaches, WorkflowGraph
 
 ### Community 419 - "Settings State"
-Cohesion: 0.22
-Nodes (9): _, factory, fromSettings, hasUnsavedChanges, hasUnsavedFullPermissions, _mapsEqual, normalizedHarnessOverrides, SettingsState (+1 more)
+Cohesion: 0.20
+Nodes (10): _, factory, fromSettings, hasUnsavedChanges, hasUnsavedExecutionChanges, hasUnsavedFullPermissions, _mapsEqual, normalizedHarnessOverrides (+2 more)
 
 ### Community 420 - "Main"
 Cohesion: 0.22
 Nodes (4): main(), my_application_new(), main(), my_application_new()
 
-### Community 421 - "Status Response"
-Cohesion: 0.22
-Nodes (8): BackendStatus, DatabaseStatus, _dbStatusFromJson, _dbStatusToJson, factory, fromJson, other, StatusResponse
+### Community 421 - "status_response.dart"
+Cohesion: 0.10
+Nodes (11): BackendStatus, DatabaseStatus, _dbStatusFromJson, _dbStatusToJson, factory, fromJson, other, StatusResponse (+3 more)
 
-### Community 423 - "Run Status"
-Cohesion: 0.25
-Nodes (6): cancelled, fromName, isActive, isExecutingProcesses, isRunningOrPaused, RunStatus
+### Community 423 - "run_recovery_pending_worktree_cleanup_test.dart"
+Cohesion: 0.06
+Nodes (29): activeTargetFolders, _branchExists, checkpoints, cleanup, events, eventsFor, _FailingRunRepository, failListStatus (+21 more)
 
 ### Community 424 - "Toggle Maximize Window Use"
 Cohesion: 0.25
 Nodes (7): WindowControlsRepositoryImpl, call, new, _repository, ToggleMaximizeWindowUseCase, WindowControlsRepository, _FakeWindowControlsRepository
 
-### Community 425 - "Harness Repository"
-Cohesion: 0.25
-Nodes (7): getHarnesses, installMcp, installSkill, refreshAll, refreshHarness, removeSkill, watchHarnessUpdates
+### Community 425 - "HarnessRepository"
+Cohesion: 0.04
+Nodes (48): call, GetHarnessesUseCase, new, _repository, getHarnesses, HarnessRepository, installMcp, installSkill (+40 more)
 
-### Community 426 - "Agents Migration Status"
-Cohesion: 0.25
-Nodes (7): build, dismiss, _, AgentsMigrationStatus, factory, fromJson, hasPendingConflicts
+### Community 426 - "result_contract_handler.dart"
+Cohesion: 0.07
+Nodes (25): askHuman, _coordinator, hasLegacy, hasNew, _humanPauseGateway, items, new, null (+17 more)
 
 ### Community 427 - "Overview L10N"
 Cohesion: 0.25
@@ -2246,17 +2458,17 @@ Nodes (7): formatElapsed, localizeActiveNodeStatus, localizeError, localizeFailu
 Cohesion: 0.25
 Nodes (4): droppedFields, isAllowed, NodeTypeChange, supportedFields
 
-### Community 429 - "Acp Session Gate"
-Cohesion: 0.29
-Nodes (4): AcpSessionGate, _busy, _release, _waiting
+### Community 429 - "workflow_validator.dart"
+Cohesion: 0.18
+Nodes (9): _detectUnboundedCycles, _detectUnreachableNodes, new, _nodeRegistry, validate, _validateNodes, _validateProposalSource, _VisitState (+1 more)
 
-### Community 430 - "Overview Service"
-Cohesion: 0.29
-Nodes (5): getOverview, new, OverviewService, _repository, _utcNow
+### Community 430 - "package:agentic_hive_backend/src/domain/harnesses/process_runner.dart"
+Cohesion: 0.08
+Nodes (20): harnessUsageProbes, calls, _FakeProcessRunner, _fixture, lastArguments, lastEnvironment, lastExecutable, lastWorkingDirectory (+12 more)
 
-### Community 431 - "Workflow Graph Painter"
-Cohesion: 0.29
-Nodes (6): _HexMarkPainter, _FocusRingPainter, _ArcPainter, HiveStatusShapePainter, WorkflowEdgesPainter, WorkflowGridPainter
+### Community 431 - "codex_node.dart"
+Cohesion: 0.07
+Nodes (28): _acp, _authPattern, buildAdditionalDirectories, buildEffortArgs, buildInvocation, buildLaunchArguments, buildModelArgs, buildPermissionArgs (+20 more)
 
 ### Community 432 - "Pause Event"
 Cohesion: 0.43
@@ -2278,9 +2490,9 @@ Nodes (5): first_frame_cb(), my_application_init(), _MyApplication, dart_entrypo
 Cohesion: 0.33
 Nodes (5): maxChars, maxNodeOutputStreamChars, omitted, tail, truncateOutputTail
 
-### Community 437 - "Run Preparation Registry"
-Cohesion: 0.33
-Nodes (5): cancel, _cancels, register, RunPreparationRegistry, unregister
+### Community 437 - "run_worktree_events_test.dart"
+Cohesion: 0.07
+Nodes (21): HiveTooltip, baseNow, main, pumpSection, l10n, main, now, cancelRun (+13 more)
 
 ### Community 438 - "Runtime Mode"
 Cohesion: 0.33
@@ -2294,13 +2506,13 @@ Nodes (5): body, editWorkflowOperationNames, _frontmatterPattern, _snakeCaseToke
 Cohesion: 0.40
 Nodes (6): Bricolage Grotesque SIL OFL 1.1, Geist Mono SIL OFL 1.1, Geist SIL OFL 1.1, design_system pubspec, hive_widgetbook pubspec, Widgetbook Desktop Catalog
 
-### Community 441 - "Harness Repository Impl"
-Cohesion: 0.33
-Nodes (6): HarnessRepositoryImpl, HarnessRepository, _FakeHarnessRepository, _FakeHarnessRepository, _FakeHarnessRepository, ScriptedHarnessRepository
+### Community 441 - "RunRepository"
+Cohesion: 0.07
+Nodes (26): call, GetRunEvents, new, _repository, _FakeRunRepo, _FakeRunsRepo, _FakeRunsRepo, _FakeRunListRepository (+18 more)
 
-### Community 442 - "Get Harnesses Use Case"
-Cohesion: 0.33
-Nodes (4): call, GetHarnessesUseCase, new, _repository
+### Community 442 - "human_approval_proposal_structure_test.dart"
+Cohesion: 0.07
+Nodes (27): allowFeedbackKey, _approvalNode, _changes, createAgent, deleteAgent, dispose, expectStrictlyIncreasingTops, getAgent (+19 more)
 
 ### Community 443 - "Minimize Window Use Case"
 Cohesion: 0.33
@@ -2330,49 +2542,49 @@ Nodes (6): Widgetbook Linux CMake Build, Widgetbook Linux Flutter Target, Widget
 Cohesion: 0.40
 Nodes (3): deleted, fromName, SnapshotChangeType
 
-### Community 450 - "Active Node Status"
-Cohesion: 0.40
-Nodes (4): running, ActiveNodeStatus, fromName, paused
+### Community 450 - "no_raw_catalog_widget_test.dart"
+Cohesion: 0.07
+Nodes (27): a, b, Badge, c, Card, Chip, count, d (+19 more)
 
-### Community 451 - "Workflow Auto Layout Test"
-Cohesion: 0.40
-Nodes (3): layout, main, node
+### Community 451 - "smoke_result.dart"
+Cohesion: 0.10
+Nodes (27): detail, detailText, elapsed, error, exitCode, HealthCheckFailure, InvalidServerInfoFailure, McpProxyFailure (+19 more)
 
-### Community 452 - "Hive Log Stream Viewer"
-Cohesion: 0.40
-Nodes (4): HiveLogStreamController, HiveRailSectionController, HiveTranscriptController, _BackendConnectionRefreshNotifier
+### Community 452 - "codex_usage_probe_test.dart"
+Cohesion: 0.08
+Nodes (25): calls, closeStdout, dispose, exitCode, _exitCodeCompleter, exitOnStdinClose, killed, killResult (+17 more)
 
-### Community 453 - "Create Agent Request"
-Cohesion: 0.40
-Nodes (3): CreateAgentRequest, factory, fromJson
+### Community 453 - "new_chat_controller.dart"
+Cohesion: 0.08
+Nodes (25): agentId, build, copyWith, effort, fullPermissions, harnessId, isStarting, model (+17 more)
 
-### Community 454 - "Workspace Isolation Mode"
-Cohesion: 0.40
-Nodes (3): fromName, WorkspaceIsolationMode, worktree
+### Community 454 - "return"
+Cohesion: 0.08
+Nodes (18): a, jsonEquals, byName, result, scopeChatAgents, affected, affectedPackages, folder (+10 more)
 
-### Community 455 - "Install Harness Mcp Use"
-Cohesion: 0.40
-Nodes (4): call, InstallHarnessMcpUseCase, new, _repository
+### Community 455 - "chat_transcript.dart"
+Cohesion: 0.08
+Nodes (21): answeringIds, _authorBlock, build, ChatTranscript, _ChatTranscriptState, controller, createState, detail (+13 more)
 
-### Community 456 - "Install Harness Skill Use"
-Cohesion: 0.40
-Nodes (4): call, InstallHarnessSkillUseCase, new, _repository
+### Community 456 - "chat_event_payload.dart"
+Cohesion: 0.08
+Nodes (16): Chat, factory, fromJson, blockUpserted, ChatEventPayload, ChatPermissionOption, factory, fromJson (+8 more)
 
-### Community 457 - "Refresh Harness Use Case"
-Cohesion: 0.40
-Nodes (4): call, new, RefreshHarnessUseCase, _repository
+### Community 457 - "chat_options_provider.dart"
+Cohesion: 0.08
+Nodes (21): agents, agentsResult, allAgents, available, availableHarnesses, ChatOptions, chatWorktrees, chatOptionsProvider (+13 more)
 
-### Community 458 - "Refresh Harnesses Use Case"
-Cohesion: 0.40
-Nodes (4): call, new, RefreshHarnessesUseCase, _repository
+### Community 458 - "src/acp_client.dart"
+Cohesion: 0.08
+Nodes (21): AcpAgentRequestHandler, _asResultMap, cancel, close, _connection, done, initialize, loadSession (+13 more)
 
-### Community 459 - "Remove Harness Skill Use"
-Cohesion: 0.40
-Nodes (4): call, new, RemoveHarnessSkillUseCase, _repository
+### Community 459 - "dart_duplex_process_launcher.dart"
+Cohesion: 0.09
+Nodes (19): IoProcessRunner, new, _os, _platform, run, DartDuplexProcessLauncher, defaultExitConfirmTimeout, exitCode (+11 more)
 
-### Community 460 - "Watch Harness Updates Use"
-Cohesion: 0.40
-Nodes (4): call, new, _repository, WatchHarnessUpdatesUseCase
+### Community 460 - "settings_controller_test.dart"
+Cohesion: 0.09
+Nodes (21): dispose, executionUpdateFailure, executionUpdateGate, executionUpdates, getExecutionResult, getExecutionSettings, getResult, getSettings (+13 more)
 
 ### Community 461 - "Get Window Chrome Use"
 Cohesion: 0.40
@@ -2402,9 +2614,9 @@ Nodes (4): call, new, _repository, WatchWindowMaximizedUseCase
 Cohesion: 0.40
 Nodes (3): factory, fromJson, HealthResponse
 
-### Community 468 - "Active Node Summary"
-Cohesion: 0.40
-Nodes (3): ActiveNodeSummary, factory, fromJson
+### Community 468 - "change_harness_inspector_test.dart"
+Cohesion: 0.09
+Nodes (21): agentRepo, _buildHost, _changes, createAgent, deleteAgent, dispose, _FakeAgentRepository, getAgent (+13 more)
 
 ### Community 469 - "Pause Status"
 Cohesion: 0.40
@@ -2414,25 +2626,25 @@ Nodes (3): cancelled, fromName, PauseStatus
 Cohesion: 0.40
 Nodes (3): factory, fromJson, PtyOutputPayload
 
-### Community 471 - "Pty Subscribe Payload"
-Cohesion: 0.40
-Nodes (3): factory, fromJson, PtySubscribePayload
+### Community 471 - "spec_setup.dart"
+Cohesion: 0.09
+Nodes (21): base, baseAt, branch, existing, main, note, _openSpecPr, parse (+13 more)
 
 ### Community 472 - "Pty Unsubscribe Payload"
 Cohesion: 0.40
 Nodes (3): factory, fromJson, PtyUnsubscribePayload
 
-### Community 473 - "Run Subscribe Payload"
-Cohesion: 0.40
-Nodes (3): factory, fromJson, RunSubscribePayload
+### Community 473 - "model_effort_picker.dart"
+Cohesion: 0.10
+Nodes (20): build, createState, didUpdateWidget, dispose, effort, _effortController, effortLabel, enabled (+12 more)
 
-### Community 474 - "Run Unsubscribe Payload"
-Cohesion: 0.40
-Nodes (3): factory, fromJson, RunUnsubscribePayload
+### Community 474 - "overlay_use_cases.dart"
+Cohesion: 0.09
+Nodes (17): build, hiveAppBuilder, HiveWidgetbook, main, new, build, createState, dialogComponent (+9 more)
 
-### Community 475 - "Update Agent Request"
-Cohesion: 0.40
-Nodes (3): factory, fromJson, UpdateAgentRequest
+### Community 475 - "no_direct_icon_package_test.dart"
+Cohesion: 0.10
+Nodes (15): addFlutterPackageDep, HiveIcons, home, HugeIcons, icon, main, setUp, d1 (+7 more)
 
 ### Community 476 - "Shutdown Request"
 Cohesion: 0.40
@@ -2442,9 +2654,9 @@ Nodes (3): factory, fromJson, ShutdownRequest
 Cohesion: 0.40
 Nodes (3): fromName, RunOutputStream, stderr
 
-### Community 478 - "Workflow Edge"
-Cohesion: 0.40
-Nodes (3): factory, fromJson, WorkflowEdge
+### Community 478 - "menu_use_cases.dart"
+Cohesion: 0.10
+Nodes (20): _agent, _agents, build, createState, _effort, _fullPermissions, _harness, _harnesses (+12 more)
 
 ### Community 479 - "Workflow Delete Failed Payload"
 Cohesion: 0.40
@@ -2454,13 +2666,17 @@ Nodes (3): factory, fromJson, WorkflowDeleteFailedPayload
 Cohesion: 0.40
 Nodes (3): factory, fromJson, WorkflowDeletedPayload
 
-### Community 482 - "Agents"
-Cohesion: 0.50
-Nodes (4): AcpSessionGate, HarnessNode Template Method Hierarchy, Backend Dart Test Tags, Synthetic ACP Test Fixtures
+### Community 482 - "ACP fixtures"
+Cohesion: 0.25
+Nodes (7): AcpSessionGate, HarnessNode Template Method Hierarchy, Backend Dart Test Tags, ACP fixtures, Line format, Replacing with a real capture, Sanitizing
 
 ### Community 484 - "Workflow Slug"
 Cohesion: 0.50
 Nodes (3): collapsed, _maxSlugLength, slugifyWorkflowName
+
+### Community 485 - "delete_workflow_tool.dart"
+Cohesion: 0.10
+Nodes (19): _active, _alreadyDeleted, _announceWhenDeleted, defaultMaxWait, defaultPollInterval, events, _finished, _gone (+11 more)
 
 ### Community 486 - "Overview Providers"
 Cohesion: 0.50
@@ -2482,13 +2698,17 @@ Nodes (3): Point, x, y
 Cohesion: 0.50
 Nodes (3): Size, height, width
 
-### Community 491 - "Win32 Window"
-Cohesion: 0.50
-Nodes (3): Point, x, y
+### Community 491 - "bundle_layout.dart"
+Cohesion: 0.10
+Nodes (18): aotLibraryPath, appExecutablePath, appName, backendDir, backendEntryPoints, backendFiles, _ctx, hiveMcpPath (+10 more)
 
 ### Community 492 - "Win32 Window"
 Cohesion: 0.50
 Nodes (3): Size, height, width
+
+### Community 493 - "run_notification_host.dart"
+Cohesion: 0.11
+Nodes (18): watchOverviewEventsUseCaseProvider, watchOverviewEventsUseCase, _activationSub, build, createState, dispose, _eventsSub, initState (+10 more)
 
 ### Community 495 - "Hive Robot"
 Cohesion: 0.67
@@ -2506,25 +2726,737 @@ Nodes (3): Windows Desktop CMake Build, Windows Flutter Tool Assemble, Windows R
 Cohesion: 0.67
 Nodes (3): shared analysis_options.yaml, shared build.yaml (json_serializable), agentic_hive_shared pubspec
 
+### Community 616 - "transcript_tool_call_details.dart"
+Cohesion: 0.09
+Nodes (18): buffer, diffs, formatChatDiff, newLines, newString, oldString, _pathKeys, paths (+10 more)
+
+### Community 617 - "tests_validator_config_form.dart"
+Cohesion: 0.11
+Nodes (18): _args, build, _commandController, createState, didUpdateWidget, dispose, _emit, _hasTimeoutError (+10 more)
+
+### Community 618 - "workflow_editor_controller_test.dart"
+Cohesion: 0.10
+Nodes (18): createWorkflow, deleteWorkflow, duplicateWorkflow, _FakeWorkflowRepository, getWorkflow, lastRequestRevision, lastUpdateRequest, listWorkflows (+10 more)
+
+### Community 619 - "hive_mcp.dart"
+Cohesion: 0.11
+Nodes (17): args, attemptRaw, chatId, client, discovered, env, main, nodeId (+9 more)
+
+### Community 620 - "src/domain/chats/chat_repository.dart"
+Cohesion: 0.11
+Nodes (18): addAttachments, ChatRepository, create, delete, finishTurn, getById, getDetail, getExternalSessionId (+10 more)
+
+### Community 621 - "claude_code_usage_probe_test.dart"
+Cohesion: 0.11
+Nodes (18): calls, includeLocalCommand, includeResult, jsonEncode, lastArguments, lastEnvironment, lastExecutable, lastWorkingDirectory (+10 more)
+
+### Community 622 - "agents_migration_banner_test.dart"
+Cohesion: 0.11
+Nodes (18): banner, _conflicts, createAgent, deleteAgent, dismiss, dismissCalls, dismissFailure, _EmptyAgentRepository (+10 more)
+
+### Community 623 - "no_literal_color_test.dart"
+Cohesion: 0.11
+Nodes (16): a, accent, addFlutterPackageDep, b, background, c, d, dark (+8 more)
+
+### Community 624 - "in_memory_pipe.dart"
+Cohesion: 0.11
+Nodes (17): dispose, endInput, failInput, _fromClient, input, _lines, nextLine, nextMessage (+9 more)
+
+### Community 625 - "fake_web_socket_channel.dart"
+Cohesion: 0.11
+Nodes (15): add, addError, addStream, close, closeCode, closeReason, _controller, done (+7 more)
+
+### Community 626 - "workflow_deletion_update.dart"
+Cohesion: 0.18
+Nodes (17): WorkflowRepositoryImpl, deletedRuns, failure, new, operationId, orphanedRuns, phase, runsDeleted (+9 more)
+
+### Community 627 - "agents_page_test.dart"
+Cohesion: 0.11
+Nodes (17): broken, _changes, configureDesktop, createAgent, deleteAgent, desktopSize, dispose, _FakeAgentRepository (+9 more)
+
+### Community 628 - "chat_block.dart"
+Cohesion: 0.12
+Nodes (14): agentMessage, ChatBlock, ChatDividerKind, ChatFileDiff, ChatPlanItem, ChatPlanItemStatus, divider, editedFiles (+6 more)
+
+### Community 629 - "node_visual.dart"
+Cohesion: 0.12
+Nodes (15): accent, contains, entries, fallback, icon, labelKey, new, NodeVisual (+7 more)
+
+### Community 630 - "fan_out_children_panel.dart"
+Cohesion: 0.12
+Nodes (14): FanOutProgress, 0, build, _buildBody, failureMessage, FanOutChildrenPanel, fanOutProgressText, isLoading (+6 more)
+
+### Community 631 - "workflow_deletion_providers.dart"
+Cohesion: 0.12
+Nodes (12): decodeWorkflowDeletionEvent, decodeWorkflowDeletionProgress, deleted, failed, attachSession, workflowDeletionEventsSourceProvider, finished, new (+4 more)
+
+### Community 632 - "agents_page_workspace_test.dart"
+Cohesion: 0.12
+Nodes (15): agents, createAgent, deleteAgent, getAgent, listAgents, listCalls, load, main (+7 more)
+
+### Community 633 - "new_chat_controller_test.dart"
+Cohesion: 0.12
+Nodes (15): _agents, _FakeAgentRepository, _FakeSelectionStore, _FakeWorkspaceRepository, getHarnesses, _harnesses, _id, listAgents (+7 more)
+
+### Community 634 - "bundle_smoke.dart"
+Cohesion: 0.12
+Nodes (12): BundleSmoke, _checkHealth, _checkMcpProxy, _cleanupTempDir, _createSocketClient, layout, requestTimeout, run (+4 more)
+
+### Community 635 - "version_bump.dart"
+Cohesion: 0.12
+Nodes (15): _backendVersionPattern, bumpVersionInDirectory, dartVersionFile, group, match, normalized, parseSemver, _pubspecVersionPattern (+7 more)
+
+### Community 636 - "hive_mcp_server_tools_test.dart"
+Cohesion: 0.12
+Nodes (9): arguments, callTool, connection, forwarder, init, main, name, response (+1 more)
+
+### Community 637 - "backend_assembly.dart"
+Cohesion: 0.12
+Nodes (13): assembleBackend, backendDir, bytesA, bytesB, problems, _sameBytes, true, copyBundledSkills (+5 more)
+
+### Community 638 - "chat_attachment.dart"
+Cohesion: 0.12
+Nodes (13): allowedMimeTypes, ChatAttachment, ChatAttachmentKind, ChatAttachmentLimits, ChatAttachmentPayload, factory, fromJson, imageMimeTypes (+5 more)
+
+### Community 639 - "lib/domain/chats/chat_repository.dart"
+Cohesion: 0.12
+Nodes (15): answerPermission, answerQuestion, ChatRepository, createChat, deleteChat, getChat, getPreset, listChats (+7 more)
+
+### Community 640 - "chat_workspace_menu.dart"
+Cohesion: 0.13
+Nodes (12): _announce, build, ChatWorkspaceMenu, _ChatWorkspaceMenuState, createState, draft, _menuController, new (+4 more)
+
+### Community 641 - "usage_limits_l10n.dart"
+Cohesion: 0.12
+Nodes (14): _dangerThreshold, _maxPercent, _minutesPerDay, _minutesPerHour, _minutesPerWeek, percentUsed, resetAbsolute, resetRelative (+6 more)
+
+### Community 642 - "chat_notification_host.dart"
+Cohesion: 0.13
+Nodes (14): _activationSub, build, ChatNotificationHost, _ChatNotificationHostState, createState, dispose, _eventsSub, initState (+6 more)
+
+### Community 643 - "change_harness_structure_test.dart"
+Cohesion: 0.12
+Nodes (14): agentRepo, _buildHost, _changes, createAgent, deleteAgent, dispose, _FakeAgentRepository, getAgent (+6 more)
+
+### Community 644 - "build_backend_bundle.dart"
+Cohesion: 0.13
+Nodes (8): buildRootDir, layout, main, _usage, layout, main, result, _usage
+
+### Community 645 - "ci_checks.dart"
+Cohesion: 0.12
+Nodes (15): any, bucket, CiCheck, CiState, ciStateOf, failingRunIds, fromJson, ids (+7 more)
+
+### Community 646 - "hive_spinner.dart"
+Cohesion: 0.14
+Nodes (12): build, color, _controller, createState, didChangeDependencies, dispose, HiveSpinner, _HiveSpinnerState (+4 more)
+
+### Community 647 - "codex_mcp_installer.dart"
+Cohesion: 0.13
+Nodes (14): configPath, _configPathOverride, detect, _ensureEnvVarsInConfigToml, _envVarsKeyPattern, id, install, _installTimeout (+6 more)
+
+### Community 648 - "chat_attachment_validator.dart"
+Cohesion: 0.13
+Nodes (14): bytes, decodeChatAttachments, decoded, DecodedChatAttachment, extension, fileName, _hasPdfSignature, image (+6 more)
+
+### Community 649 - "repository_agent_prompt_resolver_test.dart"
+Cohesion: 0.13
+Nodes (12): create, delete, _detail, _FakeAgentRepository, getById, list, main, repository (+4 more)
+
+### Community 650 - "run_service_broken_worktree_test.dart"
+Cohesion: 0.13
+Nodes (14): activeTargetFolders, brokenWorktreePath, _FakeActiveRunLookup, _FakeGitRunner, _FakeWorkspaceRepository, getById, healthyWorktreePath, main (+6 more)
+
+### Community 651 - "_"
+Cohesion: 0.13
+Nodes (12): _, available, CatalogModel, EffortLevel, factory, fromJson, levelsFor, ModelCatalog (+4 more)
+
+### Community 652 - "runs_remote_data_source.dart"
+Cohesion: 0.14
+Nodes (14): _basePath, cancelRun, _client, deleteRun, getNodeLogs, getRun, getRunCheckpoints, getRunEvents (+6 more)
+
+### Community 653 - "chat_composer_controller.dart"
+Cohesion: 0.13
+Nodes (14): ChatAttachmentRejection, addCandidates, attachmentError, attachments, build, ChatComposerState, clear, copyWith (+6 more)
+
+### Community 654 - "no_flutter_material_import_test.dart"
+Cohesion: 0.13
+Nodes (12): addFlutterPackageDep, c1, c2, CupertinoUiStub, HiveTheme, main, MaterialUiStub, setUp (+4 more)
+
+### Community 656 - "static const"
+Cohesion: 0.14
+Nodes (11): addSecret, _bearer, isSensitiveKey, placeholder, redactFields, redactText, redactValue, _secrets (+3 more)
+
+### Community 657 - "chat_question_card.dart"
+Cohesion: 0.15
+Nodes (12): build, busy, ChatQuestionCard, _ChatQuestionCardState, _controllers, createState, dispose, event (+4 more)
+
+### Community 658 - "desktop_notifier_test.dart"
+Cohesion: 0.14
+Nodes (9): _FakePlugin, initialize, initializeResult, main, noSuchMethod, onDidReceiveNotificationResponse, show, shown (+1 more)
+
+### Community 659 - "chip_list_editor.dart"
+Cohesion: 0.15
+Nodes (13): build, ChipListEditor, _ChipListEditorState, _controller, createState, dispose, hintText, items (+5 more)
+
+### Community 660 - "chat_dialogs.dart"
+Cohesion: 0.15
+Nodes (12): build, choice, confirmDeleteChat, _controller, createState, dispose, initialTitle, l10n (+4 more)
+
+### Community 661 - "backend_assembly_test.dart"
+Cohesion: 0.14
+Nodes (12): aotLibraryFileName, buildRoot, bundleRoot, context, executableFileName, layout, main, new (+4 more)
+
+### Community 662 - "file_workspace_settings_store.dart"
+Cohesion: 0.15
+Nodes (10): _file, fileName, FileWorkspaceSettingsStore, folderName, _path, read, write, read (+2 more)
+
+### Community 663 - "WorkflowResponse"
+Cohesion: 0.15
+Nodes (9): _, CreateWorkflowRequest, DuplicateWorkflowRequest, fromJson, toJson, UpdateWorkflowRequest, ValidateWorkflowRequest, WorkflowListResponse (+1 more)
+
+### Community 664 - "Harness MCP Installation Research"
+Cohesion: 0.15
+Nodes (12): 1. Environment Variable Propagation (`HIVE_*`), 2. Behavior Outside a Run, 3. Duplicate with Per-Run Injection (`claude --mcp-config`), 4. Scope and Config File Locations, 5. Launch Command Stability & Outdated Detection, 6. `~/.agents`, Antigravity (`agy`), Backups Created Before Probing (+4 more)
+
+### Community 665 - "backend/platform_paths.dart"
+Cohesion: 0.15
+Nodes (12): context, currentPlatformPaths, defaultDataDir, _environment, LinuxPaths, MacOSPaths, PlatformPaths, platformPathsFor (+4 more)
+
+### Community 666 - "run_repository_impl.dart"
+Cohesion: 0.15
+Nodes (12): cancelRun, deleteRun, getNodeLogs, getRun, getRunCheckpoints, getRunEvents, listRuns, new (+4 more)
+
+### Community 667 - "chat_timeline.dart"
+Cohesion: 0.15
+Nodes (12): added, _appendToBlock, applyChatEvent, copyWith, index, knownIds, _mergeAttachments, next (+4 more)
+
+### Community 668 - "chat_list_controller.dart"
+Cohesion: 0.15
+Nodes (12): build, ChatListState, copyWith, delete, items, new, _onChatEvent, refresh (+4 more)
+
+### Community 669 - "hive_lints/lib/main.dart"
+Cohesion: 0.15
+Nodes (4): HiveLintsPlugin, name, plugin, register
+
+### Community 670 - "Agentic Hive"
+Cohesion: 0.15
+Nodes (13): 0.5.0: ACP harness mode and Full permissions, Agentic Hive, Development, Documentation, Harness modes, How it works, Install, Node types (+5 more)
+
+### Community 671 - "bump_version.dart"
+Cohesion: 0.15
+Nodes (11): base, branch, dryRun, main, parsed, prUrl, repoRoot, result (+3 more)
+
+### Community 672 - "mcp_tool_test.dart"
+Cohesion: 0.17
+Nodes (11): create, delete, failure, _FakeWorkspaces, getById, list, main, name (+3 more)
+
+### Community 673 - "ws_probe.dart"
+Cohesion: 0.17
+Nodes (10): address, args, cancel, client, forEach, info, input, main (+2 more)
+
+### Community 674 - "settings_repository_impl.dart"
+Cohesion: 0.17
+Nodes (10): getExecutionSettings, getSettings, new, _remoteDataSource, settingsRepository, SettingsRepositoryImpl, updateExecutionSettings, updateSettings (+2 more)
+
+### Community 675 - "ast_helpers.dart"
+Cohesion: 0.17
+Nodes (8): constructedTypeName, declaringLibraryUri, false, isDartUiElement, isFlutterElement, isNumericLiteral, unwrapped, uri
+
+### Community 676 - "chat_transcript_replay.dart"
+Cohesion: 0.18
+Nodes (10): buildChatTranscriptReplay, byTurn, chatReplayMaxChars, join, maxChars, renderedTurns, _renderTurn, _replayHeader (+2 more)
+
+### Community 677 - "run_polling.dart"
+Cohesion: 0.18
+Nodes (10): deadline, interval, last, lastStatus, pollUntil, timeout, types, waitUntilNotPreparing (+2 more)
+
+### Community 678 - "building_blocks_text_formatter_test.dart"
+Cohesion: 0.18
+Nodes (8): _agent, _canonicalBlocks, description, formatter, _legend, main, _noIssues, scope
+
+### Community 679 - "frontend/AGENTS.md"
+Cohesion: 0.18
+Nodes (9): Dependency Direction & Layer Rules, Design System, `hive_lints` & Catalog Requests, Directory Layout (Layer-First, Feature-Second), Error Handling (`Result` and `Failure`), Localization (`gen-l10n`), Material and Cupertino are packages, not part of the SDK, Riverpod DI & State Management, Routing (`go_router`) (+1 more)
+
+### Community 680 - "WindowLifecycleService"
+Cohesion: 0.18
+Nodes (11): windowLifecycleServiceProvider, WindowLifecycleService, _FakeWindowLifecycleService, _FakeWindowLifecycleService, _FakeWindowLifecycleService, _FakeWindowLifecycleService, _FakeWindowLifecycleService, _FakeWindowLifecycleService (+3 more)
+
+### Community 681 - "lib/domain/runs/run_repository.dart"
+Cohesion: 0.18
+Nodes (10): cancelRun, deleteRun, getNodeLogs, getRun, getRunCheckpoints, getRunEvents, listRuns, resumeRun (+2 more)
+
+### Community 682 - "lib/domain/workflows/workflow_deletion_events.dart"
+Cohesion: 0.18
+Nodes (10): deletedRuns, failure, finished, new, operationId, orphanedRuns, progress, WorkflowDeletionFinished (+2 more)
+
+### Community 683 - "chat_permission_actions.dart"
+Cohesion: 0.20
+Nodes (10): build, busy, ChatPermissionActions, _ChatPermissionActionsState, createState, didUpdateWidget, event, new (+2 more)
+
+### Community 684 - "bundle/server_info.dart"
+Cohesion: 0.16
+Nodes (8): checkSchema, ProposalSchema, validate, new, parse, pid, ServerInfo, socketPath
+
+### Community 685 - "README.md"
+Cohesion: 0.20
+Nodes (6): Consequences, Decision, Run Antigravity, Claude Code and Codex through ACP, Consequences, Decision, Full permissions setting and permission requests
+
+### Community 686 - "AGENTS.md"
+Cohesion: 0.20
+Nodes (9): Abstractions, Agent skills, Conventions, Domain docs, Invariants, Issue tracker, Map, Responsibilities (+1 more)
+
+### Community 687 - "Ticket implementer"
+Cohesion: 0.20
+Nodes (9): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Self-check before reporting (+1 more)
+
+### Community 688 - "git_client.dart"
+Cohesion: 0.20
+Nodes (9): defaultTimeout, longTimeout, new, _processRunner, run, runAllowingExitCodes, runChecked, runTrackedWithoutTimeout (+1 more)
+
+### Community 689 - "RemoveWorktreeResponse"
+Cohesion: 0.20
+Nodes (7): CreateWorktreeRequest, factory, fromJson, primaryWorktreeId, RemoveWorktreeResponse, Worktree, WorktreeListResponse
+
+### Community 690 - "Decisions"
+Cohesion: 0.20
+Nodes (9): Consequences, Considered options, Decisions, Migration, Scope table, Storage layout, Workspace lifecycle, Workspaces are registered entities, with scoped resources and first-class worktrees (+1 more)
+
+### Community 691 - "WorkflowDeletionEventsSource"
+Cohesion: 0.20
+Nodes (9): _StreamWorkflowDeletionEventsSource, call, new, _source, WatchWorkflowDeletions, WorkflowDeletionEventsSource, _FakeDeletionEvents, _EmptyDeletionEvents (+1 more)
+
+### Community 692 - "no_literal_spacing.dart"
+Cohesion: 0.20
+Nodes (9): code, diagnosticCode, _edgeInsetsTypes, _gapTypes, registerNodeProcessors, _reportNumericArguments, rule, visitInstanceCreationExpression (+1 more)
+
+### Community 693 - "dart"
+Cohesion: 0.20
+Nodes (9): dart, base, baseAt, changed, failed, main, mergeBase, steps (+1 more)
+
+### Community 694 - "skill_bundling_test.dart"
+Cohesion: 0.22
+Nodes (4): main, main, createTempDir, main
+
+### Community 695 - "mcp_handshake.dart"
+Cohesion: 0.20
+Nodes (9): decodeJsonRpcLine, error, initializeReplyProblem, isInitializeReply, mcpInitializeRequestId, mcpInitializeRequestLine, mcpSmokeProtocolVersion, null (+1 more)
+
+### Community 696 - "CI fixer"
+Cohesion: 0.22
+Nodes (8): CI fixer, Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 697 - "CI investigator"
+Cohesion: 0.22
+Nodes (8): CI investigator, Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 698 - "Dart Unit Tester"
+Cohesion: 0.22
+Nodes (8): Dart Unit Tester, Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 699 - "Design System Builder"
+Cohesion: 0.22
+Nodes (8): Design System Builder, Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 700 - "Design System Tester"
+Cohesion: 0.22
+Nodes (8): Design System Tester, Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 701 - "Flutter Backend Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Flutter Backend Integration Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 702 - "Flutter Flow Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Flutter Flow Integration Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 703 - "Flutter Widget Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Flutter Widget Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 704 - "go_router Navigation"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, go_router Navigation, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 705 - "go_router Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, go_router Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 706 - "Goal writer"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Goal writer, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 707 - "Harness Process Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Harness Process Integration Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 708 - "HTTP API Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, HTTP API Integration Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 709 - "Lint Rule Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Lint Rule Tester, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities
+
+### Community 710 - "Persistence Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Persistence Integration Tester, Reasoning loop, Required inputs, Responsibilities
+
+### Community 711 - "Riverpod DI"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Riverpod DI
+
+### Community 712 - "Riverpod State"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Riverpod State
+
+### Community 713 - "Riverpod Unit Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Riverpod Unit Tester
+
+### Community 714 - "Shelf Handler Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Shelf Handler Tester
+
+### Community 715 - "Shelf REST API"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Shelf REST API
+
+### Community 716 - "Shelf WebSocket"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Shelf WebSocket
+
+### Community 717 - "Ticket planner"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Ticket planner
+
+### Community 718 - "Ticket reviewer"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Ticket reviewer
+
+### Community 719 - "WebSocket Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, WebSocket Integration Tester
+
+### Community 720 - "Workspace Snapshot Integration Tester"
+Cohesion: 0.22
+Nodes (8): Escalation, Execution guidance, Outputs and completion, Ownership and collaboration, Reasoning loop, Required inputs, Responsibilities, Workspace Snapshot Integration Tester
+
+### Community 721 - "AnalysisRule"
+Cohesion: 0.22
+Nodes (8): NoDirectIconPackage, NoFlutterMaterialImport, NoLiteralColor, NoLiteralDuration, NoLiteralFontSize, NoLiteralRadius, NoLiteralSpacing, NoRawCatalogWidget
+
+### Community 722 - "backend/AGENTS.md"
+Cohesion: 0.22
+Nodes (8): Architecture, Database, Dependency injection, HTTP and WebSocket, Layout, Logging, Platforms, Run
+
+### Community 723 - "UsageSnapshotRepository"
+Cohesion: 0.22
+Nodes (8): DriftUsageSnapshotRepository, delete, loadAll, save, UsageSnapshotRepository, _InMemorySnapshotRepository, _InMemorySnapshotRepository, _FakeSnapshotRepository
+
+### Community 724 - "acp_log_filter_test.dart"
+Cohesion: 0.22
+Nodes (7): AcpLogFilter, filter, _in, main, _out, prompt, _update
+
+### Community 725 - "Agentic Hive backend"
+Cohesion: 0.22
+Nodes (9): Agentic Hive backend, Build, Contents, Data folder, configuration and logs, How the backend gets started, Production, Release, Stopping the backend (+1 more)
+
+### Community 726 - "lib/domain/workflows/workflow_repository.dart"
+Cohesion: 0.22
+Nodes (8): createWorkflow, deleteWorkflow, duplicateWorkflow, getWorkflow, listWorkflows, updateWorkflow, validateWorkflow, WorkflowRepository
+
+### Community 727 - "skill_notice_controller.dart"
+Cohesion: 0.22
+Nodes (6): build, skillNoticeControllerProvider, dismiss, retryFailed, SkillNoticeController, undo
+
+### Community 728 - "SimpleAstVisitor"
+Cohesion: 0.22
+Nodes (8): _Visitor, _Visitor, _Visitor, _Visitor, _Visitor, _Visitor, _Visitor, _Visitor
+
+### Community 729 - "merge_wave.dart"
+Cohesion: 0.25
+Nodes (5): leftOpen, main, prs, state, main
+
+### Community 730 - "next_wave.dart"
+Cohesion: 0.22
+Nodes (5): main, _overridesFile, main, plan, state
+
+### Community 731 - "UsageLimitAnnouncementRepository"
+Cohesion: 0.25
+Nodes (7): DriftUsageLimitAnnouncementRepository, pruneResetBefore, recordIfHigher, UsageLimitAnnouncementRepository, _InMemoryAnnouncementRepository, _InMemoryAnnouncementRepository, _InMemoryAnnouncementRepository
+
+### Community 732 - "src/domain/pauses/pause_repository.dart"
+Cohesion: 0.25
+Nodes (7): cancelPendingForNode, cancelPendingForRun, create, getById, listPendingForRun, markAnswered, PauseRepository
+
+### Community 733 - "HttpClient"
+Cohesion: 0.25
+Nodes (4): _RecordingHttpClient, _FakeHttpClient, _FakeHttpClientRequest, _FakeHttpClientResponse
+
+### Community 734 - "lib/domain/agents/agent_repository.dart"
+Cohesion: 0.25
+Nodes (7): AgentRepository, createAgent, deleteAgent, getAgent, listAgents, updateAgent, watchAgentChanges
+
+### Community 735 - "test_data_sandbox.dart"
+Cohesion: 0.25
+Nodes (7): context, createDirectory, createFile, dataDir, excludedDirs, _redirect, sandboxRoot
+
+### Community 736 - "attempt_node_type.dart"
+Cohesion: 0.29
+Nodes (5): current, nodeTypeForAttempt, resolved, sorted, startedCount
+
+### Community 737 - "src/domain/workflows/workflow_repository.dart"
+Cohesion: 0.29
+Nodes (6): create, delete, getById, listAll, update, WorkflowRepository
+
+### Community 738 - "src/domain/workspace/workspace_repository.dart"
+Cohesion: 0.29
+Nodes (6): create, delete, getById, list, rename, WorkspaceRepository
+
+### Community 739 - "Issue tracker: GitHub"
+Cohesion: 0.29
+Nodes (6): Conventions, Issue tracker: GitHub, Pull requests as a triage surface, Wayfinding operations, When a skill says "fetch the relevant ticket", When a skill says "publish to the issue tracker"
+
+### Community 740 - "lib/domain/settings/settings_repository.dart"
+Cohesion: 0.29
+Nodes (6): getExecutionSettings, getSettings, SettingsRepository, updateExecutionSettings, updateSettings, watchSettingsUpdates
+
+### Community 741 - "mcp_tool_call.dart"
+Cohesion: 0.29
+Nodes (4): factory, fromJson, McpToolCallRequest, McpToolCallResponse
+
+### Community 742 - "workflows_changed_payload.dart"
+Cohesion: 0.29
+Nodes (4): factory, fromJson, WorkflowChangeKind, WorkflowsChangedPayload
+
+### Community 743 - "ticket_items_test.dart"
+Cohesion: 0.29
+Nodes (3): main, main, _pr
+
+### Community 744 - "wait_ci.dart"
+Cohesion: 0.29
+Nodes (6): main, _noChecksLimit, _overallLimit, _poll, started, _wait
+
+### Community 745 - "backend/AGENTS.md"
+Cohesion: 0.33
+Nodes (3): Consequences, Considered options, The backend listens only on a Unix domain socket
+
+### Community 746 - "workspace_workflow_repository.dart"
+Cohesion: 0.33
+Nodes (5): create, delete, getById, listAll, update
+
+### Community 747 - "Agentic Hive workflows"
+Cohesion: 0.33
+Nodes (5): Agentic Hive workflows, Deleting, Flow, Revision, Token habits
+
+### Community 749 - "Install the Hive MCP server into each harness CLI's user configuration"
+Cohesion: 0.33
+Nodes (5): Consequences, Considered options, Decision, Detection, Install the Hive MCP server into each harness CLI's user configuration
+
+### Community 750 - "Domain Docs"
+Cohesion: 0.33
+Nodes (5): Before exploring, read these, Domain Docs, File structure, Flag ADR conflicts, Use the glossary's vocabulary
+
+### Community 751 - "pause_kind.dart"
+Cohesion: 0.33
+Nodes (4): PauseKindPresentation, fromName, PauseKind, permissionRequest
+
+### Community 752 - "workspace_tree_changes_test.dart"
+Cohesion: 0.33
+Nodes (4): _envelope, _event, main, _pause
+
+### Community 753 - "fan_out_validation_test.dart"
+Cohesion: 0.33
+Nodes (5): cmd, fanOutNode, main, planner, wf
+
+### Community 754 - "chat_title.dart"
+Cohesion: 0.40
+Nodes (4): chatTitleFromMessage, collapsed, fromCharCodes, runes
+
+### Community 755 - "snapshot_repository.dart"
+Cohesion: 0.40
+Nodes (4): create, getById, getLatestForRun, listForRun
+
+### Community 756 - "hive_mcp_tool_catalog.dart"
+Cohesion: 0.40
+Nodes (3): backendTools, HiveMcpToolCatalog, _workspace
+
+### Community 757 - "Development"
+Cohesion: 0.40
+Nodes (5): Development, Requirements, Run, Test and check, Try it
+
+### Community 758 - "chat_presence_payload.dart"
+Cohesion: 0.40
+Nodes (3): ChatPresencePayload, factory, fromJson
+
+### Community 759 - "Custom design system package, Widgetbook, and first-party analyzer lints"
+Cohesion: 0.40
+Nodes (4): Consequences, Considered options, Custom design system package, Widgetbook, and first-party analyzer lints, Decisions that come with it
+
+### Community 760 - "Headless harness permission policy"
+Cohesion: 0.40
+Nodes (4): Consequences, Headless harness permission policy, Owner decision, Per-CLI mapping and gaps
+
+### Community 761 - "Run input propagation and input scope"
+Cohesion: 0.40
+Nodes (4): Alternatives considered, Consequences, Decision, Run input propagation and input scope
+
+### Community 762 - "Release pipeline and Bundle layout"
+Cohesion: 0.40
+Nodes (4): Alternatives considered, Consequences, Decision, Release pipeline and Bundle layout
+
+### Community 763 - "Fan-out runs each item as a child run of a saved workflow"
+Cohesion: 0.40
+Nodes (4): Consequences, Considered options, Decisions, Fan-out runs each item as a child run of a saved workflow
+
+### Community 764 - "Temporary worktrees are removed when their run finishes, opt-in"
+Cohesion: 0.40
+Nodes (4): Consequences, Considered options, Decisions, Temporary worktrees are removed when their run finishes, opt-in
+
+### Community 765 - "ACP harness findings (spec #336)"
+Cohesion: 0.40
+Nodes (4): ACP harness findings (spec #336), Contradictions with spec #336, Findings, Not verified
+
+### Community 766 - "ServerInfo"
+Cohesion: 0.40
+Nodes (3): factory, fromJson, ServerInfo
+
+### Community 767 - "get_node_logs.dart"
+Cohesion: 0.40
+Nodes (4): call, GetNodeLogs, new, _repository
+
+### Community 768 - "get_run.dart"
+Cohesion: 0.40
+Nodes (4): call, GetRun, new, _repository
+
+### Community 769 - "get_workflow.dart"
+Cohesion: 0.40
+Nodes (4): call, GetWorkflow, new, _repository
+
+### Community 770 - "list_workflows.dart"
+Cohesion: 0.40
+Nodes (4): call, ListWorkflows, new, _repository
+
+### Community 771 - "workflow_l10n.dart"
+Cohesion: 0.40
+Nodes (4): localizeError, localizeFailure, localizeValidationIssue, WorkflowL10n
+
+### Community 772 - "Agentic Hive"
+Cohesion: 0.40
+Nodes (4): Agentic Hive, Definitions, Distribution, Execution
+
+### Community 773 - "acp_client/AGENTS.md"
+Cohesion: 0.40
+Nodes (3): Commands, Purpose, Rules
+
+### Community 774 - "question.dart"
+Cohesion: 0.40
+Nodes (3): factory, fromJson, Question
+
+### Community 775 - "snapshot_service.dart"
+Cohesion: 0.50
+Nodes (3): captureSnapshot, listSnapshots, restoreSnapshot
+
+### Community 776 - "StreamConsumer"
+Cohesion: 0.50
+Nodes (3): _DiscardConsumer, _NullConsumer, _DiscardingConsumer
+
+### Community 777 - "WebSocketSink"
+Cohesion: 0.50
+Nodes (3): _FakeWebSocketSink, _Sink, FakeWebSocketSink
+
+### Community 779 - "Flutter desktop + local Dart backend, with our own graph engine"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, Flutter desktop + local Dart backend, with our own graph engine
+
+### Community 780 - "One workspace per run, with snapshots in a shadow git repository"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, One workspace per run, with snapshots in a shadow git repository
+
+### Community 781 - "Frontend with Riverpod (state and dependency injection) and go_router"
+Cohesion: 0.50
+Nodes (3): Consequences, Frontend with Riverpod (state and dependency injection) and go_router, Versions on the decision date (2026-11-20)
+
+### Community 782 - "Harnesses reach the MCP server through a stdio proxy"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, Harnesses reach the MCP server through a stdio proxy
+
+### Community 783 - "Layer-first, feature-second architecture with a Result type"
+Cohesion: 0.50
+Nodes (3): Considered options, Decisions that come with it, Layer-first, feature-second architecture with a Result type
+
+### Community 784 - "Hybrid lifecycle for `ask_human` pauses across live sessions and backend restarts"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, Hybrid lifecycle for `ask_human` pauses across live sessions and backend restarts
+
+### Community 785 - "hive-mcp serves workflow tools outside runs"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, hive-mcp serves workflow tools outside runs
+
+### Community 786 - "Workflow deletion is an asynchronous operation"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, Workflow deletion is an asynchronous operation
+
+### Community 787 - "The Agentic Hive skill is installed by copy into each harness, tracked by a sidecar file"
+Cohesion: 0.50
+Nodes (3): Consequences, Considered options, The Agentic Hive skill is installed by copy into each harness, tracked by a sidecar file
+
+### Community 788 - "Run attachments live in the run data folder and end with the run"
+Cohesion: 0.50
+Nodes (3): Considered options, Decisions, Run attachments live in the run data folder and end with the run
+
+### Community 789 - "The terminal emulator is `xterm2`, with clipboard writes and read-only pointer input turned off"
+Cohesion: 0.50
+Nodes (3): Considered options, Decisions, The terminal emulator is `xterm2`, with clipboard writes and read-only pointer input turned off
+
+### Community 790 - "Repository layout: `tool/` for scripts, `packages/` for internal packages"
+Cohesion: 0.50
+Nodes (3): Considered Options, Decision, Repository layout: `tool/` for scripts, `packages/` for internal packages
+
+### Community 791 - "Model catalog read through ACP, and Effort in the harness's own terms"
+Cohesion: 0.50
+Nodes (3): Consequences, Decision, Model catalog read through ACP, and Effort in the harness's own terms
+
+### Community 792 - "Chat attachments live with their chat and travel as ACP blocks when the harness accepts them"
+Cohesion: 0.50
+Nodes (3): Chat attachments live with their chat and travel as ACP blocks when the harness accepts them, Considered options, Decisions
+
+### Community 793 - "pauseRepository"
+Cohesion: 0.50
+Nodes (4): pauseRepository, pausesRemoteDataSource, pauseRepositoryProvider, pausesRemoteDataSourceProvider
+
+### Community 794 - "runRepository"
+Cohesion: 0.50
+Nodes (4): runRepository, runsRemoteDataSource, runRepositoryProvider, runsRemoteDataSourceProvider
+
+### Community 795 - "sideRailTreeDebounceProvider"
+Cohesion: 0.50
+Nodes (3): _onChange, _scheduleReload, sideRailTreeDebounce
+
+### Community 797 - "workflow_scope_contract_test.dart"
+Cohesion: 0.50
+Nodes (3): main, _overTheWire, timestamp
+
 ## Knowledge Gaps
-- **13280 isolated node(s):** `_usageError`, `parser`, `args`, `env`, `socketPath` (+13275 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14097 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **127 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **16727 isolated node(s):** `_usageError`, `parser`, `args`, `env`, `socketPath` (+16722 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 18136 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **188 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `Windows Pty Runner` to `Run Target Test`, `Runs Handler`, `Adapter Acp Nodes Test`, `Graph Engine Permission Request`, `Hive Terminal View Test`, `Pty Session Lifecycle Test`, `Backend Connection Config`, `Os Process Platform`, `Acp Session Gate`, `Pty Session Runner`, `Validate Proposal Draft`, `Run Detail Controller Test`, `Windows Process Tree Killer`, `Hive Tray Assets Test`, `Resume Input`, `Harnesses Page Test`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+- **Why does `_` connect `Posix Pty Runner` to `Run Target Test`, `Runs Handler`, `Pty Session`, `Persistence Harness`, `Graph Engine Permission Request`, `Windows Pty Runner`, `Dart Duplex Process Launcher`, `bool get`, `Windows Process Tree Killer`, `Backend Connection Config`, `Shadow Snapshot Service`, `dart:async`, `Acp Smoke Test`, `return`, `Pty Session Lifecycle Test`, `dart_duplex_process_launcher.dart`, `Pty Session Runner`, `Posix Process Tree Killer`, `chat_service.dart`, `Os Process Platform`, `package:agentic_hive_backend/src/domain/nodes/node_ports.dart`?**
+  _High betweenness centrality (0.026) - this node is a cross-community bridge._
 - **What connects `_usageError`, `parser`, `args` to the rest of the system?**
-  _13280 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _16727 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Run Target Test` be split into smaller, more focused modules?**
-  _Cohesion score 0.00932288527225236 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `Posix Pty Runner` to `Run Target Test`, `Pause Repository`, `Runs Handler`, `Persistence Harness`, `Graph Engine Permission Request`, `Windows Pty Runner`, `Run Detail Controller Test`, `Windows Process Tree Killer`, `Backend Connection Config`, `Resume Input`, `Harnesses Page Test`, `Adapter Acp Nodes Test`, `Hive Terminal View Test`, `Pty Session Lifecycle Test`, `Pty Session Runner`, `Posix Process Tree Killer`, `Hive Tray Assets Test`, `Os Process Platform`, `Validate Proposal Draft`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
-- **Should `Pause Repository` be split into smaller, more focused modules?**
-  _Cohesion score 0.011395589758768684 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `Windows Process Tree Killer` to `Run Target Test`, `Os Executable Locator`, `Adapter Acp Nodes Test`, `Scripted Workflow Repository`, `Graph Engine Permission Request`, `Pty Session Lifecycle Test`, `Terminal Harness Node Test`, `Os Process Platform`, `Fan Out Config Structure`, `Rotating File Log Sink`, `Agents Directory Migration`, `Debounced Folder Watcher`, `Harnesses Page Test`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+  _Cohesion score 0.010566178876992847 - nodes in this community are weakly interconnected._
+- **Why does `_` connect `Windows Process Tree Killer` to `Run Target Test`, `Duration`, `class`, `dart:async`, `Graph Engine Permission Request`, `Pty Session Lifecycle Test`, `Os Process Platform`, `Acp Smoke Test`, `settings_service.dart`, `dart_process_runner.dart`, `List`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+- **Should `FormatException` be split into smaller, more focused modules?**
+  _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
+- **Why does `_` connect `Ws Harness` to `Run Target Test`, `dart:async`, `Persistence Harness`, `package:agentic_hive_shared/agentic_hive_shared.dart`, `StreamConsumer`, `workflow_validator.dart`, `usage_updated_broadcast_test.dart`, `bool get`, `StreamSubscription`, `settings_service.dart`, `Gemini Cli Node`, `HttpClient`?**
+  _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `Runs Handler` be split into smaller, more focused modules?**
-  _Cohesion score 0.013522650439486139 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.015106732348111659 - nodes in this community are weakly interconnected._

@@ -10,7 +10,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'usage_limits_repository_impl.g.dart';
 
-/// [UsageLimitsRepository] backed by `GET /api/v1/harnesses/usage` and
+/// [UsageLimitsRepository] backed by `GET /api/v1/harnesses/usage`,
+/// `POST /api/v1/harnesses/<id>/usage/refresh`, and `usage.updated` /
 /// `usage.threshold_crossed` WebSocket events.
 final class UsageLimitsRepositoryImpl implements UsageLimitsRepository {
   /// Creates a [UsageLimitsRepositoryImpl].
@@ -19,9 +20,6 @@ final class UsageLimitsRepositoryImpl implements UsageLimitsRepository {
     this._wsMessages = const Stream<WsEnvelope>.empty(),
   });
 
-  static const int _probeTimeoutSeconds = 70;
-  static const Duration _probeTimeout = Duration(seconds: _probeTimeoutSeconds);
-
   final BackendClient _client;
   final Stream<WsEnvelope> _wsMessages;
 
@@ -29,32 +27,50 @@ final class UsageLimitsRepositoryImpl implements UsageLimitsRepository {
   Future<Result<HarnessUsageReport>> read({required bool refresh}) async {
     final result = await _client.getJson(
       '/api/v1/harnesses/usage?refresh=$refresh',
-      timeout: _probeTimeout,
     );
-    return switch (result) {
-      FailureResult<JsonMap>(:final failure) =>
-        FailureResult<HarnessUsageReport>(failure),
-      Success<JsonMap>(:final value) => _parse(value),
-    };
+    return _parseReportResult(result);
   }
 
   @override
-  Stream<UsageLimitThresholdCrossed> watchThresholdCrossings() => _wsMessages
-      .where(
-        (envelope) => envelope.type == WsMessageType.usageLimitThresholdCrossed,
-      )
-      .transform(
-        StreamTransformer<WsEnvelope, UsageLimitThresholdCrossed>.fromHandlers(
-          handleData: (envelope, sink) {
-            try {
-              sink.add(UsageLimitThresholdCrossed.fromJson(envelope.payload));
-            } on FormatException {
-              // Ignore malformed threshold crossing frames without breaking the
-              // stream.
-            }
-          },
-        ),
+  Future<Result<HarnessUsageReport>> refreshHarness(HarnessId id) async {
+    final result = await _client.postJson(
+      '/api/v1/harnesses/${id.wireName}/usage/refresh',
+    );
+    return _parseReportResult(result);
+  }
+
+  @override
+  Stream<HarnessUsageReport> watchUsageUpdates() =>
+      _watchWsFrames(WsMessageType.usageUpdated, HarnessUsageReport.fromJson);
+
+  @override
+  Stream<UsageLimitThresholdCrossed> watchThresholdCrossings() =>
+      _watchWsFrames(
+        WsMessageType.usageLimitThresholdCrossed,
+        UsageLimitThresholdCrossed.fromJson,
       );
+
+  Stream<T> _watchWsFrames<T>(String type, T Function(JsonMap) fromJson) =>
+      _wsMessages
+          .where((envelope) => envelope.type == type)
+          .transform(
+            StreamTransformer<WsEnvelope, T>.fromHandlers(
+              handleData: (envelope, sink) {
+                try {
+                  sink.add(fromJson(envelope.payload));
+                } on FormatException {
+                  // Ignore malformed frames without breaking the stream.
+                }
+              },
+            ),
+          );
+
+  Result<HarnessUsageReport> _parseReportResult(Result<JsonMap> result) =>
+      switch (result) {
+        FailureResult<JsonMap>(:final failure) =>
+          FailureResult<HarnessUsageReport>(failure),
+        Success<JsonMap>(:final value) => _parse(value),
+      };
 
   Result<HarnessUsageReport> _parse(JsonMap json) {
     try {
@@ -69,7 +85,7 @@ final class UsageLimitsRepositoryImpl implements UsageLimitsRepository {
 
 /// Provides the [UsageLimitsRepository] wired to [backendClientProvider] and
 /// the active WebSocket session.
-@riverpod
+@Riverpod(keepAlive: true)
 UsageLimitsRepository usageLimitsRepository(Ref ref) {
   final client = ref.watch(backendClientProvider);
   final session = ref.watch(backendWebSocketSessionProvider);

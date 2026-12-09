@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/overview/controllers/overview_controller.dart';
 import 'package:agentic_hive_frontend/presentation/overview/controllers/usage_limits_controller.dart';
@@ -46,23 +47,18 @@ class OverviewPage extends ConsumerWidget {
                     final isRefreshing = ref.watch(
                       overviewControllerProvider.select((s) => s.isRefreshing),
                     );
-                    final isUsageRefreshing = ref.watch(
-                      usageLimitsControllerProvider.select(
-                        (s) => s.isRefreshing,
-                      ),
-                    );
                     return HiveButton(
                       key: const Key('overview_refresh_button'),
                       label: l10n.overviewRefreshAction,
                       icon: HiveIcons.refresh,
                       variant: HiveButtonVariant.secondary,
-                      loading: isRefreshing || isUsageRefreshing,
+                      loading: isRefreshing,
                       onPressed: () {
                         unawaited(controller.refresh());
                         unawaited(
                           ref
                               .read(usageLimitsControllerProvider.notifier)
-                              .refresh(),
+                              .refreshAll(),
                         );
                       },
                     );
@@ -159,12 +155,24 @@ class _OverviewBody extends ConsumerWidget {
     final usageLimitsVisible = usageReport.when(
       loading: () => true,
       error: (_, _) => false,
-      data: (data) => data.harnesses.isNotEmpty,
+      data: (data) => data.harnesses.isNotEmpty || data.anyRefreshing,
     );
     final usageLimitsSection = usageLimitsVisible
-        ? OverviewUsageLimitsSection(
-            report: usageReport,
-            now: ref.read(overviewClockConfigProvider).now(),
+        ? Consumer(
+            builder: (context, ref, _) => OverviewUsageLimitsSection(
+              report: usageReport,
+              now: usageReport.hasValue
+                  ? ref.watch(usageLimitsNowProvider)
+                  : ref.read(overviewClockConfigProvider).now(),
+              isOnline: ref.watch(
+                backendConnectionProvider.select((s) => s.isConnected),
+              ),
+              onRefreshHarness: (id) => unawaited(
+                ref
+                    .read(usageLimitsControllerProvider.notifier)
+                    .refreshHarness(id),
+              ),
+            ),
           )
         : null;
 

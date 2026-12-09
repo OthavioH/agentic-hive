@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
@@ -9,10 +10,12 @@ import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/overview/controllers/overview_controller.dart';
 import 'package:agentic_hive_frontend/presentation/overview/pages/overview_page.dart';
+import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_usage_limits_section.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -22,11 +25,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../support/fake_backend_session.dart';
 import '../pauses/fake_pause_repository.dart';
 import 'fake_overview_repository.dart';
 import 'fake_usage_limits_repository.dart';
 
 const String _captureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
+const int _tooltipHoverSeconds = 1;
+const Duration _tooltipHoverDelay = Duration(seconds: _tooltipHoverSeconds);
 
 Future<void> _loadFonts() async {
   const fonts = <String, String>{
@@ -95,6 +101,133 @@ void main() {
   // A null report keeps the repository pending (loading state).
   final cells = <String, HarnessUsageReport?>{
     'loading': null,
+    'progressive-partial': HarnessUsageReport(
+      anyRefreshing: true,
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.42,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    'fresh-multi': HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.claudeCode,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 58),
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.35,
+                  resetsAt: DateTime.utc(2026, 12, 4, 15),
+                ),
+              ],
+            ),
+          ],
+        ),
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.62,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+        HarnessUsage(
+          harnessId: HarnessId.antigravity,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 31),
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              name: 'Gemini Models',
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: 'gemini-5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.25,
+                  resetsAt: DateTime.utc(2026, 12, 4, 15),
+                ),
+              ],
+            ),
+            UsageLimitGroup(
+              name: 'Claude and GPT models',
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '3p-5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.80,
+                  resetsAt: DateTime.utc(2026, 12, 4, 16),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    'card-refreshing': HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 56),
+          isRefreshing: true,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.62,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    'stale': HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.claudeCode,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 31),
+          isStale: true,
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.55,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
     'success-neutral-warning-danger': HarnessUsageReport(
       harnesses: <HarnessUsage>[
         HarnessUsage(
@@ -190,6 +323,26 @@ void main() {
         ),
       ],
     ),
+    'offline': HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 48),
+          groups: <UsageLimitGroup>[
+            UsageLimitGroup(
+              windows: <UsageLimitWindow>[
+                UsageLimitWindow(
+                  id: '5h',
+                  durationMinutes: 300,
+                  usedFraction: 0.62,
+                  resetsAt: DateTime.utc(2026, 12, 4, 14),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
   };
 
   final themes = <String, ThemeData>{
@@ -204,6 +357,7 @@ void main() {
     required ThemeData theme,
     required String name,
     required HarnessUsageReport? report,
+    bool isOnline = true,
     Future<void> Function(WidgetTester tester)? afterScroll,
   }) async {
     tester.view.physicalSize = size;
@@ -214,6 +368,7 @@ void main() {
       initialResult: Success<OverviewSnapshot>(snapshot),
     );
     final pauseRepo = FakePauseRepository();
+    final session = FakeBackendSession();
     final completer = report == null
         ? Completer<Result<HarnessUsageReport>>()
         : null;
@@ -226,6 +381,7 @@ void main() {
       pendingCompleter: completer,
     );
     addTearDown(() async {
+      await session.close();
       await overviewRepo.dispose();
       await pauseRepo.dispose();
     });
@@ -237,6 +393,10 @@ void main() {
           overviewRepositoryProvider.overrideWithValue(overviewRepo),
           pauseRepositoryProvider.overrideWithValue(pauseRepo),
           usageLimitsRepositoryProvider.overrideWithValue(usageRepo),
+          if (isOnline)
+            backendConnectionProvider.overrideWith(
+              () => FakeBackendConnection(session),
+            ),
           overviewClockConfigProvider.overrideWithValue(
             OverviewClockConfig(now: () => baseNow),
           ),
@@ -267,7 +427,9 @@ void main() {
       ),
     );
 
-    if (report == null) {
+    final hasSpinner =
+        report == null || report.harnesses.any((h) => h.isRefreshing);
+    if (hasSpinner) {
       await tester.pump();
       await tester.pump();
     } else {
@@ -288,7 +450,25 @@ void main() {
     await _capture(tester, boundaryKey, name);
   }
 
-  for (final size in const <Size>[Size(800, 700), Size(1280, 800)]) {
+  Future<void> hoverStaleBadge(WidgetTester tester) async {
+    final badge = find.descendant(
+      of: find.byType(OverviewUsageLimitsSection),
+      matching: find.byType(HiveBadge),
+    );
+    expect(badge, findsOneWidget);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: Offset.zero);
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(badge));
+    await tester.pump(_tooltipHoverDelay);
+  }
+
+  for (final size in const <Size>[
+    Size(800, 700),
+    Size(1280, 800),
+    Size(1440, 900),
+  ]) {
     for (final theme in themes.entries) {
       for (final cell in cells.entries) {
         final name =
@@ -302,24 +482,34 @@ void main() {
             theme: theme.value,
             name: name,
             report: cell.value,
+            isOnline: cell.key != 'offline',
+            afterScroll: cell.key == 'stale' ? hoverStaleBadge : null,
           );
         });
       }
     }
   }
 
-  testWidgets('success-neutral-warning-danger_large-text_800x700_light', (
-    tester,
-  ) async {
-    await pumpCell(
-      tester,
-      size: const Size(800, 700),
-      textScale: 2,
-      theme: HiveTheme.light(),
-      name: 'success-neutral-warning-danger_large-text_800x700_light',
-      report: cells['success-neutral-warning-danger'],
-    );
-  });
+  for (final entry in <({String cell, Size size})>[
+    (cell: 'fresh-multi', size: const Size(1280, 800)),
+    (cell: 'stale', size: const Size(1280, 800)),
+    (cell: 'stale', size: const Size(800, 700)),
+  ]) {
+    final name =
+        '${entry.cell}_large-text_${entry.size.width.toInt()}x'
+        '${entry.size.height.toInt()}_light';
+    testWidgets(name, (tester) async {
+      await pumpCell(
+        tester,
+        size: entry.size,
+        textScale: 1.3,
+        theme: HiveTheme.light(),
+        name: name,
+        report: cells[entry.cell],
+        afterScroll: entry.cell == 'stale' ? hoverStaleBadge : null,
+      );
+    });
+  }
 
   for (final theme in themes.entries) {
     final name = 'antigravity-groups-disabled_focused_1280x800_${theme.key}';
