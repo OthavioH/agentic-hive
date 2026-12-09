@@ -7,7 +7,6 @@ import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dar
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
@@ -172,7 +171,9 @@ final class DefaultModelCatalogService implements ModelCatalogService {
       }
 
       if (response case ModelCatalogAvailable(:final catalog)) {
-        final fingerprint = await _captureFingerprint(node);
+        final fingerprint = await _captureFingerprint(
+          trace.executable ?? node.modelCatalogExecutable,
+        );
         final saveResult = await _repository.save(
           SavedModelCatalog(
             catalog: catalog,
@@ -216,8 +217,7 @@ final class DefaultModelCatalogService implements ModelCatalogService {
     }
   }
 
-  Future<ExecutableFingerprint?> _captureFingerprint(Node node) async {
-    final exeName = node.modelCatalogExecutable;
+  Future<ExecutableFingerprint?> _captureFingerprint(String? exeName) async {
     if (exeName == null) return null;
     final path = await _executableLocator.locate(exeName);
     if (path == null) return null;

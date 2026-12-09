@@ -3,7 +3,6 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/gemini_cli_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
@@ -295,47 +294,85 @@ void main() {
           expect(acp.catalogCalls, 1);
         },
       );
+
+      test(
+        'readModelCatalog returns native catalog without detecting adapter or '
+        'calling acp',
+        () async {
+          var detectCalls = 0;
+          detector
+            ..next = const HarnessAdapterDetection(
+              status: HarnessAdapterStatus.notInstalled,
+            )
+            ..onDetect = () async => detectCalls++;
+          final expected = ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: setup.type,
+              defaultModelId: 'm1',
+              models: const [CatalogModel(id: 'm1', label: 'M1')],
+            ),
+          );
+          headless.catalogResponse = expected;
+
+          final response = await node.readModelCatalog(workingDirectory: '.');
+
+          expect(response, expected);
+          expect(headless.catalogCalls, 1);
+          expect(acp.catalogCalls, 0);
+          expect(detectCalls, 0);
+        },
+      );
+
+      test('readModelCatalog falls back to acp when native listing is '
+          'unavailable and adapter is acpInUse', () async {
+        final expected = ModelCatalogResponse.available(
+          catalog: ModelCatalog(
+            nodeType: setup.type,
+            defaultModelId: 'm1',
+            models: const [CatalogModel(id: 'm1', label: 'M1')],
+          ),
+        );
+        acp.catalogResponse = expected;
+
+        final response = await node.readModelCatalog(workingDirectory: '.');
+
+        expect(response, expected);
+        expect(headless.catalogCalls, 1);
+        expect(acp.catalogCalls, 1);
+      });
     });
   }
 
-  test(
-    'GeminiCliNode and headless ClaudeCode/Codex return adapterMissing',
-    () async {
-      const runner = _UnusedRunner();
-      const contract = FileResultContract();
-      const resolver = ToolAgentResolver();
+  test('GeminiCliNode and headless Codex return adapterMissing', () async {
+    const runner = _UnusedRunner();
+    const contract = FileResultContract();
+    const resolver = ToolAgentResolver();
 
-      for (final node in <Node>[
-        const GeminiCliNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
+    for (final node in <Node>[
+      const GeminiCliNode(
+        processRunner: runner,
+        resultContract: contract,
+        agentPromptResolver: resolver,
+      ),
+      const CodexNode(
+        processRunner: runner,
+        resultContract: contract,
+        agentPromptResolver: resolver,
+      ),
+    ]) {
+      final response = await node.readModelCatalog(workingDirectory: '.');
+      expect(
+        response,
+        ModelCatalogResponse.unavailable(
+          nodeType: node.typeId,
+          reason: ModelCatalogUnavailableReason.adapterMissing,
+          message:
+              'This harness does not share a list of models. Type the model '
+              'name yourself.',
         ),
-        const ClaudeCodeNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
-        ),
-        const CodexNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
-        ),
-      ]) {
-        final response = await node.readModelCatalog(workingDirectory: '.');
-        expect(
-          response,
-          ModelCatalogResponse.unavailable(
-            nodeType: node.typeId,
-            reason: ModelCatalogUnavailableReason.adapterMissing,
-            message:
-                'This harness does not share a list of models. Type the model '
-                'name yourself.',
-          ),
-        );
-      }
-    },
-  );
+      );
+    }
+  });
 }
 
 final class _UnusedRunner implements NodeProcessRunner {

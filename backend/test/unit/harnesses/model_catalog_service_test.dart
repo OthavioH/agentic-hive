@@ -527,4 +527,26 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'fingerprints trace.executable when set instead of node default',
+    () async {
+      final claudeFile = File(p.join(tempBinDir.path, 'claude'))
+        ..writeAsStringSync('claude-v1');
+      nextLocate = (name) async =>
+          name == 'claude' ? claudeFile.path : exeFile.path;
+      nextProbe = (_, trace) async {
+        trace?.source = ModelCatalogSource.native;
+        trace?.executable = 'claude';
+        return ModelCatalogResponse.available(catalog: sampleCatalog());
+      };
+
+      await service.read(NodeTypeId.claudeCode);
+
+      final saved = (await repo.find(
+        NodeTypeId.claudeCode,
+      ) as Success<SavedModelCatalog?>).value!;
+      expect(saved.fingerprint?.path, claudeFile.path);
+    },
+  );
 }
