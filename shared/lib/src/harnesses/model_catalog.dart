@@ -108,3 +108,27 @@ sealed class ModelCatalogResponse with _$ModelCatalogResponse {
   factory fromJson(JsonMap json) =>
       parseJson(json, _$ModelCatalogResponseFromJson);
 }
+
+/// Response from probing a single model's supported [EffortLevel]s on demand.
+@Freezed(unionKey: 'status')
+sealed class ModelEffortsResponse with _$ModelEffortsResponse {
+  /// The effort levels were successfully read for [modelId].
+  const factory available({
+    required String nodeType,
+    required String modelId,
+    @Default(<EffortLevel>[]) List<EffortLevel> levels,
+  }) = ModelEffortsAvailable;
+
+  /// Effort levels could not be read for [modelId] due to [reason].
+  const factory unavailable({
+    required String nodeType,
+    required String modelId,
+    required ModelCatalogUnavailableReason reason,
+    String? message,
+  }) = ModelEffortsUnavailable;
+
+  /// Decodes a model efforts response; throws a [FormatException] on a bad
+  /// shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ModelEffortsResponseFromJson);
+}

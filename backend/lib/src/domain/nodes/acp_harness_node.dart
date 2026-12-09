@@ -164,6 +164,50 @@ abstract base class AcpHarnessNode extends HarnessNode
     required String workingDirectory,
     Duration timeout = _probeTimeout,
     ModelCatalogTrace? trace,
+  }) => _runProbe(
+    workingDirectory: workingDirectory,
+    timeout: timeout,
+    trace: trace,
+    action: (client) =>
+        _probeCatalog(client, workingDirectory: workingDirectory, trace: trace),
+    onUnavailable: (reason, message) => ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: reason,
+      message: message,
+    ),
+  );
+
+  @override
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    Duration timeout = _probeTimeout,
+    ModelCatalogTrace? trace,
+  }) => _runProbe(
+    workingDirectory: workingDirectory,
+    timeout: timeout,
+    trace: trace,
+    action: (client) => _probeEfforts(
+      client,
+      modelId: modelId,
+      workingDirectory: workingDirectory,
+      trace: trace,
+    ),
+    onUnavailable: (reason, message) => ModelEffortsResponse.unavailable(
+      nodeType: typeId,
+      modelId: modelId,
+      reason: reason,
+      message: message,
+    ),
+  );
+
+  Future<T> _runProbe<T>({
+    required String workingDirectory,
+    required Duration timeout,
+    required ModelCatalogTrace? trace,
+    required Future<T> Function(AcpClient client) action,
+    required T Function(ModelCatalogUnavailableReason reason, String message)
+    onUnavailable,
   }) async {
     trace?.source = ModelCatalogSource.acp;
     final spawnStopwatch = Stopwatch()..start();
@@ -181,12 +225,10 @@ abstract base class AcpHarnessNode extends HarnessNode
       _catalogLog.fine(
         'Failed to start model catalog probe for $typeId: ${failure.message}',
       );
-      return ModelCatalogResponse.unavailable(
-        nodeType: typeId,
-        reason: ModelCatalogUnavailableReason.probeFailed,
-        message:
-            'Agentic Hive could not start $name. Check that $name opens in a '
-            'terminal, then refresh.',
+      return onUnavailable(
+        ModelCatalogUnavailableReason.probeFailed,
+        'Agentic Hive could not start $name. Check that $name opens in a '
+        'terminal, then refresh.',
       );
     }
     trace?.phasesMs['spawnMs'] = spawnStopwatch.elapsedMilliseconds;
@@ -211,21 +253,16 @@ abstract base class AcpHarnessNode extends HarnessNode
         }, onError: (Object _) {});
 
     try {
-      return await _probeCatalog(
-        client,
-        workingDirectory: workingDirectory,
-        trace: trace,
-      ).timeout(timeout);
+      return await action(client).timeout(timeout);
     } on AcpRpcError catch (error) {
       final text = _errorText(error);
       final isAuth = _isAuthError(error, text);
       _catalogLog.fine('Model catalog probe RPC error for $typeId: $text');
-      return ModelCatalogResponse.unavailable(
-        nodeType: typeId,
-        reason: isAuth
+      return onUnavailable(
+        isAuth
             ? ModelCatalogUnavailableReason.notSignedIn
             : ModelCatalogUnavailableReason.probeFailed,
-        message: isAuth
+        isAuth
             ? '$name is not signed in. Sign in to $name in a terminal, then '
                   'refresh.'
             : '$name could not list its models. Refresh to try again.',
@@ -238,39 +275,32 @@ abstract base class AcpHarnessNode extends HarnessNode
         '${lastLine == null ? '' : ': $lastLine'}',
       );
       if (authPattern.hasMatch(stderrText)) {
-        return ModelCatalogResponse.unavailable(
-          nodeType: typeId,
-          reason: ModelCatalogUnavailableReason.notSignedIn,
-          message:
-              '$name is not signed in. Sign in to $name in a terminal, then '
-              'refresh.',
+        return onUnavailable(
+          ModelCatalogUnavailableReason.notSignedIn,
+          '$name is not signed in. Sign in to $name in a terminal, then '
+          'refresh.',
         );
       }
-      return ModelCatalogResponse.unavailable(
-        nodeType: typeId,
-        reason: ModelCatalogUnavailableReason.probeFailed,
-        message:
-            '$name closed before it listed its models. Check that $name opens '
-            'in a terminal, then refresh.',
+      return onUnavailable(
+        ModelCatalogUnavailableReason.probeFailed,
+        '$name closed before it listed its models. Check that $name opens '
+        'in a terminal, then refresh.',
       );
     } on TimeoutException {
       _catalogLog.fine(
         'Model catalog probe timed out after ${timeout.inSeconds} s for '
         '$typeId',
       );
-      return ModelCatalogResponse.unavailable(
-        nodeType: typeId,
-        reason: ModelCatalogUnavailableReason.probeFailed,
-        message:
-            '$name did not answer within ${timeout.inSeconds} seconds. '
-            'Refresh to try again.',
+      return onUnavailable(
+        ModelCatalogUnavailableReason.probeFailed,
+        '$name did not answer within ${timeout.inSeconds} seconds. '
+        'Refresh to try again.',
       );
     } on Exception catch (error) {
       _catalogLog.fine('Model catalog probe failed for $typeId: $error');
-      return ModelCatalogResponse.unavailable(
-        nodeType: typeId,
-        reason: ModelCatalogUnavailableReason.probeFailed,
-        message: '$name could not list its models. Refresh to try again.',
+      return onUnavailable(
+        ModelCatalogUnavailableReason.probeFailed,
+        '$name could not list its models. Refresh to try again.',
       );
     } finally {
       final killed = await process.killTree();
@@ -290,16 +320,11 @@ abstract base class AcpHarnessNode extends HarnessNode
     required String workingDirectory,
     ModelCatalogTrace? trace,
   }) async {
-    final initStopwatch = Stopwatch()..start();
-    await client.initialize(
-      clientName: 'agentic-hive',
-      clientVersion: backendVersion,
+    final session = await _openProbeSession(
+      client,
+      workingDirectory: workingDirectory,
+      trace: trace,
     );
-    trace?.phasesMs['initializeMs'] = initStopwatch.elapsedMilliseconds;
-
-    final sessionStopwatch = Stopwatch()..start();
-    final session = await client.newSession(cwd: workingDirectory);
-    trace?.phasesMs['sessionNewMs'] = sessionStopwatch.elapsedMilliseconds;
 
     final modelOption = session.configOptions
         .where((o) => o.category == 'model')
@@ -314,47 +339,97 @@ abstract base class AcpHarnessNode extends HarnessNode
       );
     }
 
-    final effortStopwatch = Stopwatch()..start();
-    final models = <CatalogModel>[];
-    for (final value in modelOption.values) {
-      final List<AcpConfigOption> updated;
-      try {
-        updated = await client.setConfigOption(
-          sessionId: session.sessionId,
-          configId: modelOption.id,
-          value: value.value,
-        );
-      } on AcpRpcError catch (error) {
-        final text = _errorText(error);
-        if (_isAuthError(error, text)) rethrow;
-        _catalogLog.fine(
-          'Model ${value.value} on $typeId rejected during catalog probe: '
-          '$text',
-        );
-        models.add(CatalogModel(id: value.value, label: value.name));
-        continue;
-      }
-      final levelOption = updated
-          .where((o) => o.category == reasoningLevelCategory)
-          .firstOrNull;
-      final levels = <EffortLevel>[
-        if (levelOption != null)
-          for (final level in levelOption.values)
-            EffortLevel(id: level.value, label: level.name),
-      ];
-      models.add(
-        CatalogModel(id: value.value, label: value.name, levels: levels),
-      );
-    }
-    trace?.phasesMs['effortMs'] = effortStopwatch.elapsedMilliseconds;
+    final defaultLevels = _extractEffortLevels(session.configOptions);
+    final defaultId = modelOption.currentValue;
+    final models = [
+      for (final value in modelOption.values)
+        if (defaultId != null && value.value == defaultId)
+          CatalogModel(
+            id: value.value,
+            label: value.name,
+            levels: defaultLevels,
+          )
+        else
+          CatalogModel(id: value.value, label: value.name, levelsKnown: false),
+    ];
 
     return ModelCatalogResponse.available(
       catalog: ModelCatalog(
         nodeType: typeId,
-        defaultModelId: modelOption.currentValue,
+        defaultModelId: defaultId,
         models: models,
       ),
     );
+  }
+
+  Future<ModelEffortsResponse> _probeEfforts(
+    AcpClient client, {
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    final session = await _openProbeSession(
+      client,
+      workingDirectory: workingDirectory,
+      trace: trace,
+    );
+
+    final modelOption = session.configOptions
+        .where((o) => o.category == 'model')
+        .firstOrNull;
+    if (modelOption == null || modelOption.values.isEmpty) {
+      return ModelEffortsResponse.unavailable(
+        nodeType: typeId,
+        modelId: modelId,
+        reason: ModelCatalogUnavailableReason.empty,
+        message:
+            '${harnessId.displayName} did not report any models. Type the '
+            'model and effort yourself.',
+      );
+    }
+
+    final effortStopwatch = Stopwatch()..start();
+    final updated = await client.setConfigOption(
+      sessionId: session.sessionId,
+      configId: modelOption.id,
+      value: modelId,
+    );
+    trace?.phasesMs['effortMs'] = effortStopwatch.elapsedMilliseconds;
+
+    return ModelEffortsResponse.available(
+      nodeType: typeId,
+      modelId: modelId,
+      levels: _extractEffortLevels(updated),
+    );
+  }
+
+  Future<AcpNewSessionResult> _openProbeSession(
+    AcpClient client, {
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    final initStopwatch = Stopwatch()..start();
+    await client.initialize(
+      clientName: 'agentic-hive',
+      clientVersion: backendVersion,
+    );
+    trace?.phasesMs['initializeMs'] = initStopwatch.elapsedMilliseconds;
+
+    final sessionStopwatch = Stopwatch()..start();
+    final session = await client.newSession(cwd: workingDirectory);
+    trace?.phasesMs['sessionNewMs'] = sessionStopwatch.elapsedMilliseconds;
+    return session;
+  }
+
+  List<EffortLevel> _extractEffortLevels(List<AcpConfigOption> configOptions) {
+    final levelOption = configOptions
+        .where((o) => o.category == reasoningLevelCategory)
+        .firstOrNull;
+    return [
+      if (levelOption != null)
+        for (final level in levelOption.values)
+          EffortLevel(id: level.value, label: level.name),
+    ];
   }
 
   static String? _lastNonEmptyLine(String text) {

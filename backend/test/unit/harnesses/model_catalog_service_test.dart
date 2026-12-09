@@ -21,7 +21,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 final class _FakeCatalogNode extends Node {
-  new(this.typeId, this.onRead, {this._executableName});
+  new(this.typeId, this.onRead, {this._executableName, this.onReadEfforts});
 
   @override
   final String typeId;
@@ -32,6 +32,12 @@ final class _FakeCatalogNode extends Node {
     ModelCatalogTrace? trace,
   )
   onRead;
+  final Future<ModelEffortsResponse> Function(
+    String modelId,
+    String workingDirectory,
+    ModelCatalogTrace? trace,
+  )?
+  onReadEfforts;
 
   @override
   String? get modelCatalogExecutable => _executableName;
@@ -41,6 +47,19 @@ final class _FakeCatalogNode extends Node {
     required String workingDirectory,
     ModelCatalogTrace? trace,
   }) => onRead(workingDirectory, trace);
+
+  @override
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) =>
+      onReadEfforts?.call(modelId, workingDirectory, trace) ??
+      super.readModelEfforts(
+        modelId: modelId,
+        workingDirectory: workingDirectory,
+        trace: trace,
+      );
 
   @override
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context) =>
@@ -83,9 +102,12 @@ void main() {
   late File exeFile;
   late DateTime clock;
   late int probes;
+  late int effortProbes;
   late List<String> workingDirs;
   late Future<ModelCatalogResponse> Function(String, ModelCatalogTrace?)
   nextProbe;
+  late Future<ModelEffortsResponse> Function(String, String, ModelCatalogTrace?)
+  nextEffortsProbe;
   late Future<String?> Function(String) nextLocate;
   late NodeRegistry registry;
   late DefaultModelCatalogService service;
@@ -131,14 +153,32 @@ void main() {
       trace?.phasesMs['spawnMs'] = 12;
       return ModelCatalogResponse.available(catalog: sampleCatalog());
     };
+    effortProbes = 0;
+    nextEffortsProbe = (modelId, _, trace) async {
+      trace?.source = ModelCatalogSource.acp;
+      trace?.phasesMs['effortMs'] = 15;
+      return ModelEffortsResponse.available(
+        nodeType: NodeTypeId.claudeCode,
+        modelId: modelId,
+        levels: const [EffortLevel(id: 'high', label: 'High')],
+      );
+    };
     registry = NodeRegistry()
       ..register(
         NodeDescriptors.claudeCode,
-        () => _FakeCatalogNode(NodeTypeId.claudeCode, (dir, trace) {
-          probes++;
-          workingDirs.add(dir);
-          return nextProbe(dir, trace);
-        }, executableName: 'claude-agent-acp'),
+        () => _FakeCatalogNode(
+          NodeTypeId.claudeCode,
+          (dir, trace) {
+            probes++;
+            workingDirs.add(dir);
+            return nextProbe(dir, trace);
+          },
+          executableName: 'claude-agent-acp',
+          onReadEfforts: (modelId, dir, trace) {
+            effortProbes++;
+            return nextEffortsProbe(modelId, dir, trace);
+          },
+        ),
       )
       ..register(
         NodeDescriptors.command,
@@ -526,5 +566,237 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  group('readEfforts', () {
+    test('validates nodeType and blank modelId', () async {
+      final unknown = await service.readEfforts('harness.unknown', 'opus');
+      expect(unknown.failureOrNull, isA<NotFoundFailure>());
+
+      final nonHarness = await service.readEfforts(NodeTypeId.command, 'opus');
+      expect(nonHarness.failureOrNull, isA<ValidationFailure>());
+
+      final blankModel = await service.readEfforts(NodeTypeId.claudeCode, '  ');
+      expect(blankModel.failureOrNull, isA<ValidationFailure>());
+    });
+
+    test(
+      'merges levels into saved SQLite row preserving metadata and broadcasts',
+      () async {
+        final listedAt = DateTime.utc(2026, 12, 9, 8);
+        const initialCatalog = ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'default',
+          models: [
+            CatalogModel(
+              id: 'default',
+              label: 'Default',
+              levels: [EffortLevel(id: 'low', label: 'Low')],
+            ),
+            CatalogModel(id: 'opus', label: 'Opus', levelsKnown: false),
+          ],
+        );
+        final fp = await ExecutableFingerprint.stat(exeFile.path);
+        await repo.save(
+          SavedModelCatalog(
+            catalog: initialCatalog,
+            source: ModelCatalogSource.native,
+            listedAt: listedAt,
+            fingerprint: fp,
+          ),
+        );
+
+        final result = await service.readEfforts(NodeTypeId.claudeCode, 'opus');
+        expect(
+          result.valueOrNull,
+          const ModelEffortsResponse.available(
+            nodeType: NodeTypeId.claudeCode,
+            modelId: 'opus',
+            levels: [EffortLevel(id: 'high', label: 'High')],
+          ),
+        );
+
+        final savedAfter = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(savedAfter.source, ModelCatalogSource.native);
+        expect(savedAfter.listedAt, listedAt);
+        expect(savedAfter.fingerprint?.key, fp?.key);
+        expect(savedAfter.catalog.levelsFor('opus'), const [
+          EffortLevel(id: 'high', label: 'High'),
+        ]);
+        expect(savedAfter.catalog.offersModel('opus'), isTrue);
+        expect(
+          savedAfter.catalog.models
+              .firstWhere((m) => m.id == 'opus')
+              .levelsKnown,
+          isTrue,
+        );
+        expect(savedAfter.catalog.levelsFor('default'), const [
+          EffortLevel(id: 'low', label: 'Low'),
+        ]);
+        expect(events.recorded, hasLength(1));
+        expect(
+          events.recorded.single,
+          ModelCatalogResponse.available(catalog: savedAfter.catalog),
+        );
+      },
+    );
+
+    test('deduplicates concurrent requests for same (nodeType, model) and '
+        'merges different models without clobbering', () async {
+      const initialCatalog = ModelCatalog(
+        nodeType: NodeTypeId.claudeCode,
+        models: [
+          CatalogModel(id: 'opus', label: 'Opus', levelsKnown: false),
+          CatalogModel(id: 'sonnet', label: 'Sonnet', levelsKnown: false),
+        ],
+      );
+      await repo.save(
+        SavedModelCatalog(
+          catalog: initialCatalog,
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: null,
+        ),
+      );
+
+      final opusGate = Completer<ModelEffortsResponse>();
+      final sonnetGate = Completer<ModelEffortsResponse>();
+      nextEffortsProbe = (modelId, _, _) =>
+          modelId == 'opus' ? opusGate.future : sonnetGate.future;
+
+      final fOpus1 = service.readEfforts(NodeTypeId.claudeCode, 'opus');
+      final fOpus2 = service.readEfforts(NodeTypeId.claudeCode, 'opus');
+      final fSonnet = service.readEfforts(NodeTypeId.claudeCode, 'sonnet');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(effortProbes, 2);
+
+      opusGate.complete(
+        const ModelEffortsResponse.available(
+          nodeType: NodeTypeId.claudeCode,
+          modelId: 'opus',
+          levels: [EffortLevel(id: 'max', label: 'Max')],
+        ),
+      );
+      sonnetGate.complete(
+        const ModelEffortsResponse.available(
+          nodeType: NodeTypeId.claudeCode,
+          modelId: 'sonnet',
+          levels: [EffortLevel(id: 'low', label: 'Low')],
+        ),
+      );
+
+      final results = await Future.wait([fOpus1, fOpus2, fSonnet]);
+      expect(results[0].valueOrNull, results[1].valueOrNull);
+      final savedAfter = (await repo.find(
+        NodeTypeId.claudeCode,
+      ) as Success<SavedModelCatalog?>).value!;
+      expect(savedAfter.catalog.levelsFor('opus'), const [
+        EffortLevel(id: 'max', label: 'Max'),
+      ]);
+      expect(savedAfter.catalog.levelsFor('sonnet'), const [
+        EffortLevel(id: 'low', label: 'Low'),
+      ]);
+    });
+
+    test(
+      'returns levels without saving or broadcasting when saved row or model '
+      'is absent',
+      () async {
+        final noRow = await service.readEfforts(NodeTypeId.claudeCode, 'opus');
+        expect(noRow.valueOrNull, isA<ModelEffortsAvailable>());
+        expect(events.recorded, isEmpty);
+
+        await repo.save(
+          SavedModelCatalog(
+            catalog: sampleCatalog(),
+            source: ModelCatalogSource.acp,
+            listedAt: clock,
+            fingerprint: null,
+          ),
+        );
+        final unknownModel = await service.readEfforts(
+          NodeTypeId.claudeCode,
+          'other',
+        );
+        expect(unknownModel.valueOrNull, isA<ModelEffortsAvailable>());
+        expect(events.recorded, isEmpty);
+      },
+    );
+
+    test(
+      'does not overwrite saved row or broadcast on failure or exception',
+      () async {
+        await repo.save(
+          SavedModelCatalog(
+            catalog: const ModelCatalog(
+              nodeType: NodeTypeId.claudeCode,
+              models: [
+                CatalogModel(id: 'opus', label: 'Opus', levelsKnown: false),
+              ],
+            ),
+            source: ModelCatalogSource.acp,
+            listedAt: clock,
+            fingerprint: null,
+          ),
+        );
+
+        nextEffortsProbe = (modelId, _, _) async =>
+            ModelEffortsResponse.unavailable(
+              nodeType: NodeTypeId.claudeCode,
+              modelId: modelId,
+              reason: ModelCatalogUnavailableReason.notSignedIn,
+            );
+        final unavail = await service.readEfforts(
+          NodeTypeId.claudeCode,
+          'opus',
+        );
+        expect(
+          (unavail.valueOrNull! as ModelEffortsUnavailable).reason,
+          ModelCatalogUnavailableReason.notSignedIn,
+        );
+
+        nextEffortsProbe = (_, _, _) => throw StateError('boom');
+        final crashed = await service.readEfforts(
+          NodeTypeId.claudeCode,
+          'opus',
+        );
+        expect(
+          (crashed.valueOrNull! as ModelEffortsUnavailable).reason,
+          ModelCatalogUnavailableReason.probeFailed,
+        );
+
+        expect(events.recorded, isEmpty);
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(saved.catalog.models.single.levelsKnown, isFalse);
+      },
+    );
+
+    test('logs INFO line with trigger=efforts and phase timings', () async {
+      hierarchicalLoggingEnabled = true;
+      final logger = Logger('model_catalog')..level = Level.INFO;
+      final messages = <String>[];
+      final sub = logger.onRecord.listen((r) => messages.add(r.message));
+      addTearDown(sub.cancel);
+
+      await service.readEfforts(NodeTypeId.claudeCode, 'opus');
+      expect(
+        messages.any(
+          (m) =>
+              m.contains('nodeType=${NodeTypeId.claudeCode}') &&
+              m.contains('source=acp') &&
+              m.contains('trigger=efforts') &&
+              m.contains('outcome=available') &&
+              m.contains('levels=1') &&
+              m.contains('durationMs=') &&
+              m.contains('effortMs=15'),
+        ),
+        isTrue,
+      );
+    });
   });
 }
