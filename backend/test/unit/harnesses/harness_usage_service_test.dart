@@ -610,6 +610,472 @@ void main() {
       },
     );
   });
+
+  group('ingestPassiveUsage', () {
+    test('merges by id, clears resetText, keeps unexpired extra windows, '
+        'drops expired ones, and preserves named groups', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final opusResetsAt = currentTime.add(const Duration(minutes: 10));
+      final probe = _FakeProbe(
+        HarnessId.claudeCode,
+        onProbe: () async => Success([
+          UsageLimitGroup(
+            windows: [
+              const UsageLimitWindow(
+                id: 'current-session',
+                durationMinutes: 300,
+                usedFraction: 0.10,
+                resetText: '3pm (UTC)',
+              ),
+              UsageLimitWindow(
+                id: 'current-week-all-models',
+                durationMinutes: 10080,
+                usedFraction: 0.20,
+                resetsAt: currentTime.add(const Duration(days: 3)),
+              ),
+              UsageLimitWindow(
+                id: 'current-week-opus',
+                durationMinutes: 10080,
+                usedFraction: 0.30,
+                resetsAt: opusResetsAt,
+              ),
+            ],
+          ),
+          UsageLimitGroup(
+            name: 'Extra',
+            windows: [
+              UsageLimitWindow(
+                id: 'extra-w',
+                durationMinutes: 60,
+                usedFraction: 0.5,
+                resetsAt: currentTime.add(const Duration(hours: 1)),
+              ),
+            ],
+          ),
+        ]),
+      );
+      final service = createService(probes: [probe]);
+      await service.read();
+      await pumpEventQueue();
+
+      final newSessionReset = currentTime.add(const Duration(hours: 5));
+      final newWeekReset = currentTime.add(const Duration(days: 7));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.23,
+          resetsAt: newSessionReset,
+        ),
+        UsageLimitWindow(
+          id: 'current-week-all-models',
+          durationMinutes: 10080,
+          usedFraction: 0.42,
+          resetsAt: newWeekReset,
+        ),
+      ]);
+      await pumpEventQueue();
+
+      final report =
+          (await service.read() as Success<HarnessUsageReport>).value;
+      final usage = report.harnesses.single;
+      expect(usage.groups, hasLength(2));
+      expect(usage.groups[1].name, 'Extra');
+
+      final unnamed = usage.groups[0].windows;
+      expect(unnamed, hasLength(3));
+      expect(unnamed[0].id, 'current-session');
+      expect(unnamed[0].usedFraction, 0.23);
+      expect(unnamed[0].resetsAt, newSessionReset);
+      expect(unnamed[0].resetText, isNull);
+
+      expect(unnamed[1].id, 'current-week-all-models');
+      expect(unnamed[1].usedFraction, 0.42);
+      expect(unnamed[1].resetsAt, newWeekReset);
+
+      expect(unnamed[2].id, 'current-week-opus');
+      expect(unnamed[2].usedFraction, 0.30);
+
+      // Advance past opusResetsAt; next ingest drops the expired opus window.
+      currentTime = opusResetsAt.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.25,
+          resetsAt: currentTime.add(const Duration(hours: 4)),
+        ),
+      ]);
+      await pumpEventQueue();
+
+      final afterExpiry =
+          (await service.read() as Success<HarnessUsageReport>).value;
+      expect(
+        afterExpiry.harnesses.single.groups.first.windows.map((w) => w.id),
+        ['current-session', 'current-week-all-models'],
+      );
+    });
+
+    test(
+      'creates one unnamed group when there is no previous reading',
+      () async {
+        harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+        final service = createService(
+          probes: [_FakeProbe(HarnessId.claudeCode)],
+        );
+
+        await service.ingestPassiveUsage(HarnessId.claudeCode, [
+          UsageLimitWindow(
+            id: 'current-session',
+            durationMinutes: 300,
+            usedFraction: 0.15,
+            resetsAt: currentTime.add(const Duration(hours: 4)),
+          ),
+        ]);
+        await pumpEventQueue();
+
+        final report =
+            (await service.read() as Success<HarnessUsageReport>).value;
+        final usage = report.harnesses.single;
+        expect(usage.groups, hasLength(1));
+        expect(usage.groups.single.name, isNull);
+        expect(usage.groups.single.windows.single.usedFraction, 0.15);
+      },
+    );
+
+    test('clears stale and backoff state on ingest', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      var shouldFail = false;
+      final probe = _FakeProbe(
+        HarnessId.claudeCode,
+        onProbe: () async => shouldFail
+            ? const FailureResult(HarnessUsageProbeFailure('boom'))
+            : Success([sampleGroup(id: 'current-session', usedFraction: 0.1)]),
+      );
+      final service = createService(probes: [probe]);
+
+      await service.read();
+      await pumpEventQueue();
+      expect(probe.calls, 1);
+
+      shouldFail = true;
+      await service.refreshHarness(HarnessId.claudeCode);
+      await pumpEventQueue();
+      expect(probe.calls, 2);
+
+      var report = (await service.read() as Success<HarnessUsageReport>).value;
+      expect(report.harnesses.single.isStale, isTrue);
+
+      currentTime = currentTime.add(const Duration(seconds: 5));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.2,
+          resetsAt: currentTime.add(const Duration(hours: 4)),
+        ),
+      ]);
+      await pumpEventQueue();
+
+      report = (await service.read() as Success<HarnessUsageReport>).value;
+      expect(report.harnesses.single.isStale, isFalse);
+      expect(report.harnesses.single.checkedAt, currentTime);
+      // Backoff was cleared and checkedAt is fresh, so read() did not re-probe.
+      expect(probe.calls, 2);
+    });
+
+    test('throttles unchanged rounded-percent updates to 30s', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final service = createService(probes: [_FakeProbe(HarnessId.claudeCode)]);
+      final emitted = <HarnessUsageReport>[];
+      final sub = service.updates.listen(emitted.add);
+      addTearDown(sub.cancel);
+
+      final resetsAt = currentTime.add(const Duration(hours: 4));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.231,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(snapshotRepo.saved, hasLength(1));
+      expect(emitted, hasLength(1));
+
+      currentTime = currentTime.add(const Duration(seconds: 5));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.232,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(snapshotRepo.saved, hasLength(1));
+      expect(emitted, hasLength(1));
+
+      final inMemory =
+          (await service.read() as Success<HarnessUsageReport>).value;
+      expect(
+        inMemory.harnesses.single.groups.single.windows.single.usedFraction,
+        0.232,
+      );
+
+      currentTime = currentTime.add(const Duration(seconds: 26));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.233,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(snapshotRepo.saved, hasLength(2));
+      expect(emitted, hasLength(2));
+    });
+
+    test('publishes and saves immediately on rounded percent change', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final service = createService(probes: [_FakeProbe(HarnessId.claudeCode)]);
+      final emitted = <HarnessUsageReport>[];
+      final sub = service.updates.listen(emitted.add);
+      addTearDown(sub.cancel);
+
+      final resetsAt = currentTime.add(const Duration(hours: 4));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.23,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.24,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+
+      expect(snapshotRepo.saved, hasLength(2));
+      expect(emitted, hasLength(2));
+    });
+
+    test('triggers threshold detector immediately on band change and '
+        'suppresses repeat within throttle window', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final detector = createDetector();
+      final crossings = <UsageLimitThresholdCrossed>[];
+      final sub = detector.crossings.listen(crossings.add);
+      addTearDown(sub.cancel);
+
+      final service = createService(
+        probes: [_FakeProbe(HarnessId.claudeCode)],
+        detector: detector,
+      );
+      final resetsAt = currentTime.add(const Duration(hours: 4));
+
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.696,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings, isEmpty);
+      expect(snapshotRepo.saved, hasLength(1));
+
+      // 0.696 -> 0.700 keeps rounded % at 70, but crosses the 70% band.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.700,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings, hasLength(1));
+      expect(crossings.single.threshold, 70);
+      expect(snapshotRepo.saved, hasLength(2));
+
+      // Repeat 0.700 within 30s gives no new crossing and no save.
+      currentTime = currentTime.add(const Duration(seconds: 5));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.700,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings, hasLength(1));
+      expect(snapshotRepo.saved, hasLength(2));
+    });
+
+    test('is a no-op after dispose', () async {
+      final service = createService(probes: [_FakeProbe(HarnessId.claudeCode)]);
+      await service.dispose();
+
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.5,
+          resetsAt: currentTime.add(const Duration(hours: 4)),
+        ),
+      ]);
+      expect(snapshotRepo.saved, isEmpty);
+    });
+
+    test('does not emit duplicate threshold crossing when probe (resetText) is '
+        'followed by passive ingest (resetsAt) in the same band', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final detector = createDetector();
+      final crossings = <UsageLimitThresholdCrossed>[];
+      final sub = detector.crossings.listen(crossings.add);
+      addTearDown(sub.cancel);
+
+      final probe = _FakeProbe(
+        HarnessId.claudeCode,
+        onProbe: () async => const Success([
+          UsageLimitGroup(
+            windows: [
+              UsageLimitWindow(
+                id: 'current-session',
+                durationMinutes: 300,
+                usedFraction: 0.75,
+                resetText: '3pm (UTC)',
+              ),
+            ],
+          ),
+        ]),
+      );
+      final service = createService(probes: [probe], detector: detector);
+
+      await service.read();
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      final resetsAt = currentTime.add(const Duration(hours: 3));
+      // Unchanged fraction (not significant) transitions key to resetsAt.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.75,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      // Subsequent rounded-% change in the same band must not re-emit 70.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.76,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      // Rising into the next band (90%) still emits once.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.91,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70, 90]);
+    });
+
+    test(
+      'does not emit duplicate threshold crossing when passive ingest '
+      '(resetsAt) is followed by probe (resetText) in the same cycle',
+      () async {
+        harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+        final detector = createDetector();
+        final crossings = <UsageLimitThresholdCrossed>[];
+        final sub = detector.crossings.listen(crossings.add);
+        addTearDown(sub.cancel);
+
+        var probeResetText = '3pm (UTC)';
+        final probe = _FakeProbe(
+          HarnessId.claudeCode,
+          onProbe: () async => Success([
+            UsageLimitGroup(
+              windows: [
+                UsageLimitWindow(
+                  id: 'current-session',
+                  durationMinutes: 300,
+                  usedFraction: 0.76,
+                  resetText: probeResetText,
+                ),
+              ],
+            ),
+          ]),
+        );
+        final service = createService(probes: [probe], detector: detector);
+
+        final resetsAt = currentTime.add(const Duration(hours: 3));
+        await service.ingestPassiveUsage(HarnessId.claudeCode, [
+          UsageLimitWindow(
+            id: 'current-session',
+            durationMinutes: 300,
+            usedFraction: 0.75,
+            resetsAt: resetsAt,
+          ),
+        ]);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70]);
+
+        // Next probe returns text-only window before resetsAt: carries resetsAt
+        // and does not emit a duplicate 70 crossing.
+        currentTime = currentTime.add(const Duration(minutes: 1));
+        await service.refreshHarness(HarnessId.claudeCode);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70]);
+
+        final report =
+            (await service.read() as Success<HarnessUsageReport>).value;
+        expect(
+          report.harnesses.single.groups.single.windows.single.resetsAt,
+          resetsAt,
+        );
+
+        // Once resetsAt has passed, the expired timestamp is not carried and a
+        // new cycle can emit 70 again.
+        currentTime = resetsAt.add(const Duration(minutes: 1));
+        probeResetText = '8pm (UTC)';
+        await service.refreshHarness(HarnessId.claudeCode);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70, 70]);
+      },
+    );
+  });
 }
 
 final class _FakeSnapshotRepository implements UsageSnapshotRepository {
