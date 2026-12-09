@@ -102,6 +102,55 @@ final class UsageThresholdDetector {
     }
   }
 
+  /// Records [threshold] for ([harnessId], [windowId], [resetsAt]) without
+  /// emitting a crossing event.
+  ///
+  /// Used when a window transitions from a text cycle key to an exact
+  /// `resetsAt` timestamp within the same threshold band so the cycle is not
+  /// announced a second time. Never throws; repository failures are logged as
+  /// warnings.
+  Future<void> recordWithoutEmitting({
+    required HarnessId harnessId,
+    required String windowId,
+    required DateTime resetsAt,
+    required int threshold,
+  }) async {
+    try {
+      final result = await _repository.recordIfHigher(
+        harnessId: harnessId,
+        windowId: windowId,
+        cycleKey: resetsAt.toUtc().toIso8601String(),
+        threshold: threshold,
+        resetsAt: resetsAt,
+      );
+      if (result case FailureResult<bool>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'harness_usage.threshold_check_failed',
+            fields: {
+              'harnessId': harnessId.wireName,
+              'windowId': windowId,
+              'reason': failure.message,
+            },
+          ),
+        );
+      }
+    } on Object catch (error, stackTrace) {
+      _log.warning(
+        LogEvent(
+          'harness_usage.threshold_check_failed',
+          fields: {
+            'harnessId': harnessId.wireName,
+            'windowId': windowId,
+            'reason': error.toString(),
+          },
+        ),
+        error,
+        stackTrace,
+      );
+    }
+  }
+
   /// Returns the threshold percentage (`70`, `90`, or `100`) for
   /// [usedFraction], or `null` when below `70%`.
   static int? thresholdFor(double usedFraction) {

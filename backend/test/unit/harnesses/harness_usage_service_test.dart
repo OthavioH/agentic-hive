@@ -941,6 +941,140 @@ void main() {
       ]);
       expect(snapshotRepo.saved, isEmpty);
     });
+
+    test('does not emit duplicate threshold crossing when probe (resetText) is '
+        'followed by passive ingest (resetsAt) in the same band', () async {
+      harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+      final detector = createDetector();
+      final crossings = <UsageLimitThresholdCrossed>[];
+      final sub = detector.crossings.listen(crossings.add);
+      addTearDown(sub.cancel);
+
+      final probe = _FakeProbe(
+        HarnessId.claudeCode,
+        onProbe: () async => const Success([
+          UsageLimitGroup(
+            windows: [
+              UsageLimitWindow(
+                id: 'current-session',
+                durationMinutes: 300,
+                usedFraction: 0.75,
+                resetText: '3pm (UTC)',
+              ),
+            ],
+          ),
+        ]),
+      );
+      final service = createService(probes: [probe], detector: detector);
+
+      await service.read();
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      final resetsAt = currentTime.add(const Duration(hours: 3));
+      // Unchanged fraction (not significant) transitions key to resetsAt.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.75,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      // Subsequent rounded-% change in the same band must not re-emit 70.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.76,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70]);
+
+      // Rising into the next band (90%) still emits once.
+      currentTime = currentTime.add(const Duration(seconds: 1));
+      await service.ingestPassiveUsage(HarnessId.claudeCode, [
+        UsageLimitWindow(
+          id: 'current-session',
+          durationMinutes: 300,
+          usedFraction: 0.91,
+          resetsAt: resetsAt,
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(crossings.map((c) => c.threshold), [70, 90]);
+    });
+
+    test(
+      'does not emit duplicate threshold crossing when passive ingest '
+      '(resetsAt) is followed by probe (resetText) in the same cycle',
+      () async {
+        harnessService.setInfo(readyInfo(HarnessId.claudeCode));
+        final detector = createDetector();
+        final crossings = <UsageLimitThresholdCrossed>[];
+        final sub = detector.crossings.listen(crossings.add);
+        addTearDown(sub.cancel);
+
+        var probeResetText = '3pm (UTC)';
+        final probe = _FakeProbe(
+          HarnessId.claudeCode,
+          onProbe: () async => Success([
+            UsageLimitGroup(
+              windows: [
+                UsageLimitWindow(
+                  id: 'current-session',
+                  durationMinutes: 300,
+                  usedFraction: 0.76,
+                  resetText: probeResetText,
+                ),
+              ],
+            ),
+          ]),
+        );
+        final service = createService(probes: [probe], detector: detector);
+
+        final resetsAt = currentTime.add(const Duration(hours: 3));
+        await service.ingestPassiveUsage(HarnessId.claudeCode, [
+          UsageLimitWindow(
+            id: 'current-session',
+            durationMinutes: 300,
+            usedFraction: 0.75,
+            resetsAt: resetsAt,
+          ),
+        ]);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70]);
+
+        // Next probe returns text-only window before resetsAt: carries resetsAt
+        // and does not emit a duplicate 70 crossing.
+        currentTime = currentTime.add(const Duration(minutes: 1));
+        await service.refreshHarness(HarnessId.claudeCode);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70]);
+
+        final report =
+            (await service.read() as Success<HarnessUsageReport>).value;
+        expect(
+          report.harnesses.single.groups.single.windows.single.resetsAt,
+          resetsAt,
+        );
+
+        // Once resetsAt has passed, the expired timestamp is not carried and a
+        // new cycle can emit 70 again.
+        currentTime = resetsAt.add(const Duration(minutes: 1));
+        probeResetText = '8pm (UTC)';
+        await service.refreshHarness(HarnessId.claudeCode);
+        await pumpEventQueue();
+        expect(crossings.map((c) => c.threshold), [70, 70]);
+      },
+    );
   });
 }
 

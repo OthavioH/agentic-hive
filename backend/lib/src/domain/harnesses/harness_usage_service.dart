@@ -228,6 +228,23 @@ final class HarnessUsageService {
       ..failureStreak = 0
       ..nextRetryAt = null;
 
+    for (final w in windows) {
+      final prev = prevById[w.id];
+      final resetsAt = w.resetsAt;
+      if (prev == null || prev.resetsAt != null || resetsAt == null) continue;
+      final prevBand = UsageThresholdDetector.thresholdFor(prev.usedFraction);
+      final newBand = UsageThresholdDetector.thresholdFor(w.usedFraction);
+      if (prevBand != null && newBand != null && newBand <= prevBand) {
+        await _thresholdDetector.recordWithoutEmitting(
+          harnessId: id,
+          windowId: w.id,
+          resetsAt: resetsAt,
+          threshold: prevBand,
+        );
+        if (_disposed) return;
+      }
+    }
+
     if (significant) {
       await _thresholdDetector.check(usage);
       if (_disposed) return;
@@ -318,10 +335,14 @@ final class HarnessUsageService {
     final lane = _laneFor(id);
     switch (result) {
       case Success(:final value):
+        final now = _now();
+        final previous = lane.lastValid == null
+            ? null
+            : _prune(lane.lastValid!, now);
         final usage = HarnessUsage(
           harnessId: id,
-          checkedAt: _now(),
-          groups: value,
+          checkedAt: now,
+          groups: _carryResetsAt(value, previous),
         );
         lane
           ..lastValid = usage
@@ -343,6 +364,31 @@ final class HarnessUsageService {
           ..nextRetryAt = _now().add(_backoff(lane.failureStreak))
           ..isStale = lane.lastValid != null;
     }
+  }
+
+  List<UsageLimitGroup> _carryResetsAt(
+    List<UsageLimitGroup> groups,
+    HarnessUsage? previous,
+  ) {
+    if (previous == null) return groups;
+    final prevResetsById = <String, DateTime>{
+      for (final g in previous.groups)
+        for (final w in g.windows)
+          if (w.resetsAt != null) w.id: w.resetsAt!,
+    };
+    if (prevResetsById.isEmpty) return groups;
+    return [
+      for (final g in groups)
+        g.copyWith(
+          windows: [
+            for (final w in g.windows)
+              if (w.resetsAt == null && prevResetsById[w.id] != null)
+                w.copyWith(resetsAt: prevResetsById[w.id])
+              else
+                w,
+          ],
+        ),
+    ];
   }
 
   Future<void> _saveSnapshot(HarnessId id, HarnessUsage usage) async {
