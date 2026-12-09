@@ -102,6 +102,30 @@ void main() {
       expect(ClaudeCodeNode.parseRateLimitEvent(line), isEmpty);
     });
 
+    test('handles out-of-range and non-finite resetsAt and utilization without '
+        'throwing', () {
+      const outOfRangeResetsAt =
+          '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":'
+          '{"five_hour":{"utilization":0.25,"resetsAt":1e20},'
+          '"seven_day":{"utilization":0.5,"resetsAt":1e999}}}}';
+
+      final windows = ClaudeCodeNode.parseRateLimitEvent(outOfRangeResetsAt);
+      expect(windows, hasLength(2));
+      expect(windows[0].id, 'current-session');
+      expect(windows[0].usedFraction, 0.25);
+      expect(windows[0].resetsAt, isNull);
+      expect(windows[1].id, 'current-week-all-models');
+      expect(windows[1].usedFraction, 0.5);
+      expect(windows[1].resetsAt, isNull);
+
+      const infiniteUtilization =
+          '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":'
+          '{"five_hour":{"utilization":1e999,"resetsAt":1765300000},'
+          '"seven_day":{"utilization":-1e999,"resetsAt":1765800000}}}}';
+
+      expect(ClaudeCodeNode.parseRateLimitEvent(infiniteUtilization), isEmpty);
+    });
+
     test('returns empty for malformed, wrong-shape, or non-matching lines', () {
       final cases = <String>[
         '{"type":"rate_limit_event",',

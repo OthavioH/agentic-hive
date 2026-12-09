@@ -184,8 +184,8 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
       final result = <UsageLimitWindow>[];
       for (final (key, id, minutes) in mapping) {
         if (windows[key]
-            case final Map<String, Object?> raw &&
-                {'utilization': final num u}) {
+            case final Map<String, Object?> raw && {'utilization': final num u}
+            when u.isFinite) {
           result.add(
             UsageLimitWindow(
               id: id,
@@ -201,9 +201,14 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     return const [];
   }
 
-  static DateTime? _unixSecondsToUtc(Object? v) => v is num
-      ? DateTime.fromMillisecondsSinceEpoch((v * 1000).round(), isUtc: true)
-      : null;
+  static const int _maxEpochMillis = 8640000000000000;
+
+  static DateTime? _unixSecondsToUtc(Object? v) {
+    if (v is! num) return null;
+    final ms = v * 1000;
+    if (!ms.isFinite || ms.abs() > _maxEpochMillis) return null;
+    return DateTime.fromMillisecondsSinceEpoch(ms.round(), isUtc: true);
+  }
 }
 
 /// Claude Code harness, driven over ACP through `claude-agent-acp` (ADR 0033).
