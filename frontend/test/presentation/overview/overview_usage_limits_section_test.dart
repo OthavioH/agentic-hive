@@ -20,6 +20,8 @@ void main() {
     AsyncValue<HarnessUsageReport> report, {
     double textScale = 1.0,
     Size size = const Size(800, 700),
+    bool isOnline = true,
+    ValueChanged<HarnessId>? onRefreshHarness,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -42,7 +44,12 @@ void main() {
         ),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: OverviewUsageLimitsSection(report: report, now: baseNow),
+            child: OverviewUsageLimitsSection(
+              report: report,
+              now: baseNow,
+              isOnline: isOnline,
+              onRefreshHarness: onRefreshHarness ?? (_) {},
+            ),
           ),
         ),
       ),
@@ -428,6 +435,8 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
 
     expect(tester.widget<HiveFocusRing>(ringFinder).focused, isTrue);
   });
@@ -554,4 +563,261 @@ void main() {
     expect(disabledStyle?.fontSize, typography.bodySmall.fontSize);
     expect(disabledStyle?.color, colors.onSurfaceMuted);
   });
+
+  testWidgets('empty report with anyRefreshing shows spinner', (tester) async {
+    await pumpSection(
+      tester,
+      const AsyncData<HarnessUsageReport>(
+        HarnessUsageReport(harnesses: <HarnessUsage>[], anyRefreshing: true),
+      ),
+    );
+
+    expect(
+      find.byKey(const Key('overview_usage_limits_section')),
+      findsOneWidget,
+    );
+    expect(find.byType(HiveSpinner), findsOneWidget);
+  });
+
+  testWidgets(
+    'progressive report with 1 card and anyRefreshing renders card without '
+    'spinner',
+    (tester) async {
+      final report = HarnessUsageReport(
+        anyRefreshing: true,
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseNow,
+            groups: const <UsageLimitGroup>[],
+          ),
+        ],
+      );
+      await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+      expect(find.byKey(const Key('usage_limits_card_codex')), findsOneWidget);
+      expect(find.byType(HiveSpinner), findsNothing);
+    },
+  );
+
+  testWidgets('fresh card shows relative age and tooltip', (tester) async {
+    final checkedAt = DateTime.utc(2026, 12, 4, 11, 58);
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: checkedAt,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+    expect(find.text('Updated 2m ago'), findsOneWidget);
+    final tooltip = tester.widget<HiveTooltip>(
+      find.ancestor(
+        of: find.text('Updated 2m ago'),
+        matching: find.byType(HiveTooltip),
+      ),
+    );
+    expect(
+      tooltip.message,
+      'Updated ${UsageLimitsL10n.updatedAbsolute(checkedAt)}',
+    );
+  });
+
+  testWidgets('refreshing card shows loading button and refreshing semantics', (
+    tester,
+  ) async {
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          isRefreshing: true,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+    final button = tester.widget<HiveIconButton>(
+      find.byKey(const Key('usage_limits_refresh_codex')),
+    );
+    expect(button.loading, isTrue);
+    expect(button.semanticLabel, 'Refreshing Codex usage');
+  });
+
+  testWidgets('stale card shows Stale badge, tooltip, and enabled button', (
+    tester,
+  ) async {
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.claudeCode,
+          checkedAt: DateTime.utc(2026, 12, 4, 11, 31),
+          isStale: true,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+    expect(find.text('Stale'), findsOneWidget);
+    final badge = tester.widget<HiveBadge>(find.byType(HiveBadge));
+    expect(badge.tone, HiveBadgeTone.warning);
+    expect(
+      badge.semanticLabel,
+      'Stale: last refresh failed, showing cached limits',
+    );
+
+    final tooltip = tester.widget<HiveTooltip>(
+      find.ancestor(
+        of: find.byType(HiveBadge),
+        matching: find.byType(HiveTooltip),
+      ),
+    );
+    expect(tooltip.message, 'Last refresh failed. Showing cached limits.');
+
+    final button = tester.widget<HiveIconButton>(
+      find.byKey(const Key('usage_limits_refresh_claude_code')),
+    );
+    expect(button.onPressed, isNotNull);
+  });
+
+  testWidgets('offline disables card refresh button with disabledReason', (
+    tester,
+  ) async {
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    await pumpSection(
+      tester,
+      AsyncData<HarnessUsageReport>(report),
+      isOnline: false,
+    );
+
+    final button = tester.widget<HiveIconButton>(
+      find.byKey(const Key('usage_limits_refresh_codex')),
+    );
+    expect(button.onPressed, isNull);
+    expect(button.disabledReason, 'Backend is offline.');
+  });
+
+  testWidgets('tapping card refresh button calls onRefreshHarness', (
+    tester,
+  ) async {
+    HarnessId? refreshed;
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseNow,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    await pumpSection(
+      tester,
+      AsyncData<HarnessUsageReport>(report),
+      onRefreshHarness: (id) => refreshed = id,
+    );
+
+    await tester.tap(find.byKey(const Key('usage_limits_refresh_codex')));
+    expect(refreshed, HarnessId.codex);
+  });
+
+  testWidgets(
+    'no overflow at 800x700 with 1.3x text for stale and multi-group',
+    (tester) async {
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.claudeCode,
+            checkedAt: DateTime.utc(2026, 12, 4, 11, 31),
+            isStale: true,
+            groups: const <UsageLimitGroup>[],
+          ),
+          HarnessUsage(
+            harnessId: HarnessId.antigravity,
+            checkedAt: DateTime.utc(2026, 12, 4, 11, 31),
+            groups: <UsageLimitGroup>[
+              UsageLimitGroup(
+                name: 'Claude and GPT models',
+                windows: <UsageLimitWindow>[
+                  UsageLimitWindow(
+                    id: '5h',
+                    durationMinutes: 300,
+                    usedFraction: 0.4,
+                    resetsAt: DateTime.utc(2026, 12, 4, 14),
+                    disabled: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      await pumpSection(
+        tester,
+        AsyncData<HarnessUsageReport>(report),
+        textScale: 1.3,
+      );
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'refresh button tap target is >= 32x32 and precedes meters in tab order',
+    (tester) async {
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseNow,
+            groups: <UsageLimitGroup>[
+              UsageLimitGroup(
+                windows: <UsageLimitWindow>[
+                  UsageLimitWindow(
+                    id: '5h',
+                    durationMinutes: 300,
+                    usedFraction: 0.5,
+                    resetsAt: DateTime.utc(2026, 12, 4, 14),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      await pumpSection(tester, AsyncData<HarnessUsageReport>(report));
+
+      final refreshFinder = find.byKey(const Key('usage_limits_refresh_codex'));
+      final size = tester.getSize(refreshFinder);
+      expect(size.width, greaterThanOrEqualTo(32));
+      expect(size.height, greaterThanOrEqualTo(32));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final buttonFocus = FocusScope.of(tester.element(refreshFinder))
+          .focusedChild;
+      expect(buttonFocus, isNotNull);
+      expect(
+        find.descendant(
+          of: refreshFinder,
+          matching: find.byElementPredicate(
+            (element) => element == buttonFocus!.context,
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

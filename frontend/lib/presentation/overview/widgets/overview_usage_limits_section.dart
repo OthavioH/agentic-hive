@@ -11,13 +11,45 @@ import 'package:material_ui/material_ui.dart';
 /// Displays per-harness usage limit meters below the Overview metrics section.
 class OverviewUsageLimitsSection extends StatelessWidget {
   /// Creates an [OverviewUsageLimitsSection].
-  const new({required this.report, required this.now, super.key});
+  const new({
+    required this.report,
+    required this.now,
+    required this.isOnline,
+    required this.onRefreshHarness,
+    super.key,
+  });
 
   /// Current async usage report state.
   final AsyncValue<HarnessUsageReport> report;
 
-  /// Reference UTC/local clock used to compute relative reset times.
+  /// Reference UTC/local clock used to compute relative reset and update times.
   final DateTime now;
+
+  /// Whether the backend connection is currently online.
+  final bool isOnline;
+
+  /// Called when the user triggers a per-card refresh.
+  final ValueChanged<HarnessId> onRefreshHarness;
+
+  Widget _loadingColumn(
+    AppLocalizations l10n,
+    HiveSpacing spacing,
+    HiveColors colors,
+  ) => Column(
+    key: const Key('overview_usage_limits_section'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      OverviewSectionHeader(title: l10n.overviewSectionUsageLimits),
+      HiveCard(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: spacing.space2),
+          child: Center(
+            child: HiveSpinner(size: spacing.space4, color: colors.accent),
+          ),
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -26,25 +58,13 @@ class OverviewUsageLimitsSection extends StatelessWidget {
     final colors = context.hiveColors;
 
     return report.when(
-      loading: () => Column(
-        key: const Key('overview_usage_limits_section'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          OverviewSectionHeader(title: l10n.overviewSectionUsageLimits),
-          HiveCard(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: spacing.space2),
-              child: Center(
-                child: HiveSpinner(size: spacing.space4, color: colors.accent),
-              ),
-            ),
-          ),
-        ],
-      ),
+      loading: () => _loadingColumn(l10n, spacing, colors),
       error: (_, _) => const SizedBox.shrink(),
       data: (data) {
         if (data.harnesses.isEmpty) {
-          return const SizedBox.shrink();
+          return data.anyRefreshing
+              ? _loadingColumn(l10n, spacing, colors)
+              : const SizedBox.shrink();
         }
         return Column(
           key: const Key('overview_usage_limits_section'),
@@ -56,7 +76,12 @@ class OverviewUsageLimitsSection extends StatelessWidget {
               spacing: spacing.space2,
               children: <Widget>[
                 for (final harness in data.harnesses)
-                  _HarnessUsageCard(harness: harness, now: now),
+                  _HarnessUsageCard(
+                    harness: harness,
+                    now: now,
+                    isOnline: isOnline,
+                    onRefreshHarness: onRefreshHarness,
+                  ),
               ],
             ),
           ],
@@ -67,10 +92,17 @@ class OverviewUsageLimitsSection extends StatelessWidget {
 }
 
 class _HarnessUsageCard extends StatelessWidget {
-  const new({required this.harness, required this.now});
+  const new({
+    required this.harness,
+    required this.now,
+    required this.isOnline,
+    required this.onRefreshHarness,
+  });
 
   final HarnessUsage harness;
   final DateTime now;
+  final bool isOnline;
+  final ValueChanged<HarnessId> onRefreshHarness;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +110,16 @@ class _HarnessUsageCard extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final colors = context.hiveColors;
     final typography = context.hiveTypography;
+    final harnessName = harness.harnessId.displayName;
+    final ageText = UsageLimitsL10n.updatedRelative(
+      l10n,
+      harness.checkedAt,
+      now,
+    );
+    final ageTooltip = l10n.usageLimitUpdatedTooltip(
+      UsageLimitsL10n.updatedAbsolute(harness.checkedAt),
+    );
+    final refreshActionLabel = l10n.usageLimitRefreshHarnessAction(harnessName);
 
     return HiveCard(
       key: Key('usage_limits_card_${harness.harnessId.wireName}'),
@@ -85,26 +127,73 @@ class _HarnessUsageCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: spacing.space3,
         children: <Widget>[
-          Semantics(
-            header: true,
-            child: Row(
-              spacing: spacing.space1,
-              children: <Widget>[
-                HiveIcon(
-                  harnessLogo(harness.harnessId),
-                  size: spacing.space3,
-                  color: colors.onSurface,
-                ),
-                Flexible(
-                  child: Text(
-                    harness.harnessId.displayName,
-                    style: typography.labelLarge.copyWith(
+          Wrap(
+            spacing: spacing.space1,
+            runSpacing: spacing.space1,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: spacing.space1,
+                  children: <Widget>[
+                    HiveIcon(
+                      harnessLogo(harness.harnessId),
+                      size: spacing.space3,
                       color: colors.onSurface,
                     ),
+                    Flexible(
+                      child: Text(
+                        harnessName,
+                        style: typography.labelLarge.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              HiveTooltip(
+                message: ageTooltip,
+                child: Text(
+                  ageText,
+                  style: typography.bodySmall.copyWith(
+                    color: colors.onSurfaceMuted,
                   ),
                 ),
-              ],
-            ),
+              ),
+              if (harness.isStale)
+                HiveTooltip(
+                  message: l10n.usageLimitStaleTooltip,
+                  child: HiveBadge(
+                    label: l10n.usageLimitStaleBadge,
+                    tone: HiveBadgeTone.warning,
+                    icon: HiveIcons.alert,
+                    semanticLabel: l10n.usageLimitStaleSemantic,
+                  ),
+                ),
+              HiveTooltip(
+                message: refreshActionLabel,
+                child: HiveIconButton(
+                  key: Key(
+                    'usage_limits_refresh_${harness.harnessId.wireName}',
+                  ),
+                  icon: HiveIcons.refresh,
+                  size: HiveButtonSize.small,
+                  loading: harness.isRefreshing,
+                  semanticLabel: harness.isRefreshing
+                      ? l10n.usageLimitRefreshingHarnessStatus(harnessName)
+                      : refreshActionLabel,
+                  onPressed: isOnline
+                      ? () => onRefreshHarness(harness.harnessId)
+                      : null,
+                  disabledReason: isOnline
+                      ? null
+                      : l10n.usageLimitRefreshOfflineReason,
+                ),
+              ),
+            ],
           ),
           for (final group in harness.groups)
             Column(

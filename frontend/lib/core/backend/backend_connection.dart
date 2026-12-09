@@ -242,7 +242,7 @@ class BackendConnection extends _$BackendConnection {
 }
 
 /// Exposes the active [BackendWebSocketSession] when connected, or `null`.
-@riverpod
+@Riverpod(keepAlive: true)
 BackendWebSocketSession? backendWebSocketSession(Ref ref) =>
     ref.watch(backendConnectionProvider).sessionOrNull;
 
