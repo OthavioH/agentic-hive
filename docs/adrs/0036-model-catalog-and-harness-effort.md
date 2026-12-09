@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded in part by ADR 0045 (discovery mechanism and caching)
 ---
 
 # Model catalog read through ACP, and Effort in the harness's own terms
@@ -8,8 +8,8 @@ ADR 0033 kept Model free-form and Effort on one hive scale (`low|medium|high|max
 
 ## Decision
 
-- **One discovery mechanism.** `AcpHarnessNode` probes the catalog: spawn, `initialize`, `session/new`, then `session/set_config_option` on each offered model to read its levels, then tree-kill. No prompt is sent. The probe also records the harness's default model (the `currentValue` reported by `session/new`). Harness-specific list commands (`agy models`, `codex debug models`) are not used. Claude Code and Codex with no adapter installed (headless mode) have no catalog. Gemini CLI has no catalog and no Effort.
-- **Caching.** The backend probes on demand, the first time an editor asks for a harness's catalog. It keeps the result in memory until the backend restarts. The editor has a refresh button that forces a new probe.
+- **One discovery mechanism.** (Superseded by ADR 0045.)
+- **Caching.** (Superseded by ADR 0045.)
 - **Contents.** The catalog holds every model the harness offers, in the harness's order and with its display names, with no filtering. Levels are not filtered either: Claude's `default` level is shown as offered.
 - **Effort is a string.** Effort is stored as the harness's own level name. The hive scale and the `max` fallback are removed: every value goes to the harness unchanged. In ACP mode, an Effort that the chosen model does not offer (or any Effort on a model without levels) is ignored with a warning, and the harness uses its default. An unknown Model still fails the node. In headless mode the string goes through unchanged (`--effort`, `-c model_reasoning_effort`), and the Codex `max→xhigh` mapping is removed. Gemini CLI still rejects Effort.
 - **Editor.** When a catalog exists, Model and Effort are **strict selects**. Each select starts with a "Harness default" item that stores no value. Effort lists the levels of the chosen model, or of the harness's default model when Model is left empty. A model without levels disables Effort and clears it, with a hint. Changing Model clears an Effort that the new model does not offer. A stored value that is not in the catalog is shown as an extra item marked "not offered by this harness", with a warning, and is kept until the user picks another value. When there is no catalog (adapter missing, not signed in, probe failed), both fields are free text, with an inline message that gives the reason. The same picker is used in the node form, in fallback entries and in Node overrides. The `hive` MCP `list_building_blocks` output does not include the catalog.
