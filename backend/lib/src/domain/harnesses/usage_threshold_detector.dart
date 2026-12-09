@@ -44,7 +44,7 @@ final class UsageThresholdDetector {
 
       for (final group in usage.groups) {
         for (final window in group.windows) {
-          final threshold = _thresholdFor(window.usedFraction);
+          final threshold = thresholdFor(window.usedFraction);
           if (threshold == null) continue;
 
           final cycleKey =
@@ -102,7 +102,9 @@ final class UsageThresholdDetector {
     }
   }
 
-  static int? _thresholdFor(double usedFraction) {
+  /// Returns the threshold percentage (`70`, `90`, or `100`) for
+  /// [usedFraction], or `null` when below `70%`.
+  static int? thresholdFor(double usedFraction) {
     if (usedFraction >= 1.0) return 100;
     if (usedFraction >= 0.9) return 90;
     if (usedFraction >= 0.7) return 70;

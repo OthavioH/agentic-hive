@@ -16,6 +16,7 @@ final class _Lane {
   bool isStale = false;
   int failureStreak = 0;
   DateTime? nextRetryAt;
+  DateTime? lastPassivePublishAt;
   Future<void>? inFlight;
 }
 
@@ -35,6 +36,7 @@ final class HarnessUsageService {
     this._staleRetention = const Duration(minutes: 30),
     this._backoffBase = const Duration(seconds: 30),
     this._schedulerTick = const Duration(seconds: 30),
+    this._passiveThrottle = const Duration(seconds: 30),
   }) : _now = now ?? DateTime.now;
 
   static final _log = Logger('harness_usage');
@@ -50,6 +52,7 @@ final class HarnessUsageService {
   final Duration _staleRetention;
   final Duration _backoffBase;
   final Duration _schedulerTick;
+  final Duration _passiveThrottle;
 
   final Map<HarnessId, _Lane> _lanes = {};
   final StreamController<HarnessUsageReport> _updatesController =
@@ -152,6 +155,92 @@ final class HarnessUsageService {
     return Success(_buildReport(harnesses));
   }
 
+  /// Merges passively observed [windows] (for example from a headless CLI
+  /// `rate_limit_event`) into the lane for [id], clearing stale/backoff state
+  /// and publishing/persisting immediately on significant changes or at most
+  /// once per passive throttle interval.
+  Future<void> ingestPassiveUsage(
+    HarnessId id,
+    List<UsageLimitWindow> windows,
+  ) async {
+    if (_disposed || windows.isEmpty) return;
+
+    final now = _now();
+    final lane = _laneFor(id);
+    final previous = lane.lastValid == null
+        ? null
+        : _prune(lane.lastValid!, now);
+
+    final incomingById = <String, UsageLimitWindow>{
+      for (final w in windows) w.id: w,
+    };
+    final prevUnnamed = previous?.groups
+        .where((g) => g.name == null)
+        .firstOrNull;
+    final prevById = <String, UsageLimitWindow>{
+      if (prevUnnamed != null)
+        for (final w in prevUnnamed.windows) w.id: w,
+    };
+
+    final List<UsageLimitGroup> merged;
+    if (previous == null || prevUnnamed == null) {
+      merged = <UsageLimitGroup>[
+        UsageLimitGroup(windows: windows),
+        if (previous != null) ...previous.groups,
+      ];
+    } else {
+      final matched = <String>{};
+      final mergedUnnamed = <UsageLimitWindow>[];
+      for (final w in prevUnnamed.windows) {
+        final replacement = incomingById[w.id];
+        if (replacement != null) {
+          matched.add(w.id);
+          mergedUnnamed.add(replacement);
+        } else {
+          mergedUnnamed.add(w);
+        }
+      }
+      for (final w in windows) {
+        if (!matched.contains(w.id)) mergedUnnamed.add(w);
+      }
+      merged = <UsageLimitGroup>[
+        for (final g in previous.groups)
+          if (identical(g, prevUnnamed))
+            g.copyWith(windows: mergedUnnamed)
+          else
+            g,
+      ];
+    }
+
+    final significant = windows.any((w) {
+      final prev = prevById[w.id];
+      if (prev == null) return true;
+      return (prev.usedFraction * 100).round() !=
+              (w.usedFraction * 100).round() ||
+          UsageThresholdDetector.thresholdFor(prev.usedFraction) !=
+              UsageThresholdDetector.thresholdFor(w.usedFraction);
+    });
+
+    final usage = HarnessUsage(harnessId: id, checkedAt: now, groups: merged);
+    lane
+      ..lastValid = usage
+      ..isStale = false
+      ..failureStreak = 0
+      ..nextRetryAt = null;
+
+    if (significant) {
+      await _thresholdDetector.check(usage);
+      if (_disposed) return;
+    } else if (lane.lastPassivePublishAt != null &&
+        now.difference(lane.lastPassivePublishAt!) < _passiveThrottle) {
+      return;
+    }
+
+    lane.lastPassivePublishAt = now;
+    await _saveSnapshot(id, usage);
+    await _publish();
+  }
+
   /// Cancels timers and subscriptions and closes [updates].
   Future<void> dispose() async {
     if (_disposed) return;
@@ -241,15 +330,7 @@ final class HarnessUsageService {
           ..nextRetryAt = null;
         await _thresholdDetector.check(usage);
         if (_disposed) return;
-        final saveResult = await _snapshots.save(usage);
-        if (saveResult case FailureResult(:final failure)) {
-          _log.warning(
-            LogEvent(
-              'harness_usage.snapshot_save_failed',
-              fields: {'harnessId': id.wireName, 'reason': failure.message},
-            ),
-          );
-        }
+        await _saveSnapshot(id, usage);
       case FailureResult(:final failure):
         _log.warning(
           LogEvent(
@@ -261,6 +342,18 @@ final class HarnessUsageService {
           ..failureStreak += 1
           ..nextRetryAt = _now().add(_backoff(lane.failureStreak))
           ..isStale = lane.lastValid != null;
+    }
+  }
+
+  Future<void> _saveSnapshot(HarnessId id, HarnessUsage usage) async {
+    final saveResult = await _snapshots.save(usage);
+    if (saveResult case FailureResult(:final failure)) {
+      _log.warning(
+        LogEvent(
+          'harness_usage.snapshot_save_failed',
+          fields: {'harnessId': id.wireName, 'reason': failure.message},
+        ),
+      );
     }
   }
 

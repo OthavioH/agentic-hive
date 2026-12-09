@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
@@ -173,6 +174,7 @@ import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:get_it/get_it.dart';
 
 Future<void> _noOpShutdown() async {}
@@ -419,6 +421,12 @@ Future<void> registerDependencies(
         processTreeKiller: di<ProcessTreeKiller>(),
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
+        claudeCodeUsageObserver: (windows) => unawaited(
+          di<HarnessUsageService>().ingestPassiveUsage(
+            HarnessId.claudeCode,
+            windows,
+          ),
+        ),
       ),
     )
     ..registerSingleton<ModelCatalogService>(
