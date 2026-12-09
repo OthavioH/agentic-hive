@@ -49,4 +49,38 @@ final class ModelCatalogHandler {
       onFailure: (failure) => failureResponse(request, failure),
     );
   }
+
+  /// `GET /api/v1/model-catalog/efforts?nodeType=<type>&model=<id>`
+  Future<Response> getEfforts(Request request) async {
+    final rawNodeType = request.url.queryParameters['nodeType'];
+    if (rawNodeType == null || rawNodeType.trim().isEmpty) {
+      return failureResponse(
+        request,
+        const ValidationFailure(
+          'nodeType is required.',
+          details: {'nodeType': 'Expected a non-blank node type id.'},
+        ),
+      );
+    }
+
+    final rawModel = request.url.queryParameters['model'];
+    if (rawModel == null || rawModel.trim().isEmpty) {
+      return failureResponse(
+        request,
+        const ValidationFailure(
+          'model is required.',
+          details: {'model': 'Expected a non-blank model id.'},
+        ),
+      );
+    }
+
+    final result = await _service.readEfforts(
+      rawNodeType.trim(),
+      rawModel.trim(),
+    );
+    return result.fold<Response>(
+      onSuccess: (response) => jsonResponse(200, response),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
 }

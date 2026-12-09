@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -13,10 +15,24 @@ enum ModelCatalogSource {
   session,
 }
 
+/// Value-based key for comparing or indexing [ExecutableFingerprint]s.
+typedef ExecutableFingerprintKey = (String path, int modifiedAtMs, int size);
+
 /// File metadata of the harness executable used when a catalog was listed.
 final class ExecutableFingerprint {
   /// Creates an executable fingerprint.
   const new({required this.path, required this.modifiedAt, required this.size});
+
+  /// Stats [path] on disk, returning null when the file does not exist.
+  static Future<ExecutableFingerprint?> stat(String path) async {
+    final stat = await FileStat.stat(path);
+    if (stat.type == FileSystemEntityType.notFound) return null;
+    return ExecutableFingerprint(
+      path: path,
+      modifiedAt: stat.modified.toUtc(),
+      size: stat.size,
+    );
+  }
 
   /// Resolved path to the executable.
   final String path;
@@ -26,6 +42,10 @@ final class ExecutableFingerprint {
 
   /// File size in bytes.
   final int size;
+
+  /// Value-based lookup key for maps and equality checks.
+  ExecutableFingerprintKey get key =>
+      (path, modifiedAt.toUtc().millisecondsSinceEpoch, size);
 }
 
 /// A persisted [ModelCatalog] along with provenance and freshness metadata.

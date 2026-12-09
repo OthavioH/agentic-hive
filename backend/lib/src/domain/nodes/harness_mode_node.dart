@@ -16,7 +16,8 @@ final class HarnessModeNode extends Node {
     required this.acp,
     required this.headless,
     required this.adapterDetector,
-  });
+    HarnessAdapterDetector? catalogAdapterDetector,
+  }) : _catalogAdapterDetector = catalogAdapterDetector ?? adapterDetector;
 
   /// Runs the attempt when the adapter is usable.
   final Node acp;
@@ -26,6 +27,8 @@ final class HarnessModeNode extends Node {
 
   /// Probes the adapter at the start of every attempt.
   final HarnessAdapterDetector adapterDetector;
+
+  final HarnessAdapterDetector _catalogAdapterDetector;
 
   @override
   String get typeId => headless.typeId;
@@ -44,31 +47,56 @@ final class HarnessModeNode extends Node {
     required String workingDirectory,
     ModelCatalogTrace? trace,
   }) async {
-    final detection = await adapterDetector.detect();
+    final detection = await _catalogAdapterDetector.detect();
     if (detection.status == HarnessAdapterStatus.acpInUse) {
       return await acp.readModelCatalog(
         workingDirectory: workingDirectory,
         trace: trace,
       );
     }
-    final harnessName = adapterDetector.harnessId.displayName;
-    final exe = adapterDetector.executableName;
-    final message = switch (detection.status) {
+    return ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: ModelCatalogUnavailableReason.adapterMissing,
+      message: _adapterUnavailableMessage(detection.status),
+    );
+  }
+
+  @override
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    final detection = await _catalogAdapterDetector.detect();
+    if (detection.status == HarnessAdapterStatus.acpInUse) {
+      return await acp.readModelEfforts(
+        modelId: modelId,
+        workingDirectory: workingDirectory,
+        trace: trace,
+      );
+    }
+    return ModelEffortsResponse.unavailable(
+      nodeType: typeId,
+      modelId: modelId,
+      reason: ModelCatalogUnavailableReason.adapterMissing,
+      message: _adapterUnavailableMessage(detection.status),
+    );
+  }
+
+  String? _adapterUnavailableMessage(HarnessAdapterStatus status) {
+    final harnessName = _catalogAdapterDetector.harnessId.displayName;
+    final exe = _catalogAdapterDetector.executableName;
+    return switch (status) {
       HarnessAdapterStatus.notInstalled =>
         '$harnessName lists its models only when the $exe add-on is '
             'installed. Install it, then refresh. Until then, type the model '
             'and effort.',
       HarnessAdapterStatus.outdated =>
         'The $exe add-on for $harnessName is too old (needs '
-            '${adapterDetector.minimumVersion} or newer). Update it, then '
-            'refresh. Until then, type the model and effort.',
+            '${_catalogAdapterDetector.minimumVersion} or newer). Update it, '
+            'then refresh. Until then, type the model and effort.',
       HarnessAdapterStatus.acpInUse => null,
     };
-    return ModelCatalogResponse.unavailable(
-      nodeType: typeId,
-      reason: ModelCatalogUnavailableReason.adapterMissing,
-      message: message,
-    );
   }
 
   @override

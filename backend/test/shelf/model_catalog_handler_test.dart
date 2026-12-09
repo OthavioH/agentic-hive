@@ -13,6 +13,7 @@ import 'support.dart';
 
 final class _FakeModelCatalogService implements ModelCatalogService {
   final List<({String nodeType, bool refresh})> calls = [];
+  final List<({String nodeType, String modelId})> effortsCalls = [];
   Result<ModelCatalogResponse> nextResult = const Success(
     ModelCatalogResponse.available(
       catalog: ModelCatalog(
@@ -28,6 +29,13 @@ final class _FakeModelCatalogService implements ModelCatalogService {
       ),
     ),
   );
+  Result<ModelEffortsResponse> nextEffortsResult = const Success(
+    ModelEffortsResponse.available(
+      nodeType: NodeTypeId.antigravity,
+      modelId: 'claude-opus-5-5',
+      levels: [EffortLevel(id: 'high', label: 'High')],
+    ),
+  );
 
   @override
   Future<Result<ModelCatalogResponse>> read(
@@ -36,6 +44,15 @@ final class _FakeModelCatalogService implements ModelCatalogService {
   }) async {
     calls.add((nodeType: nodeType, refresh: refresh));
     return nextResult;
+  }
+
+  @override
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  ) async {
+    effortsCalls.add((nodeType: nodeType, modelId: modelId));
+    return nextEffortsResult;
   }
 }
 
@@ -198,5 +215,93 @@ void main() {
       buildRequest('/api/v1/model-catalog?nodeType=command'),
     );
     expect(invalid.statusCode, 400);
+  });
+
+  group('GET /api/v1/model-catalog/efforts', () {
+    test('returns 200 with available efforts and trims params', () async {
+      final response = await handler(
+        buildRequest(
+          '/api/v1/model-catalog/efforts'
+          '?nodeType=%20harness.antigravity%20&model=%20claude-opus-5-5%20',
+        ),
+      );
+
+      expect(response.statusCode, 200);
+      final body = await readJson(response);
+      expect(body['status'], 'available');
+      expect(body['modelId'], 'claude-opus-5-5');
+      expect(service.effortsCalls, [
+        (nodeType: 'harness.antigravity', modelId: 'claude-opus-5-5'),
+      ]);
+    });
+
+    test('returns 200 unavailable for all four reasons', () async {
+      const expectedReasons = {
+        ModelCatalogUnavailableReason.adapterMissing: 'adapter_missing',
+        ModelCatalogUnavailableReason.notSignedIn: 'not_signed_in',
+        ModelCatalogUnavailableReason.probeFailed: 'probe_failed',
+        ModelCatalogUnavailableReason.empty: 'empty',
+      };
+
+      for (final reason in ModelCatalogUnavailableReason.values) {
+        service.nextEffortsResult = Success(
+          ModelEffortsResponse.unavailable(
+            nodeType: NodeTypeId.codex,
+            modelId: 'gpt-5.6-terra',
+            reason: reason,
+            message: reason == ModelCatalogUnavailableReason.probeFailed
+                ? 'boom'
+                : null,
+          ),
+        );
+
+        final response = await handler(
+          buildRequest(
+            '/api/v1/model-catalog/efforts'
+            '?nodeType=harness.codex&model=gpt-5.6-terra',
+          ),
+        );
+
+        expect(response.statusCode, 200);
+        final body = await readJson(response);
+        expect(body['status'], 'unavailable');
+        expect(body['reason'], expectedReasons[reason]);
+      }
+    });
+
+    test('returns 400 when nodeType or model is missing or blank', () async {
+      for (final path in [
+        '/api/v1/model-catalog/efforts',
+        '/api/v1/model-catalog/efforts?nodeType=harness.codex',
+        '/api/v1/model-catalog/efforts?nodeType=harness.codex&model=%20',
+        '/api/v1/model-catalog/efforts?nodeType=%20&model=opus',
+      ]) {
+        final response = await handler(buildRequest(path));
+        expect(response.statusCode, 400);
+      }
+      expect(service.effortsCalls, isEmpty);
+    });
+
+    test('maps NotFoundFailure to 404 and ValidationFailure to 400', () async {
+      service.nextEffortsResult = const FailureResult(
+        NotFoundFailure('Unknown'),
+      );
+      final notFound = await handler(
+        buildRequest(
+          '/api/v1/model-catalog/efforts?nodeType=harness.unknown&model=opus',
+        ),
+      );
+      expect(notFound.statusCode, 404);
+
+      service.nextEffortsResult = const FailureResult(
+        ValidationFailure('Not harness'),
+      );
+      final invalid = await handler(
+        buildRequest(
+          '/api/v1/model-catalog/efforts?nodeType=command&model=opus',
+        ),
+      );
+      expect(invalid.statusCode, 400);
+    });
   });
 }

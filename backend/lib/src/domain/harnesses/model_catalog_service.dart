@@ -21,6 +21,13 @@ abstract interface class ModelCatalogService {
     String nodeType, {
     bool refresh = false,
   });
+
+  /// Probes the supported [EffortLevel]s for [modelId] on [nodeType],
+  /// merges them into any saved catalog row, and broadcasts the update.
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  );
 }
 
 /// Persistent, background-refreshing [ModelCatalogService] (ADR 0045).
@@ -50,23 +57,30 @@ final class DefaultModelCatalogService implements ModelCatalogService {
   final Duration _firstListingWait;
 
   final Map<String, Future<ModelCatalogResponse>> _inFlight = {};
+  final Map<(String, String), Future<ModelEffortsResponse>> _inFlightEfforts =
+      {};
+  final Map<String, Future<void>> _mergeLocks = {};
   final Map<String, ({ModelCatalogResponse response, DateTime at})> _failures =
       {};
+
+  Failure? _validateHarnessNodeType(String nodeType) {
+    final descriptor = _registry.descriptorFor(nodeType);
+    if (descriptor == null) {
+      return NotFoundFailure('Unknown node type "$nodeType".');
+    }
+    if (descriptor.category != NodeCategory.harnesses) {
+      return ValidationFailure('Node type "$nodeType" has no Model catalog.');
+    }
+    return null;
+  }
 
   @override
   Future<Result<ModelCatalogResponse>> read(
     String nodeType, {
     bool refresh = false,
   }) async {
-    final descriptor = _registry.descriptorFor(nodeType);
-    if (descriptor == null) {
-      return FailureResult(NotFoundFailure('Unknown node type "$nodeType".'));
-    }
-    if (descriptor.category != NodeCategory.harnesses) {
-      return FailureResult(
-        ValidationFailure('Node type "$nodeType" has no Model catalog.'),
-      );
-    }
+    final validationError = _validateHarnessNodeType(nodeType);
+    if (validationError != null) return FailureResult(validationError);
 
     final savedResult = await _repository.find(nodeType);
     final SavedModelCatalog? saved;
@@ -119,6 +133,143 @@ final class DefaultModelCatalogService implements ModelCatalogService {
     return Success(response);
   }
 
+  @override
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  ) async {
+    final validationError = _validateHarnessNodeType(nodeType);
+    if (validationError != null) return FailureResult(validationError);
+
+    final trimmedModelId = modelId.trim();
+    if (trimmedModelId.isEmpty) {
+      return const FailureResult(ValidationFailure('model is required.'));
+    }
+
+    final key = (nodeType, trimmedModelId);
+    final future = _inFlightEfforts[key] ??= _probeEfforts(
+      nodeType,
+      trimmedModelId,
+    ).whenComplete(() => unawaited(_inFlightEfforts.remove(key)));
+    return Success(await future);
+  }
+
+  Future<ModelEffortsResponse> _probeEfforts(
+    String nodeType,
+    String modelId,
+  ) async {
+    final node = _registry.createOrNull(nodeType)!;
+    final dir = Directory.systemTemp.createTempSync('hive-model-efforts-');
+    final watch = Stopwatch()..start();
+    final trace = ModelCatalogTrace();
+    try {
+      ModelEffortsResponse response;
+      try {
+        response = await node.readModelEfforts(
+          modelId: modelId,
+          workingDirectory: dir.path,
+          trace: trace,
+        );
+      } on Object catch (e, st) {
+        _log.severe(
+          'nodeType=$nodeType efforts probe threw unexpectedly',
+          e,
+          st,
+        );
+        response = ModelEffortsResponse.unavailable(
+          nodeType: nodeType,
+          modelId: modelId,
+          reason: ModelCatalogUnavailableReason.probeFailed,
+        );
+      }
+
+      if (response case ModelEffortsAvailable(:final levels)) {
+        await _withMergeLock(
+          nodeType,
+          () => _mergeLevels(nodeType, modelId, levels),
+        );
+      }
+
+      final outcome = switch (response) {
+        ModelEffortsAvailable(:final levels) =>
+          'outcome=available levels=${levels.length}',
+        ModelEffortsUnavailable(:final reason) =>
+          'outcome=unavailable reason=${_reasonWire(reason)}',
+      };
+      _logProbe(
+        nodeType: nodeType,
+        trigger: 'efforts',
+        trace: trace,
+        outcome: outcome,
+        durationMs: watch.elapsedMilliseconds,
+      );
+      return response;
+    } finally {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // shortcut: Windows can hold the temp dir briefly after a process tree
+        // kill; OS temp cleanup handles leftovers.
+      }
+    }
+  }
+
+  Future<void> _withMergeLock(String nodeType, Future<void> Function() action) {
+    final previous = _mergeLocks[nodeType] ?? Future<void>.value();
+    final next = previous.then((_) => action());
+    _mergeLocks[nodeType] = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _mergeLevels(
+    String nodeType,
+    String modelId,
+    List<EffortLevel> levels,
+  ) async {
+    final savedResult = await _repository.find(nodeType);
+    if (savedResult case FailureResult(:final failure)) {
+      _log.warning(
+        'nodeType=$nodeType merge_read_failed error=${failure.message}',
+      );
+      return;
+    }
+    final saved = (savedResult as Success<SavedModelCatalog?>).value;
+    if (saved == null || !saved.catalog.offersModel(modelId)) return;
+
+    final updatedCatalog = saved.catalog.copyWith(
+      models: [
+        for (final m in saved.catalog.models)
+          if (m.id == modelId)
+            m.copyWith(levels: levels, levelsKnown: true)
+          else
+            m,
+      ],
+    );
+    final saveResult = await _repository.save(
+      SavedModelCatalog(
+        catalog: updatedCatalog,
+        source: saved.source,
+        listedAt: saved.listedAt,
+        fingerprint: saved.fingerprint,
+      ),
+    );
+    if (saveResult case FailureResult(:final failure)) {
+      _log.warning(
+        'nodeType=$nodeType merge_save_failed error=${failure.message}',
+      );
+      return;
+    }
+
+    final invalidation = await _invalidationReason(saved, refresh: false);
+    _events.catalogChanged(
+      ModelCatalogResponse.available(
+        catalog: updatedCatalog,
+        stale: invalidation == 'ttl' || invalidation == 'executable_changed',
+        refreshing: _inFlight.containsKey(nodeType),
+      ),
+    );
+  }
+
   Future<String?> _invalidationReason(
     SavedModelCatalog saved, {
     required bool refresh,
@@ -132,11 +283,9 @@ final class DefaultModelCatalogService implements ModelCatalogService {
   Future<bool> _fingerprintChanged(SavedModelCatalog saved) async {
     final fp = saved.fingerprint;
     if (fp == null) return false;
-    final stat = await FileStat.stat(fp.path);
-    if (stat.type == FileSystemEntityType.notFound) return true;
-    return stat.modified.toUtc().millisecondsSinceEpoch !=
-            fp.modifiedAt.toUtc().millisecondsSinceEpoch ||
-        stat.size != fp.size;
+    final current = await ExecutableFingerprint.stat(fp.path);
+    if (current == null) return true;
+    return current.key != fp.key;
   }
 
   Future<ModelCatalogResponse> _startListing(
@@ -221,13 +370,7 @@ final class DefaultModelCatalogService implements ModelCatalogService {
     if (exeName == null) return null;
     final path = await _executableLocator.locate(exeName);
     if (path == null) return null;
-    final stat = await FileStat.stat(path);
-    if (stat.type == FileSystemEntityType.notFound) return null;
-    return ExecutableFingerprint(
-      path: path,
-      modifiedAt: stat.modified.toUtc(),
-      size: stat.size,
-    );
+    return await ExecutableFingerprint.stat(path);
   }
 
   void _logListing({
@@ -244,6 +387,22 @@ final class DefaultModelCatalogService implements ModelCatalogService {
         'outcome=unavailable reason=${_reasonWire(reason)}',
       ModelCatalogListing() => 'outcome=listing',
     };
+    _logProbe(
+      nodeType: nodeType,
+      trigger: trigger,
+      trace: trace,
+      outcome: outcome,
+      durationMs: durationMs,
+    );
+  }
+
+  void _logProbe({
+    required String nodeType,
+    required String trigger,
+    required ModelCatalogTrace trace,
+    required String outcome,
+    required int durationMs,
+  }) {
     final phases = [
       for (final entry in trace.phasesMs.entries)
         ' ${entry.key}=${entry.value}',

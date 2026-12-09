@@ -57,6 +57,21 @@ abstract base class Node {
         'yourself.',
   );
 
+  /// Reads the supported [EffortLevel]s for [modelId] on demand (ADR 0045).
+  /// Node types without an ACP adapter have none.
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async => ModelEffortsResponse.unavailable(
+    nodeType: typeId,
+    modelId: modelId,
+    reason: ModelCatalogUnavailableReason.adapterMissing,
+    message:
+        'This harness does not share a list of models. Type the model name '
+        'yourself.',
+  );
+
   /// Resolves [relativePath] inside [targetFolder], returning a
   /// [ValidationFailure] if it is absolute or escapes the target folder
   /// (including through symbolic links).

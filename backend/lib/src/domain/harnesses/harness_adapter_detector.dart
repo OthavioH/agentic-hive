@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_version.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Timeout for ACP adapter `--version` detection during Model catalog fallback
+/// reads, tolerating cold starts up to 10 s.
+const Duration fallbackAdapterProbeTimeout = Duration(seconds: 10);
 
 /// Result of probing a harness adapter (ACP) on `PATH`.
 final class HarnessAdapterDetection {
@@ -45,11 +52,16 @@ abstract base class CliHarnessAdapterDetector
     required this._executableLocator,
     required this._processRunner,
     this._timeout = defaultHarnessProbeTimeout,
+    this._cacheByFingerprint = false,
   });
 
   final ExecutableLocator _executableLocator;
   final ProcessRunner _processRunner;
   final Duration _timeout;
+  final bool _cacheByFingerprint;
+  final Map<ExecutableFingerprintKey, HarnessAdapterDetection> _cache = {};
+  final Map<ExecutableFingerprintKey, Future<HarnessAdapterDetection>>
+  _inFlight = {};
 
   @override
   Future<HarnessAdapterDetection> detect() async {
@@ -60,6 +72,43 @@ abstract base class CliHarnessAdapterDetector
       );
     }
 
+    if (!_cacheByFingerprint) {
+      return await _probeVersion(path);
+    }
+
+    final fingerprint = await ExecutableFingerprint.stat(path);
+    if (fingerprint == null) {
+      return await _probeVersion(path);
+    }
+
+    final key = fingerprint.key;
+    final cached = _cache[key];
+    if (cached != null) return cached;
+
+    final pending = _inFlight[key];
+    if (pending != null) return await pending;
+
+    final future = _probeAndCache(path, key);
+    _inFlight[key] = future;
+    return await future;
+  }
+
+  Future<HarnessAdapterDetection> _probeAndCache(
+    String path,
+    ExecutableFingerprintKey key,
+  ) async {
+    try {
+      final detection = await _probeVersion(path);
+      if (detection.version != null) {
+        _cache[key] = detection;
+      }
+      return detection;
+    } finally {
+      unawaited(_inFlight.remove(key));
+    }
+  }
+
+  Future<HarnessAdapterDetection> _probeVersion(String path) async {
     final result = await _processRunner.run(path, const [
       '--version',
     ], timeout: _timeout);
@@ -93,6 +142,7 @@ final class ClaudeAgentAcpDetector extends CliHarnessAdapterDetector {
     required super.executableLocator,
     required super.processRunner,
     super.timeout,
+    super.cacheByFingerprint,
   });
 
   @override
@@ -112,6 +162,7 @@ final class CodexAcpDetector extends CliHarnessAdapterDetector {
     required super.executableLocator,
     required super.processRunner,
     super.timeout,
+    super.cacheByFingerprint,
   });
 
   @override
@@ -132,6 +183,7 @@ final class AntigravityAcpDetector extends CliHarnessAdapterDetector {
     required super.executableLocator,
     required super.processRunner,
     super.timeout,
+    super.cacheByFingerprint,
   });
 
   @override
