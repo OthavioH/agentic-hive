@@ -4615,6 +4615,71 @@
   "@usageLimitDisabledNote": {
     "description": "Note shown beneath a disabled usage limit meter."
   },
+  "usageLimitUpdatedJustNow": "Updated just now",
+  "@usageLimitUpdatedJustNow": {
+    "description": "Relative age text when usage limits were updated less than a minute ago."
+  },
+  "usageLimitUpdatedMinutesAgo": "Updated {minutes}m ago",
+  "@usageLimitUpdatedMinutesAgo": {
+    "description": "Relative age text when usage limits were updated less than an hour ago.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitUpdatedHoursAgo": "Updated {hours}h ago",
+  "@usageLimitUpdatedHoursAgo": {
+    "description": "Relative age text when usage limits were updated an hour or more ago.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitUpdatedTooltip": "Updated {formattedDateTime}",
+  "@usageLimitUpdatedTooltip": {
+    "description": "Tooltip showing the absolute timestamp of the last usage limit update.",
+    "placeholders": {
+      "formattedDateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitStaleBadge": "Stale",
+  "@usageLimitStaleBadge": {
+    "description": "Badge label when the last usage limit refresh failed and cached data is shown."
+  },
+  "usageLimitStaleTooltip": "Last refresh failed. Showing cached limits.",
+  "@usageLimitStaleTooltip": {
+    "description": "Tooltip explaining why the Stale badge is shown on a usage limit card."
+  },
+  "usageLimitStaleSemantic": "Stale: last refresh failed, showing cached limits",
+  "@usageLimitStaleSemantic": {
+    "description": "Accessible label for the Stale badge on a usage limit card."
+  },
+  "usageLimitRefreshHarnessAction": "Refresh {harness} usage",
+  "@usageLimitRefreshHarnessAction": {
+    "description": "Tooltip and accessible label for the per-card usage refresh button.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitRefreshingHarnessStatus": "Refreshing {harness} usage",
+  "@usageLimitRefreshingHarnessStatus": {
+    "description": "Accessible label for the per-card usage refresh button while refreshing.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitRefreshOfflineReason": "Backend is offline.",
+  "@usageLimitRefreshOfflineReason": {
+    "description": "Disabled reason shown when the per-card usage refresh button is offline."
+  },
   "settingsSectionNotifications": "Notifications",
   "@settingsSectionNotifications": {
     "description": "Section title for notification toggles in Settings."

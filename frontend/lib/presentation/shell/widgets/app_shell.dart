@@ -8,6 +8,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/chats_rail_sect
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/chat_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notification_host.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_limits_lifecycle_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
@@ -250,6 +251,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     const UsageNotificationHost(),
+                    const UsageLimitsLifecycleHost(),
                     const RunNotificationHost(),
                     const ChatNotificationHost(),
                     SkillNoticeHost(location: widget.location),

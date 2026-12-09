@@ -87,4 +87,74 @@ void main() {
       );
     });
   });
+
+  group('UsageLimitsL10n.updatedRelative', () {
+    test(
+      'formats relative age with negative skew, seconds, minutes, hours',
+      () {
+        expect(
+          UsageLimitsL10n.updatedRelative(l10n, now, now),
+          'Updated just now',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 12, 0, 30),
+            now,
+          ),
+          'Updated just now',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 11, 59, 1),
+            now,
+          ),
+          'Updated just now',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 11, 59),
+            now,
+          ),
+          'Updated 1m ago',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 11, 1),
+            now,
+          ),
+          'Updated 59m ago',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 11),
+            now,
+          ),
+          'Updated 1h ago',
+        );
+        expect(
+          UsageLimitsL10n.updatedRelative(
+            l10n,
+            DateTime.utc(2026, 12, 4, 9, 55),
+            now,
+          ),
+          'Updated 2h ago',
+        );
+      },
+    );
+  });
+
+  group('UsageLimitsL10n.updatedAbsolute', () {
+    test('formats local timestamp with month, day, and time', () {
+      final localSample = DateTime(2026, 12, 9, 8, 40);
+      final formatted = UsageLimitsL10n.updatedAbsolute(localSample);
+      expect(formatted, contains('Dec 9'));
+      expect(formatted, contains('8:40'));
+      expect(formatted, contains('AM'));
+    });
+  });
 }

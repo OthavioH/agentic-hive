@@ -47,6 +47,7 @@ final class NodeRegistry {
     ProcessTreeKiller? processTreeKiller,
     ExecutionSettingsService Function()? executionSettings,
     List<HarnessAdapterDetector> adapterDetectors = const [],
+    PassiveUsageObserver? claudeCodeUsageObserver,
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
     final registry = NodeRegistry();
@@ -56,6 +57,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          usageObserver: claudeCodeUsageObserver,
         );
         final detector = adapters[HarnessId.claudeCode];
         if (detector == null) return headless;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
@@ -36,6 +37,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installe
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
@@ -89,6 +91,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_scope_resolver.dart';
@@ -171,6 +174,7 @@ import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:get_it/get_it.dart';
 
 Future<void> _noOpShutdown() async {}
@@ -417,6 +421,12 @@ Future<void> registerDependencies(
         processTreeKiller: di<ProcessTreeKiller>(),
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
+        claudeCodeUsageObserver: (windows) => unawaited(
+          di<HarnessUsageService>().ingestPassiveUsage(
+            HarnessId.claudeCode,
+            windows,
+          ),
+        ),
       ),
     )
     ..registerSingleton<ModelCatalogService>(
@@ -974,6 +984,10 @@ Future<void> registerDependencies(
       dependsOn: [UsageLimitAnnouncementRepository],
       dispose: (detector) => detector.dispose(),
     )
+    ..registerSingletonWithDependencies<UsageSnapshotRepository>(
+      () => DriftUsageSnapshotRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
     ..registerSingletonWithDependencies<HarnessUsageService>(
       () => HarnessUsageService(
         harnessService: di<HarnessService>(),
@@ -984,8 +998,13 @@ Future<void> registerDependencies(
           processLauncher: di<DuplexProcessLauncher>(),
         ),
         thresholdDetector: di<UsageThresholdDetector>(),
-      )..startBackgroundRefresh(),
-      dependsOn: [SettingsService, UsageThresholdDetector],
+        snapshots: di<UsageSnapshotRepository>(),
+      ),
+      dependsOn: [
+        SettingsService,
+        UsageThresholdDetector,
+        UsageSnapshotRepository,
+      ],
       dispose: (service) => service.dispose(),
     )
     ..registerSingletonWithDependencies<HarnessUsageHandler>(
@@ -1026,6 +1045,7 @@ Future<void> registerDependencies(
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
         usageThresholdCrossings: di<UsageThresholdDetector>().crossings,
+        usageUpdates: di<HarnessUsageService>().updates,
       ),
       dependsOn: [
         SettingsService,
@@ -1034,6 +1054,7 @@ Future<void> registerDependencies(
         SkillAutoInstallService,
         RunTranscriptService,
         UsageThresholdDetector,
+        HarnessUsageService,
         ChatSessionManager,
       ],
       dispose: (gateway) => gateway.close(),

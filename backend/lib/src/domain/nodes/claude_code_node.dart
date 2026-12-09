@@ -7,6 +7,9 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
+/// Callback receiving passive usage windows parsed from headless CLI output.
+typedef PassiveUsageObserver = void Function(List<UsageLimitWindow> windows);
+
 /// Claude Code headless harness (`claude -p`).
 final class ClaudeCodeNode extends HeadlessHarnessNode {
   /// Creates a Claude Code harness node.
@@ -14,7 +17,11 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     required super.processRunner,
     required super.resultContract,
     required super.agentPromptResolver,
+    this.usageObserver,
   });
+
+  /// Optional observer notified when a `rate_limit_event` carries usage data.
+  final PassiveUsageObserver? usageObserver;
 
   static final RegExp _authPattern = RegExp(
     r'\b(not logged in|please login|authentication failed|invalid api key|'
@@ -139,8 +146,69 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
       );
 
   @override
+  void observeOutput(String stream, String line) {
+    if (stream != 'stdout' || usageObserver == null) return;
+    final windows = parseRateLimitEvent(line);
+    if (windows.isEmpty) return;
+    try {
+      usageObserver!(windows);
+    } on Object {
+      // Passive usage telemetry must never fail or interrupt a harness run.
+    }
+  }
+
+  @override
   TranscriptInterpreter createTranscriptInterpreter() =>
       _ClaudeCodeTranscriptInterpreter();
+
+  /// Parses a headless `rate_limit_event` stdout line into [UsageLimitWindow]s.
+  ///
+  /// Returns an empty list for any non-matching, malformed, or unrecognized
+  /// line; never throws.
+  static List<UsageLimitWindow> parseRateLimitEvent(String line) {
+    if (!line.contains('rate_limit_event')) return const [];
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException {
+      return const [];
+    }
+    if (decoded case {
+      'type': 'rate_limit_event',
+      'rate_limit_info': {'unifiedWindows': final Map<String, Object?> windows},
+    }) {
+      const mapping = <(String, String, int)>[
+        ('five_hour', 'current-session', 300),
+        ('seven_day', 'current-week-all-models', 10080),
+      ];
+      final result = <UsageLimitWindow>[];
+      for (final (key, id, minutes) in mapping) {
+        if (windows[key]
+            case final Map<String, Object?> raw && {'utilization': final num u}
+            when u.isFinite) {
+          result.add(
+            UsageLimitWindow(
+              id: id,
+              durationMinutes: minutes,
+              usedFraction: u.toDouble(),
+              resetsAt: _unixSecondsToUtc(raw['resetsAt']),
+            ),
+          );
+        }
+      }
+      return result;
+    }
+    return const [];
+  }
+
+  static const int _maxEpochMillis = 8640000000000000;
+
+  static DateTime? _unixSecondsToUtc(Object? v) {
+    if (v is! num) return null;
+    final ms = v * 1000;
+    if (!ms.isFinite || ms.abs() > _maxEpochMillis) return null;
+    return DateTime.fromMillisecondsSinceEpoch(ms.round(), isUtc: true);
+  }
 }
 
 /// Claude Code harness, driven over ACP through `claude-agent-acp` (ADR 0033).

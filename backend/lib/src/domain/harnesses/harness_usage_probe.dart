@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
@@ -32,14 +34,22 @@ abstract base class HarnessUsageProbe {
   Future<Result<List<UsageLimitGroup>>> probeExecutable(String executable);
 
   /// Runs the usage probe using [executableOverride] if non-blank, otherwise
-  /// locating [executableName] on `PATH`.
+  /// [executablePath] if non-blank, and otherwise locating [executableName] on
+  /// `PATH`.
   Future<Result<List<UsageLimitGroup>>> probe({
     String? executableOverride,
+    String? executablePath,
   }) async {
     final trimmedOverride = executableOverride?.trim();
-    final executable = (trimmedOverride != null && trimmedOverride.isNotEmpty)
-        ? trimmedOverride
-        : await _executableLocator.locate(executableName);
+    final trimmedPath = executablePath?.trim();
+    final String? executable;
+    if (trimmedOverride != null && trimmedOverride.isNotEmpty) {
+      executable = trimmedOverride;
+    } else if (trimmedPath != null && trimmedPath.isNotEmpty) {
+      executable = trimmedPath;
+    } else {
+      executable = await _executableLocator.locate(executableName);
+    }
     if (executable == null) {
       return FailureResult(
         HarnessUsageProbeFailure(
@@ -67,6 +77,9 @@ abstract base class CommandUsageProbe extends HarnessUsageProbe {
   /// Arguments passed directly to the executable without a shell.
   List<String> get arguments;
 
+  /// Extra environment variables merged with the inherited environment.
+  Map<String, String>? get environment => null;
+
   /// Parses the CLI's standard output into [UsageLimitGroup]s.
   Result<List<UsageLimitGroup>> parse(String stdout);
 
@@ -78,6 +91,8 @@ abstract base class CommandUsageProbe extends HarnessUsageProbe {
       executable,
       arguments,
       timeout: timeout,
+      workingDirectory: Directory.systemTemp.path,
+      environment: environment,
     );
 
     if (result.timedOut) {

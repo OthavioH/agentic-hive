@@ -142,7 +142,12 @@ Handler buildApiHandler({
       ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill);
   }
   if (harnessUsageHandler != null) {
-    router.get('/api/v1/harnesses/usage', harnessUsageHandler.call);
+    router
+      ..get('/api/v1/harnesses/usage', harnessUsageHandler.call)
+      ..post(
+        '/api/v1/harnesses/<id>/usage/refresh',
+        harnessUsageHandler.refreshOne,
+      );
   }
   if (modelCatalogHandler != null) {
     router.get('/api/v1/model-catalog', modelCatalogHandler.get);
