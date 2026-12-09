@@ -1,0 +1,58 @@
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/db/app_database.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:test/test.dart';
+
+import 'support/persistence_harness.dart';
+
+void main() {
+  test(
+    'migrates schemaVersion 21 to 22 creating model_catalogs table',
+    () async {
+      final dir = createTestDir();
+      final dbFile = databaseFileIn(dir);
+
+      final fresh = AppDatabase.open(dbFile);
+      // Ensure schema is created, then downgrade to v21 by dropping the v22
+      // table.
+      await fresh.select(fresh.settings).get();
+      await fresh.customStatement('DROP TABLE IF EXISTS model_catalogs');
+      await fresh.customStatement('PRAGMA user_version = 21');
+      await fresh.close();
+
+      final reopened = AppDatabase.open(dbFile);
+      final tables = await reopened
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name='model_catalogs'",
+          )
+          .get();
+      expect(tables.map((r) => r.read<String>('name')), ['model_catalogs']);
+
+      final repo = DriftModelCatalogRepository(reopened);
+      final saved = SavedModelCatalog(
+        catalog: const ModelCatalog(
+          nodeType: 'harness.codex',
+          models: [CatalogModel(id: 'm1', label: 'M1')],
+        ),
+        source: ModelCatalogSource.acp,
+        listedAt: DateTime.utc(2026, 12, 9, 10),
+        fingerprint: null,
+      );
+      expect(await repo.save(saved), isA<Success<void>>());
+
+      final found = await repo.find('harness.codex');
+      expect(found, isA<Success<SavedModelCatalog?>>());
+      final value = (found as Success<SavedModelCatalog?>).value!;
+      expect(value.catalog, saved.catalog);
+      expect(value.source, ModelCatalogSource.acp);
+      expect(value.listedAt, saved.listedAt);
+      expect(value.fingerprint, isNull);
+
+      await reopened.close();
+      expect(await readUserVersion(dbFile), 22);
+    },
+  );
+}

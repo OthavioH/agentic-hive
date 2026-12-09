@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
@@ -36,12 +37,19 @@ final class HarnessModeNode extends Node {
       headless.createTranscriptInterpreter();
 
   @override
+  String? get modelCatalogExecutable => acp.modelCatalogExecutable;
+
+  @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
+    ModelCatalogTrace? trace,
   }) async {
     final detection = await adapterDetector.detect();
     if (detection.status == HarnessAdapterStatus.acpInUse) {
-      return await acp.readModelCatalog(workingDirectory: workingDirectory);
+      return await acp.readModelCatalog(
+        workingDirectory: workingDirectory,
+        trace: trace,
+      );
     }
     final harnessName = adapterDetector.harnessId.displayName;
     final exe = adapterDetector.executableName;

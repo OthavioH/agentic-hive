@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
@@ -39,10 +40,15 @@ abstract base class Node {
   /// Executes this node within [context].
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context);
 
+  /// Executable name whose file metadata fingerprints this node's Model
+  /// catalog, or null when the node has no catalog executable.
+  String? get modelCatalogExecutable => null;
+
   /// Reads the Model catalog this node type offers (ADR 0036). Node types
   /// without an ACP adapter have none.
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
+    ModelCatalogTrace? trace,
   }) async => ModelCatalogResponse.unavailable(
     nodeType: typeId,
     reason: ModelCatalogUnavailableReason.adapterMissing,

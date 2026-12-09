@@ -93,6 +93,7 @@ export 'src/ws/agents_changed_payload.dart';
 export 'src/ws/chat_event_payload.dart';
 export 'src/ws/chat_presence_payload.dart';
 export 'src/ws/harness_status_updated_payload.dart';
+export 'src/ws/model_catalog_changed_payload.dart';
 export 'src/ws/pause_created_payload.dart';
 export 'src/ws/pause_resolved_payload.dart';
 export 'src/ws/pty_input_payload.dart';

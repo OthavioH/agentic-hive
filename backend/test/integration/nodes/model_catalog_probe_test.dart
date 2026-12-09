@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
@@ -384,4 +386,40 @@ void main() {
       ),
     );
   });
+
+  test(
+    'records acp source and per-phase timings in ModelCatalogTrace',
+    () async {
+      final cfg = acpFixtureConfig('codex');
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(side, {
+          'configOptions': cfg.configOptions,
+          'configOptionsAfter': cfg.configOptionsAfter,
+        }),
+      );
+
+      final node = buildNode('codex', launcher);
+      final trace = ModelCatalogTrace();
+      final response = await node.readModelCatalog(
+        workingDirectory: workspace.path,
+        trace: trace,
+      );
+
+      expect(response, isA<ModelCatalogAvailable>());
+      expect(trace.source, ModelCatalogSource.acp);
+      expect(
+        trace.phasesMs.keys,
+        containsAll(['spawnMs', 'initializeMs', 'sessionNewMs', 'effortMs']),
+      );
+      for (final key in [
+        'spawnMs',
+        'initializeMs',
+        'sessionNewMs',
+        'effortMs',
+      ]) {
+        expect(trace.phasesMs[key], greaterThanOrEqualTo(0));
+      }
+      expect(isProcessAlive(recordedPid()!), isFalse);
+    },
+  );
 }

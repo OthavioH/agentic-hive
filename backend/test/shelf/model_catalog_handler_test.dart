@@ -70,11 +70,47 @@ void main() {
       expect(response.statusCode, 200);
       final body = await readJson(response);
       expect(body['status'], 'available');
+      expect(body['stale'], isFalse);
+      expect(body['refreshing'], isFalse);
       expect(service.calls, [
         (nodeType: 'harness.antigravity', refresh: false),
       ]);
     },
   );
+
+  test('returns 200 with refreshing=true on refresh=true', () async {
+    service.nextResult = const Success(
+      ModelCatalogResponse.available(
+        catalog: ModelCatalog(
+          nodeType: NodeTypeId.codex,
+          models: [CatalogModel(id: 'm1', label: 'M1')],
+        ),
+        refreshing: true,
+      ),
+    );
+    final response = await handler(
+      buildRequest('/api/v1/model-catalog?nodeType=harness.codex&refresh=true'),
+    );
+
+    expect(response.statusCode, 200);
+    final body = await readJson(response);
+    expect(body['status'], 'available');
+    expect(body['refreshing'], isTrue);
+    expect(service.calls, [(nodeType: 'harness.codex', refresh: true)]);
+  });
+
+  test('returns 200 with listing status when listing is in flight', () async {
+    service.nextResult = const Success(
+      ModelCatalogResponse.listing(nodeType: NodeTypeId.claudeCode),
+    );
+    final response = await handler(
+      buildRequest('/api/v1/model-catalog?nodeType=harness.claude_code'),
+    );
+
+    expect(response.statusCode, 200);
+    final body = await readJson(response);
+    expect(body, {'status': 'listing', 'nodeType': NodeTypeId.claudeCode});
+  });
 
   test('forwards refresh=true and refresh=false', () async {
     final rTrue = await handler(

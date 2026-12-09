@@ -35,6 +35,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_instal
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
@@ -86,6 +87,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
@@ -168,6 +171,7 @@ import 'package:agentic_hive_backend/src/server/server_info_file.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_backend/src/ws/connection_registry.dart';
 import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
+import 'package:agentic_hive_backend/src/ws/ws_model_catalog_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
@@ -418,12 +422,6 @@ Future<void> registerDependencies(
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
       ),
-    )
-    ..registerSingleton<ModelCatalogService>(
-      DefaultModelCatalogService(registry: di<NodeRegistry>()),
-    )
-    ..registerSingleton<ModelCatalogHandler>(
-      ModelCatalogHandler(service: di<ModelCatalogService>()),
     )
     ..registerSingleton<WorkflowValidator>(
       WorkflowValidator(nodeRegistry: di<NodeRegistry>()),
@@ -880,6 +878,26 @@ Future<void> registerDependencies(
     )
     ..registerSingleton<WorkflowEvents>(
       WsWorkflowEvents(di<ConnectionRegistry>()),
+    )
+    ..registerSingleton<ModelCatalogEvents>(
+      WsModelCatalogEvents(di<ConnectionRegistry>()),
+    )
+    ..registerSingletonWithDependencies<ModelCatalogRepository>(
+      () => DriftModelCatalogRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogService>(
+      () => DefaultModelCatalogService(
+        registry: di<NodeRegistry>(),
+        repository: di<ModelCatalogRepository>(),
+        events: di<ModelCatalogEvents>(),
+        executableLocator: di<ExecutableLocator>(),
+      ),
+      dependsOn: [ModelCatalogRepository],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogHandler>(
+      () => ModelCatalogHandler(service: di<ModelCatalogService>()),
+      dependsOn: [ModelCatalogService],
     )
     ..registerSingleton<AgentService>(
       AgentService(

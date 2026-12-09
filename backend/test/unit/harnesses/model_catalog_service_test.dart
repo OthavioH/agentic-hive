@@ -3,148 +3,528 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/db/app_database.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:drift/native.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 final class _FakeCatalogNode extends Node {
-  new(this.typeId, this.onRead);
+  new(this.typeId, this.onRead, {this._executableName});
 
   @override
   final String typeId;
 
-  final Future<ModelCatalogResponse> Function(String workingDirectory) onRead;
+  final String? _executableName;
+  final Future<ModelCatalogResponse> Function(
+    String workingDirectory,
+    ModelCatalogTrace? trace,
+  )
+  onRead;
+
+  @override
+  String? get modelCatalogExecutable => _executableName;
 
   @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
-  }) => onRead(workingDirectory);
+    ModelCatalogTrace? trace,
+  }) => onRead(workingDirectory, trace);
 
   @override
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context) =>
       throw UnimplementedError();
 }
 
+final class _RecordingEvents implements ModelCatalogEvents {
+  final List<ModelCatalogResponse> recorded = [];
+
+  @override
+  void catalogChanged(ModelCatalogResponse response) {
+    recorded.add(response);
+  }
+}
+
+final class _FakeLocator implements ExecutableLocator {
+  new(this.onLocate);
+
+  final Future<String?> Function(String name) onLocate;
+
+  @override
+  Future<String?> locate(String executableName) => onLocate(executableName);
+}
+
+final class _FailingRepo implements ModelCatalogRepository {
+  @override
+  Future<Result<SavedModelCatalog?>> find(String nodeType) async =>
+      const FailureResult(PersistenceFailure('db broken'));
+
+  @override
+  Future<Result<void>> save(SavedModelCatalog saved) async =>
+      const FailureResult(PersistenceFailure('db broken'));
+}
+
 void main() {
-  late NodeRegistry registry;
-  late DefaultModelCatalogService service;
+  late AppDatabase db;
+  late DriftModelCatalogRepository repo;
+  late _RecordingEvents events;
+  late Directory tempBinDir;
+  late File exeFile;
+  late DateTime clock;
   late int probes;
   late List<String> workingDirs;
-  late Future<ModelCatalogResponse> Function(String) nextProbe;
+  late Future<ModelCatalogResponse> Function(String, ModelCatalogTrace?)
+  nextProbe;
+  late Future<String?> Function(String) nextLocate;
+  late NodeRegistry registry;
+  late DefaultModelCatalogService service;
+
+  ModelCatalog sampleCatalog({
+    String nodeType = NodeTypeId.claudeCode,
+    String modelId = 'default',
+  }) => ModelCatalog(
+    nodeType: nodeType,
+    defaultModelId: modelId,
+    models: [CatalogModel(id: modelId, label: modelId)],
+  );
+
+  DefaultModelCatalogService buildService({
+    ModelCatalogRepository? repository,
+    Duration freshFor = const Duration(hours: 6),
+    Duration failureMemory = const Duration(seconds: 30),
+    Duration firstListingWait = const Duration(seconds: 15),
+  }) => DefaultModelCatalogService(
+    registry: registry,
+    repository: repository ?? repo,
+    events: events,
+    executableLocator: _FakeLocator((name) => nextLocate(name)),
+    now: () => clock,
+    freshFor: freshFor,
+    failureMemory: failureMemory,
+    firstListingWait: firstListingWait,
+  );
 
   setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    repo = DriftModelCatalogRepository(db);
+    events = _RecordingEvents();
+    tempBinDir = Directory.systemTemp.createTempSync('hive_exe_test_');
+    exeFile = File(p.join(tempBinDir.path, 'claude-agent-acp'))
+      ..writeAsStringSync('binary-v1');
+    clock = DateTime.utc(2026, 12, 9, 10);
     probes = 0;
     workingDirs = [];
-    nextProbe = (_) async => const ModelCatalogResponse.available(
-      catalog: ModelCatalog(
-        nodeType: NodeTypeId.claudeCode,
-        defaultModelId: 'default',
-        models: [CatalogModel(id: 'default', label: 'Default')],
-      ),
-    );
+    nextLocate = (_) async => exeFile.path;
+    nextProbe = (_, trace) async {
+      trace?.source = ModelCatalogSource.acp;
+      trace?.phasesMs['spawnMs'] = 12;
+      return ModelCatalogResponse.available(catalog: sampleCatalog());
+    };
     registry = NodeRegistry()
-      ..register(NodeDescriptors.claudeCode, () {
-        return _FakeCatalogNode(NodeTypeId.claudeCode, (dir) {
+      ..register(
+        NodeDescriptors.claudeCode,
+        () => _FakeCatalogNode(NodeTypeId.claudeCode, (dir, trace) {
           probes++;
           workingDirs.add(dir);
-          return nextProbe(dir);
-        });
-      })
+          return nextProbe(dir, trace);
+        }, executableName: 'claude-agent-acp'),
+      )
       ..register(
         NodeDescriptors.command,
         () => _FakeCatalogNode(
           NodeTypeId.command,
-          (_) => throw StateError('must not be probed'),
+          (_, _) => throw StateError('must not be probed'),
         ),
       );
-    service = DefaultModelCatalogService(registry: registry);
+    service = buildService();
   });
 
-  test(
-    'caches available result until refresh is true and cleans temp dir',
-    () async {
-      final first = await service.read(NodeTypeId.claudeCode);
-      final second = await service.read(NodeTypeId.claudeCode);
-
-      expect(probes, 1);
-      expect(first.valueOrNull, isA<ModelCatalogAvailable>());
-      expect(second.valueOrNull, first.valueOrNull);
-      expect(Directory(workingDirs.single).existsSync(), isFalse);
-
-      final refreshed = await service.read(
-        NodeTypeId.claudeCode,
-        refresh: true,
-      );
-      expect(probes, 2);
-      expect(refreshed.valueOrNull, isA<ModelCatalogAvailable>());
-      expect(Directory(workingDirs.last).existsSync(), isFalse);
-    },
-  );
-
-  test(
-    'coalesces concurrent reads and a refresh during an in-flight probe',
-    () async {
-      final gate = Completer<ModelCatalogResponse>();
-      nextProbe = (_) => gate.future;
-
-      final f1 = service.read(NodeTypeId.claudeCode);
-      final f2 = service.read(NodeTypeId.claudeCode);
-      final f3 = service.read(NodeTypeId.claudeCode, refresh: true);
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(probes, 1);
-      const expected = ModelCatalogResponse.available(
-        catalog: ModelCatalog(
-          nodeType: NodeTypeId.claudeCode,
-          defaultModelId: 'opus',
-          models: [CatalogModel(id: 'opus', label: 'Opus')],
-        ),
-      );
-      gate.complete(expected);
-
-      final results = await Future.wait([f1, f2, f3]);
-      expect(probes, 1);
-      for (final r in results) {
-        expect(r.valueOrNull, expected);
-      }
-    },
-  );
-
-  test('caches unavailable responses without re-probing', () async {
-    nextProbe = (_) async => const ModelCatalogResponse.unavailable(
-      nodeType: NodeTypeId.claudeCode,
-      reason: ModelCatalogUnavailableReason.notSignedIn,
-    );
-
-    final first = await service.read(NodeTypeId.claudeCode);
-    final second = await service.read(NodeTypeId.claudeCode);
-
-    expect(probes, 1);
-    expect(
-      first.valueOrNull,
-      const ModelCatalogResponse.unavailable(
-        nodeType: NodeTypeId.claudeCode,
-        reason: ModelCatalogUnavailableReason.notSignedIn,
-      ),
-    );
-    expect(second.valueOrNull, first.valueOrNull);
+  tearDown(() async {
+    await db.close();
+    if (tempBinDir.existsSync()) {
+      tempBinDir.deleteSync(recursive: true);
+    }
   });
 
   test('returns NotFoundFailure for unknown node type', () async {
     final result = await service.read('harness.unknown');
-
     expect(result.failureOrNull, isA<NotFoundFailure>());
     expect(probes, 0);
   });
 
   test('returns ValidationFailure for non-harness node type', () async {
     final result = await service.read(NodeTypeId.command);
-
     expect(result.failureOrNull, isA<ValidationFailure>());
     expect(probes, 0);
+  });
+
+  test('serves fresh saved catalog without spawning node or locator', () async {
+    final stat = exeFile.statSync();
+    final catalog = sampleCatalog(modelId: 'saved-model');
+    await repo.save(
+      SavedModelCatalog(
+        catalog: catalog,
+        source: ModelCatalogSource.acp,
+        listedAt: clock.subtract(const Duration(hours: 6)),
+        fingerprint: ExecutableFingerprint(
+          path: exeFile.path,
+          modifiedAt: stat.modified.toUtc(),
+          size: stat.size,
+        ),
+      ),
+    );
+
+    nextProbe = (_, _) => throw StateError('must not probe');
+    nextLocate = (_) => throw StateError('must not locate');
+
+    final result = await service.read(NodeTypeId.claudeCode);
+    expect(
+      result.valueOrNull,
+      ModelCatalogResponse.available(catalog: catalog),
+    );
+    expect(probes, 0);
+    expect(events.recorded, isEmpty);
+  });
+
+  test('falls back to listing when repository find fails', () async {
+    final brokenService = buildService(repository: _FailingRepo());
+    final result = await brokenService.read(NodeTypeId.claudeCode);
+    expect(result.valueOrNull, isA<ModelCatalogAvailable>());
+    expect(probes, 1);
+    expect(Directory(workingDirs.single).existsSync(), isFalse);
+  });
+
+  test('serves stale row immediately when past TTL, refreshes once, and '
+      'broadcasts', () async {
+    final oldCatalog = sampleCatalog(modelId: 'old');
+    final newCatalog = sampleCatalog(modelId: 'new');
+    await repo.save(
+      SavedModelCatalog(
+        catalog: oldCatalog,
+        source: ModelCatalogSource.acp,
+        listedAt: clock.subtract(const Duration(hours: 6, seconds: 1)),
+        fingerprint: null,
+      ),
+    );
+
+    final gate = Completer<ModelCatalogResponse>();
+    nextProbe = (_, _) => gate.future;
+
+    final results = await Future.wait([
+      service.read(NodeTypeId.claudeCode),
+      service.read(NodeTypeId.claudeCode),
+    ]);
+
+    for (final r in results) {
+      expect(
+        r.valueOrNull,
+        ModelCatalogResponse.available(
+          catalog: oldCatalog,
+          stale: true,
+          refreshing: true,
+        ),
+      );
+    }
+    expect(probes, 1);
+    expect(events.recorded, isEmpty);
+
+    clock = clock.add(const Duration(seconds: 5));
+    gate.complete(ModelCatalogResponse.available(catalog: newCatalog));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(events.recorded, [
+      ModelCatalogResponse.available(catalog: newCatalog),
+    ]);
+
+    final after = await service.read(NodeTypeId.claudeCode);
+    expect(
+      after.valueOrNull,
+      ModelCatalogResponse.available(catalog: newCatalog),
+    );
+    final saved = (await repo.find(
+      NodeTypeId.claudeCode,
+    ) as Success<SavedModelCatalog?>).value!;
+    expect(saved.listedAt, clock);
+  });
+
+  test(
+    'invalidates when executable size or mtime changes or file is deleted',
+    () async {
+      final stat = exeFile.statSync();
+      final oldCatalog = sampleCatalog(modelId: 'old');
+      await repo.save(
+        SavedModelCatalog(
+          catalog: oldCatalog,
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: ExecutableFingerprint(
+            path: exeFile.path,
+            modifiedAt: stat.modified.toUtc(),
+            size: stat.size,
+          ),
+        ),
+      );
+
+      exeFile.writeAsStringSync('binary-v2-longer');
+      final gate = Completer<ModelCatalogResponse>();
+      nextProbe = (_, _) => gate.future;
+
+      final r1 = await service.read(NodeTypeId.claudeCode);
+      expect(
+        r1.valueOrNull,
+        ModelCatalogResponse.available(
+          catalog: oldCatalog,
+          stale: true,
+          refreshing: true,
+        ),
+      );
+      expect(probes, 1);
+      gate.complete(
+        ModelCatalogResponse.available(catalog: sampleCatalog(modelId: 'v2')),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Now delete the executable -> invalidates again.
+      exeFile.deleteSync();
+      final gate2 = Completer<ModelCatalogResponse>();
+      nextProbe = (_, _) => gate2.future;
+
+      final r2 = await service.read(NodeTypeId.claudeCode);
+      expect(
+        r2.valueOrNull,
+        ModelCatalogResponse.available(
+          catalog: sampleCatalog(modelId: 'v2'),
+          stale: true,
+          refreshing: true,
+        ),
+      );
+      expect(probes, 2);
+      gate2.complete(
+        ModelCatalogResponse.available(catalog: sampleCatalog(modelId: 'v3')),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    },
+  );
+
+  test('manual refresh with fresh row returns immediately with '
+      'refreshing=true', () async {
+    final oldCatalog = sampleCatalog(modelId: 'old');
+    await repo.save(
+      SavedModelCatalog(
+        catalog: oldCatalog,
+        source: ModelCatalogSource.acp,
+        listedAt: clock,
+        fingerprint: null,
+      ),
+    );
+
+    final gate = Completer<ModelCatalogResponse>();
+    nextProbe = (_, _) => gate.future;
+
+    final refreshResult = await service.read(
+      NodeTypeId.claudeCode,
+      refresh: true,
+    );
+    expect(
+      refreshResult.valueOrNull,
+      ModelCatalogResponse.available(catalog: oldCatalog, refreshing: true),
+    );
+    expect(probes, 1);
+
+    // A concurrent non-refresh read on the fresh row also sees refreshing=true.
+    final concurrent = await service.read(NodeTypeId.claudeCode);
+    expect(
+      concurrent.valueOrNull,
+      ModelCatalogResponse.available(catalog: oldCatalog, refreshing: true),
+    );
+    expect(probes, 1);
+
+    final updated = sampleCatalog(modelId: 'updated');
+    gate.complete(ModelCatalogResponse.available(catalog: updated));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(events.recorded, [ModelCatalogResponse.available(catalog: updated)]);
+  });
+
+  test(
+    'failed refresh over saved row never overwrites row or broadcasts',
+    () async {
+      final savedCatalog = sampleCatalog(modelId: 'saved');
+      await repo.save(
+        SavedModelCatalog(
+          catalog: savedCatalog,
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: null,
+        ),
+      );
+
+      nextProbe = (_, _) async => const ModelCatalogResponse.unavailable(
+        nodeType: NodeTypeId.claudeCode,
+        reason: ModelCatalogUnavailableReason.probeFailed,
+      );
+
+      final result = await service.read(NodeTypeId.claudeCode, refresh: true);
+      expect(
+        result.valueOrNull,
+        ModelCatalogResponse.available(catalog: savedCatalog, refreshing: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(events.recorded, isEmpty);
+      final after = await service.read(NodeTypeId.claudeCode);
+      expect(
+        after.valueOrNull,
+        ModelCatalogResponse.available(catalog: savedCatalog),
+      );
+    },
+  );
+
+  test('with no saved row, failure is remembered for 30 s, not persisted, and '
+      'bypassed on refresh', () async {
+    const failureResponse = ModelCatalogResponse.unavailable(
+      nodeType: NodeTypeId.claudeCode,
+      reason: ModelCatalogUnavailableReason.notSignedIn,
+    );
+    nextProbe = (_, _) async => failureResponse;
+
+    final first = await service.read(NodeTypeId.claudeCode);
+    expect(first.valueOrNull, failureResponse);
+    expect(probes, 1);
+    expect(events.recorded, [failureResponse]);
+    expect(
+      (await repo.find(
+        NodeTypeId.claudeCode,
+      ) as Success<SavedModelCatalog?>).value,
+      isNull,
+    );
+
+    // +29 s: returns remembered failure without probing.
+    clock = clock.add(const Duration(seconds: 29));
+    final remembered = await service.read(NodeTypeId.claudeCode);
+    expect(remembered.valueOrNull, failureResponse);
+    expect(probes, 1);
+
+    // +31 s: memory expired, probes again.
+    clock = clock.add(const Duration(seconds: 2));
+    await service.read(NodeTypeId.claudeCode);
+    expect(probes, 2);
+
+    // Within 30 s, refresh=true bypasses failure memory.
+    await service.read(NodeTypeId.claudeCode, refresh: true);
+    expect(probes, 3);
+  });
+
+  test(
+    'unexpected exception from node becomes unavailable(probeFailed) cleanly',
+    () async {
+      nextProbe = (_, _) async => throw StateError('boom');
+
+      final result = await service.read(NodeTypeId.claudeCode);
+      expect(
+        result.valueOrNull,
+        const ModelCatalogResponse.unavailable(
+          nodeType: NodeTypeId.claudeCode,
+          reason: ModelCatalogUnavailableReason.probeFailed,
+        ),
+      );
+      expect(events.recorded, [result.valueOrNull]);
+    },
+  );
+
+  test('cold read times out to listing after firstListingWait and broadcasts '
+      'when done', () async {
+    final fastWaitService = buildService(
+      firstListingWait: const Duration(milliseconds: 40),
+    );
+    final gate = Completer<ModelCatalogResponse>();
+    nextProbe = (_, _) => gate.future;
+
+    final results = await Future.wait([
+      fastWaitService.read(NodeTypeId.claudeCode),
+      fastWaitService.read(NodeTypeId.claudeCode),
+    ]);
+    for (final r in results) {
+      expect(
+        r.valueOrNull,
+        const ModelCatalogResponse.listing(nodeType: NodeTypeId.claudeCode),
+      );
+    }
+    expect(probes, 1);
+    expect(events.recorded, isEmpty);
+
+    final catalog = sampleCatalog(modelId: 'late');
+    gate.complete(ModelCatalogResponse.available(catalog: catalog));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(events.recorded, [ModelCatalogResponse.available(catalog: catalog)]);
+    expect(
+      (await repo.find(
+        NodeTypeId.claudeCode,
+      ) as Success<SavedModelCatalog?>).value!.catalog,
+      catalog,
+    );
+  });
+
+  test('logs source, trigger, outcome, timings, and invalidations', () async {
+    hierarchicalLoggingEnabled = true;
+    final logger = Logger('model_catalog')..level = Level.INFO;
+    final messages = <String>[];
+    final sub = logger.onRecord.listen((r) => messages.add(r.message));
+    addTearDown(sub.cancel);
+
+    await service.read(NodeTypeId.claudeCode);
+    expect(
+      messages.any(
+        (m) =>
+            m.contains('nodeType=${NodeTypeId.claudeCode}') &&
+            m.contains('source=acp') &&
+            m.contains('trigger=read') &&
+            m.contains('outcome=available') &&
+            m.contains('models=1') &&
+            m.contains('durationMs=') &&
+            m.contains('spawnMs=12'),
+      ),
+      isTrue,
+    );
+
+    clock = clock.add(const Duration(hours: 7));
+    nextProbe = (_, _) async => const ModelCatalogResponse.unavailable(
+      nodeType: NodeTypeId.claudeCode,
+      reason: ModelCatalogUnavailableReason.probeFailed,
+    );
+    await service.read(NodeTypeId.claudeCode);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(
+      messages.any(
+        (m) => m.contains('invalidated') && m.contains('reason=ttl'),
+      ),
+      isTrue,
+    );
+    expect(
+      messages.any(
+        (m) => m.contains('served_stale') && m.contains('reason=ttl'),
+      ),
+      isTrue,
+    );
+    expect(
+      messages.any(
+        (m) =>
+            m.contains('outcome=unavailable') &&
+            m.contains('reason=probe_failed'),
+      ),
+      isTrue,
+    );
   });
 }

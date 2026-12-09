@@ -40,6 +40,79 @@ void main() {
       expect(decoded, response);
     });
 
+    test('round-trips available with stale and refreshing flags', () {
+      const response = ModelCatalogResponse.available(
+        catalog: ModelCatalog(
+          nodeType: 'harness.codex',
+          models: [CatalogModel(id: 'm1', label: 'M1')],
+        ),
+        stale: true,
+        refreshing: true,
+      );
+
+      final wire = _overTheWire(response.toJson());
+      expect(wire['stale'], isTrue);
+      expect(wire['refreshing'], isTrue);
+      expect(ModelCatalogResponse.fromJson(wire), response);
+    });
+
+    test(
+      'decodes legacy available JSON without stale or refreshing as false',
+      () {
+        final legacyWire = <String, Object?>{
+          'status': 'available',
+          'catalog': <String, Object?>{
+            'nodeType': 'harness.codex',
+            'models': [
+              <String, Object?>{'id': 'm1', 'label': 'M1'},
+            ],
+          },
+        };
+
+        final decoded = ModelCatalogResponse.fromJson(legacyWire);
+        expect(
+          decoded,
+          const ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: 'harness.codex',
+              models: [CatalogModel(id: 'm1', label: 'M1')],
+            ),
+          ),
+        );
+        final available = decoded as ModelCatalogAvailable;
+        expect(available.stale, isFalse);
+        expect(available.refreshing, isFalse);
+      },
+    );
+
+    test('round-trips listing union arm', () {
+      const response = ModelCatalogResponse.listing(
+        nodeType: 'harness.claude_code',
+      );
+
+      final wire = _overTheWire(response.toJson());
+      expect(wire['status'], 'listing');
+      expect(wire['nodeType'], 'harness.claude_code');
+      expect(ModelCatalogResponse.fromJson(wire), response);
+    });
+
+    test('CatalogModel defaults levelsKnown to true and round-trips false', () {
+      final legacyModel = CatalogModel.fromJson(const <String, Object?>{
+        'id': 'm1',
+        'label': 'M1',
+      });
+      expect(legacyModel.levelsKnown, isTrue);
+
+      const unknownLevels = CatalogModel(
+        id: 'm2',
+        label: 'M2',
+        levelsKnown: false,
+      );
+      final wire = _overTheWire(unknownLevels.toJson());
+      expect(wire['levelsKnown'], isFalse);
+      expect(CatalogModel.fromJson(wire), unknownLevels);
+    });
+
     test('round-trips unavailable union arm for every reason', () {
       const expectedWire = {
         ModelCatalogUnavailableReason.adapterMissing: 'adapter_missing',
