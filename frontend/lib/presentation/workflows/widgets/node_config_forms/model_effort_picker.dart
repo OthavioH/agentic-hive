@@ -17,6 +17,7 @@ String modelCatalogUnavailableCopy(
 ) {
   return switch (response) {
     ModelCatalogAvailable() => l10n.modelEffortEmpty(harnessName),
+    ModelCatalogListing() => l10n.modelEffortLoading(harnessName),
     ModelCatalogUnavailable(:final reason, :final message) =>
       message != null && message.trim().isNotEmpty
           ? message.trim()
