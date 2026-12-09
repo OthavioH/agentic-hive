@@ -5,6 +5,8 @@ import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_log_filter.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
@@ -155,10 +157,16 @@ abstract base class AcpHarnessNode extends HarnessNode
       );
 
   @override
+  String? get modelCatalogExecutable => executable;
+
+  @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
     Duration timeout = _probeTimeout,
+    ModelCatalogTrace? trace,
   }) async {
+    trace?.source = ModelCatalogSource.acp;
+    final spawnStopwatch = Stopwatch()..start();
     final started = await processLauncher.start(
       ProcessInvocation(
         executable: executable,
@@ -181,6 +189,7 @@ abstract base class AcpHarnessNode extends HarnessNode
             'terminal, then refresh.',
       );
     }
+    trace?.phasesMs['spawnMs'] = spawnStopwatch.elapsedMilliseconds;
     final process = started.valueOrNull!;
     final client = AcpClient(
       input: process.stdout,
@@ -205,6 +214,7 @@ abstract base class AcpHarnessNode extends HarnessNode
       return await _probeCatalog(
         client,
         workingDirectory: workingDirectory,
+        trace: trace,
       ).timeout(timeout);
     } on AcpRpcError catch (error) {
       final text = _errorText(error);
@@ -278,12 +288,19 @@ abstract base class AcpHarnessNode extends HarnessNode
   Future<ModelCatalogResponse> _probeCatalog(
     AcpClient client, {
     required String workingDirectory,
+    ModelCatalogTrace? trace,
   }) async {
+    final initStopwatch = Stopwatch()..start();
     await client.initialize(
       clientName: 'agentic-hive',
       clientVersion: backendVersion,
     );
+    trace?.phasesMs['initializeMs'] = initStopwatch.elapsedMilliseconds;
+
+    final sessionStopwatch = Stopwatch()..start();
     final session = await client.newSession(cwd: workingDirectory);
+    trace?.phasesMs['sessionNewMs'] = sessionStopwatch.elapsedMilliseconds;
+
     final modelOption = session.configOptions
         .where((o) => o.category == 'model')
         .firstOrNull;
@@ -297,6 +314,7 @@ abstract base class AcpHarnessNode extends HarnessNode
       );
     }
 
+    final effortStopwatch = Stopwatch()..start();
     final models = <CatalogModel>[];
     for (final value in modelOption.values) {
       final List<AcpConfigOption> updated;
@@ -328,6 +346,7 @@ abstract base class AcpHarnessNode extends HarnessNode
         CatalogModel(id: value.value, label: value.name, levels: levels),
       );
     }
+    trace?.phasesMs['effortMs'] = effortStopwatch.elapsedMilliseconds;
 
     return ModelCatalogResponse.available(
       catalog: ModelCatalog(

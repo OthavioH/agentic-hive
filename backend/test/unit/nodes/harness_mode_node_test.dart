@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
@@ -57,6 +58,7 @@ final class _FakeNode extends Node {
   @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
+    ModelCatalogTrace? trace,
   }) async {
     catalogCalls++;
     return catalogResponse ??

@@ -22,6 +22,7 @@ sealed class CatalogModel with _$CatalogModel {
     required String id,
     required String label,
     @Default(<EffortLevel>[]) List<EffortLevel> levels,
+    @Default(true) bool levelsKnown,
   }) = _CatalogModel;
 
   /// Decodes a catalog model; throws a [FormatException] on a bad shape.
@@ -86,8 +87,14 @@ enum ModelCatalogUnavailableReason {
 @Freezed(unionKey: 'status')
 sealed class ModelCatalogResponse with _$ModelCatalogResponse {
   /// The catalog was successfully read.
-  const factory available({required ModelCatalog catalog}) =
-      ModelCatalogAvailable;
+  const factory available({
+    required ModelCatalog catalog,
+    @Default(false) bool stale,
+    @Default(false) bool refreshing,
+  }) = ModelCatalogAvailable;
+
+  /// A listing is currently in flight for [nodeType] with no saved catalog yet.
+  const factory listing({required String nodeType}) = ModelCatalogListing;
 
   /// No catalog is available for [nodeType] due to [reason].
   const factory unavailable({

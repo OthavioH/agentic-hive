@@ -610,6 +610,34 @@ class ChatAttachments extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Saved Model catalog per harness node type (ADR 0045).
+@DataClassName('ModelCatalogRow')
+class ModelCatalogs extends Table {
+  /// Harness node type (for example `harness.codex`).
+  TextColumn get nodeType => text()();
+
+  /// JSON-encoded `ModelCatalog`.
+  TextColumn get catalogJson => text()();
+
+  /// Listing source (`native`, `acp`, or `session`).
+  TextColumn get source => text()();
+
+  /// UTC ISO-8601 timestamp when the listing completed.
+  TextColumn get listedAt => text()();
+
+  /// Resolved path of the harness executable at listing time.
+  TextColumn get executablePath => text().nullable()();
+
+  /// UTC ISO-8601 modified timestamp of the executable at listing time.
+  TextColumn get executableModifiedAt => text().nullable()();
+
+  /// File size in bytes of the executable at listing time.
+  IntColumn get executableSize => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {nodeType};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -630,6 +658,7 @@ class ChatAttachments extends Table {
     ChatTurns,
     ChatBlocks,
     ChatAttachments,
+    ModelCatalogs,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -645,7 +674,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -782,6 +811,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(chatTurns, chatTurns.model);
         await m.addColumn(chatTurns, chatTurns.effort);
         await m.addColumn(chatTurns, chatTurns.agentId);
+      }
+      if (from < 22) {
+        await m.createTable(modelCatalogs);
       }
     },
     beforeOpen: (details) async {

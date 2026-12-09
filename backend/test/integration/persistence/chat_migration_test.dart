@@ -96,7 +96,7 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 21);
+    expect(await readUserVersion(dbFile), 22);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -178,6 +178,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 21);
+    expect(await readUserVersion(dbFile), 22);
   });
 }
