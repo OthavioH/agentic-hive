@@ -210,6 +210,7 @@ abstract base class AcpHarnessNode extends HarnessNode
     onUnavailable,
   }) async {
     trace?.source = ModelCatalogSource.acp;
+    trace?.executable = executable;
     final spawnStopwatch = Stopwatch()..start();
     final started = await processLauncher.start(
       ProcessInvocation(

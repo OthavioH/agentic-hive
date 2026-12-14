@@ -1,11 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_model_list.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
+import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// OpenAI Codex headless harness (`codex exec`).
 final class CodexNode extends HeadlessHarnessNode {
@@ -14,7 +22,17 @@ final class CodexNode extends HeadlessHarnessNode {
     required super.processRunner,
     required super.resultContract,
     required super.agentPromptResolver,
+    this.modelListLauncher,
   });
+
+  /// Launcher for `codex app-server` when listing models natively.
+  final DuplexProcessLauncher? modelListLauncher;
+
+  static const Duration _modelListTimeout = Duration(seconds: 15);
+  // shortcut: cap pagination at 50 pages to prevent endless loops; raise if
+  // Codex ever exceeds 50 pages of models.
+  static const int _maxModelListPages = 50;
+  static final Logger _catalogLog = Logger('model_catalog');
 
   static final RegExp _authPattern = RegExp(
     r'\b(not authenticated|login required|authentication error|unauthorized|'
@@ -34,6 +52,195 @@ final class CodexNode extends HeadlessHarnessNode {
 
   @override
   String get typeId => NodeTypeId.codex;
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+    Duration timeout = _modelListTimeout,
+  }) async {
+    final launcher = modelListLauncher;
+    if (launcher == null) {
+      return await super.readModelCatalog(
+        workingDirectory: workingDirectory,
+        trace: trace,
+      );
+    }
+
+    trace?.source = ModelCatalogSource.native;
+    trace?.executable = 'codex';
+    final spawnWatch = Stopwatch()..start();
+    final started = await launcher.start(
+      ProcessInvocation(
+        executable: 'codex',
+        arguments: const ['app-server'],
+        workingDirectory: workingDirectory,
+        runId: 'model-catalog',
+        nodeId: typeId,
+      ),
+    );
+    trace?.phasesMs['spawnMs'] = spawnWatch.elapsedMilliseconds;
+    if (started case FailureResult<DuplexProcess>(:final failure)) {
+      return _nativeListingFailed('failed to start: ${failure.message}');
+    }
+
+    final process = (started as Success<DuplexProcess>).value;
+    unawaited(process.stderr.drain<void>().catchError((_) {}));
+    final lines = StreamIterator(
+      const Utf8Decoder(allowMalformed: true)
+          .bind(process.stdout)
+          .transform(const LineSplitter()),
+    );
+
+    try {
+      return await _listModels(process, lines, trace).timeout(timeout);
+    } on TimeoutException {
+      return _nativeListingFailed('timeout after ${timeout.inSeconds} s');
+    } finally {
+      await lines.cancel();
+      try {
+        await process.stdin.close();
+      } on Object {
+        // Stdin may already be closed if the child exited early.
+      }
+      final killResult = await process.killTree();
+      if (killResult case FailureResult(:final failure)) {
+        _catalogLog.warning(
+          'nodeType=$typeId kill_tree_failed reason=${failure.message}',
+        );
+      }
+    }
+  }
+
+  Future<ModelCatalogResponse> _listModels(
+    DuplexProcess process,
+    StreamIterator<String> lines,
+    ModelCatalogTrace? trace,
+  ) async {
+    final initWatch = Stopwatch()..start();
+    _sendJsonRpc(process, {
+      'id': 0,
+      'method': 'initialize',
+      'params': {
+        'clientInfo': {
+          'name': 'agentic_hive',
+          'title': 'Agentic Hive',
+          'version': backendVersion,
+        },
+      },
+    });
+    final initResult = await _awaitJsonRpcResponse(lines, 0);
+    trace?.phasesMs['initializeMs'] = initWatch.elapsedMilliseconds;
+    if (initResult case FailureResult(:final failure)) {
+      return _nativeListingFailed(failure.message);
+    }
+
+    _sendJsonRpc(process, const {'method': 'initialized'});
+
+    final listWatch = Stopwatch()..start();
+    var requestId = 1;
+    String? cursor;
+    final seenCursors = <String>{};
+    final seenIds = <String>{};
+    final models = <CatalogModel>[];
+    String? defaultModelId;
+
+    for (var pageIndex = 0; pageIndex < _maxModelListPages; pageIndex++) {
+      _sendJsonRpc(process, {
+        'id': requestId,
+        'method': 'model/list',
+        'params': {'cursor': ?cursor},
+      });
+      final pageResult = await _awaitJsonRpcResponse(lines, requestId++);
+      if (pageResult case FailureResult(:final failure)) {
+        trace?.phasesMs['listMs'] = listWatch.elapsedMilliseconds;
+        return _nativeListingFailed(failure.message);
+      }
+
+      final parsed = parseCodexModelListPage(
+        (pageResult as Success<Map<String, Object?>>).value,
+      );
+      if (parsed case FailureResult(:final failure)) {
+        trace?.phasesMs['listMs'] = listWatch.elapsedMilliseconds;
+        return _nativeListingFailed(failure.message);
+      }
+
+      final page = (parsed as Success<CodexModelListPage>).value;
+      for (final model in page.models) {
+        if (seenIds.add(model.id)) {
+          models.add(model);
+        }
+      }
+      defaultModelId ??= page.defaultModelId;
+
+      final next = page.nextCursor;
+      if (next == null || !seenCursors.add(next)) break;
+      cursor = next;
+    }
+
+    trace?.phasesMs['listMs'] = listWatch.elapsedMilliseconds;
+    if (models.isEmpty) {
+      return _nativeListingFailed('no models');
+    }
+
+    return ModelCatalogResponse.available(
+      catalog: ModelCatalog(
+        nodeType: NodeTypeId.codex,
+        defaultModelId: defaultModelId,
+        models: models,
+      ),
+    );
+  }
+
+  void _sendJsonRpc(DuplexProcess process, Map<String, Object?> message) {
+    process.stdin.add(utf8.encode('${jsonEncode(message)}\n'));
+  }
+
+  Future<Result<Map<String, Object?>>> _awaitJsonRpcResponse(
+    StreamIterator<String> lines,
+    int id,
+  ) async {
+    while (await lines.moveNext()) {
+      final line = lines.current;
+      if (line.trim().isEmpty) continue;
+
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(line);
+      } on FormatException {
+        continue;
+      }
+
+      if (decoded is! Map<String, Object?> || decoded['id'] != id) {
+        continue;
+      }
+
+      if (decoded case {
+        'error': {'code': final int code, 'message': final String message},
+      }) {
+        return FailureResult(
+          NodeExecutionFailure('JSON-RPC error $code: $message'),
+        );
+      }
+      if (decoded case {'result': final Map<String, Object?> result}) {
+        return Success(result);
+      }
+      return const FailureResult(NodeExecutionFailure('malformed response'));
+    }
+
+    return const FailureResult(
+      NodeExecutionFailure('app-server exited before responding'),
+    );
+  }
+
+  ModelCatalogResponse _nativeListingFailed(String reason) {
+    _catalogLog.info('nodeType=codex native_listing_failed reason=$reason');
+    return ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: ModelCatalogUnavailableReason.probeFailed,
+      message: 'Codex could not list its models. Refresh to try again.',
+    );
+  }
 
   @override
   List<String> buildPermissionArgs({
