@@ -1,8 +1,8 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/gemini_cli_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_mode_node.dart';
@@ -49,7 +49,9 @@ final class _FakeNode extends Node {
       const PlainTextTranscriptInterpreter();
   int calls = 0;
   int catalogCalls = 0;
+  int effortsCalls = 0;
   ModelCatalogResponse? catalogResponse;
+  ModelEffortsResponse? effortsResponse;
 
   @override
   TranscriptInterpreter createTranscriptInterpreter() => interpreter;
@@ -57,11 +59,27 @@ final class _FakeNode extends Node {
   @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
+    ModelCatalogTrace? trace,
   }) async {
     catalogCalls++;
     return catalogResponse ??
         ModelCatalogResponse.unavailable(
           nodeType: typeId,
+          reason: ModelCatalogUnavailableReason.adapterMissing,
+        );
+  }
+
+  @override
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    effortsCalls++;
+    return effortsResponse ??
+        ModelEffortsResponse.unavailable(
+          nodeType: typeId,
+          modelId: modelId,
           reason: ModelCatalogUnavailableReason.adapterMissing,
         );
   }
@@ -293,47 +311,208 @@ void main() {
           expect(acp.catalogCalls, 1);
         },
       );
+
+      test(
+        'readModelCatalog returns native catalog without detecting adapter or '
+        'calling acp',
+        () async {
+          var detectCalls = 0;
+          detector
+            ..next = const HarnessAdapterDetection(
+              status: HarnessAdapterStatus.notInstalled,
+            )
+            ..onDetect = () async => detectCalls++;
+          final expected = ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: setup.type,
+              defaultModelId: 'm1',
+              models: const [CatalogModel(id: 'm1', label: 'M1')],
+            ),
+          );
+          headless.catalogResponse = expected;
+
+          final response = await node.readModelCatalog(workingDirectory: '.');
+
+          expect(response, expected);
+          expect(headless.catalogCalls, 1);
+          expect(acp.catalogCalls, 0);
+          expect(detectCalls, 0);
+        },
+      );
+
+      test('readModelCatalog falls back to acp when native listing is '
+          'unavailable and adapter is acpInUse', () async {
+        final expected = ModelCatalogResponse.available(
+          catalog: ModelCatalog(
+            nodeType: setup.type,
+            defaultModelId: 'm1',
+            models: const [CatalogModel(id: 'm1', label: 'M1')],
+          ),
+        );
+        acp.catalogResponse = expected;
+
+        final response = await node.readModelCatalog(workingDirectory: '.');
+
+        expect(response, expected);
+        expect(headless.catalogCalls, 1);
+        expect(acp.catalogCalls, 1);
+      });
+
+      test('readModelEfforts returns adapterMissing without calling acp when '
+          'adapter is notInstalled or outdated', () async {
+        final harnessName = setup.id.displayName;
+        final expectedMessages = {
+          HarnessAdapterStatus.notInstalled:
+              '$harnessName lists its models only when the ${setup.exe} '
+              'add-on is installed. Install it, then refresh. Until then, '
+              'type the model and effort.',
+          HarnessAdapterStatus.outdated:
+              'The ${setup.exe} add-on for $harnessName is too old (needs '
+              '${detector.minimumVersion} or newer). Update it, then refresh. '
+              'Until then, type the model and effort.',
+        };
+        for (final entry in expectedMessages.entries) {
+          detector.next = HarnessAdapterDetection(status: entry.key);
+
+          final response = await node.readModelEfforts(
+            modelId: 'opus',
+            workingDirectory: '.',
+          );
+
+          expect(
+            response,
+            ModelEffortsResponse.unavailable(
+              nodeType: setup.type,
+              modelId: 'opus',
+              reason: ModelCatalogUnavailableReason.adapterMissing,
+              message: entry.value,
+            ),
+          );
+        }
+        expect(acp.effortsCalls, 0);
+      });
+
+      test(
+        'readModelEfforts delegates to acp when adapter is acpInUse',
+        () async {
+          final expected = ModelEffortsResponse.available(
+            nodeType: setup.type,
+            modelId: 'opus',
+            levels: const [EffortLevel(id: 'high', label: 'High')],
+          );
+          acp.effortsResponse = expected;
+
+          final response = await node.readModelEfforts(
+            modelId: 'opus',
+            workingDirectory: '.',
+          );
+
+          expect(response, expected);
+          expect(acp.effortsCalls, 1);
+        },
+      );
+
+      test('uses catalogAdapterDetector for catalog and efforts while execute '
+          'still uses adapterDetector', () async {
+        final catalogDetector = _FakeDetector(
+          setup.id,
+          setup.exe,
+          const HarnessAdapterDetection(
+            status: HarnessAdapterStatus.acpInUse,
+            version: '0.113.0',
+          ),
+        );
+        detector.next = const HarnessAdapterDetection(
+          status: HarnessAdapterStatus.notInstalled,
+        );
+        final splitNode = HarnessModeNode(
+          acp: acp,
+          headless: headless,
+          adapterDetector: detector,
+          catalogAdapterDetector: catalogDetector,
+        );
+        acp
+          ..catalogResponse = ModelCatalogResponse.available(
+            catalog: ModelCatalog(nodeType: setup.type, models: const []),
+          )
+          ..effortsResponse = ModelEffortsResponse.available(
+            nodeType: setup.type,
+            modelId: 'opus',
+          );
+
+        expect(
+          await splitNode.readModelCatalog(workingDirectory: '.'),
+          isA<ModelCatalogAvailable>(),
+        );
+        expect(
+          await splitNode.readModelEfforts(
+            modelId: 'opus',
+            workingDirectory: '.',
+          ),
+          isA<ModelEffortsAvailable>(),
+        );
+        expect(acp.catalogCalls, 1);
+        expect(acp.effortsCalls, 1);
+
+        await splitNode.execute(
+          const NodeExecutionContext(
+            runId: 'r',
+            nodeId: 'n',
+            targetFolder: '.',
+          ),
+        );
+        expect(acp.calls, 0);
+        expect(headless.calls, 1);
+      });
     });
   }
 
-  test(
-    'GeminiCliNode and headless ClaudeCode/Codex return adapterMissing',
-    () async {
-      const runner = _UnusedRunner();
-      const contract = FileResultContract();
-      const resolver = ToolAgentResolver();
+  test('GeminiCliNode and headless Codex return adapterMissing', () async {
+    const runner = _UnusedRunner();
+    const contract = FileResultContract();
+    const resolver = ToolAgentResolver();
 
-      for (final node in <Node>[
-        const GeminiCliNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
+    for (final node in <Node>[
+      const GeminiCliNode(
+        processRunner: runner,
+        resultContract: contract,
+        agentPromptResolver: resolver,
+      ),
+      const CodexNode(
+        processRunner: runner,
+        resultContract: contract,
+        agentPromptResolver: resolver,
+      ),
+    ]) {
+      final response = await node.readModelCatalog(workingDirectory: '.');
+      expect(
+        response,
+        ModelCatalogResponse.unavailable(
+          nodeType: node.typeId,
+          reason: ModelCatalogUnavailableReason.adapterMissing,
+          message:
+              'This harness does not share a list of models. Type the model '
+              'name yourself.',
         ),
-        const ClaudeCodeNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
+      );
+
+      final efforts = await node.readModelEfforts(
+        modelId: 'm1',
+        workingDirectory: '.',
+      );
+      expect(
+        efforts,
+        ModelEffortsResponse.unavailable(
+          nodeType: node.typeId,
+          modelId: 'm1',
+          reason: ModelCatalogUnavailableReason.adapterMissing,
+          message:
+              'This harness does not share a list of models. Type the model '
+              'name yourself.',
         ),
-        const CodexNode(
-          processRunner: runner,
-          resultContract: contract,
-          agentPromptResolver: resolver,
-        ),
-      ]) {
-        final response = await node.readModelCatalog(workingDirectory: '.');
-        expect(
-          response,
-          ModelCatalogResponse.unavailable(
-            nodeType: node.typeId,
-            reason: ModelCatalogUnavailableReason.adapterMissing,
-            message:
-                'This harness does not share a list of models. Type the model '
-                'name yourself.',
-          ),
-        );
-      }
-    },
-  );
+      );
+    }
+  });
 }
 
 final class _UnusedRunner implements NodeProcessRunner {

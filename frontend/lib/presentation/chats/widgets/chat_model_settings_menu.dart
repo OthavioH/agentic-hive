@@ -121,10 +121,12 @@ class ChatModelSettingsMenu extends ConsumerWidget {
     final effectiveHarness = harnessId ?? HarnessId.claudeCode;
     final nodeType = 'harness.${effectiveHarness.wireName}';
     final catalogAsync = ref.watch(modelCatalogControllerProvider(nodeType));
+    final state = catalogAsync.value;
+    final response = state?.response;
     final isLoadingCatalog =
-        catalogAsync.isLoading && catalogAsync.value == null;
-    final response = catalogAsync.value;
-    final catalog = response is ModelCatalogAvailable ? response.catalog : null;
+        (catalogAsync.isLoading && state == null) ||
+        response is ModelCatalogListing;
+    final catalog = state?.catalog;
 
     String? modelDisplayLabel;
     if (model != null) {
@@ -162,13 +164,29 @@ class ChatModelSettingsMenu extends ConsumerWidget {
       }
     }
 
+    final hasCatalogModels = catalog != null && catalog.models.isNotEmpty;
+    final updating =
+        hasCatalogModels && (catalogAsync.isLoading || state!.updating);
+    final refreshFailure = state?.refreshFailure;
     final lockedReason = locked ? l10n.chatSelectorLockedReason : null;
     final harnessName = effectiveHarness.displayName;
-    final unavailableReason = response == null
-        ? l10n.modelEffortProbeFailed(harnessName)
-        : modelCatalogUnavailableCopy(l10n, harnessName, response);
+    final String unavailableReason;
+    if (hasCatalogModels && refreshFailure != null) {
+      unavailableReason = modelCatalogUnavailableCopy(
+        l10n,
+        harnessName,
+        refreshFailure,
+      );
+    } else if (response == null) {
+      unavailableReason = l10n.modelEffortProbeFailed(harnessName);
+    } else {
+      unavailableReason = modelCatalogUnavailableCopy(
+        l10n,
+        harnessName,
+        response,
+      );
+    }
 
-    final hasCatalogModels = catalog != null && catalog.models.isNotEmpty;
     final modelOffered =
         model == null || (catalog?.offersModel(model!) ?? false);
 
@@ -224,11 +242,18 @@ class ChatModelSettingsMenu extends ConsumerWidget {
           disabledReason: lockedReason,
           loading: !locked && isLoadingCatalog,
           loadingLabel: locked ? null : l10n.chatLoadingModels,
-          errorText: locked || isLoadingCatalog || hasCatalogModels
+          updatingLabel: !locked && updating ? l10n.modelCatalogUpdating : null,
+          errorText:
+              locked ||
+                  isLoadingCatalog ||
+                  (hasCatalogModels && refreshFailure == null)
               ? null
               : unavailableReason,
           retryLabel: l10n.chatRetry,
-          onRetry: locked || isLoadingCatalog || hasCatalogModels
+          onRetry:
+              locked ||
+                  isLoadingCatalog ||
+                  (hasCatalogModels && refreshFailure == null)
               ? null
               : () => unawaited(
                   ref
@@ -286,6 +311,7 @@ class ChatModelSettingsMenu extends ConsumerWidget {
             context: context,
             ref: ref,
             l10n: l10n,
+            harnessName: harnessName,
             nodeType: nodeType,
             isLoadingCatalog: isLoadingCatalog,
             catalog: hasCatalogModels ? catalog : null,
@@ -351,6 +377,7 @@ class ChatModelSettingsMenu extends ConsumerWidget {
     required BuildContext context,
     required WidgetRef ref,
     required AppLocalizations l10n,
+    required String harnessName,
     required String nodeType,
     required bool isLoadingCatalog,
     required ModelCatalog? catalog,
@@ -398,6 +425,58 @@ class ChatModelSettingsMenu extends ConsumerWidget {
           onModelEffortChanged(model, value);
         },
       );
+    }
+
+    final targetId = model ?? catalog.defaultModelId;
+    CatalogModel? targetModel;
+    for (final m in catalog.models) {
+      if (m.id == targetId) {
+        targetModel = m;
+        break;
+      }
+    }
+    if (targetModel != null && !targetModel.levelsKnown) {
+      final effortsAsync = ref.watch(
+        modelEffortsProvider(nodeType, targetModel.id),
+      );
+      final effortsResp = effortsAsync.value;
+      if (effortsAsync.isLoading ||
+          effortsResp == null ||
+          effortsResp is ModelEffortsAvailable) {
+        return HiveMenuSubmenu<String?>(
+          label: l10n.chatEffortLabel,
+          loading: true,
+          loadingLabel: l10n.chatLoadingModels,
+        );
+      }
+      if (effortsResp case ModelEffortsUnavailable(
+        :final reason,
+        :final message,
+      )) {
+        final copy = modelCatalogUnavailableCopy(
+          l10n,
+          harnessName,
+          ModelCatalogResponse.unavailable(
+            nodeType: nodeType,
+            reason: reason,
+            message: message,
+          ),
+        );
+        return HiveMenuSubmenu<String?>(
+          label: l10n.chatEffortLabel,
+          value: effort ?? l10n.chatEffortDefault,
+          errorText: copy,
+          retryLabel: l10n.chatRetry,
+          onRetry: () =>
+              ref.invalidate(modelEffortsProvider(nodeType, targetModel!.id)),
+          searchHint: l10n.chatTypeEffort,
+          freeTextLabel: l10n.chatUseValue,
+          onFreeText: (value) {
+            _announce(context, l10n, l10n.chatEffortLabel, value);
+            onModelEffortChanged(model, value);
+          },
+        );
+      }
     }
 
     final levels = catalog.levelsFor(model);

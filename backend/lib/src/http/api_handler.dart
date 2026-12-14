@@ -150,7 +150,9 @@ Handler buildApiHandler({
       );
   }
   if (modelCatalogHandler != null) {
-    router.get('/api/v1/model-catalog', modelCatalogHandler.get);
+    router
+      ..get('/api/v1/model-catalog', modelCatalogHandler.get)
+      ..get('/api/v1/model-catalog/efforts', modelCatalogHandler.getEfforts);
   }
 
   if (agentsMigrationHandler != null) {

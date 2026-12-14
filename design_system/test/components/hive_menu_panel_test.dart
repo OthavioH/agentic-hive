@@ -858,5 +858,184 @@ void main() {
       expect(rightInset, closeTo(leftInset, 0.5));
       expect(chevronRect.right, closeTo(checkRect.right, 0.5));
     });
+
+    testWidgets(
+      'updatingLabel shows liveRegion non-focusable footer while options '
+      'remain selectable',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        String? picked;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: HiveMenuPanel(
+                children: <Widget>[
+                  HiveMenuSubmenu<String>(
+                    label: 'Model',
+                    value: 'Opus 4.6',
+                    options: _modelOptions,
+                    selected: 'opus',
+                    updatingLabel: 'Updating models…',
+                    onSelected: (v) => picked = v,
+                  ),
+                ],
+                builder: (context, open, toggle, focusNode) => HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model settings',
+                  open: open,
+                  focusNode: focusNode,
+                  onPressed: toggle,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('Updating models…'), findsOneWidget);
+        expect(find.text('Sonnet 4.5'), findsOneWidget);
+
+        final footerSemantics = tester.getSemantics(
+          find.text('Updating models…'),
+        );
+        expect(footerSemantics.flagsCollection.isLiveRegion, isTrue);
+
+        // ArrowDown from each option never focuses the footer.
+        for (var i = 0; i < _modelOptions.length + 2; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+          final footerCtx = tester.element(find.text('Updating models…'));
+          expect(Focus.maybeOf(footerCtx)?.hasFocus ?? false, isFalse);
+        }
+
+        // Tab also never focuses the footer.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          Focus.maybeOf(tester.element(find.text('Updating models…')))
+                  ?.hasFocus ??
+              false,
+          isFalse,
+        );
+
+        await tester.tap(find.text('Sonnet 4.5'));
+        await tester.pump();
+        expect(picked, 'sonnet');
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'errorText with non-empty options keeps options selectable and renders '
+      'error + retry below',
+      (tester) async {
+        String? picked;
+        var retried = 0;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: HiveMenuPanel(
+                children: <Widget>[
+                  HiveMenuSubmenu<String>(
+                    label: 'Model',
+                    value: 'Opus 4.6',
+                    options: _modelOptions,
+                    selected: 'opus',
+                    searchHint: 'Search models',
+                    errorText: 'Could not refresh catalog',
+                    retryLabel: 'Retry',
+                    onRetry: () => retried++,
+                    onSelected: (v) => picked = v,
+                  ),
+                ],
+                builder: (context, open, toggle, focusNode) => HiveToolChip(
+                  label: 'Opus 4.6',
+                  semanticLabel: 'Model settings',
+                  open: open,
+                  focusNode: focusNode,
+                  onPressed: toggle,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Opus 4.6'), findsWidgets);
+        expect(find.text('Sonnet 4.5'), findsOneWidget);
+        expect(find.text('Could not refresh catalog'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+
+        // Error appears below the last option.
+        final lastOptionBottom = tester.getBottomLeft(find.text('GPT 5.2')).dy;
+        final errorTop = tester
+            .getTopLeft(find.text('Could not refresh catalog'))
+            .dy;
+        expect(errorTop, greaterThanOrEqualTo(lastOptionBottom));
+
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(retried, 1);
+
+        await tester.tap(find.text('Sonnet 4.5'));
+        await tester.pumpAndSettle();
+        expect(picked, 'sonnet');
+      },
+    );
+
+    testWidgets(
+      'errorText with empty options hides options and shows error + retry',
+      (tester) async {
+        var retried = 0;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: HiveMenuPanel(
+                children: <Widget>[
+                  HiveMenuSubmenu<String>(
+                    label: 'Model',
+                    options: const <HiveSelectOption<String>>[],
+                    errorText: 'Could not reach catalog',
+                    retryLabel: 'Retry',
+                    onRetry: () => retried++,
+                  ),
+                ],
+                builder: (context, open, toggle, focusNode) => HiveToolChip(
+                  label: 'Model',
+                  semanticLabel: 'Model settings',
+                  open: open,
+                  focusNode: focusNode,
+                  onPressed: toggle,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Could not reach catalog'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(retried, 1);
+      },
+    );
   });
 }

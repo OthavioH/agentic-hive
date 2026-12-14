@@ -143,7 +143,7 @@ void main() {
       );
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 22);
+      expect(await readUserVersion(dbFile), 23);
     },
   );
 }

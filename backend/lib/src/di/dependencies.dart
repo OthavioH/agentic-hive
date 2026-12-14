@@ -36,6 +36,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_instal
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
@@ -88,6 +89,9 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_prewarmer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
@@ -171,6 +175,7 @@ import 'package:agentic_hive_backend/src/server/server_info_file.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_backend/src/ws/connection_registry.dart';
 import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
+import 'package:agentic_hive_backend/src/ws/ws_model_catalog_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
@@ -197,6 +202,9 @@ Future<void> registerDependencies(
   IOSink? consoleOut,
   List<String> agentsMigrationConflicts = const <String>[],
 }) async {
+  void offerSessionCatalog(ModelCatalog catalog) =>
+      unawaited(di<ModelCatalogService>().offerSessionCatalog(catalog));
+
   di
     ..registerSingleton<AppConfig>(config)
     ..registerSingleton<PlatformPaths>(platformPaths)
@@ -411,6 +419,20 @@ Future<void> registerDependencies(
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
+        catalogAdapterDetectors: [
+          ClaudeAgentAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+          CodexAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+        ],
         processRunner: di<NodeProcessRunner>(),
         acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),
@@ -421,6 +443,7 @@ Future<void> registerDependencies(
         processTreeKiller: di<ProcessTreeKiller>(),
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
+        onSessionCatalog: offerSessionCatalog,
         claudeCodeUsageObserver: (windows) => unawaited(
           di<HarnessUsageService>().ingestPassiveUsage(
             HarnessId.claudeCode,
@@ -428,12 +451,6 @@ Future<void> registerDependencies(
           ),
         ),
       ),
-    )
-    ..registerSingleton<ModelCatalogService>(
-      DefaultModelCatalogService(registry: di<NodeRegistry>()),
-    )
-    ..registerSingleton<ModelCatalogHandler>(
-      ModelCatalogHandler(service: di<ModelCatalogService>()),
     )
     ..registerSingleton<WorkflowValidator>(
       WorkflowValidator(nodeRegistry: di<NodeRegistry>()),
@@ -539,16 +556,19 @@ Future<void> registerDependencies(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
           ClaudeCodeAcpNode(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
           CodexAcpNode(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
         ],
       ),
@@ -890,6 +910,34 @@ Future<void> registerDependencies(
     )
     ..registerSingleton<WorkflowEvents>(
       WsWorkflowEvents(di<ConnectionRegistry>()),
+    )
+    ..registerSingleton<ModelCatalogEvents>(
+      WsModelCatalogEvents(di<ConnectionRegistry>()),
+    )
+    ..registerSingletonWithDependencies<ModelCatalogRepository>(
+      () => DriftModelCatalogRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogService>(
+      () => DefaultModelCatalogService(
+        registry: di<NodeRegistry>(),
+        repository: di<ModelCatalogRepository>(),
+        events: di<ModelCatalogEvents>(),
+        executableLocator: di<ExecutableLocator>(),
+      ),
+      dependsOn: [ModelCatalogRepository],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogPrewarmer>(
+      () => DefaultModelCatalogPrewarmer(
+        harnesses: di<HarnessService>(),
+        catalogs: di<ModelCatalogService>(),
+      ),
+      dependsOn: [ModelCatalogService],
+      dispose: (prewarmer) => prewarmer.dispose(),
+    )
+    ..registerSingletonWithDependencies<ModelCatalogHandler>(
+      () => ModelCatalogHandler(service: di<ModelCatalogService>()),
+      dependsOn: [ModelCatalogService],
     )
     ..registerSingleton<AgentService>(
       AgentService(

@@ -47,9 +47,14 @@ final class NodeRegistry {
     ProcessTreeKiller? processTreeKiller,
     ExecutionSettingsService Function()? executionSettings,
     List<HarnessAdapterDetector> adapterDetectors = const [],
+    List<HarnessAdapterDetector> catalogAdapterDetectors = const [],
+    void Function(ModelCatalog catalog)? onSessionCatalog,
     PassiveUsageObserver? claudeCodeUsageObserver,
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
+    final catalogAdapters = {
+      for (final d in catalogAdapterDetectors) d.harnessId: d,
+    };
     final registry = NodeRegistry();
     registry
       ..register(NodeDescriptors.claudeCode, () {
@@ -66,9 +71,11 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.claudeCode],
         );
       })
       ..register(NodeDescriptors.codex, () {
@@ -76,6 +83,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          modelListLauncher: acpProcessLauncher,
         );
         final detector = adapters[HarnessId.codex];
         if (detector == null) return headless;
@@ -84,9 +92,11 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.codex],
         );
       })
       ..register(
@@ -103,6 +113,7 @@ final class NodeRegistry {
           processLauncher: acpProcessLauncher,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          onSessionCatalog: onSessionCatalog,
         ),
       )
       ..register(
