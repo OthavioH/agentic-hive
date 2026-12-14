@@ -150,6 +150,7 @@ Future<void> _capture(
   bool animated = false,
   Future<void> Function(WidgetTester tester)? drive,
   double textScale = 1.0,
+  ThemeData? theme,
 }) async {
   final handle = tester.ensureSemantics();
   await tester.binding.setSurfaceSize(size);
@@ -171,7 +172,7 @@ Future<void> _capture(
         registry: createNodeVisualRegistry(),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: HiveTheme.dark(),
+          theme: theme ?? HiveTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
@@ -657,5 +658,158 @@ void main() {
         );
       },
     );
+  });
+
+  group('catalog matrix states', () {
+    for (final entry in <(String, ThemeData)>[
+      ('dark', HiveTheme.dark()),
+      ('light', HiveTheme.light()),
+    ]) {
+      for (final scale in <double>[1, 1.5]) {
+        final suffix = '${entry.$1}_1280x720_${scale == 1 ? '1x' : '1_5x'}';
+        testWidgets('matrix states $suffix', (tester) async {
+          // 1. Fresh
+          await _capture(
+            tester,
+            fileName: 'matrix_fresh_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.antigravity),
+            catalogRepo: FakeModelCatalogRepository(),
+            surface: 'harness',
+            theme: entry.$2,
+            textScale: scale,
+          );
+
+          // 2. Updating
+          await _capture(
+            tester,
+            fileName: 'matrix_updating_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.claudeCode),
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+                  stale: true,
+                  refreshing: true,
+                  catalog: ModelCatalog(
+                    nodeType: NodeTypeId.claudeCode,
+                    defaultModelId: 'claude-sonnet-4-6',
+                    models: <CatalogModel>[
+                      CatalogModel(
+                        id: 'claude-sonnet-4-6',
+                        label: 'Claude Sonnet 4.6',
+                        levels: <EffortLevel>[
+                          EffortLevel(id: 'low', label: 'Low'),
+                          EffortLevel(id: 'high', label: 'High'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              },
+            ),
+            surface: 'harness',
+            animated: true,
+            theme: entry.$2,
+            textScale: scale,
+          );
+
+          // 3. Listing
+          await _capture(
+            tester,
+            fileName: 'matrix_listing_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.codex),
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.codex: const ModelCatalogResponse.listing(
+                  nodeType: NodeTypeId.codex,
+                ),
+              },
+            ),
+            surface: 'harness',
+            animated: true,
+            theme: entry.$2,
+            textScale: scale,
+          );
+
+          // 4. Failed with nothing saved
+          await _capture(
+            tester,
+            fileName: 'matrix_failed_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.codex),
+            catalogRepo: FakeModelCatalogRepository(),
+            surface: 'harness',
+            theme: entry.$2,
+            textScale: scale,
+          );
+
+          // 5. Refresh failed with saved catalog
+          final failRefreshCompleter = Completer<ModelCatalogResponse>();
+          final refreshFailRepo = FakeModelCatalogRepository();
+          await _capture(
+            tester,
+            fileName: 'matrix_refresh_failed_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.antigravity),
+            catalogRepo: refreshFailRepo,
+            surface: 'harness',
+            theme: entry.$2,
+            textScale: scale,
+            drive: (tester) async {
+              refreshFailRepo.pendingCompleters[NodeTypeId.antigravity] =
+                  failRefreshCompleter;
+              await tester.tap(
+                find.byKey(const Key('config_harness_model_refresh')),
+              );
+              await tester.pump();
+              refreshFailRepo.pendingCompleters.remove(NodeTypeId.antigravity);
+              failRefreshCompleter.complete(
+                const ModelCatalogResponse.unavailable(
+                  nodeType: NodeTypeId.antigravity,
+                  reason: ModelCatalogUnavailableReason.probeFailed,
+                ),
+              );
+              await tester.pumpAndSettle();
+            },
+          );
+
+          // 6. Unknown levels (Effort loading)
+          final effortsCompleter = Completer<ModelEffortsResponse>();
+          await _capture(
+            tester,
+            fileName: 'matrix_unknown_levels_$suffix',
+            size: const Size(1280, 720),
+            node: _nodeForSurface('harness', NodeTypeId.codex),
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.codex: const ModelCatalogResponse.available(
+                  catalog: ModelCatalog(
+                    nodeType: NodeTypeId.codex,
+                    defaultModelId: 'gpt-5',
+                    models: <CatalogModel>[
+                      CatalogModel(
+                        id: 'gpt-5',
+                        label: 'GPT-5',
+                        levelsKnown: false,
+                      ),
+                    ],
+                  ),
+                ),
+              },
+              effortsCompleters:
+                  <(String, String), Completer<ModelEffortsResponse>>{
+                    (NodeTypeId.codex, 'gpt-5'): effortsCompleter,
+                  },
+            ),
+            surface: 'harness',
+            animated: true,
+            theme: entry.$2,
+            textScale: scale,
+          );
+        });
+      }
+    }
   });
 }

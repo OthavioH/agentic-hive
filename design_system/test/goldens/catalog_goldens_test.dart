@@ -1765,6 +1765,122 @@ void main() {
         );
       });
 
+      testWidgets('HiveMenuPanel submenu updating', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: 'Opus 4.6',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                        HiveSelectOption<String>(
+                          value: 'sonnet',
+                          label: 'Sonnet 4.5',
+                        ),
+                      ],
+                      selected: 'opus',
+                      updatingLabel: 'Updating models…',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_updating_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMenuPanel submenu refresh error', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(720, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: 'Opus 4.6',
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(
+                          value: 'opus',
+                          label: 'Opus 4.6',
+                        ),
+                        HiveSelectOption<String>(
+                          value: 'sonnet',
+                          label: 'Sonnet 4.5',
+                        ),
+                      ],
+                      selected: 'opus',
+                      errorText: 'Could not refresh catalog',
+                      retryLabel: 'Retry',
+                      onRetry: () {},
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile(
+            'goldens/hive_menu_panel_submenu_refresh_error_$themeName.png',
+          ),
+        );
+      });
+
       testWidgets('HiveMenuPanel submenu empty search', (tester) async {
         await tester.binding.setSurfaceSize(const Size(720, 480));
         addTearDown(() => tester.binding.setSurfaceSize(null));

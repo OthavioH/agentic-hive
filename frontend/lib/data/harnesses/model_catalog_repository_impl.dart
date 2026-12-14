@@ -12,8 +12,13 @@ final class ModelCatalogRepositoryImpl implements ModelCatalogRepository {
   /// Creates a [ModelCatalogRepositoryImpl].
   const new(this._client);
 
-  static const int _probeTimeoutSeconds = 70;
+  static const int _probeTimeoutSeconds = 20;
   static const Duration _probeTimeout = Duration(seconds: _probeTimeoutSeconds);
+  // Backend ACP effort fallback can take up to 60s.
+  static const int _effortsTimeoutSeconds = 70;
+  static const Duration _effortsTimeout = Duration(
+    seconds: _effortsTimeoutSeconds,
+  );
 
   final BackendClient _client;
 
@@ -30,11 +35,29 @@ final class ModelCatalogRepositoryImpl implements ModelCatalogRepository {
     return switch (result) {
       FailureResult<JsonMap>(:final failure) =>
         FailureResult<ModelCatalogResponse>(failure),
-      Success<JsonMap>(:final value) => _parse(value),
+      Success<JsonMap>(:final value) => _parseCatalog(value),
     };
   }
 
-  Result<ModelCatalogResponse> _parse(JsonMap json) {
+  @override
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  ) async {
+    final encodedType = Uri.encodeQueryComponent(nodeType);
+    final encodedModel = Uri.encodeQueryComponent(modelId);
+    final result = await _client.getJson(
+      '/api/v1/model-catalog/efforts?nodeType=$encodedType&model=$encodedModel',
+      timeout: _effortsTimeout,
+    );
+    return switch (result) {
+      FailureResult<JsonMap>(:final failure) =>
+        FailureResult<ModelEffortsResponse>(failure),
+      Success<JsonMap>(:final value) => _parseEfforts(value),
+    };
+  }
+
+  Result<ModelCatalogResponse> _parseCatalog(JsonMap json) {
     try {
       return Success<ModelCatalogResponse>(ModelCatalogResponse.fromJson(json));
     } on FormatException catch (error) {
@@ -43,9 +66,19 @@ final class ModelCatalogRepositoryImpl implements ModelCatalogRepository {
       );
     }
   }
+
+  Result<ModelEffortsResponse> _parseEfforts(JsonMap json) {
+    try {
+      return Success<ModelEffortsResponse>(ModelEffortsResponse.fromJson(json));
+    } on FormatException catch (error) {
+      return FailureResult<ModelEffortsResponse>(
+        BackendFailure('Malformed model efforts payload: ${error.message}'),
+      );
+    }
+  }
 }
 
 /// Provides the [ModelCatalogRepository] wired to [backendClientProvider].
-@riverpod
+@Riverpod(keepAlive: true)
 ModelCatalogRepository modelCatalogRepository(Ref ref) =>
     ModelCatalogRepositoryImpl(ref.watch(backendClientProvider));

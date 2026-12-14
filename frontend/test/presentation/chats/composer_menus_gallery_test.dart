@@ -27,6 +27,7 @@ import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/new_chat_welcome.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -807,6 +808,173 @@ void main() {
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       handle.dispose();
     });
+
+    for (final entry in <(String, ThemeData)>[
+      ('dark', HiveTheme.dark()),
+      ('light', HiveTheme.light()),
+    ]) {
+      for (final scale in <double>[1, 1.5]) {
+        final suffix = '${entry.$1}_1024x720_${scale == 1 ? '1x' : '1_5x'}';
+        testWidgets('model submenu matrix states $suffix', (tester) async {
+          Future<void> openSubmenu(String rowLabel) async {
+            await tester.tap(find.byKey(const Key('chat_model_chip')));
+            await tester.pump();
+            await tester.pump(HiveMotionTokens.standard.short);
+            await tester.tap(find.text(rowLabel));
+            await tester.pump();
+            await tester.pump(HiveMotionTokens.standard.short);
+          }
+
+          // 1. Fresh
+          await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+          );
+          await tester.pumpAndSettle();
+          await openSubmenu('Model');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '24_model_submenu_fresh_$suffix');
+
+          // 2. Updating
+          await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+                  stale: true,
+                  refreshing: true,
+                  catalog: ModelCatalog(
+                    nodeType: NodeTypeId.claudeCode,
+                    defaultModelId: 'claude-sonnet-4-6',
+                    models: <CatalogModel>[
+                      CatalogModel(
+                        id: 'claude-sonnet-4-6',
+                        label: 'Claude Sonnet 4.6',
+                      ),
+                    ],
+                  ),
+                ),
+              },
+            ),
+          );
+          await tester.pump();
+          await tester.pump(HiveMotionTokens.standard.short);
+          await openSubmenu('Model');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '25_model_submenu_updating_$suffix');
+
+          // 3. Listing
+          await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.claudeCode: const ModelCatalogResponse.listing(
+                  nodeType: NodeTypeId.claudeCode,
+                ),
+              },
+            ),
+          );
+          await tester.pump();
+          await tester.pump(HiveMotionTokens.standard.short);
+          await openSubmenu('Model');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '26_model_submenu_listing_$suffix');
+
+          // 4. Failed with nothing saved
+          await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.claudeCode: const ModelCatalogResponse.unavailable(
+                  nodeType: NodeTypeId.claudeCode,
+                  reason: ModelCatalogUnavailableReason.probeFailed,
+                ),
+              },
+            ),
+          );
+          await tester.pumpAndSettle();
+          await openSubmenu('Model');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '27_model_submenu_failed_$suffix');
+
+          // 5. Refresh failed with saved catalog
+          final container = await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+          );
+          await tester.pumpAndSettle();
+          container
+              .read(
+                modelCatalogControllerProvider(NodeTypeId.claudeCode).notifier,
+              )
+              .applyChange(
+                const ModelCatalogResponse.unavailable(
+                  nodeType: NodeTypeId.claudeCode,
+                  reason: ModelCatalogUnavailableReason.probeFailed,
+                ),
+              );
+          await tester.pump();
+          await openSubmenu('Model');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '28_model_submenu_refresh_failed_$suffix');
+
+          // 6. Unknown levels (Effort loading)
+          final effortsCompleter = Completer<ModelEffortsResponse>();
+          await mountScene(
+            tester,
+            size: const Size(1024, 720),
+            theme: entry.$2,
+            textScale: scale,
+            chatRepo: FakeChatRepository(
+              initialPreset: const ChatPreset(
+                harnessId: HarnessId.codex,
+                model: 'gpt-5',
+                fullPermissions: false,
+              ),
+            ),
+            catalogRepo: FakeModelCatalogRepository(
+              responses: <String, ModelCatalogResponse>{
+                NodeTypeId.codex: const ModelCatalogResponse.available(
+                  catalog: ModelCatalog(
+                    nodeType: NodeTypeId.codex,
+                    defaultModelId: 'gpt-5',
+                    models: <CatalogModel>[
+                      CatalogModel(
+                        id: 'gpt-5',
+                        label: 'GPT-5',
+                        levelsKnown: false,
+                      ),
+                    ],
+                  ),
+                ),
+              },
+              effortsCompleters:
+                  <(String, String), Completer<ModelEffortsResponse>>{
+                    (NodeTypeId.codex, 'gpt-5'): effortsCompleter,
+                  },
+            ),
+          );
+          await tester.pump();
+          await tester.pump(HiveMotionTokens.standard.short);
+          await openSubmenu('Effort');
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '29_effort_submenu_loading_$suffix');
+        });
+      }
+    }
   });
 }
 

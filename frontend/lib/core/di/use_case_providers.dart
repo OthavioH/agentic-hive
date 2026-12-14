@@ -5,6 +5,7 @@
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
 import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_changes_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
@@ -45,6 +46,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_setting
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_model_efforts_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
@@ -52,6 +54,7 @@ import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_model_catalog_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/get_overview_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/watch_overview_events_use_case.dart';
@@ -171,9 +174,19 @@ GetHarnessesUseCase getHarnessesUseCase(Ref ref) =>
     GetHarnessesUseCase(ref.watch(harnessRepositoryProvider));
 
 /// Provides [GetModelCatalogUseCase].
-@riverpod
+@Riverpod(keepAlive: true)
 GetModelCatalogUseCase getModelCatalogUseCase(Ref ref) =>
     GetModelCatalogUseCase(ref.watch(modelCatalogRepositoryProvider));
+
+/// Provides [GetModelEffortsUseCase].
+@riverpod
+GetModelEffortsUseCase getModelEffortsUseCase(Ref ref) =>
+    GetModelEffortsUseCase(ref.watch(modelCatalogRepositoryProvider));
+
+/// Provides [WatchModelCatalogChanges].
+@Riverpod(keepAlive: true)
+WatchModelCatalogChanges watchModelCatalogChanges(Ref ref) =>
+    WatchModelCatalogChanges(ref.watch(modelCatalogChangesSourceProvider));
 
 /// Provides [GetUsageLimitsUseCase].
 @riverpod
