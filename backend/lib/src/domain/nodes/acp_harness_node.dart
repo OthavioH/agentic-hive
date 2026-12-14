@@ -95,7 +95,12 @@ abstract base class AcpHarnessNode extends HarnessNode
     required this.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
+    this.onSessionCatalog,
   });
+
+  /// Called with the catalog built from a `session/new` response when a model
+  /// option is present.
+  final void Function(ModelCatalog catalog)? onSessionCatalog;
 
   static const int _maxStderrLength = 1024 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
@@ -327,10 +332,8 @@ abstract base class AcpHarnessNode extends HarnessNode
       trace: trace,
     );
 
-    final modelOption = session.configOptions
-        .where((o) => o.category == 'model')
-        .firstOrNull;
-    if (modelOption == null || modelOption.values.isEmpty) {
+    final catalog = catalogFromConfigOptions(session.configOptions);
+    if (catalog == null) {
       return ModelCatalogResponse.unavailable(
         nodeType: typeId,
         reason: ModelCatalogUnavailableReason.empty,
@@ -340,7 +343,18 @@ abstract base class AcpHarnessNode extends HarnessNode
       );
     }
 
-    final defaultLevels = _extractEffortLevels(session.configOptions);
+    return ModelCatalogResponse.available(catalog: catalog);
+  }
+
+  /// Builds a [ModelCatalog] from a `session/new` response's [options], or
+  /// returns `null` when no model option is present or it has no values.
+  ModelCatalog? catalogFromConfigOptions(List<AcpConfigOption> options) {
+    final modelOption = options.where((o) => o.category == 'model').firstOrNull;
+    if (modelOption == null || modelOption.values.isEmpty) {
+      return null;
+    }
+
+    final defaultLevels = _extractEffortLevels(options);
     final defaultId = modelOption.currentValue;
     final models = [
       for (final value in modelOption.values)
@@ -354,13 +368,17 @@ abstract base class AcpHarnessNode extends HarnessNode
           CatalogModel(id: value.value, label: value.name, levelsKnown: false),
     ];
 
-    return ModelCatalogResponse.available(
-      catalog: ModelCatalog(
-        nodeType: typeId,
-        defaultModelId: defaultId,
-        models: models,
-      ),
+    return ModelCatalog(
+      nodeType: typeId,
+      defaultModelId: defaultId,
+      models: models,
     );
+  }
+
+  @override
+  void reportSessionCatalog(List<AcpConfigOption> options) {
+    final catalog = catalogFromConfigOptions(options);
+    if (catalog != null) onSessionCatalog?.call(catalog);
   }
 
   Future<ModelEffortsResponse> _probeEfforts(
@@ -667,6 +685,7 @@ abstract base class AcpHarnessNode extends HarnessNode
         additionalDirectories: additionalDirectories,
       );
       sessionId = session.sessionId;
+      reportSessionCatalog(session.configOptions);
       await configureSession(
         client,
         session,

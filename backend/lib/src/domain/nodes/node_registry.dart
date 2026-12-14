@@ -48,6 +48,7 @@ final class NodeRegistry {
     ExecutionSettingsService Function()? executionSettings,
     List<HarnessAdapterDetector> adapterDetectors = const [],
     List<HarnessAdapterDetector> catalogAdapterDetectors = const [],
+    void Function(ModelCatalog catalog)? onSessionCatalog,
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
     final catalogAdapters = {
@@ -68,6 +69,7 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
@@ -88,6 +90,7 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
@@ -108,6 +111,7 @@ final class NodeRegistry {
           processLauncher: acpProcessLauncher,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          onSessionCatalog: onSessionCatalog,
         ),
       )
       ..register(

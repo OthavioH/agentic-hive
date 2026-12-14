@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
@@ -88,6 +89,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installe
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_prewarmer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
@@ -175,6 +177,7 @@ import 'package:agentic_hive_backend/src/ws/ws_model_catalog_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:get_it/get_it.dart';
 
 Future<void> _noOpShutdown() async {}
@@ -197,6 +200,9 @@ Future<void> registerDependencies(
   IOSink? consoleOut,
   List<String> agentsMigrationConflicts = const <String>[],
 }) async {
+  void offerSessionCatalog(ModelCatalog catalog) =>
+      unawaited(di<ModelCatalogService>().offerSessionCatalog(catalog));
+
   di
     ..registerSingleton<AppConfig>(config)
     ..registerSingleton<PlatformPaths>(platformPaths)
@@ -435,6 +441,7 @@ Future<void> registerDependencies(
         processTreeKiller: di<ProcessTreeKiller>(),
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
+        onSessionCatalog: offerSessionCatalog,
       ),
     )
     ..registerSingleton<WorkflowValidator>(
@@ -541,16 +548,19 @@ Future<void> registerDependencies(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
           ClaudeCodeAcpNode(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
           CodexAcpNode(
             processLauncher: di<DuplexProcessLauncher>(),
             resultContract: di<ResultContract>(),
             agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
           ),
         ],
       ),
@@ -908,6 +918,14 @@ Future<void> registerDependencies(
         executableLocator: di<ExecutableLocator>(),
       ),
       dependsOn: [ModelCatalogRepository],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogPrewarmer>(
+      () => DefaultModelCatalogPrewarmer(
+        harnesses: di<HarnessService>(),
+        catalogs: di<ModelCatalogService>(),
+      ),
+      dependsOn: [ModelCatalogService],
+      dispose: (prewarmer) => prewarmer.dispose(),
     )
     ..registerSingletonWithDependencies<ModelCatalogHandler>(
       () => ModelCatalogHandler(service: di<ModelCatalogService>()),

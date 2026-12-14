@@ -65,6 +65,7 @@ void main() {
     Duration idleTimeout = const Duration(minutes: 30),
     Duration cancelGrace = const Duration(seconds: 10),
     AcpStdioMcpServer? Function(String chatId)? hiveMcpServer,
+    void Function(ModelCatalog)? onSessionCatalog,
   }) => ChatSessionManager(
     chats: chatRepo,
     folders: folderStore,
@@ -73,11 +74,13 @@ void main() {
         processLauncher: launcher,
         resultContract: const FileResultContract(),
         agentPromptResolver: const ToolAgentResolver(),
+        onSessionCatalog: onSessionCatalog,
       ),
       CodexAcpNode(
         processLauncher: launcher,
         resultContract: const FileResultContract(),
         agentPromptResolver: const ToolAgentResolver(),
+        onSessionCatalog: onSessionCatalog,
       ),
     ],
     idleTimeout: idleTimeout,
@@ -2257,6 +2260,72 @@ void main() {
     expect(detail.turns[1].effort, 'high');
     expect(detail.turns[1].agentId, isNull);
 
+    await mgr.end(chat.id);
+  });
+
+  test('offers session catalog on session/new, and does not offer on session/resume', () async {
+    final chat = await insertChat();
+    final configOptions = [
+      {
+        'id': 'model',
+        'name': 'Model',
+        'category': 'model',
+        'type': 'select',
+        'currentValue': 'sonnet',
+        'options': [
+          {'value': 'sonnet', 'name': 'Sonnet'},
+          {'value': 'opus', 'name': 'Opus'},
+        ],
+      },
+      {
+        'id': 'reasoning',
+        'name': 'Reasoning',
+        'category': 'thought_level',
+        'type': 'select',
+        'currentValue': 'medium',
+        'options': [
+          {'value': 'medium', 'name': 'Medium'},
+          {'value': 'high', 'name': 'High'},
+        ],
+      },
+    ];
+    final launcher = RedirectingDuplexLauncher(
+      writeScenario(scenarioDir, {
+        'sessionId': 'sess-offer',
+        'agentCapabilities': {
+          'sessionCapabilities': {'resume': <String, Object?>{}},
+        },
+        'configOptions': configOptions,
+        'steps': [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      }),
+    );
+    final captured = <ModelCatalog>[];
+    final mgr = makeManager(launcher, onSessionCatalog: captured.add);
+    addTearDown(mgr.dispose);
+
+    mgr.viewed(chat.id, 'v1');
+    final t1Done = waitTurnFinished(mgr.events, chat.id);
+    await mgr.send(chat, 'First');
+    await t1Done;
+
+    expect(captured, hasLength(1));
+    expect(captured.single.nodeType, NodeTypeId.claudeCode);
+    expect(captured.single.defaultModelId, 'sonnet');
+
+    captured.clear();
+    mgr.closed(chat.id, 'v1');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    mgr.viewed(chat.id, 'v1');
+    final t2Done = waitTurnFinished(mgr.events, chat.id);
+    await mgr.send(chat, 'Second');
+    await t2Done;
+
+    expect(captured, isEmpty);
     await mgr.end(chat.id);
   });
 }

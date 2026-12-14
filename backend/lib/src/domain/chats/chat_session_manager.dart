@@ -631,6 +631,7 @@ final class ChatSessionManager {
               additionalDirectories: additionalDirs,
             );
           }
+          if (usedNew) profile.reportSessionCatalog(reopened.configOptions);
           session.sessionId = reopened.sessionId;
           final setExtResult = await _chats.setExternalSessionId(
             chat.id,
