@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
@@ -143,6 +144,56 @@ void main() {
       expect(windows[2].resetText, 'Friday');
     });
 
+    test(
+      'parses lines with middle progress segments and optional resets',
+      () async {
+        const text =
+            'Current session: 23% used · 2h 59m of 5h · resets Dec 8, 10:40pm '
+            '(America/Sao_Paulo)\n'
+            'Current week (all models): 42% used · day 3 of 7 · resets Dec 12, '
+            '11pm (America/Sao_Paulo)\n'
+            'Current week (Opus): 5% used · day 3 of 7 · resets Dec 12, 11pm '
+            '(America/Sao_Paulo)\n'
+            'Current session: 19% used · 2h 59m of 5h\n';
+        final probe = ClaudeCodeUsageProbe(
+          executableLocator: _FakeExecutableLocator({
+            'claude': '/usr/bin/claude',
+          }),
+          processRunner: _FakeProcessRunner(
+            ProcessRunResult(
+              exitCode: 0,
+              stdout: _payload(result: text),
+              stderr: '',
+            ),
+          ),
+        );
+
+        final result = await probe.probe();
+        expect(result, isA<Success<List<UsageLimitGroup>>>());
+        final windows =
+            (result as Success<List<UsageLimitGroup>>).value[0].windows;
+
+        expect(windows, hasLength(4));
+
+        expect(windows[0].id, 'current-session');
+        expect(windows[0].usedFraction, closeTo(0.23, 1e-6));
+        expect(windows[0].resetText, 'Dec 8, 10:40pm (America/Sao_Paulo)');
+
+        expect(windows[1].id, 'current-week-all-models');
+        expect(windows[1].usedFraction, closeTo(0.42, 1e-6));
+        expect(windows[1].resetText, 'Dec 12, 11pm (America/Sao_Paulo)');
+
+        expect(windows[2].id, 'current-week-opus');
+        expect(windows[2].usedFraction, closeTo(0.05, 1e-6));
+        expect(windows[2].resetText, 'Dec 12, 11pm (America/Sao_Paulo)');
+
+        expect(windows[3].id, 'current-session');
+        expect(windows[3].usedFraction, closeTo(0.19, 1e-6));
+        expect(windows[3].resetsAt, isNull);
+        expect(windows[3].resetText, isNull);
+      },
+    );
+
     test('rejects model-turn output (num_turns != 0, missing or wrong '
         'local_command)', () async {
       for (final stdout in [
@@ -249,7 +300,18 @@ void main() {
       await probe.probe();
 
       expect(runner.lastExecutable, '/usr/bin/claude');
-      expect(runner.lastArguments, ['-p', '/usage', '--output-format', 'json']);
+      expect(runner.lastArguments, [
+        '-p',
+        '/usage',
+        '--output-format',
+        'json',
+        '--strict-mcp-config',
+        '--no-session-persistence',
+        '--setting-sources',
+        '',
+      ]);
+      expect(runner.lastArguments, isNot(contains('--bare')));
+      expect(runner.lastWorkingDirectory, Directory.systemTemp.path);
     });
 
     test('uses executableOverride without calling locator', () async {
@@ -287,6 +349,64 @@ void main() {
       },
     );
 
+    test(
+      'prefers executableOverride over executablePath without calling locator',
+      () async {
+        final locator = _FakeExecutableLocator({'claude': '/usr/bin/claude'});
+        final runner = _FakeProcessRunner(
+          ProcessRunResult(exitCode: 0, stdout: _payload(), stderr: ''),
+        );
+        final probe = ClaudeCodeUsageProbe(
+          executableLocator: locator,
+          processRunner: runner,
+        );
+
+        await probe.probe(
+          executableOverride: r'C:\override\claude.exe',
+          executablePath: '/cached/claude',
+        );
+
+        expect(runner.lastExecutable, r'C:\override\claude.exe');
+        expect(locator.calls, 0);
+      },
+    );
+
+    test(
+      'uses executablePath when executableOverride is absent without calling '
+      'locator',
+      () async {
+        final locator = _FakeExecutableLocator({'claude': '/usr/bin/claude'});
+        final runner = _FakeProcessRunner(
+          ProcessRunResult(exitCode: 0, stdout: _payload(), stderr: ''),
+        );
+        final probe = ClaudeCodeUsageProbe(
+          executableLocator: locator,
+          processRunner: runner,
+        );
+
+        await probe.probe(executablePath: ' /cached/claude ');
+
+        expect(runner.lastExecutable, '/cached/claude');
+        expect(locator.calls, 0);
+      },
+    );
+
+    test('ignores blank executablePath and falls back to locator', () async {
+      final locator = _FakeExecutableLocator({'claude': '/usr/bin/claude'});
+      final runner = _FakeProcessRunner(
+        ProcessRunResult(exitCode: 0, stdout: _payload(), stderr: ''),
+      );
+      final probe = ClaudeCodeUsageProbe(
+        executableLocator: locator,
+        processRunner: runner,
+      );
+
+      await probe.probe(executablePath: '  ');
+
+      expect(runner.lastExecutable, '/usr/bin/claude');
+      expect(locator.calls, 1);
+    });
+
     test('fails without calling runner when executable is not found', () async {
       final runner = _FakeProcessRunner(
         ProcessRunResult(exitCode: 0, stdout: _payload(), stderr: ''),
@@ -323,16 +443,22 @@ final class _FakeProcessRunner implements ProcessRunner {
   int calls = 0;
   String? lastExecutable;
   List<String>? lastArguments;
+  String? lastWorkingDirectory;
+  Map<String, String>? lastEnvironment;
 
   @override
   Future<ProcessRunResult> run(
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls++;
     lastExecutable = executable;
     lastArguments = arguments;
+    lastWorkingDirectory = workingDirectory;
+    lastEnvironment = environment;
     return result;
   }
 }

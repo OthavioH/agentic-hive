@@ -481,6 +481,9 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     String? runId,
   });
 
+  /// Sees every output line; must not throw or block.
+  void observeOutput(String stream, String line) {}
+
   @override
   Future<Result<ProcessExecutionResult>> runHarness(
     NodeExecutionContext context, {
@@ -521,7 +524,10 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
         runId: invocation.runId ?? context.runId,
         nodeId: invocation.nodeId ?? context.nodeId,
       ),
-      onOutput: context.onOutput,
+      onOutput: (stream, line) {
+        context.onOutput?.call(stream, line);
+        observeOutput(stream, line);
+      },
     );
   }
 }

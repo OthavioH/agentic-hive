@@ -670,6 +670,8 @@ final class _ThrowingProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) {
     throw StateError('Harness CLI must not be spawned on skill install.');
   }

@@ -40,6 +40,8 @@ final class _RecordingRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls.add(arguments);
     return await const IoProcessRunner().run(
@@ -62,6 +64,8 @@ final class _FailingRemoveRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls.add(arguments);
     final i = arguments.indexOf('worktree');

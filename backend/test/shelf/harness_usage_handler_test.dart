@@ -8,6 +8,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.da
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
@@ -20,39 +21,8 @@ import 'package:test/test.dart';
 import 'support.dart';
 
 void main() {
-  test(
-    'GET /api/v1/harnesses/usage returns report and respects ?refresh=true',
-    () async {
-      final now = DateTime.utc(2026, 12, 3, 12);
-      final harnessService = _FakeHarnessService(
-        HarnessInfo(
-          id: HarnessId.antigravity,
-          displayName: 'Antigravity',
-          status: HarnessStatus.ready,
-          checkedAt: now,
-        ),
-      );
-      final settingsService = _FakeSettingsService();
-      addTearDown(() async {
-        await harnessService.dispose();
-        await settingsService.dispose();
-      });
-
-      final probe = _FakeProbe(HarnessId.antigravity);
-      final detector = UsageThresholdDetector(
-        repository: _InMemoryAnnouncementRepository(),
-      );
-      addTearDown(detector.dispose);
-      final service = HarnessUsageService(
-        harnessService: harnessService,
-        settingsService: settingsService,
-        probes: HarnessUsageProbeRegistry([probe]),
-        thresholdDetector: detector,
-        now: () => now,
-      );
-      addTearDown(service.dispose);
-
-      final handler = buildApiHandler(
+  Handler buildHandler(HarnessUsageService service, DateTime now) =>
+      buildApiHandler(
         statusHandler: StatusHandler(
           databaseHealthCheck: FakeDatabaseHealthCheck(
             const DatabaseStatus(ok: true, schemaVersion: 7),
@@ -66,35 +36,173 @@ void main() {
         harnessUsageHandler: HarnessUsageHandler(service: service),
       );
 
-      final firstRes = await handler(buildRequest('/api/v1/harnesses/usage'));
-      expect(firstRes.statusCode, 200);
-      final firstReport = HarnessUsageReport.fromJson(await readJson(firstRes));
-      expect(firstReport.harnesses, hasLength(1));
-      expect(firstReport.harnesses.single.harnessId, HarnessId.antigravity);
-      expect(probe.calls, 1);
+  test('GET /api/v1/harnesses/usage returns 200 immediately while probe is pending and respects ?refresh=true', () async {
+    final now = DateTime.utc(2026, 12, 3, 12);
+    final harnessService = _FakeHarnessService([
+      HarnessInfo(
+        id: HarnessId.antigravity,
+        displayName: 'Antigravity',
+        status: HarnessStatus.ready,
+        checkedAt: now,
+      ),
+    ]);
+    final settingsService = _FakeSettingsService();
+    addTearDown(() async {
+      await harnessService.dispose();
+      await settingsService.dispose();
+    });
 
-      // Warm cache: second GET without refresh does not re-probe.
-      final secondRes = await handler(buildRequest('/api/v1/harnesses/usage'));
-      expect(secondRes.statusCode, 200);
-      expect(probe.calls, 1);
+    final gate = Completer<Result<List<UsageLimitGroup>>>();
+    var useGate = true;
+    final probe = _FakeProbe(
+      HarnessId.antigravity,
+      onProbe: () => useGate ? gate.future : null,
+    );
+    final detector = UsageThresholdDetector(
+      repository: _InMemoryAnnouncementRepository(),
+    );
+    addTearDown(detector.dispose);
+    final service = HarnessUsageService(
+      harnessService: harnessService,
+      settingsService: settingsService,
+      probes: HarnessUsageProbeRegistry([probe]),
+      thresholdDetector: detector,
+      snapshots: _InMemorySnapshotRepository(),
+      now: () => now,
+    );
+    addTearDown(service.dispose);
+    final handler = buildHandler(service, now);
 
-      // ?refresh=true bypasses cache and probes again.
-      final refreshRes = await handler(
-        buildRequest('/api/v1/harnesses/usage?refresh=true'),
+    // Returns 200 before the probe completer finishes.
+    final firstRes = await handler(buildRequest('/api/v1/harnesses/usage'));
+    expect(firstRes.statusCode, 200);
+    final firstReport = HarnessUsageReport.fromJson(await readJson(firstRes));
+    expect(firstReport.anyRefreshing, isTrue);
+    expect(firstReport.harnesses, isEmpty);
+    expect(probe.calls, 1);
+
+    gate.complete(
+      const Success([
+        UsageLimitGroup(
+          name: 'Gemini Models',
+          windows: [
+            UsageLimitWindow(
+              id: 'gemini-5h',
+              durationMinutes: 300,
+              usedFraction: 0.1,
+            ),
+          ],
+        ),
+      ]),
+    );
+    await pumpEventQueue();
+
+    // Warm cache: second GET without refresh does not re-probe.
+    useGate = false;
+    final secondRes = await handler(buildRequest('/api/v1/harnesses/usage'));
+    expect(secondRes.statusCode, 200);
+    final secondReport = HarnessUsageReport.fromJson(await readJson(secondRes));
+    expect(secondReport.harnesses, hasLength(1));
+    expect(secondReport.harnesses.single.harnessId, HarnessId.antigravity);
+    expect(probe.calls, 1);
+
+    // ?refresh=true bypasses cache and probes again.
+    final refreshRes = await handler(
+      buildRequest('/api/v1/harnesses/usage?refresh=true'),
+    );
+    expect(refreshRes.statusCode, 200);
+    await pumpEventQueue();
+    expect(probe.calls, 2);
+  });
+
+  test(
+    'POST /api/v1/harnesses/<id>/usage/refresh handles 200, 404, and 409',
+    () async {
+      final now = DateTime.utc(2026, 12, 3, 12);
+      final harnessService = _FakeHarnessService([
+        HarnessInfo(
+          id: HarnessId.codex,
+          displayName: 'Codex',
+          status: HarnessStatus.ready,
+          checkedAt: now,
+        ),
+        HarnessInfo(
+          id: HarnessId.claudeCode,
+          displayName: 'Claude Code',
+          status: HarnessStatus.notInstalled,
+          checkedAt: now,
+        ),
+        HarnessInfo(
+          id: HarnessId.geminiCli,
+          displayName: 'Gemini CLI',
+          status: HarnessStatus.ready,
+          checkedAt: now,
+        ),
+      ]);
+      final settingsService = _FakeSettingsService();
+      addTearDown(() async {
+        await harnessService.dispose();
+        await settingsService.dispose();
+      });
+
+      final codexProbe = _FakeProbe(HarnessId.codex);
+      final claudeProbe = _FakeProbe(HarnessId.claudeCode);
+      final detector = UsageThresholdDetector(
+        repository: _InMemoryAnnouncementRepository(),
       );
-      expect(refreshRes.statusCode, 200);
-      expect(probe.calls, 2);
+      addTearDown(detector.dispose);
+      final service = HarnessUsageService(
+        harnessService: harnessService,
+        settingsService: settingsService,
+        probes: HarnessUsageProbeRegistry([codexProbe, claudeProbe]),
+        thresholdDetector: detector,
+        snapshots: _InMemorySnapshotRepository(),
+        now: () => now,
+      );
+      addTearDown(service.dispose);
+      final handler = buildHandler(service, now);
+
+      final okRes = await handler(
+        buildRequest('/api/v1/harnesses/codex/usage/refresh', method: 'POST'),
+      );
+      expect(okRes.statusCode, 200);
+      final report = HarnessUsageReport.fromJson(await readJson(okRes));
+      expect(report.anyRefreshing, isTrue);
+      await pumpEventQueue();
+      expect(codexProbe.calls, 1);
+
+      final unknownRes = await handler(
+        buildRequest('/api/v1/harnesses/nope/usage/refresh', method: 'POST'),
+      );
+      expect(unknownRes.statusCode, 404);
+
+      final notReadyRes = await handler(
+        buildRequest(
+          '/api/v1/harnesses/claude_code/usage/refresh',
+          method: 'POST',
+        ),
+      );
+      expect(notReadyRes.statusCode, 409);
+
+      final unsupportedRes = await handler(
+        buildRequest(
+          '/api/v1/harnesses/gemini_cli/usage/refresh',
+          method: 'POST',
+        ),
+      );
+      expect(unsupportedRes.statusCode, 409);
     },
   );
 }
 
 final class _FakeProbe extends CommandUsageProbe {
-  new(this.harnessId)
+  new(this.harnessId, {this.onProbe})
     : super(executableLocator: _NoopLocator(), processRunner: _NoopRunner());
 
   @override
   final HarnessId harnessId;
 
+  final Future<Result<List<UsageLimitGroup>>>? Function()? onProbe;
   int calls = 0;
 
   @override
@@ -109,8 +217,11 @@ final class _FakeProbe extends CommandUsageProbe {
   @override
   Future<Result<List<UsageLimitGroup>>> probe({
     String? executableOverride,
+    String? executablePath,
   }) async {
     calls++;
+    final pending = onProbe?.call();
+    if (pending != null) return await pending;
     return const Success([
       UsageLimitGroup(
         name: 'Gemini Models',
@@ -137,6 +248,8 @@ final class _NoopRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async => const ProcessRunResult(exitCode: 0, stdout: '', stderr: '');
 }
 
@@ -179,10 +292,24 @@ final class _InMemoryAnnouncementRepository
       const Success<void>(null);
 }
 
-final class _FakeHarnessService implements HarnessService {
-  new(this._info);
+final class _InMemorySnapshotRepository implements UsageSnapshotRepository {
+  @override
+  Future<Result<List<HarnessUsage>>> loadAll() async => const Success([]);
 
-  final HarnessInfo _info;
+  @override
+  Future<Result<void>> save(HarnessUsage usage) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<void>> delete(HarnessId harnessId) async =>
+      const Success<void>(null);
+}
+
+final class _FakeHarnessService implements HarnessService {
+  new(List<HarnessInfo> infos)
+    : _infos = {for (final info in infos) info.id: info};
+
+  final Map<HarnessId, HarnessInfo> _infos;
   final StreamController<HarnessInfo> _detections =
       StreamController<HarnessInfo>.broadcast();
   final StreamController<HarnessInfo> _statusUpdates =
@@ -195,28 +322,32 @@ final class _FakeHarnessService implements HarnessService {
   Stream<HarnessInfo> get statusUpdates => _statusUpdates.stream;
 
   @override
-  HarnessInfo? cachedInfo(HarnessId id) => id == _info.id ? _info : null;
+  HarnessInfo? cachedInfo(HarnessId id) => _infos[id];
 
   @override
-  Future<Result<List<HarnessInfo>>> listHarnesses() async => Success([_info]);
+  Future<Result<List<HarnessInfo>>> listHarnesses() async =>
+      Success(_infos.values.toList());
 
   @override
   Future<Result<List<HarnessInfo>>> refreshAll() => listHarnesses();
 
   @override
-  Future<Result<HarnessInfo>> refreshOne(HarnessId id) async => Success(_info);
+  Future<Result<HarnessInfo>> refreshOne(HarnessId id) async =>
+      Success(_infos[id]!);
 
   @override
   Future<Result<HarnessInfo>> installSkill(
     HarnessId id, {
     bool overwriteModified = false,
-  }) async => Success(_info);
+  }) async => Success(_infos[id]!);
 
   @override
-  Future<Result<HarnessInfo>> removeSkill(HarnessId id) async => Success(_info);
+  Future<Result<HarnessInfo>> removeSkill(HarnessId id) async =>
+      Success(_infos[id]!);
 
   @override
-  Future<Result<HarnessInfo>> installMcp(HarnessId id) async => Success(_info);
+  Future<Result<HarnessInfo>> installMcp(HarnessId id) async =>
+      Success(_infos[id]!);
 
   @override
   Future<void> applyExecutableOverrides(

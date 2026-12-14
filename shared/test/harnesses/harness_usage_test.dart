@@ -79,5 +79,46 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test(
+      'round-trips anyRefreshing, isRefreshing, and isStale over the wire',
+      () {
+        final report = HarnessUsageReport(
+          anyRefreshing: true,
+          harnesses: [
+            HarnessUsage(
+              harnessId: HarnessId.claudeCode,
+              checkedAt: DateTime.utc(2026, 12, 8, 12),
+              groups: const [],
+              isRefreshing: true,
+              isStale: true,
+            ),
+          ],
+        );
+
+        final wire = _overTheWire(report.toJson());
+        final decoded = HarnessUsageReport.fromJson(wire);
+        expect(decoded, report);
+        expect(decoded.anyRefreshing, isTrue);
+        expect(decoded.harnesses.single.isRefreshing, isTrue);
+        expect(decoded.harnesses.single.isStale, isTrue);
+      },
+    );
+
+    test('defaults anyRefreshing, isRefreshing, and isStale when omitted', () {
+      final decoded = HarnessUsageReport.fromJson({
+        'harnesses': [
+          {
+            'harnessId': 'claude_code',
+            'checkedAt': '2026-12-08T12:00:00.000Z',
+            'groups': <Object?>[],
+          },
+        ],
+      });
+
+      expect(decoded.anyRefreshing, isFalse);
+      expect(decoded.harnesses.single.isRefreshing, isFalse);
+      expect(decoded.harnesses.single.isStale, isFalse);
+    });
   });
 }

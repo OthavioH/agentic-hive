@@ -29,6 +29,8 @@ final class _MissingGitProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async => const ProcessRunResult(
     exitCode: -1,
     stdout: '',
@@ -48,6 +50,8 @@ final class _RecordingProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) {
     calls.add(arguments);
     return _inner.run(executable, arguments, timeout: timeout);

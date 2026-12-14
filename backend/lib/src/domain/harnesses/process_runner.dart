@@ -28,9 +28,15 @@ final class ProcessRunResult {
 /// Runs a short-lived subprocess with `stdin` closed immediately.
 abstract interface class ProcessRunner {
   /// Executes [executable] with [arguments] and kills it after [timeout].
+  ///
+  /// When [workingDirectory] is provided, the subprocess runs in that
+  /// directory. When [environment] is provided, it is merged with the
+  /// inherited parent environment.
   Future<ProcessRunResult> run(
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   });
 }

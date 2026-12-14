@@ -140,6 +140,8 @@ final class _FakeProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     lastExecutable = executable;
     lastArguments = arguments;
