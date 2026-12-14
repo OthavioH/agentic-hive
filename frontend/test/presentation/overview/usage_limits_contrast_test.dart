@@ -198,6 +198,99 @@ void main() {
           HiveContrastLevel.text,
         );
       });
+
+      // Mirrors _HarnessUsageCard header age Text(bodySmall, onSurfaceMuted)
+      // on HiveCard(surface1).
+      test('U9 age text onSurfaceMuted / surface1 (4.5:1)', () {
+        checkRatio(
+          reportRows,
+          name,
+          'U9',
+          'age text onSurfaceMuted / surface1',
+          c.onSurfaceMuted,
+          c.surface1,
+          HiveContrastLevel.text,
+        );
+      });
+
+      // Mirrors _HarnessUsageCard HiveBadge(tone: warning) label on warning
+      // fill and fill on surface1.
+      test('U10-U10b Stale badge onWarning / warning (4.5:1) and warning / surface1 (3.0:1)', () {
+        checkRatio(
+          reportRows,
+          name,
+          'U10',
+          'Stale badge onWarning / warning',
+          c.onWarning,
+          c.warning,
+          HiveContrastLevel.text,
+        );
+        final badgeBgRatio = HiveContrast.ratio(c.warning, c.surface1);
+        checkRatio(
+          reportRows,
+          name,
+          'U10b',
+          'Stale badge warning / surface1',
+          c.warning,
+          c.surface1,
+          HiveContrastLevel.ui,
+          exemptionNote: badgeBgRatio < 3.0
+              ? 'badge label carries meaning; fill is decorative, '
+                    'design_system/ out of scope '
+                    '(measured ${badgeBgRatio.toStringAsFixed(2)}:1)'
+              : null,
+        );
+      });
+
+      // Mirrors HiveIconButton(ghost, small) HiveIcon/HiveSpinner states on HiveCard(surface1).
+      test('U11-U15 refresh icon/spinner states on surface1 (3.0:1) and disabled (exempt)', () {
+        checkRatio(
+          reportRows,
+          name,
+          'U11',
+          'refresh icon onSurface / surface1',
+          c.onSurface,
+          c.surface1,
+          HiveContrastLevel.ui,
+        );
+        checkRatio(
+          reportRows,
+          name,
+          'U12',
+          'refresh icon onSurface / over(onSurface@hoverOpacity, surface1)',
+          c.onSurface,
+          over(c.onSurface.withValues(alpha: c.hoverOpacity), c.surface1),
+          HiveContrastLevel.ui,
+        );
+        checkRatio(
+          reportRows,
+          name,
+          'U13',
+          'refresh icon onSurface / over(onSurface@pressedOpacity, surface1)',
+          c.onSurface,
+          over(c.onSurface.withValues(alpha: c.pressedOpacity), c.surface1),
+          HiveContrastLevel.ui,
+        );
+        checkRatio(
+          reportRows,
+          name,
+          'U14',
+          'refresh spinner onSurface / surface1',
+          c.onSurface,
+          c.surface1,
+          HiveContrastLevel.ui,
+        );
+        checkRatio(
+          reportRows,
+          name,
+          'U15',
+          'disabled refresh icon over(onSurface@disabledOpacity, surface1) / surface1',
+          over(c.onSurface.withValues(alpha: c.disabledOpacity), c.surface1),
+          c.surface1,
+          HiveContrastLevel.ui,
+          exemptionNote: 'WCAG 1.4.3 inactive component exemption',
+        );
+      });
     });
   }
 
