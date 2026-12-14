@@ -54,6 +54,12 @@ final class _FakeModelCatalogService implements ModelCatalogService {
     effortsCalls.add((nodeType: nodeType, modelId: modelId));
     return nextEffortsResult;
   }
+
+  @override
+  Future<void> prewarm(String nodeType) async {}
+
+  @override
+  Future<void> offerSessionCatalog(ModelCatalog offered) async {}
 }
 
 void main() {

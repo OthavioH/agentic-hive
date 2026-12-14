@@ -27,6 +27,14 @@ abstract interface class ModelCatalogService {
     String nodeType,
     String modelId,
   );
+
+  /// Lists [nodeType] with `trigger=prewarm` when its saved catalog is missing
+  /// or invalid, and completes when done.
+  Future<void> prewarm(String nodeType);
+
+  /// Updates the saved catalog for [offered] from a live `session/new`
+  /// response without replacing a natively listed model list.
+  Future<void> offerSessionCatalog(ModelCatalog offered);
 }
 
 /// Persistent, background-refreshing [ModelCatalogService] (ADR 0045).
@@ -153,6 +161,43 @@ final class DefaultModelCatalogService implements ModelCatalogService {
     return Success(await future);
   }
 
+  @override
+  Future<void> prewarm(String nodeType) async {
+    if (_validateHarnessNodeType(nodeType) != null) return;
+
+    final savedResult = await _repository.find(nodeType);
+    final SavedModelCatalog? saved;
+    switch (savedResult) {
+      case Success(:final value):
+        saved = value;
+      case FailureResult(:final failure):
+        _log.warning(
+          'nodeType=$nodeType saved_read_failed error=${failure.message}',
+        );
+        saved = null;
+    }
+
+    if (saved != null &&
+        await _invalidationReason(saved, refresh: false) == null) {
+      return;
+    }
+
+    await _startListing(nodeType, trigger: 'prewarm');
+  }
+
+  @override
+  Future<void> offerSessionCatalog(ModelCatalog offered) {
+    if (_validateHarnessNodeType(offered.nodeType) != null) {
+      return Future<void>.value();
+    }
+    return _withMergeLock(
+      offered.nodeType,
+      () => _applySessionCatalog(offered),
+    ).catchError((Object e, StackTrace st) {
+      _log.severe('nodeType=${offered.nodeType} session_offer_failed', e, st);
+    });
+  }
+
   Future<ModelEffortsResponse> _probeEfforts(
     String nodeType,
     String modelId,
@@ -244,14 +289,13 @@ final class DefaultModelCatalogService implements ModelCatalogService {
             m,
       ],
     );
-    final saveResult = await _repository.save(
-      SavedModelCatalog(
-        catalog: updatedCatalog,
-        source: saved.source,
-        listedAt: saved.listedAt,
-        fingerprint: saved.fingerprint,
-      ),
+    final next = SavedModelCatalog(
+      catalog: updatedCatalog,
+      source: saved.source,
+      listedAt: saved.listedAt,
+      fingerprint: saved.fingerprint,
     );
+    final saveResult = await _repository.save(next);
     if (saveResult case FailureResult(:final failure)) {
       _log.warning(
         'nodeType=$nodeType merge_save_failed error=${failure.message}',
@@ -259,10 +303,84 @@ final class DefaultModelCatalogService implements ModelCatalogService {
       return;
     }
 
+    await _broadcastSaved(next);
+  }
+
+  Future<void> _applySessionCatalog(ModelCatalog offered) async {
+    final nodeType = offered.nodeType;
+    final savedResult = await _repository.find(nodeType);
+    if (savedResult case FailureResult(:final failure)) {
+      _log.warning(
+        'nodeType=$nodeType session_read_failed error=${failure.message}',
+      );
+      return;
+    }
+    final saved = (savedResult as Success<SavedModelCatalog?>).value;
+
+    final SavedModelCatalog next;
+    if (saved == null || saved.source != ModelCatalogSource.native) {
+      final savedKnown = <String, CatalogModel>{
+        for (final m in saved?.catalog.models ?? const <CatalogModel>[])
+          if (m.levelsKnown) m.id: m,
+      };
+      final updated = offered.copyWith(
+        models: [
+          for (final m in offered.models)
+            if (m.levelsKnown) m else savedKnown[m.id] ?? m,
+        ],
+      );
+      if (saved != null && updated == saved.catalog) return;
+      final fingerprint = await _captureFingerprint(
+        _registry.createOrNull(nodeType)?.modelCatalogExecutable,
+      );
+      next = SavedModelCatalog(
+        catalog: updated,
+        source: ModelCatalogSource.session,
+        listedAt: _now(),
+        fingerprint: fingerprint,
+      );
+    } else {
+      final offerKnown = <String, CatalogModel>{
+        for (final m in offered.models)
+          if (m.levelsKnown) m.id: m,
+      };
+      final updated = saved.catalog.copyWith(
+        models: [
+          for (final m in saved.catalog.models)
+            if (!m.levelsKnown && offerKnown.containsKey(m.id))
+              m.copyWith(levels: offerKnown[m.id]!.levels, levelsKnown: true)
+            else
+              m,
+        ],
+      );
+      if (updated == saved.catalog) return;
+      next = SavedModelCatalog(
+        catalog: updated,
+        source: saved.source,
+        listedAt: saved.listedAt,
+        fingerprint: saved.fingerprint,
+      );
+    }
+
+    final saveResult = await _repository.save(next);
+    if (saveResult case FailureResult(:final failure)) {
+      _log.warning(
+        'nodeType=$nodeType session_save_failed error=${failure.message}',
+      );
+      return;
+    }
+    if (saved == null || saved.source != ModelCatalogSource.native) {
+      _failures.remove(nodeType);
+    }
+    await _broadcastSaved(next);
+  }
+
+  Future<void> _broadcastSaved(SavedModelCatalog saved) async {
+    final nodeType = saved.catalog.nodeType;
     final invalidation = await _invalidationReason(saved, refresh: false);
     _events.catalogChanged(
       ModelCatalogResponse.available(
-        catalog: updatedCatalog,
+        catalog: saved.catalog,
         stale: invalidation == 'ttl' || invalidation == 'executable_changed',
         refreshing: _inFlight.containsKey(nodeType),
       ),

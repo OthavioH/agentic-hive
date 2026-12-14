@@ -821,4 +821,349 @@ void main() {
       );
     });
   });
+
+  group('prewarm', () {
+    test(
+      'probes when no row is saved, saves it, and logs trigger=prewarm',
+      () async {
+        hierarchicalLoggingEnabled = true;
+        final logger = Logger('model_catalog')..level = Level.INFO;
+        final messages = <String>[];
+        final sub = logger.onRecord.listen((r) => messages.add(r.message));
+        addTearDown(sub.cancel);
+
+        await service.prewarm(NodeTypeId.claudeCode);
+
+        expect(probes, 1);
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value;
+        expect(saved?.catalog, sampleCatalog());
+        expect(
+          messages.any(
+            (m) =>
+                m.contains('nodeType=${NodeTypeId.claudeCode}') &&
+                m.contains('trigger=prewarm') &&
+                m.contains('outcome=available'),
+          ),
+          isTrue,
+        );
+
+        final readResult = await service.read(NodeTypeId.claudeCode);
+        expect(readResult.valueOrNull, isA<ModelCatalogAvailable>());
+        expect(probes, 1);
+      },
+    );
+
+    test('skips probe and emits no event when saved row is fresh', () async {
+      final fp = await ExecutableFingerprint.stat(exeFile.path);
+      await repo.save(
+        SavedModelCatalog(
+          catalog: sampleCatalog(modelId: 'fresh'),
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: fp,
+        ),
+      );
+
+      await service.prewarm(NodeTypeId.claudeCode);
+
+      expect(probes, 0);
+      expect(events.recorded, isEmpty);
+    });
+
+    test('probes when saved row is past TTL', () async {
+      final fp = await ExecutableFingerprint.stat(exeFile.path);
+      await repo.save(
+        SavedModelCatalog(
+          catalog: sampleCatalog(modelId: 'old'),
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: fp,
+        ),
+      );
+      clock = clock.add(const Duration(hours: 6, minutes: 1));
+
+      await service.prewarm(NodeTypeId.claudeCode);
+
+      expect(probes, 1);
+    });
+
+    test('probes when executable fingerprint changed', () async {
+      final fp = await ExecutableFingerprint.stat(exeFile.path);
+      await repo.save(
+        SavedModelCatalog(
+          catalog: sampleCatalog(modelId: 'old'),
+          source: ModelCatalogSource.acp,
+          listedAt: clock,
+          fingerprint: fp,
+        ),
+      );
+      exeFile.writeAsStringSync('binary-v2-longer');
+
+      await service.prewarm(NodeTypeId.claudeCode);
+
+      expect(probes, 1);
+    });
+
+    test(
+      'ignores unknown or non-harness node types without throwing',
+      () async {
+        await service.prewarm('harness.unknown');
+        await service.prewarm(NodeTypeId.command);
+
+        expect(probes, 0);
+        expect(events.recorded, isEmpty);
+      },
+    );
+
+    test('shares in-flight listing with concurrent read', () async {
+      final gate = Completer<ModelCatalogResponse>();
+      nextProbe = (_, _) => gate.future;
+
+      final readFuture = service.read(NodeTypeId.claudeCode);
+      await pumpEventQueue();
+      final prewarmFuture = service.prewarm(NodeTypeId.claudeCode);
+      await pumpEventQueue();
+
+      expect(probes, 1);
+
+      gate.complete(ModelCatalogResponse.available(catalog: sampleCatalog()));
+      await Future.wait<void>([readFuture, prewarmFuture]);
+
+      expect(probes, 1);
+    });
+  });
+
+  group('offerSessionCatalog', () {
+    test(
+      'saves offered catalog with source=session when no row exists',
+      () async {
+        const offered = ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'sonnet',
+          models: [
+            CatalogModel(
+              id: 'sonnet',
+              label: 'Sonnet',
+              levels: [EffortLevel(id: 'high', label: 'High')],
+            ),
+            CatalogModel(id: 'opus', label: 'Opus', levelsKnown: false),
+          ],
+        );
+
+        await service.offerSessionCatalog(offered);
+
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(saved.source, ModelCatalogSource.session);
+        expect(saved.listedAt, clock);
+        expect(saved.catalog, offered);
+        expect(events.recorded, [
+          const ModelCatalogResponse.available(catalog: offered),
+        ]);
+      },
+    );
+
+    test(
+      'replaces acp row while preserving known levels for models with unknown '
+      'levels in offer',
+      () async {
+        final fp = await ExecutableFingerprint.stat(exeFile.path);
+        await repo.save(
+          SavedModelCatalog(
+            catalog: const ModelCatalog(
+              nodeType: NodeTypeId.claudeCode,
+              defaultModelId: 'b',
+              models: [
+                CatalogModel(
+                  id: 'b',
+                  label: 'B',
+                  levels: [EffortLevel(id: 'medium', label: 'Medium')],
+                ),
+              ],
+            ),
+            source: ModelCatalogSource.acp,
+            listedAt: clock.subtract(const Duration(hours: 1)),
+            fingerprint: fp,
+          ),
+        );
+
+        const offered = ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'a',
+          models: [
+            CatalogModel(
+              id: 'a',
+              label: 'A',
+              levels: [EffortLevel(id: 'high', label: 'High')],
+            ),
+            CatalogModel(id: 'b', label: 'B', levelsKnown: false),
+          ],
+        );
+
+        await service.offerSessionCatalog(offered);
+
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(saved.source, ModelCatalogSource.session);
+        expect(saved.listedAt, clock);
+        expect(saved.catalog.defaultModelId, 'a');
+        expect(saved.catalog.models.last.levelsKnown, isTrue);
+        expect(saved.catalog.models.last.levels, [
+          const EffortLevel(id: 'medium', label: 'Medium'),
+        ]);
+        expect(events.recorded.length, 1);
+      },
+    );
+
+    test(
+      'skips save and broadcast when session row is identical to offer',
+      () async {
+        final earlier = clock.subtract(const Duration(hours: 1));
+        const catalog = ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'sonnet',
+          models: [CatalogModel(id: 'sonnet', label: 'Sonnet')],
+        );
+        await repo.save(
+          SavedModelCatalog(
+            catalog: catalog,
+            source: ModelCatalogSource.session,
+            listedAt: earlier,
+            fingerprint: null,
+          ),
+        );
+
+        await service.offerSessionCatalog(catalog);
+
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(saved.listedAt, earlier);
+        expect(events.recorded, isEmpty);
+      },
+    );
+
+    test(
+      'never replaces native model list, only fills unknown levels',
+      () async {
+        final earlier = clock.subtract(const Duration(hours: 1));
+        final fp = await ExecutableFingerprint.stat(exeFile.path);
+        await repo.save(
+          SavedModelCatalog(
+            catalog: const ModelCatalog(
+              nodeType: NodeTypeId.claudeCode,
+              defaultModelId: 'b',
+              models: [
+                CatalogModel(id: 'a', label: 'A', levelsKnown: false),
+                CatalogModel(
+                  id: 'b',
+                  label: 'B',
+                  levels: [EffortLevel(id: 'low', label: 'Low')],
+                ),
+              ],
+            ),
+            source: ModelCatalogSource.native,
+            listedAt: earlier,
+            fingerprint: fp,
+          ),
+        );
+
+        await service.offerSessionCatalog(
+          const ModelCatalog(
+            nodeType: NodeTypeId.claudeCode,
+            defaultModelId: 'c',
+            models: [
+              CatalogModel(
+                id: 'a',
+                label: 'A',
+                levels: [EffortLevel(id: 'high', label: 'High')],
+              ),
+              CatalogModel(id: 'c', label: 'C', levelsKnown: false),
+            ],
+          ),
+        );
+
+        final saved = (await repo.find(
+          NodeTypeId.claudeCode,
+        ) as Success<SavedModelCatalog?>).value!;
+        expect(saved.source, ModelCatalogSource.native);
+        expect(saved.listedAt, earlier);
+        expect(saved.fingerprint?.key, fp?.key);
+        expect(saved.catalog.defaultModelId, 'b');
+        expect(saved.catalog.models.map((m) => m.id), ['a', 'b']);
+        expect(saved.catalog.models.first.levelsKnown, isTrue);
+        expect(saved.catalog.models.first.levels, [
+          const EffortLevel(id: 'high', label: 'High'),
+        ]);
+        expect(saved.catalog.models.last.levels, [
+          const EffortLevel(id: 'low', label: 'Low'),
+        ]);
+        expect(events.recorded.length, 1);
+      },
+    );
+
+    test('skips save and broadcast for native row when all levels are already '
+        'known', () async {
+      final earlier = clock.subtract(const Duration(hours: 1));
+      const nativeCatalog = ModelCatalog(
+        nodeType: NodeTypeId.claudeCode,
+        defaultModelId: 'a',
+        models: [
+          CatalogModel(
+            id: 'a',
+            label: 'A',
+            levels: [EffortLevel(id: 'low', label: 'Low')],
+          ),
+        ],
+      );
+      await repo.save(
+        SavedModelCatalog(
+          catalog: nativeCatalog,
+          source: ModelCatalogSource.native,
+          listedAt: earlier,
+          fingerprint: null,
+        ),
+      );
+
+      await service.offerSessionCatalog(
+        const ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'b',
+          models: [
+            CatalogModel(
+              id: 'a',
+              label: 'A',
+              levels: [EffortLevel(id: 'high', label: 'High')],
+            ),
+          ],
+        ),
+      );
+
+      final saved = (await repo.find(
+        NodeTypeId.claudeCode,
+      ) as Success<SavedModelCatalog?>).value!;
+      expect(saved.listedAt, earlier);
+      expect(saved.catalog, nativeCatalog);
+      expect(events.recorded, isEmpty);
+    });
+
+    test('completes normally without throwing or broadcasting when repository '
+        'fails', () async {
+      final failingService = buildService(repository: _FailingRepo());
+
+      await failingService.offerSessionCatalog(
+        const ModelCatalog(
+          nodeType: NodeTypeId.claudeCode,
+          defaultModelId: 'a',
+          models: [CatalogModel(id: 'a', label: 'A')],
+        ),
+      );
+
+      expect(events.recorded, isEmpty);
+    });
+  });
 }

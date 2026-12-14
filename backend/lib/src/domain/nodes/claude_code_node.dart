@@ -217,6 +217,7 @@ final class ClaudeCodeAcpNode extends AcpHarnessNode {
     required super.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
+    super.onSessionCatalog,
   });
 
   @override

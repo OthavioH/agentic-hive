@@ -38,4 +38,8 @@ abstract interface class AcpHarnessProfile {
     String? model,
     String? effort,
   });
+
+  /// Reports the model catalog derived from a `session/new` response's
+  /// [options], when a model option is present.
+  void reportSessionCatalog(List<AcpConfigOption> options);
 }

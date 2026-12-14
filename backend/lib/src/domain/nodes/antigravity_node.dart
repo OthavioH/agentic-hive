@@ -19,6 +19,7 @@ final class AntigravityNode extends AcpHarnessNode {
     required super.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
+    super.onSessionCatalog,
   });
 
   static const int _maxStderrLength = 1024 * 1024;
