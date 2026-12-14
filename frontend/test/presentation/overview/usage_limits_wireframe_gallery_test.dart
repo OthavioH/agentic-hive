@@ -495,23 +495,139 @@ void main() {
     }
   }
 
-  for (final entry in <({String cell, Size size})>[
-    (cell: 'fresh-multi', size: const Size(1280, 800)),
-    (cell: 'stale', size: const Size(1280, 800)),
-    (cell: 'stale', size: const Size(800, 700)),
+  for (final entry in <({String cell, Size size, String themeKey})>[
+    (cell: 'fresh-multi', size: const Size(1280, 800), themeKey: 'light'),
+    (cell: 'fresh-multi', size: const Size(1280, 800), themeKey: 'dark'),
+    (cell: 'stale', size: const Size(1280, 800), themeKey: 'light'),
+    (cell: 'stale', size: const Size(1280, 800), themeKey: 'dark'),
+    (cell: 'stale', size: const Size(800, 700), themeKey: 'light'),
   ]) {
     final name =
         '${entry.cell}_large-text_${entry.size.width.toInt()}x'
-        '${entry.size.height.toInt()}_light';
+        '${entry.size.height.toInt()}_${entry.themeKey}';
     testWidgets(name, (tester) async {
       await pumpCell(
         tester,
         size: entry.size,
         textScale: 1.3,
-        theme: HiveTheme.light(),
+        theme: themes[entry.themeKey]!,
         name: name,
         report: cells[entry.cell],
         afterScroll: entry.cell == 'stale' ? hoverStaleBadge : null,
+      );
+    });
+  }
+
+  for (final theme in themes.entries) {
+    final hoverName = 'fresh-multi_refresh-hover_1280x800_${theme.key}';
+    testWidgets(hoverName, (tester) async {
+      final previousStrategy = FocusManager.instance.highlightStrategy;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() {
+        FocusManager.instance.highlightStrategy = previousStrategy;
+      });
+
+      await pumpCell(
+        tester,
+        size: const Size(1280, 800),
+        textScale: 1,
+        theme: theme.value,
+        name: hoverName,
+        report: cells['fresh-multi'],
+        afterScroll: (tester) async {
+          final refresh = find.byKey(const Key('usage_limits_refresh_codex'));
+          final gesture = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(gesture.removePointer);
+          await gesture.addPointer(location: Offset.zero);
+          await tester.pump();
+          await gesture.moveTo(tester.getCenter(refresh));
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+
+    final pressedName = 'fresh-multi_refresh-pressed_1280x800_${theme.key}';
+    testWidgets(pressedName, (tester) async {
+      await pumpCell(
+        tester,
+        size: const Size(1280, 800),
+        textScale: 1,
+        theme: theme.value,
+        name: pressedName,
+        report: cells['fresh-multi'],
+        afterScroll: (tester) async {
+          final refresh = find.byKey(const Key('usage_limits_refresh_codex'));
+          final gesture = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(gesture.removePointer);
+          addTearDown(gesture.up);
+          await gesture.addPointer(location: Offset.zero);
+          await gesture.down(tester.getCenter(refresh));
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+
+    final focusedName = 'fresh-multi_refresh-focused_1280x800_${theme.key}';
+    testWidgets(focusedName, (tester) async {
+      final previousStrategy = FocusManager.instance.highlightStrategy;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() {
+        FocusManager.instance.highlightStrategy = previousStrategy;
+      });
+
+      await pumpCell(
+        tester,
+        size: const Size(1280, 800),
+        textScale: 1,
+        theme: theme.value,
+        name: focusedName,
+        report: cells['fresh-multi'],
+        afterScroll: (tester) async {
+          final ringFinder = find.descendant(
+            of: find.byKey(const Key('usage_limits_refresh_codex')),
+            matching: find.byType(HiveFocusRing),
+          );
+          for (var i = 0; i < 40; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            if (tester.widget<HiveFocusRing>(ringFinder).focused) {
+              break;
+            }
+          }
+          expect(tester.widget<HiveFocusRing>(ringFinder).focused, isTrue);
+        },
+      );
+    });
+
+    final offlineHoverName = 'offline-reason-hover_1280x800_${theme.key}';
+    testWidgets(offlineHoverName, (tester) async {
+      await pumpCell(
+        tester,
+        size: const Size(1280, 800),
+        textScale: 1,
+        theme: theme.value,
+        name: offlineHoverName,
+        report: cells['offline'],
+        isOnline: false,
+        afterScroll: (tester) async {
+          final refresh = find.byKey(const Key('usage_limits_refresh_codex'));
+          final gesture = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(gesture.removePointer);
+          await gesture.addPointer(location: Offset.zero);
+          await tester.pump();
+          await gesture.moveTo(tester.getCenter(refresh));
+          await tester.pump(_tooltipHoverDelay);
+          await tester.pumpAndSettle();
+          expect(find.text('Backend is offline.'), findsOneWidget);
+        },
       );
     });
   }
