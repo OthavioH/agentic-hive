@@ -132,16 +132,26 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
     final catalogAsync = ref.watch(
       modelCatalogControllerProvider(widget.nodeType),
     );
-    final isBusy = catalogAsync.isLoading;
-    final response = catalogAsync.value;
+    final state = catalogAsync.value;
+    final response = state?.response;
+    final isLoadingCatalog =
+        (catalogAsync.isLoading && state == null) ||
+        response == null ||
+        response is ModelCatalogListing;
+    final catalog = state?.catalog;
+    final hasCatalogModels = catalog != null && catalog.models.isNotEmpty;
+    final updating =
+        hasCatalogModels && (catalogAsync.isLoading || state!.updating);
     final storedModel = widget.model;
     final storedEffort = widget.effort;
 
     final Widget modelField;
     final Widget effortField;
     String? unavailableMessage;
+    var effortsLoading = false;
+    VoidCallback? effortsRetry;
 
-    if (response == null) {
+    if (response == null || response is ModelCatalogListing) {
       modelField = HiveSelect<String?>(
         key: Key('${widget.keyPrefix}_model'),
         label: widget.modelLabel,
@@ -204,7 +214,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
               icon: HiveIcons.alert,
             ),
         ],
-        onChanged: !widget.enabled || isBusy
+        onChanged: !widget.enabled
             ? null
             : (newModel) {
                 final nextEffort =
@@ -216,34 +226,106 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
               },
       );
 
-      final disableEffortNoLevels = levels.isEmpty && storedEffort == null;
-      effortField = HiveSelect<String?>(
-        key: Key('${widget.keyPrefix}_effort'),
-        label: widget.effortLabel,
-        semanticLabel: widget.effortLabel,
-        value: storedEffort,
-        errorText: !effortOffered
-            ? l10n.modelEffortEffortNotOffered(storedEffort)
-            : null,
-        helperText: disableEffortNoLevels ? l10n.modelEffortNoLevels : null,
-        options: <HiveSelectOption<String?>>[
-          HiveSelectOption<String?>(
-            value: null,
-            label: l10n.nodeConfigHarnessDefaultHint,
-          ),
-          for (final level in levels)
-            HiveSelectOption<String?>(value: level.id, label: level.label),
-          if (!effortOffered)
-            HiveSelectOption<String?>(
-              value: storedEffort,
-              label: l10n.modelEffortNotOfferedOption(storedEffort),
-              icon: HiveIcons.alert,
+      final targetId = storedModel ?? catalog.defaultModelId;
+      CatalogModel? targetModel;
+      for (final m in catalog.models) {
+        if (m.id == targetId) {
+          targetModel = m;
+          break;
+        }
+      }
+
+      if (targetModel != null && !targetModel.levelsKnown) {
+        final effortsAsync = ref.watch(
+          modelEffortsProvider(widget.nodeType, targetModel.id),
+        );
+        final effortsResp = effortsAsync.value;
+        if (effortsAsync.isLoading ||
+            effortsResp == null ||
+            effortsResp is ModelEffortsAvailable) {
+          effortsLoading = true;
+          effortField = HiveSelect<String?>(
+            key: Key('${widget.keyPrefix}_effort'),
+            label: widget.effortLabel,
+            semanticLabel: widget.effortLabel,
+            value: storedEffort,
+            options: <HiveSelectOption<String?>>[
+              HiveSelectOption<String?>(
+                value: null,
+                label: l10n.nodeConfigHarnessDefaultHint,
+              ),
+              if (storedEffort != null)
+                HiveSelectOption<String?>(
+                  value: storedEffort,
+                  label: storedEffort,
+                ),
+            ],
+            onChanged: null,
+          );
+        } else {
+          final unavail = effortsResp as ModelEffortsUnavailable;
+          unavailableMessage = modelCatalogUnavailableCopy(
+            l10n,
+            harnessName,
+            ModelCatalogResponse.unavailable(
+              nodeType: widget.nodeType,
+              reason: unavail.reason,
+              message: unavail.message,
             ),
-        ],
-        onChanged: !widget.enabled || isBusy || disableEffortNoLevels
-            ? null
-            : (newEffort) => widget.onChanged(storedModel, newEffort),
-      );
+          );
+          effortsRetry = () => ref.invalidate(
+            modelEffortsProvider(widget.nodeType, targetModel!.id),
+          );
+          effortField = HiveTextField(
+            key: Key('${widget.keyPrefix}_effort'),
+            label: widget.effortLabel,
+            hint: l10n.nodeConfigHarnessDefaultHint,
+            controller: _effortController,
+            enabled: widget.enabled,
+            onChanged: (value) => widget.onChanged(
+              _nullIfEmpty(_modelController.text),
+              _nullIfEmpty(value),
+            ),
+          );
+        }
+      } else {
+        final disableEffortNoLevels = levels.isEmpty && storedEffort == null;
+        effortField = HiveSelect<String?>(
+          key: Key('${widget.keyPrefix}_effort'),
+          label: widget.effortLabel,
+          semanticLabel: widget.effortLabel,
+          value: storedEffort,
+          errorText: !effortOffered
+              ? l10n.modelEffortEffortNotOffered(storedEffort)
+              : null,
+          helperText: disableEffortNoLevels ? l10n.modelEffortNoLevels : null,
+          options: <HiveSelectOption<String?>>[
+            HiveSelectOption<String?>(
+              value: null,
+              label: l10n.nodeConfigHarnessDefaultHint,
+            ),
+            for (final level in levels)
+              HiveSelectOption<String?>(value: level.id, label: level.label),
+            if (!effortOffered)
+              HiveSelectOption<String?>(
+                value: storedEffort,
+                label: l10n.modelEffortNotOfferedOption(storedEffort),
+                icon: HiveIcons.alert,
+              ),
+          ],
+          onChanged: !widget.enabled || disableEffortNoLevels
+              ? null
+              : (newEffort) => widget.onChanged(storedModel, newEffort),
+        );
+      }
+
+      if (unavailableMessage == null && state?.refreshFailure != null) {
+        unavailableMessage = modelCatalogUnavailableCopy(
+          l10n,
+          harnessName,
+          state!.refreshFailure!,
+        );
+      }
     } else {
       unavailableMessage = modelCatalogUnavailableCopy(
         l10n,
@@ -275,6 +357,11 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
       );
     }
 
+    final showStatus = isLoadingCatalog || updating || effortsLoading;
+    final statusText = isLoadingCatalog || effortsLoading
+        ? l10n.modelEffortLoading(harnessName)
+        : l10n.modelCatalogUpdating;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -293,7 +380,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
         Row(
           children: <Widget>[
             Expanded(
-              child: isBusy
+              child: showStatus
                   ? Semantics(
                       key: Key('${widget.keyPrefix}_model_status'),
                       liveRegion: true,
@@ -306,7 +393,7 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
                           SizedBox(width: spacing.space1),
                           Expanded(
                             child: Text(
-                              l10n.modelEffortLoading(harnessName),
+                              statusText,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: context.hiveTypography.bodySmall.copyWith(
@@ -323,16 +410,22 @@ class _ModelEffortPickerState extends ConsumerState<ModelEffortPicker> {
               key: Key('${widget.keyPrefix}_model_refresh'),
               icon: HiveIcons.refresh,
               semanticLabel: l10n.modelEffortRefresh(harnessName),
-              onPressed: isBusy
+              onPressed: isLoadingCatalog || updating
                   ? null
-                  : () => unawaited(
-                      ref
-                          .read(
-                            modelCatalogControllerProvider(widget.nodeType)
-                                .notifier,
-                          )
-                          .refresh(),
-                    ),
+                  : () {
+                      if (effortsRetry != null) {
+                        effortsRetry();
+                      } else {
+                        unawaited(
+                          ref
+                              .read(
+                                modelCatalogControllerProvider(widget.nodeType)
+                                    .notifier,
+                              )
+                              .refresh(),
+                        );
+                      }
+                    },
             ),
           ],
         ),

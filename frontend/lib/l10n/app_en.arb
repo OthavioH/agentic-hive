@@ -5056,6 +5056,10 @@
   "@chatLoadingModels": {
     "description": "Loading label shown in model and effort submenus while probing the catalog."
   },
+  "modelCatalogUpdating": "Updating models…",
+  "@modelCatalogUpdating": {
+    "description": "Non-blocking footer label shown while a cached model catalog is refreshing in the background."
+  },
   "chatNoModelsMatch": "No models match",
   "@chatNoModelsMatch": {
     "description": "Empty search message inside the model submenu."

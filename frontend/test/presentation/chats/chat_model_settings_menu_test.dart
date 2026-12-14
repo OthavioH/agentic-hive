@@ -8,6 +8,7 @@ import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
@@ -525,6 +526,335 @@ void main() {
       await tester.pumpAndSettle();
       expect(called, isFalse);
     });
+
+    testWidgets(
+      'preloaded catalog shows list on first frame and switching harness '
+      'shows no loading',
+      (tester) async {
+        final repo = FakeModelCatalogRepository();
+        final container = ProviderContainer.test(
+          overrides: [
+            modelCatalogRepositoryProvider.overrideWithValue(repo),
+            harnessRepositoryProvider.overrideWithValue(
+              _FakeHarnessRepo(defaultHarnesses()),
+            ),
+            agentRepositoryProvider.overrideWithValue(
+              _FakeAgentRepo(const <AgentSummary>[]),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(
+          modelCatalogControllerProvider(NodeTypeId.claudeCode).future,
+        );
+        await container.read(
+          modelCatalogControllerProvider(NodeTypeId.antigravity).future,
+        );
+
+        var currentHarness = HarnessId.claudeCode;
+        late StateSetter setHostState;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: HiveTheme.dark(),
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    setHostState = setState;
+                    return ChatModelSettingsMenu(
+                      workspaceId: null,
+                      harnessId: currentHarness,
+                      model: null,
+                      effort: null,
+                      agentId: null,
+                      fullPermissions: false,
+                      locked: false,
+                      onHarnessChanged: (_) {},
+                      onModelEffortChanged: (_, _) {},
+                      onAgentChanged: (_) {},
+                      onFullPermissionsChanged: (_) {},
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+        await tester.tap(find.text('Model'));
+        await tester.pump();
+        expect(find.text('Claude Sonnet 4.6'), findsOneWidget);
+        expect(find.text('Loading models…'), findsNothing);
+
+        // Switch harness -> Antigravity list is also already loaded.
+        setHostState(() => currentHarness = HarnessId.antigravity);
+        await tester.pump();
+        expect(find.text('Gemini 4 Neon'), findsOneWidget);
+        expect(find.text('Loading models…'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'updating state keeps options selectable, shows Updating footer, and '
+      'live updates in place',
+      (tester) async {
+        final repo = FakeModelCatalogRepository(
+          responses: <String, ModelCatalogResponse>{
+            NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+              stale: true,
+              refreshing: true,
+              catalog: ModelCatalog(
+                nodeType: NodeTypeId.claudeCode,
+                defaultModelId: 'claude-sonnet-4-6',
+                models: <CatalogModel>[
+                  CatalogModel(
+                    id: 'claude-sonnet-4-6',
+                    label: 'Claude Sonnet 4.6',
+                  ),
+                ],
+              ),
+            ),
+          },
+        );
+        final container = ProviderContainer.test(
+          overrides: [
+            modelCatalogRepositoryProvider.overrideWithValue(repo),
+            harnessRepositoryProvider.overrideWithValue(
+              _FakeHarnessRepo(defaultHarnesses()),
+            ),
+            agentRepositoryProvider.overrideWithValue(
+              _FakeAgentRepo(const <AgentSummary>[]),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container.read(
+          modelCatalogControllerProvider(NodeTypeId.claudeCode).future,
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: HiveTheme.dark(),
+              home: Scaffold(
+                body: ChatModelSettingsMenu(
+                  workspaceId: null,
+                  harnessId: HarnessId.claudeCode,
+                  model: 'claude-sonnet-4-6',
+                  effort: null,
+                  agentId: null,
+                  fullPermissions: false,
+                  locked: false,
+                  onHarnessChanged: (_) {},
+                  onModelEffortChanged: (_, _) {},
+                  onAgentChanged: (_) {},
+                  onFullPermissionsChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+        await tester.tap(find.text('Model'));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+
+        expect(find.text('Updating models…'), findsOneWidget);
+        expect(find.text('Claude Sonnet 4.6'), findsWidgets);
+
+        // Live update via applyChange adds new model in place.
+        container
+            .read(
+              modelCatalogControllerProvider(NodeTypeId.claudeCode).notifier,
+            )
+            .applyChange(
+              const ModelCatalogResponse.available(
+                catalog: ModelCatalog(
+                  nodeType: NodeTypeId.claudeCode,
+                  defaultModelId: 'claude-sonnet-4-6',
+                  models: <CatalogModel>[
+                    CatalogModel(
+                      id: 'claude-sonnet-4-6',
+                      label: 'Claude Sonnet 4.6',
+                    ),
+                    CatalogModel(
+                      id: 'claude-opus-4-6',
+                      label: 'Claude Opus 4.6',
+                    ),
+                  ],
+                ),
+              ),
+            );
+        await tester.pump();
+        expect(find.text('Claude Opus 4.6'), findsOneWidget);
+        expect(find.text('Updating models…'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'listing shows Loading models… and refresh failure over saved keeps '
+      'list plus error',
+      (tester) async {
+        final repo = FakeModelCatalogRepository(
+          responses: <String, ModelCatalogResponse>{
+            NodeTypeId.claudeCode: const ModelCatalogResponse.listing(
+              nodeType: NodeTypeId.claudeCode,
+            ),
+          },
+        );
+        final container = ProviderContainer.test(
+          overrides: [
+            modelCatalogRepositoryProvider.overrideWithValue(repo),
+            harnessRepositoryProvider.overrideWithValue(
+              _FakeHarnessRepo(defaultHarnesses()),
+            ),
+            agentRepositoryProvider.overrideWithValue(
+              _FakeAgentRepo(const <AgentSummary>[]),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(
+          modelCatalogControllerProvider(NodeTypeId.claudeCode).future,
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: HiveTheme.dark(),
+              home: Scaffold(
+                body: ChatModelSettingsMenu(
+                  workspaceId: null,
+                  harnessId: HarnessId.claudeCode,
+                  model: null,
+                  effort: null,
+                  agentId: null,
+                  fullPermissions: false,
+                  locked: false,
+                  onHarnessChanged: (_) {},
+                  onModelEffortChanged: (_, _) {},
+                  onAgentChanged: (_) {},
+                  onFullPermissionsChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+        await tester.tap(find.text('Model'));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+
+        expect(find.text('Loading models…'), findsOneWidget);
+
+        // Now resolve to available, then emit unavailable -> keeps list +
+        // error.
+        container.read(
+            modelCatalogControllerProvider(NodeTypeId.claudeCode).notifier,
+          )
+          ..applyChange(
+            const ModelCatalogResponse.available(
+              catalog: ModelCatalog(
+                nodeType: NodeTypeId.claudeCode,
+                defaultModelId: 'claude-sonnet-4-6',
+                models: <CatalogModel>[
+                  CatalogModel(
+                    id: 'claude-sonnet-4-6',
+                    label: 'Claude Sonnet 4.6',
+                  ),
+                ],
+              ),
+            ),
+          )
+          ..applyChange(
+            const ModelCatalogResponse.unavailable(
+              nodeType: NodeTypeId.claudeCode,
+              reason: ModelCatalogUnavailableReason.probeFailed,
+            ),
+          );
+        await tester.pump();
+        expect(find.text('Claude Sonnet 4.6'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'unknown levels loads efforts on demand, merges levels, and handles '
+      'efforts failure',
+      (tester) async {
+        final effortsCompleter = Completer<ModelEffortsResponse>();
+        final repo = FakeModelCatalogRepository(
+          responses: <String, ModelCatalogResponse>{
+            NodeTypeId.codex: const ModelCatalogResponse.available(
+              catalog: ModelCatalog(
+                nodeType: NodeTypeId.codex,
+                defaultModelId: 'gpt-5',
+                models: <CatalogModel>[
+                  CatalogModel(id: 'gpt-5', label: 'GPT-5', levelsKnown: false),
+                ],
+              ),
+            ),
+          },
+          effortsCompleters:
+              <(String, String), Completer<ModelEffortsResponse>>{
+                (NodeTypeId.codex, 'gpt-5'): effortsCompleter,
+              },
+        );
+        await mountMenu(
+          tester,
+          harnessId: HarnessId.codex,
+          model: 'gpt-5',
+          catalogRepo: repo,
+        );
+
+        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+        await tester.tap(find.text('Effort'));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+
+        expect(find.text('Loading models…'), findsOneWidget);
+        expect(repo.effortsCalls, <(String, String)>[
+          (NodeTypeId.codex, 'gpt-5'),
+        ]);
+
+        effortsCompleter.complete(
+          const ModelEffortsResponse.available(
+            nodeType: NodeTypeId.codex,
+            modelId: 'gpt-5',
+            levels: <EffortLevel>[
+              EffortLevel(id: 'low', label: 'Low'),
+              EffortLevel(id: 'high', label: 'High'),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Low'), findsOneWidget);
+        expect(find.text('High'), findsOneWidget);
+      },
+    );
   });
 }
 

@@ -91,6 +91,16 @@ WsEnvelope workflowsChangedEnvelope(WorkflowsChangedPayload payload) {
   );
 }
 
+/// Wraps [payload] in a `modelCatalog.changed` [WsEnvelope].
+WsEnvelope modelCatalogChangedEnvelope(ModelCatalogChangedPayload payload) {
+  _envelopeSeq++;
+  return WsEnvelope(
+    type: WsMessageType.modelCatalogChanged,
+    id: 'evt-$_envelopeSeq',
+    payload: payload.toJson(),
+  );
+}
+
 /// Wraps a [RunEvent] of [type] for [runId] in a `run.event` [WsEnvelope].
 WsEnvelope runEventEnvelope(RunEventType type, {String runId = 'run-1'}) {
   _envelopeSeq++;

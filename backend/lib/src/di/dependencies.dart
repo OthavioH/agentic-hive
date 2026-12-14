@@ -411,6 +411,20 @@ Future<void> registerDependencies(
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
+        catalogAdapterDetectors: [
+          ClaudeAgentAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+          CodexAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+        ],
         processRunner: di<NodeProcessRunner>(),
         acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),
