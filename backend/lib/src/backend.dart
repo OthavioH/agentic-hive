@@ -7,6 +7,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/agents_directory_migration.dart';
 import 'package:agentic_hive_backend/src/di/dependencies.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_prewarmer.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
@@ -47,6 +48,10 @@ final class Backend {
   /// [enableModelCatalogPrewarm] starts the background model catalog prewarm
   /// after serving begins. Off by default so tests never spawn real harness
   /// CLIs.
+  ///
+  /// [enableUsageWarmUp] hydrates persisted usage snapshots, starts the usage
+  /// scheduler, and kicks off parallel warm-up probes. Off by default so
+  /// tests never launch real harness CLIs.
   static Future<Backend> start({
     required AppConfig config,
     PlatformPaths? platformPaths,
@@ -54,6 +59,7 @@ final class Backend {
     IOSink? consoleOut,
     bool enableSkillAutoInstall = false,
     bool enableModelCatalogPrewarm = false,
+    bool enableUsageWarmUp = false,
   }) async {
     final paths = platformPaths ?? currentPlatformPaths();
     final container = di ?? GetIt.instance;
@@ -110,6 +116,9 @@ final class Backend {
             fields: {'error': failure.message},
           ),
         );
+      }
+      if (enableUsageWarmUp) {
+        await container<HarnessUsageService>().start();
       }
       await container<BackendServer>().start(startedAt: startedAt);
       if (enableSkillAutoInstall) {

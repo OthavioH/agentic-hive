@@ -49,6 +49,7 @@ final class NodeRegistry {
     List<HarnessAdapterDetector> adapterDetectors = const [],
     List<HarnessAdapterDetector> catalogAdapterDetectors = const [],
     void Function(ModelCatalog catalog)? onSessionCatalog,
+    PassiveUsageObserver? claudeCodeUsageObserver,
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
     final catalogAdapters = {
@@ -61,6 +62,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          usageObserver: claudeCodeUsageObserver,
         );
         final detector = adapters[HarnessId.claudeCode];
         if (detector == null) return headless;

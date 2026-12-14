@@ -9,7 +9,12 @@ part 'harness_usage.g.dart';
 @freezed
 sealed class HarnessUsageReport with _$HarnessUsageReport {
   /// Creates a harness usage report.
-  const factory({required List<HarnessUsage> harnesses}) = _HarnessUsageReport;
+  const factory({
+    required List<HarnessUsage> harnesses,
+
+    /// Whether any harness usage lane is currently refreshing.
+    @Default(false) bool anyRefreshing,
+  }) = _HarnessUsageReport;
 
   /// Decodes a harness usage report; throws a [FormatException] on a bad
   /// shape.
@@ -25,6 +30,12 @@ sealed class HarnessUsage with _$HarnessUsage {
     required HarnessId harnessId,
     required DateTime checkedAt,
     required List<UsageLimitGroup> groups,
+
+    /// Whether this harness usage lane is currently refreshing.
+    @Default(false) bool isRefreshing,
+
+    /// Whether the last refresh failed and this snapshot is stale.
+    @Default(false) bool isStale,
   }) = _HarnessUsage;
 
   /// Decodes a harness usage snapshot; throws a [FormatException] on a bad

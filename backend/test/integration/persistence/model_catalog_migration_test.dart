@@ -9,17 +9,17 @@ import 'support/persistence_harness.dart';
 
 void main() {
   test(
-    'migrates schemaVersion 21 to 22 creating model_catalogs table',
+    'migrates schemaVersion 22 to 23 creating model_catalogs table',
     () async {
       final dir = createTestDir();
       final dbFile = databaseFileIn(dir);
 
       final fresh = AppDatabase.open(dbFile);
-      // Ensure schema is created, then downgrade to v21 by dropping the v22
+      // Ensure schema is created, then downgrade to v22 by dropping the v23
       // table.
       await fresh.select(fresh.settings).get();
       await fresh.customStatement('DROP TABLE IF EXISTS model_catalogs');
-      await fresh.customStatement('PRAGMA user_version = 21');
+      await fresh.customStatement('PRAGMA user_version = 22');
       await fresh.close();
 
       final reopened = AppDatabase.open(dbFile);
@@ -52,7 +52,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 22);
+      expect(await readUserVersion(dbFile), 23);
     },
   );
 }

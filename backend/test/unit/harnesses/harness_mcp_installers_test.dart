@@ -539,6 +539,8 @@ final class _RecordingProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls.add(_RecordedCall(executable, arguments));
     return onRun(executable, arguments);

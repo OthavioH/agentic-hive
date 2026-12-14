@@ -6,6 +6,12 @@ abstract interface class UsageLimitsRepository {
   /// Fetches usage limits, forcing a live refresh when [refresh] is true.
   Future<Result<HarnessUsageReport>> read({required bool refresh});
 
+  /// Requests a live refresh for [id] and returns the updated report.
+  Future<Result<HarnessUsageReport>> refreshHarness(HarnessId id);
+
   /// Stream of [UsageLimitThresholdCrossed] events from the backend.
   Stream<UsageLimitThresholdCrossed> watchThresholdCrossings();
+
+  /// Stream of progressive [HarnessUsageReport] updates from the backend.
+  Stream<HarnessUsageReport> watchUsageUpdates();
 }

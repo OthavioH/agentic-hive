@@ -6,8 +6,10 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probe.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// Usage probe for Codex (`codex app-server` over JSON-RPC stdio).
 final class CodexUsageProbe extends HarnessUsageProbe {
@@ -16,9 +18,16 @@ final class CodexUsageProbe extends HarnessUsageProbe {
     required super.executableLocator,
     required this._processLauncher,
     super.timeout,
+    this.shutdownGrace = const Duration(seconds: 5),
   });
 
+  static final _log = Logger('harness_usage');
+
   final DuplexProcessLauncher _processLauncher;
+
+  /// How long to wait for app-server to exit after stdin closes before killing
+  /// its tree.
+  final Duration shutdownGrace;
 
   @override
   HarnessId get harnessId => HarnessId.codex;
@@ -33,7 +42,13 @@ final class CodexUsageProbe extends HarnessUsageProbe {
     final started = await _processLauncher.start(
       ProcessInvocation(
         executable: executable,
-        arguments: const ['app-server'],
+        arguments: const [
+          '-c',
+          'approval_policy=never',
+          '-c',
+          'features.plugins=false',
+          'app-server',
+        ],
         workingDirectory: Directory.systemTemp.path,
       ),
     );
@@ -51,7 +66,7 @@ final class CodexUsageProbe extends HarnessUsageProbe {
           .transform(const LineSplitter()),
     );
 
-    Result<List<UsageLimitGroup>> result;
+    Result<List<UsageLimitGroup>>? result;
     try {
       result = await _converse(process, lines).timeout(timeout);
     } on TimeoutException {
@@ -65,17 +80,33 @@ final class CodexUsageProbe extends HarnessUsageProbe {
       } on Object {
         // Stdin may already be closed if the child exited early.
       }
-      final killResult = await process.killTree();
-      if (killResult is FailureResult) {
-        result = const FailureResult(
-          HarnessUsageProbeFailure(
-            'Codex usage probe could not confirm app-server exited.',
-          ),
-        );
+      final exited = await process.exitCode
+          .then((_) => true)
+          .timeout(shutdownGrace, onTimeout: () => false);
+      if (!exited) {
+        final killResult = await process.killTree();
+        if (killResult case FailureResult(:final failure)) {
+          _log.warning(
+            LogEvent(
+              'harness_usage.probe_cleanup_failed',
+              fields: {
+                'harnessId': harnessId.wireName,
+                'reason': failure.message,
+              },
+            ),
+          );
+          if (result is! Success<List<UsageLimitGroup>>) {
+            result = const FailureResult(
+              HarnessUsageProbeFailure(
+                'Codex usage probe could not confirm app-server exited.',
+              ),
+            );
+          }
+        }
       }
     }
 
-    return result;
+    return result!;
   }
 
   Future<Result<List<UsageLimitGroup>>> _converse(

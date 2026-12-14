@@ -188,12 +188,13 @@ final class WindowsProcessPlatform implements OsProcessPlatform {
   @override
   Future<void> terminateTree(Process process) async {
     try {
-      await Process.run('taskkill', <String>[
+      final result = await Process.run('taskkill', <String>[
         '/F',
         '/T',
         '/PID',
         '${process.pid}',
       ]);
+      if (result.exitCode != 0) process.kill(ProcessSignal.sigkill);
     } on ProcessException {
       process.kill(ProcessSignal.sigkill);
     }

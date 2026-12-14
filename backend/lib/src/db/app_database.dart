@@ -638,6 +638,24 @@ class ModelCatalogs extends Table {
   Set<Column<Object>> get primaryKey => {nodeType};
 }
 
+/// Latest valid usage snapshot per harness (spec #548).
+class HarnessUsageSnapshots extends Table {
+  /// Wire name of the harness (`HarnessId.wireName`).
+  TextColumn get harnessId => text()();
+
+  /// UTC ISO-8601 timestamp when the snapshot was captured.
+  TextColumn get checkedAt => text()();
+
+  /// JSON-encoded `List<UsageLimitGroup>`.
+  TextColumn get groupsJson => text()();
+
+  /// UTC ISO-8601 timestamp when the row was last written.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {harnessId};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -659,6 +677,7 @@ class ModelCatalogs extends Table {
     ChatBlocks,
     ChatAttachments,
     ModelCatalogs,
+    HarnessUsageSnapshots,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -674,7 +693,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -813,6 +832,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(chatTurns, chatTurns.agentId);
       }
       if (from < 22) {
+        await m.createTable(harnessUsageSnapshots);
+      }
+      if (from < 23) {
         await m.createTable(modelCatalogs);
       }
     },

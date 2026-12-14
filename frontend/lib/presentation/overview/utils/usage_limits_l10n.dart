@@ -63,4 +63,25 @@ abstract final class UsageLimitsL10n {
   /// Formats [resetsAt] in local time for the tooltip.
   static String resetAbsolute(DateTime resetsAt) =>
       DateFormat.yMMMd().add_jm().format(resetsAt.toLocal());
+
+  /// Formats a relative update age from [checkedAt] until [now].
+  static String updatedRelative(
+    AppLocalizations l10n,
+    DateTime checkedAt,
+    DateTime now,
+  ) {
+    final diff = now.toUtc().difference(checkedAt.toUtc());
+    final minutes = diff.inMinutes;
+    if (minutes < 1) {
+      return l10n.usageLimitUpdatedJustNow;
+    }
+    if (minutes < _minutesPerHour) {
+      return l10n.usageLimitUpdatedMinutesAgo(minutes);
+    }
+    return l10n.usageLimitUpdatedHoursAgo(minutes ~/ _minutesPerHour);
+  }
+
+  /// Formats [checkedAt] in local time for the updated tooltip.
+  static String updatedAbsolute(DateTime checkedAt) =>
+      DateFormat.MMMd().add_jm().format(checkedAt.toLocal());
 }

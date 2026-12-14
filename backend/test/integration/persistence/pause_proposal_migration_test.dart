@@ -98,7 +98,7 @@ void main() {
 
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
-    expect(db.schemaVersion, 22);
+    expect(db.schemaVersion, 23);
 
     final repo = DriftPauseRepository(db);
     addTearDown(repo.close);

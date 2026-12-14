@@ -342,6 +342,8 @@ final class _RecordingProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) async {
     calls.add((executable, arguments));
     return result;
@@ -368,6 +370,8 @@ final class _TimeoutAwareProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    Map<String, String>? environment,
+    String? workingDirectory,
   }) async {
     if (timeout < probeDuration) {
       return const ProcessRunResult(
@@ -391,6 +395,8 @@ final class _ControllableProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    Map<String, String>? environment,
+    String? workingDirectory,
   }) {
     calls.add((executable, arguments));
     onRun?.call();
