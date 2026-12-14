@@ -504,8 +504,8 @@ void main() {
   );
 
   testWidgets(
-    '7. refresh calls repo with refresh=true, disables selects during refetch, '
-    're-enables',
+    '7. refresh calls repo with refresh=true, keeps selects enabled during '
+    'refetch, disables refresh',
     (tester) async {
       final repo = FakeModelCatalogRepository();
 
@@ -535,8 +535,9 @@ void main() {
       final refreshDuring = tester.widget<HiveIconButton>(
         find.byKey(const Key('config_harness_model_refresh')),
       );
-      expect(modelSelectDuring.onChanged, isNull);
+      expect(modelSelectDuring.onChanged, isNotNull);
       expect(refreshDuring.onPressed, isNull);
+      expect(find.text('Updating models…'), findsOneWidget);
 
       refreshCompleter.complete(
         FakeModelCatalogRepository.defaultResponses()[NodeTypeId.antigravity]!,
@@ -818,5 +819,112 @@ void main() {
         });
       }
     }
+
+    testWidgets(
+      'updating state keeps selects enabled and shows Updating models… status',
+      (tester) async {
+        final repo = FakeModelCatalogRepository(
+          responses: <String, ModelCatalogResponse>{
+            NodeTypeId.claudeCode: const ModelCatalogResponse.available(
+              stale: true,
+              refreshing: true,
+              catalog: ModelCatalog(
+                nodeType: NodeTypeId.claudeCode,
+                defaultModelId: 'claude-sonnet-4-6',
+                models: <CatalogModel>[
+                  CatalogModel(
+                    id: 'claude-sonnet-4-6',
+                    label: 'Claude Sonnet 4.6',
+                    levels: <EffortLevel>[EffortLevel(id: 'low', label: 'Low')],
+                  ),
+                ],
+              ),
+            ),
+          },
+        );
+        String? pickedModel;
+        await _pumpForm(
+          tester,
+          catalogRepo: repo,
+          node: _nodeOf(NodeTypeId.claudeCode),
+          onConfigChanged: (cfg) => pickedModel = cfg['model'] as String?,
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+
+        expect(find.text('Updating models…'), findsOneWidget);
+
+        // Select remains usable while updating.
+        await tester.tap(find.byKey(const Key('config_harness_model')));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+        await tester.tap(find.text('Claude Sonnet 4.6').last);
+        await tester.pump();
+        expect(pickedModel, 'claude-sonnet-4-6');
+      },
+    );
+
+    testWidgets(
+      'unknown levels shows loading status while efforts load, then levels, '
+      'and free text on failure',
+      (tester) async {
+        final completer = Completer<ModelEffortsResponse>();
+        final repo = FakeModelCatalogRepository(
+          responses: <String, ModelCatalogResponse>{
+            NodeTypeId.codex: const ModelCatalogResponse.available(
+              catalog: ModelCatalog(
+                nodeType: NodeTypeId.codex,
+                defaultModelId: 'gpt-5',
+                models: <CatalogModel>[
+                  CatalogModel(id: 'gpt-5', label: 'GPT-5', levelsKnown: false),
+                ],
+              ),
+            ),
+          },
+          effortsCompleters:
+              <(String, String), Completer<ModelEffortsResponse>>{
+                (NodeTypeId.codex, 'gpt-5'): completer,
+              },
+        );
+        await _pumpForm(
+          tester,
+          catalogRepo: repo,
+          node: _nodeOf(NodeTypeId.codex, const <String, dynamic>{
+            'model': 'gpt-5',
+          }),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.short);
+
+        expect(
+          find.byKey(const Key('config_harness_model_status')),
+          findsOneWidget,
+        );
+        expect(repo.effortsCalls, <(String, String)>[
+          (NodeTypeId.codex, 'gpt-5'),
+        ]);
+
+        completer.complete(
+          const ModelEffortsResponse.unavailable(
+            nodeType: NodeTypeId.codex,
+            modelId: 'gpt-5',
+            reason: ModelCatalogUnavailableReason.probeFailed,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('config_harness_effort')), findsOneWidget);
+        expect(
+          tester.widget(find.byKey(const Key('config_harness_effort'))),
+          isA<HiveTextField>(),
+        );
+        expect(
+          find.byKey(const Key('config_harness_model_unavailable')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

@@ -47,8 +47,12 @@ final class NodeRegistry {
     ProcessTreeKiller? processTreeKiller,
     ExecutionSettingsService Function()? executionSettings,
     List<HarnessAdapterDetector> adapterDetectors = const [],
+    List<HarnessAdapterDetector> catalogAdapterDetectors = const [],
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
+    final catalogAdapters = {
+      for (final d in catalogAdapterDetectors) d.harnessId: d,
+    };
     final registry = NodeRegistry();
     registry
       ..register(NodeDescriptors.claudeCode, () {
@@ -67,6 +71,7 @@ final class NodeRegistry {
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.claudeCode],
         );
       })
       ..register(NodeDescriptors.codex, () {
@@ -85,6 +90,7 @@ final class NodeRegistry {
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.codex],
         );
       })
       ..register(

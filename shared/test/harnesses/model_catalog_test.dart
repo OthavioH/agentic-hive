@@ -194,4 +194,58 @@ void main() {
       },
     );
   });
+
+  group('ModelEffortsResponse', () {
+    test('round-trips available with levels and empty levels', () {
+      const withLevels = ModelEffortsResponse.available(
+        nodeType: 'harness.claude_code',
+        modelId: 'opus',
+        levels: [
+          EffortLevel(id: 'low', label: 'Low'),
+          EffortLevel(id: 'high', label: 'High'),
+        ],
+      );
+      final wireWithLevels = _overTheWire(withLevels.toJson());
+      expect(wireWithLevels['status'], 'available');
+      expect(wireWithLevels['nodeType'], 'harness.claude_code');
+      expect(wireWithLevels['modelId'], 'opus');
+      expect(ModelEffortsResponse.fromJson(wireWithLevels), withLevels);
+
+      const emptyLevels = ModelEffortsResponse.available(
+        nodeType: 'harness.antigravity',
+        modelId: 'gemini-4-orchestrator',
+      );
+      final wireEmpty = _overTheWire(emptyLevels.toJson());
+      expect(wireEmpty['status'], 'available');
+      expect(wireEmpty['levels'], isEmpty);
+      expect(ModelEffortsResponse.fromJson(wireEmpty), emptyLevels);
+    });
+
+    test('round-trips unavailable for every reason', () {
+      const expectedWire = {
+        ModelCatalogUnavailableReason.adapterMissing: 'adapter_missing',
+        ModelCatalogUnavailableReason.notSignedIn: 'not_signed_in',
+        ModelCatalogUnavailableReason.probeFailed: 'probe_failed',
+        ModelCatalogUnavailableReason.empty: 'empty',
+      };
+
+      for (final reason in ModelCatalogUnavailableReason.values) {
+        final response = ModelEffortsResponse.unavailable(
+          nodeType: 'harness.codex',
+          modelId: 'gpt-5.6-terra',
+          reason: reason,
+          message: reason == ModelCatalogUnavailableReason.probeFailed
+              ? 'timed out'
+              : null,
+        );
+
+        final wire = _overTheWire(response.toJson());
+        expect(wire['status'], 'unavailable');
+        expect(wire['nodeType'], 'harness.codex');
+        expect(wire['modelId'], 'gpt-5.6-terra');
+        expect(wire['reason'], expectedWire[reason]);
+        expect(ModelEffortsResponse.fromJson(wire), response);
+      }
+    });
+  });
 }

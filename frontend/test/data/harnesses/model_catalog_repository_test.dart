@@ -55,52 +55,52 @@ final class _FakeBackendClient implements BackendClient {
 
 void main() {
   group('ModelCatalogRepositoryImpl', () {
-    test(
-      'requests encoded nodeType, refresh flag, and >= 60s timeout',
-      () async {
-        final client = _FakeBackendClient()
-          ..response = Success<JsonMap>(
-            const ModelCatalogResponse.available(
-              catalog: ModelCatalog(
-                nodeType: NodeTypeId.antigravity,
-                defaultModelId: 'gemini-4-neon',
-                models: <CatalogModel>[
-                  CatalogModel(
-                    id: 'gemini-4-neon',
-                    label: 'Gemini 4 Neon',
-                    levels: <EffortLevel>[
-                      EffortLevel(id: 'low', label: 'Low'),
-                      EffortLevel(id: 'high', label: 'High'),
-                    ],
-                  ),
-                ],
-              ),
-            ).toJson(),
-          );
-        final repo = ModelCatalogRepositoryImpl(client);
-
-        final result = await repo.read(NodeTypeId.antigravity, refresh: false);
-
-        expect(
-          client.lastPath,
-          '/api/v1/model-catalog?nodeType=harness.antigravity&refresh=false',
-        );
-        expect(client.lastTimeout, isNotNull);
-        expect(client.lastTimeout!.inSeconds >= 60, isTrue);
-        expect(
-          result,
-          isA<Success<ModelCatalogResponse>>().having(
-            (s) => s.value,
-            'value',
-            isA<ModelCatalogAvailable>().having(
-              (a) => a.catalog.defaultModelId,
-              'defaultModelId',
-              'gemini-4-neon',
+    test('requests encoded nodeType, refresh flag, and 20s timeout', () async {
+      final client = _FakeBackendClient()
+        ..response = Success<JsonMap>(
+          const ModelCatalogResponse.available(
+            catalog: ModelCatalog(
+              nodeType: NodeTypeId.antigravity,
+              defaultModelId: 'gemini-4-neon',
+              models: <CatalogModel>[
+                CatalogModel(
+                  id: 'gemini-4-neon',
+                  label: 'Gemini 4 Neon',
+                  levels: <EffortLevel>[
+                    EffortLevel(id: 'low', label: 'Low'),
+                    EffortLevel(id: 'high', label: 'High'),
+                  ],
+                ),
+              ],
             ),
-          ),
+          ).toJson(),
         );
-      },
-    );
+      final repo = ModelCatalogRepositoryImpl(client);
+
+      final result = await repo.read(NodeTypeId.antigravity, refresh: false);
+
+      expect(
+        client.lastPath,
+        '/api/v1/model-catalog?nodeType=harness.antigravity&refresh=false',
+      );
+      const catalogTimeoutSeconds = 20;
+      expect(
+        client.lastTimeout,
+        const Duration(seconds: catalogTimeoutSeconds),
+      );
+      expect(
+        result,
+        isA<Success<ModelCatalogResponse>>().having(
+          (s) => s.value,
+          'value',
+          isA<ModelCatalogAvailable>().having(
+            (a) => a.catalog.defaultModelId,
+            'defaultModelId',
+            'gemini-4-neon',
+          ),
+        ),
+      );
+    });
 
     test('passes refresh=true and decodes unavailable response', () async {
       final client = _FakeBackendClient()
@@ -170,6 +170,90 @@ void main() {
           ),
         ),
       );
+    });
+
+    group('readEfforts', () {
+      test('requests encoded nodeType and model, 70s timeout, and decodes '
+          'available', () async {
+        final client = _FakeBackendClient()
+          ..response = Success<JsonMap>(
+            const ModelEffortsResponse.available(
+              nodeType: 'harness.codex+beta',
+              modelId: 'gpt-5.4/fast',
+              levels: <EffortLevel>[
+                EffortLevel(id: 'low', label: 'Low'),
+                EffortLevel(id: 'high', label: 'High'),
+              ],
+            ).toJson(),
+          );
+        final repo = ModelCatalogRepositoryImpl(client);
+
+        final result = await repo.readEfforts(
+          'harness.codex+beta',
+          'gpt-5.4/fast',
+        );
+
+        expect(
+          client.lastPath,
+          '/api/v1/model-catalog/efforts'
+          '?nodeType=harness.codex%2Bbeta&model=gpt-5.4%2Ffast',
+        );
+        const effortsTimeoutSeconds = 70;
+        expect(
+          client.lastTimeout,
+          const Duration(seconds: effortsTimeoutSeconds),
+        );
+        expect(
+          result,
+          isA<Success<ModelEffortsResponse>>().having(
+            (s) => s.value,
+            'value',
+            isA<ModelEffortsAvailable>().having(
+              (a) => a.levels.map((l) => l.id).toList(),
+              'levels',
+              <String>['low', 'high'],
+            ),
+          ),
+        );
+      });
+
+      test('maps malformed efforts payload to BackendFailure', () async {
+        final client = _FakeBackendClient()
+          ..response = const Success<JsonMap>(<String, dynamic>{
+            'status': 'bad',
+          });
+        final repo = ModelCatalogRepositoryImpl(client);
+
+        final result = await repo.readEfforts(NodeTypeId.codex, 'gpt-5.4');
+
+        expect(
+          result,
+          isA<FailureResult<ModelEffortsResponse>>().having(
+            (f) => f.failure,
+            'failure',
+            isA<BackendFailure>(),
+          ),
+        );
+      });
+
+      test('propagates transport Failure on readEfforts', () async {
+        final client = _FakeBackendClient()
+          ..response = const FailureResult<JsonMap>(
+            NetworkFailure('Backend disconnected'),
+          );
+        final repo = ModelCatalogRepositoryImpl(client);
+
+        final result = await repo.readEfforts(NodeTypeId.codex, 'gpt-5.4');
+
+        expect(
+          result,
+          isA<FailureResult<ModelEffortsResponse>>().having(
+            (f) => f.failure,
+            'failure',
+            isA<NetworkFailure>(),
+          ),
+        );
+      });
     });
   });
 }

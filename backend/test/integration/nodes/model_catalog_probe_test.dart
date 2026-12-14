@@ -111,13 +111,23 @@ void main() {
           isFalse,
         );
         expect(
-          recordedSetConfigs().length,
-          catalog.models.length,
-          reason: 'Must call set_config_option once per model',
+          File(p.join(workspace.path, 'set_config.jsonl')).existsSync(),
+          isFalse,
+          reason: 'readModelCatalog must not call session/set_config_option',
         );
         final pid = recordedPid();
         expect(pid, isNotNull);
         expect(isProcessAlive(pid!), isFalse);
+
+        for (final model in catalog.models) {
+          final isDefault =
+              catalog.defaultModelId != null &&
+              model.id == catalog.defaultModelId;
+          expect(model.levelsKnown, isDefault);
+          if (!isDefault) {
+            expect(model.levels, isEmpty);
+          }
+        }
 
         if (harness == 'antigravity') {
           expect(catalog.defaultModelId, 'gemini-4-neon');
@@ -130,13 +140,13 @@ void main() {
             'claude-sonnet-5-5',
           ]);
           expect(catalog.models.first.label, 'Gemini 4 Neon');
-          expect(catalog.levelsFor('gemini-4-orchestrator'), isEmpty);
           expect(catalog.levelsFor('gemini-4-neon').map((l) => l.id).toList(), [
             'low',
             'medium',
             'high',
             'xhigh',
           ]);
+          expect(catalog.levelsFor('claude-opus-5-5'), isEmpty);
         } else if (harness == 'claude_code') {
           expect(catalog.defaultModelId, 'default');
           expect(catalog.levelsFor('default').map((l) => l.id).toList(), [
@@ -149,14 +159,8 @@ void main() {
           ]);
         } else if (harness == 'codex') {
           expect(catalog.defaultModelId, 'gpt-6.1-sol');
-          expect(catalog.levelsFor('gpt-5.6-terra').map((l) => l.id).toList(), [
-            'low',
-            'medium',
-            'high',
-            'xhigh',
-            'max',
-            'ultra',
-          ]);
+          expect(catalog.levelsFor('gpt-6.1-sol'), isEmpty);
+          expect(catalog.levelsFor('gpt-5.6-terra'), isEmpty);
         }
       },
     );
@@ -195,89 +199,153 @@ void main() {
     expect(isProcessAlive(recordedPid()!), isFalse);
   });
 
-  test('maps a set_config_option auth error to notSignedIn', () async {
-    final cfg = acpFixtureConfig('claude_code');
-    final failingId = firstNonDefaultModelId(cfg.configOptions);
+  test('readModelEfforts probes a single non-default model with 1 '
+      'set_config_option call and records effortMs', () async {
+    for (final (harness, targetModel, expectedIds) in [
+      (
+        'codex',
+        'gpt-5.6-terra',
+        ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+      ),
+      ('antigravity', 'claude-opus-5-5', ['low', 'medium', 'high']),
+    ]) {
+      final cfg = acpFixtureConfig(harness);
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(side, {
+          'configOptions': cfg.configOptions,
+          'configOptionsAfter': cfg.configOptionsAfter,
+        }),
+      );
+      final node = buildNode(harness, launcher);
+      final trace = ModelCatalogTrace();
+
+      final response = await node.readModelEfforts(
+        modelId: targetModel,
+        workingDirectory: workspace.path,
+        trace: trace,
+      );
+
+      expect(response, isA<ModelEffortsAvailable>());
+      final available = response as ModelEffortsAvailable;
+      expect(available.nodeType, node.typeId);
+      expect(available.modelId, targetModel);
+      expect(available.levels.map((l) => l.id).toList(), expectedIds);
+      expect(recordedSetConfigs().single['value'], targetModel);
+      expect(trace.source, ModelCatalogSource.acp);
+      expect(
+        trace.phasesMs.keys,
+        containsAll(['spawnMs', 'initializeMs', 'sessionNewMs', 'effortMs']),
+      );
+      expect(isProcessAlive(recordedPid()!), isFalse);
+      File(p.join(workspace.path, 'set_config.jsonl')).deleteSync();
+    }
+  });
+
+  test('readModelEfforts returns available with empty levels when model has no '
+      'effort support', () async {
+    final cfg = acpFixtureConfig('antigravity');
     final launcher = RedirectingDuplexLauncher(
       writeScenario(side, {
         'configOptions': cfg.configOptions,
         'configOptionsAfter': cfg.configOptionsAfter,
-        'setConfigErrors': {
-          failingId: {'code': -32000, 'message': 'Authentication required'},
-        },
       }),
     );
-    final node = buildNode('claude_code', launcher);
+    final node = buildNode('antigravity', launcher);
 
-    final response = await node.readModelCatalog(
+    final response = await node.readModelEfforts(
+      modelId: 'gemini-4-orchestrator',
       workingDirectory: workspace.path,
     );
 
     expect(
       response,
-      isA<ModelCatalogUnavailable>()
-          .having(
-            (r) => r.reason,
-            'reason',
-            ModelCatalogUnavailableReason.notSignedIn,
-          )
-          .having(
-            (r) => r.message,
-            'message',
-            'Claude Code is not signed in. Sign in to Claude Code in a '
-                'terminal, then refresh.',
-          ),
+      const ModelEffortsResponse.available(
+        nodeType: NodeTypeId.antigravity,
+        modelId: 'gemini-4-orchestrator',
+      ),
     );
     expect(isProcessAlive(recordedPid()!), isFalse);
   });
 
-  for (final harness in ['claude_code', 'codex', 'antigravity']) {
-    test('keeps a $harness model whose set_config_option fails with no levels '
-        'and kills tree', () async {
-      final cfg = acpFixtureConfig(harness);
-      final failingId = harness == 'codex'
-          ? 'gpt-6.1-sol'
-          : firstNonDefaultModelId(cfg.configOptions);
-      final error = harness == 'claude_code'
-          ? {
-              'code': -32603,
-              'message': 'Internal error',
-              'data': {
-                'details':
-                    'API error: 429 Usage credits are required for this '
-                    'model · model not changed',
-              },
-            }
-          : {'code': -32602, 'message': 'boom'};
+  test(
+    'readModelEfforts maps set_config_option auth error to notSignedIn',
+    () async {
+      final cfg = acpFixtureConfig('claude_code');
+      final failingId = firstNonDefaultModelId(cfg.configOptions);
       final launcher = RedirectingDuplexLauncher(
         writeScenario(side, {
           'configOptions': cfg.configOptions,
           'configOptionsAfter': cfg.configOptionsAfter,
-          'setConfigErrors': {failingId: error},
+          'setConfigErrors': {
+            failingId: {'code': -32000, 'message': 'Authentication required'},
+          },
         }),
       );
-      final node = buildNode(harness, launcher);
+      final node = buildNode('claude_code', launcher);
 
-      final response = await node.readModelCatalog(
+      final response = await node.readModelEfforts(
+        modelId: failingId,
         workingDirectory: workspace.path,
       );
 
-      expect(response, isA<ModelCatalogAvailable>());
-      final catalog = (response as ModelCatalogAvailable).catalog;
-      expect(catalog.models.any((m) => m.id == failingId), isTrue);
-      expect(catalog.levelsFor(failingId), isEmpty);
-      final healthyModel = switch (harness) {
-        'claude_code' => 'default',
-        'codex' => 'gpt-5.6-terra',
-        'antigravity' => 'gemini-4-neon',
-        _ => throw StateError('Unexpected harness $harness'),
-      };
-      if (healthyModel != failingId) {
-        expect(catalog.levelsFor(healthyModel), isNotEmpty);
-      }
-      expect(recordedSetConfigs().length, catalog.models.length);
+      expect(
+        response,
+        ModelEffortsResponse.unavailable(
+          nodeType: NodeTypeId.claudeCode,
+          modelId: failingId,
+          reason: ModelCatalogUnavailableReason.notSignedIn,
+          message:
+              'Claude Code is not signed in. Sign in to Claude Code in a '
+              'terminal, then refresh.',
+        ),
+      );
       expect(isProcessAlive(recordedPid()!), isFalse);
-    });
+    },
+  );
+
+  for (final harness in ['claude_code', 'codex', 'antigravity']) {
+    test(
+      'readModelEfforts maps $harness set_config_option non-auth RPC error to '
+      'probeFailed and kills tree',
+      () async {
+        final cfg = acpFixtureConfig(harness);
+        final failingId = firstNonDefaultModelId(cfg.configOptions);
+        final error = harness == 'claude_code'
+            ? {
+                'code': -32603,
+                'message': 'Internal error',
+                'data': {
+                  'details':
+                      'API error: 429 Usage credits are required for this '
+                      'model · model not changed',
+                },
+              }
+            : {'code': -32602, 'message': 'boom'};
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(side, {
+            'configOptions': cfg.configOptions,
+            'configOptionsAfter': cfg.configOptionsAfter,
+            'setConfigErrors': {failingId: error},
+          }),
+        );
+        final node = buildNode(harness, launcher);
+
+        final response = await node.readModelEfforts(
+          modelId: failingId,
+          workingDirectory: workspace.path,
+        );
+
+        expect(
+          response,
+          isA<ModelEffortsUnavailable>().having(
+            (r) => r.reason,
+            'reason',
+            ModelCatalogUnavailableReason.probeFailed,
+          ),
+        );
+        expect(isProcessAlive(recordedPid()!), isFalse);
+      },
+    );
   }
 
   test('times out with a plain message and kills tree', () async {
@@ -409,14 +477,10 @@ void main() {
       expect(trace.source, ModelCatalogSource.acp);
       expect(
         trace.phasesMs.keys,
-        containsAll(['spawnMs', 'initializeMs', 'sessionNewMs', 'effortMs']),
+        containsAll(['spawnMs', 'initializeMs', 'sessionNewMs']),
       );
-      for (final key in [
-        'spawnMs',
-        'initializeMs',
-        'sessionNewMs',
-        'effortMs',
-      ]) {
+      expect(trace.phasesMs.containsKey('effortMs'), isFalse);
+      for (final key in ['spawnMs', 'initializeMs', 'sessionNewMs']) {
         expect(trace.phasesMs[key], greaterThanOrEqualTo(0));
       }
       expect(isProcessAlive(recordedPid()!), isFalse);

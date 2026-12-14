@@ -10,6 +10,7 @@ import 'package:agentic_hive_frontend/presentation/shell/widgets/chat_notificati
 import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/rail_workspace_selector.dart';
@@ -58,6 +59,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(modelCatalogSyncProvider);
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
     final pendingPausesCount =

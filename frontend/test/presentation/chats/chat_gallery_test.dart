@@ -1146,6 +1146,14 @@ final class _FakeModelCatalogRepo implements ModelCatalogRepository {
       ),
     ),
   );
+
+  @override
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  ) async => Success<ModelEffortsResponse>(
+    ModelEffortsResponse.available(nodeType: nodeType, modelId: modelId),
+  );
 }
 
 final class _FakeAgentRepo implements AgentRepository {
