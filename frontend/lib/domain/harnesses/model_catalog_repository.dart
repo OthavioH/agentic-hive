@@ -9,4 +9,10 @@ abstract interface class ModelCatalogRepository {
     String nodeType, {
     required bool refresh,
   });
+
+  /// Fetches the effort levels for [modelId] on [nodeType].
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  );
 }

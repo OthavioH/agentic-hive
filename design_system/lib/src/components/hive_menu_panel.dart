@@ -490,6 +490,7 @@ class HiveMenuSubmenu<T> extends StatefulWidget {
     this.searchHint,
     this.loading = false,
     this.loadingLabel,
+    this.updatingLabel,
     this.errorText,
     this.onRetry,
     this.retryLabel,
@@ -530,7 +531,12 @@ class HiveMenuSubmenu<T> extends StatefulWidget {
   /// Text shown beside the spinner while [loading] is true.
   final String? loadingLabel;
 
-  /// Error message shown in the submenu instead of options.
+  /// Non-blocking footer label with a spinner shown below options while
+  /// refreshing in the background.
+  final String? updatingLabel;
+
+  /// Error message shown in the submenu instead of options when [options] is
+  /// empty, or below [options] when non-empty.
   final String? errorText;
 
   /// Retry callback shown below [errorText].
@@ -599,8 +605,10 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
 
     final showSearch =
         widget.searchHint != null &&
-        (!widget.loading &&
-            (widget.errorText == null || widget.onFreeText != null));
+        !widget.loading &&
+        (widget.errorText == null ||
+            widget.onFreeText != null ||
+            widget.options.isNotEmpty);
 
     final submenuRows = <Widget>[
       if (showSearch)
@@ -657,48 +665,81 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
             ),
           ),
         )
-      else if (widget.errorText case final error?) ...<Widget>[
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.space2,
-            vertical: spacing.space1,
+      else ...<Widget>[
+        if (widget.options.isNotEmpty || widget.errorText == null) ...<Widget>[
+          for (final option in filtered)
+            HiveMenuItem(
+              label: option.label,
+              icon: option.icon,
+              selected: option.value == widget.selected,
+              onPressed: widget.onSelected == null
+                  ? null
+                  : () => widget.onSelected!(option.value),
+            ),
+          if (filtered.isEmpty && query.isNotEmpty)
+            if (widget.emptyLabel case final empty?)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.space2,
+                  vertical: spacing.space1,
+                ),
+                child: Text(
+                  empty,
+                  style: typography.bodySmall.copyWith(
+                    color: colors.onSurfaceMuted,
+                  ),
+                ),
+              ),
+        ],
+        if (widget.errorText case final error?) ...<Widget>[
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: spacing.space2,
+              vertical: spacing.space1,
+            ),
+            child: Text(
+              error,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
           ),
-          child: Text(
-            error,
-            style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
-          ),
-        ),
-        if (widget.onRetry != null)
-          HiveMenuItem(
-            label: widget.retryLabel ?? '',
-            icon: HiveIcons.refresh,
-            closeOnActivate: false,
-            onPressed: widget.onRetry,
-          ),
-      ] else ...<Widget>[
-        for (final option in filtered)
-          HiveMenuItem(
-            label: option.label,
-            icon: option.icon,
-            selected: option.value == widget.selected,
-            onPressed: widget.onSelected == null
-                ? null
-                : () => widget.onSelected!(option.value),
-          ),
-        if (filtered.isEmpty && query.isNotEmpty)
-          if (widget.emptyLabel case final empty?)
-            Padding(
+          if (widget.onRetry != null)
+            HiveMenuItem(
+              label: widget.retryLabel ?? '',
+              icon: HiveIcons.refresh,
+              closeOnActivate: false,
+              onPressed: widget.onRetry,
+            ),
+        ],
+        if (widget.updatingLabel case final updating?)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: spacing.space2,
                 vertical: spacing.space1,
               ),
-              child: Text(
-                empty,
-                style: typography.bodySmall.copyWith(
-                  color: colors.onSurfaceMuted,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  HiveSpinner(
+                    size: spacing.space2,
+                    color: colors.onSurfaceMuted,
+                  ),
+                  SizedBox(width: spacing.space1),
+                  Flexible(
+                    child: Text(
+                      updating,
+                      style: typography.bodySmall.copyWith(
+                        color: colors.onSurfaceMuted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
       ],
       if (widget.onFreeText != null &&
           widget.freeTextLabel != null &&

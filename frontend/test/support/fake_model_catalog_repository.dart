@@ -11,13 +11,24 @@ final class FakeModelCatalogRepository implements ModelCatalogRepository {
   new({
     Map<String, ModelCatalogResponse>? responses,
     Map<String, Completer<ModelCatalogResponse>>? pendingCompleters,
+    Map<(String, String), ModelEffortsResponse>? effortsResponses,
+    Map<(String, String), Completer<ModelEffortsResponse>>? effortsCompleters,
     this.failure,
+    this.effortsFailure,
   }) : responses = Map<String, ModelCatalogResponse>.of(
          responses ?? defaultResponses(),
        ),
        pendingCompleters = Map<String, Completer<ModelCatalogResponse>>.of(
          pendingCompleters ?? const <String, Completer<ModelCatalogResponse>>{},
-       );
+       ),
+       effortsResponses = Map<(String, String), ModelEffortsResponse>.of(
+         effortsResponses ?? const <(String, String), ModelEffortsResponse>{},
+       ),
+       effortsCompleters =
+           Map<(String, String), Completer<ModelEffortsResponse>>.of(
+             effortsCompleters ??
+                 const <(String, String), Completer<ModelEffortsResponse>>{},
+           );
 
   /// Default fixture map covering Antigravity, Claude Code, and Codex.
   static Map<String, ModelCatalogResponse> defaultResponses() =>
@@ -78,11 +89,25 @@ final class FakeModelCatalogRepository implements ModelCatalogRepository {
   /// Optional per-nodeType completers for testing loading/refreshing states.
   final Map<String, Completer<ModelCatalogResponse>> pendingCompleters;
 
+  /// Per-(nodeType, modelId) effort responses returned when no completer or
+  /// [effortsFailure] intercepts.
+  final Map<(String, String), ModelEffortsResponse> effortsResponses;
+
+  /// Optional per-(nodeType, modelId) completers for testing effort loading.
+  final Map<(String, String), Completer<ModelEffortsResponse>>
+  effortsCompleters;
+
   /// When non-null, every [read] returns this failure.
   Failure? failure;
 
+  /// When non-null, every [readEfforts] returns this failure.
+  Failure? effortsFailure;
+
   /// Recorded `(nodeType, refresh)` invocations in call order.
   final List<(String, bool)> calls = <(String, bool)>[];
+
+  /// Recorded `(nodeType, modelId)` effort invocations in call order.
+  final List<(String, String)> effortsCalls = <(String, String)>[];
 
   @override
   Future<Result<ModelCatalogResponse>> read(
@@ -104,6 +129,32 @@ final class FakeModelCatalogRepository implements ModelCatalogRepository {
           ModelCatalogResponse.unavailable(
             nodeType: nodeType,
             reason: ModelCatalogUnavailableReason.adapterMissing,
+          ),
+    );
+  }
+
+  @override
+  Future<Result<ModelEffortsResponse>> readEfforts(
+    String nodeType,
+    String modelId,
+  ) async {
+    effortsCalls.add((nodeType, modelId));
+    final activeFailure = effortsFailure;
+    if (activeFailure != null) {
+      return FailureResult<ModelEffortsResponse>(activeFailure);
+    }
+    final key = (nodeType, modelId);
+    final completer = effortsCompleters[key];
+    if (completer != null) {
+      final response = await completer.future;
+      return Success<ModelEffortsResponse>(response);
+    }
+    return Success<ModelEffortsResponse>(
+      effortsResponses[key] ??
+          ModelEffortsResponse.unavailable(
+            nodeType: nodeType,
+            modelId: modelId,
+            reason: ModelCatalogUnavailableReason.probeFailed,
           ),
     );
   }
