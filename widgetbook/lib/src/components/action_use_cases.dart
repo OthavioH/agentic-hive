@@ -160,6 +160,57 @@ WidgetbookComponent iconButtonComponent() {
             ),
           ),
         ),
+      for (final state in PreviewState.values)
+        WidgetbookUseCase(
+          name: 'Round accent · Send · ${state.label}',
+          builder: (context) => UseCaseFrame(
+            child: StatesPreview(
+              states: state.states,
+              builder: (controller) => HiveIconButton(
+                icon: HiveIcons.send,
+                semanticLabel: 'Send',
+                variant: HiveButtonVariant.primary,
+                statesController: controller,
+                onPressed: state.isDisabled ? null : _noop,
+              ),
+            ),
+          ),
+        ),
+      WidgetbookUseCase(
+        name: 'Round accent · Sending (loading)',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            loading: true,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Round accent · Stop',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.stop,
+            semanticLabel: 'Stop',
+            variant: HiveButtonVariant.primary,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Round accent · Disabled with reason',
+        builder: (context) => const UseCaseFrame(
+          child: HiveIconButton(
+            icon: HiveIcons.send,
+            semanticLabel: 'Send',
+            variant: HiveButtonVariant.primary,
+            onPressed: null,
+            disabledReason: 'Type a message or attach a file to send.',
+          ),
+        ),
+      ),
       WidgetbookUseCase(
         name: 'Disabled · With reason',
         builder: (context) => const UseCaseFrame(
@@ -545,6 +596,97 @@ WidgetbookComponent railItemComponent() {
                 ),
               ),
             ),
+      WidgetbookUseCase(
+        name: 'Expanded · Long label · Badge 99+',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 4,
+            child: const HiveRailItem(
+              icon: HiveIcons.pauses,
+              label: 'Pauses waiting for a human answer across every workflow',
+              semanticLabel: 'Pauses, 128 pending',
+              badgeCount: 128,
+              expanded: true,
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// `HiveRailCollapsibleSection`: collapsed, expanded, hovered, and focused.
+WidgetbookComponent railCollapsibleSectionComponent() {
+  Widget inRail(
+    BuildContext context, {
+    required bool expanded,
+    Set<WidgetState> states = const <WidgetState>{},
+  }) {
+    return UseCaseFrame(
+      child: SizedBox(
+        height: context.hiveSpacing.space8 * 6,
+        child: HiveSideRail(
+          destinations: railDestinations,
+          selectedIndex: 0,
+          onSelected: (_) {},
+          initiallyExpanded: true,
+          markLabel: 'Agentic Hive',
+          expandLabel: 'Expand navigation',
+          collapseLabel: 'Collapse navigation',
+          collapsibleSection: StatesPreview(
+            states: states,
+            builder: (controller) => HiveRailCollapsibleSection(
+              icon: HiveIcons.chat,
+              label: 'Chats',
+              expanded: expanded,
+              onExpansionChanged: (_) {},
+              statesController: controller,
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  HiveTreeItem(label: 'Refactor side rail', onPressed: _noop),
+                  HiveTreeItem(
+                    label: 'Fix Windows socket',
+                    selected: true,
+                    onPressed: _noop,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  return WidgetbookComponent(
+    name: 'HiveRailCollapsibleSection',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Rail section · Collapsed',
+        builder: (context) => inRail(context, expanded: false),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Expanded',
+        builder: (context) => inRail(context, expanded: true),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Hovered',
+        builder: (context) => inRail(
+          context,
+          expanded: false,
+          states: const <WidgetState>{WidgetState.hovered},
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Rail section · Focused',
+        builder: (context) => inRail(
+          context,
+          expanded: false,
+          states: const <WidgetState>{WidgetState.focused},
+        ),
+      ),
     ],
   );
 }
@@ -557,6 +699,10 @@ const List<HiveRailDestination> railDestinations = <HiveRailDestination>[
   HiveRailDestination(icon: HiveIcons.pauses, label: 'Pauses'),
   HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
   HiveRailDestination(icon: HiveIcons.harnesses, label: 'Harnesses'),
+];
+
+/// Footer destinations pinned below the rail hairline (Settings, index 6).
+const List<HiveRailDestination> railFooterDestinations = <HiveRailDestination>[
   HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
 ];
 
@@ -574,7 +720,30 @@ const List<HiveRailDestination> railDestinationsWithBadge =
       ),
       HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
       HiveRailDestination(icon: HiveIcons.harnesses, label: 'Harnesses'),
-      HiveRailDestination(icon: HiveIcons.settings, label: 'Settings'),
+    ];
+
+/// [railDestinations] with an overlong Harnesses label for truncation checks.
+const List<HiveRailDestination> railDestinationsWithLongLabels =
+    <HiveRailDestination>[
+      HiveRailDestination(icon: HiveIcons.overview, label: 'Overview'),
+      HiveRailDestination(icon: HiveIcons.workflows, label: 'Workflows'),
+      HiveRailDestination(icon: HiveIcons.runs, label: 'Runs'),
+      HiveRailDestination(icon: HiveIcons.pauses, label: 'Pauses'),
+      HiveRailDestination(icon: HiveIcons.agents, label: 'Agents'),
+      HiveRailDestination(
+        icon: HiveIcons.harnesses,
+        label: 'Harnesses and every configured command-line harness',
+      ),
+    ];
+
+/// [railFooterDestinations] with an overlong Settings label for truncation
+/// checks.
+const List<HiveRailDestination> railFooterDestinationsWithLongLabel =
+    <HiveRailDestination>[
+      HiveRailDestination(
+        icon: HiveIcons.settings,
+        label: 'Settings and application preferences',
+      ),
     ];
 
 /// `HiveSideRail`: collapsed, expanded and an interactive shell.
@@ -583,7 +752,11 @@ WidgetbookComponent sideRailComponent() {
     BuildContext context, {
     required bool expanded,
     List<HiveRailDestination> destinations = railDestinations,
+    List<HiveRailDestination> footerDestinations = railFooterDestinations,
+    int selectedIndex = 1,
     HiveRailSection? section,
+    HiveRailWorkspaceSelector? workspaceSelector,
+    Widget? collapsibleSection,
   }) {
     return Padding(
       padding: EdgeInsets.all(context.hiveSpacing.space2),
@@ -591,14 +764,73 @@ WidgetbookComponent sideRailComponent() {
         height: context.hiveSpacing.space8 * 10,
         child: HiveSideRail(
           destinations: destinations,
-          selectedIndex: 1,
+          footerDestinations: footerDestinations,
+          selectedIndex: selectedIndex,
           onSelected: (_) {},
           initiallyExpanded: expanded,
           markLabel: 'Agentic Hive',
           expandLabel: 'Expand navigation',
           collapseLabel: 'Collapse navigation',
+          workspaceSelector: workspaceSelector,
           section: section,
+          collapsibleSection: collapsibleSection,
         ),
+      ),
+    );
+  }
+
+  HiveRailWorkspaceSelector staticWorkspaceSelector({
+    HiveRailSectionController? controller,
+  }) {
+    return HiveRailWorkspaceSelector(
+      selector: const HiveTreeItem(
+        label: 'Global',
+        leading: HiveIcon(HiveIcons.global),
+        onPressed: _noop,
+      ),
+      icon: HiveIcons.global,
+      semanticLabel: 'Global',
+      controller: controller,
+      panel: Builder(
+        builder: (context) {
+          final spacing = context.hiveSpacing;
+          return ListView(
+            padding: EdgeInsets.all(spacing.space1),
+            children: <Widget>[
+              const HiveTreeItem(
+                label: 'Global',
+                leading: HiveIcon(HiveIcons.global),
+                selected: true,
+                onPressed: _noop,
+              ),
+              SizedBox(height: spacing.spaceHalf),
+              const HiveTreeItem(
+                label: 'agentic-hive',
+                leading: HiveIcon(HiveIcons.folder),
+                onPressed: _noop,
+              ),
+              SizedBox(height: spacing.spaceHalf),
+              const HiveTreeItem(
+                label: 'docs-site',
+                leading: HiveIcon(HiveIcons.folder),
+                onPressed: _noop,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget staticChatsSection() {
+    return const HiveCollapsibleSection(
+      title: 'Chats',
+      initiallyExpanded: true,
+      child: Column(
+        children: <Widget>[
+          HiveTreeItem(label: 'Refactor side rail', onPressed: _noop),
+          HiveTreeItem(label: 'Fix golden tests', onPressed: _noop),
+        ],
       ),
     );
   }
@@ -666,24 +898,61 @@ WidgetbookComponent sideRailComponent() {
         ),
       ),
       WidgetbookUseCase(
-        name: 'Collapsed · Pauses badge',
+        name: 'Collapsed · Badges 3 and 99+',
         builder: (context) => Align(
           alignment: Alignment.centerLeft,
           child: rail(
             context,
             expanded: false,
             destinations: railDestinationsWithBadge,
+            section: staticSection(badgeCount: 128),
           ),
         ),
       ),
       WidgetbookUseCase(
-        name: 'Expanded · Pauses badge',
+        name: 'Expanded · Badges 3 and 99+',
         builder: (context) => Align(
           alignment: Alignment.centerLeft,
           child: rail(
             context,
             expanded: true,
             destinations: railDestinationsWithBadge,
+            section: staticSection(badgeCount: 128),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Footer active',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: false,
+            selectedIndex: railDestinations.length,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Expanded · Footer active',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            selectedIndex: railDestinations.length,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Expanded · Long labels',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            destinations: railDestinationsWithLongLabels,
+            footerDestinations: railFooterDestinationsWithLongLabel,
+            section: staticSection(),
           ),
         ),
       ),
@@ -739,8 +1008,80 @@ WidgetbookComponent sideRailComponent() {
         name: 'With section · Interactive',
         builder: (context) => const _RailSectionShowcase(),
       ),
+      WidgetbookUseCase(
+        name: 'Expanded · Workspace selector + Chats section',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: true,
+            workspaceSelector: staticWorkspaceSelector(),
+            collapsibleSection: staticChatsSection(),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Workspace selector',
+        builder: (context) => Align(
+          alignment: Alignment.centerLeft,
+          child: rail(
+            context,
+            expanded: false,
+            workspaceSelector: staticWorkspaceSelector(),
+            collapsibleSection: staticChatsSection(),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Collapsed · Workspace flyout open',
+        builder: (context) => _RailWorkspaceFlyoutShowcase(
+          buildRail: (controller) => Align(
+            alignment: Alignment.centerLeft,
+            child: rail(
+              context,
+              expanded: false,
+              workspaceSelector: staticWorkspaceSelector(
+                controller: controller,
+              ),
+              collapsibleSection: staticChatsSection(),
+            ),
+          ),
+        ),
+      ),
     ],
   );
+}
+
+class _RailWorkspaceFlyoutShowcase extends StatefulWidget {
+  const new({required this.buildRail});
+
+  final Widget Function(HiveRailSectionController controller) buildRail;
+
+  @override
+  State<_RailWorkspaceFlyoutShowcase> createState() =>
+      _RailWorkspaceFlyoutShowcaseState();
+}
+
+class _RailWorkspaceFlyoutShowcaseState
+    extends State<_RailWorkspaceFlyoutShowcase> {
+  final HiveRailSectionController _controller = HiveRailSectionController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.open();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.buildRail(_controller);
 }
 
 class _RailShell extends StatefulWidget {
@@ -861,7 +1202,10 @@ class _RailShellState extends State<_RailShell> {
   @override
   Widget build(BuildContext context) {
     final spacing = context.hiveSpacing;
-    final destination = railDestinations[_selected];
+    final destination = <HiveRailDestination>[
+      ...railDestinations,
+      ...railFooterDestinations,
+    ][_selected];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -869,6 +1213,7 @@ class _RailShellState extends State<_RailShell> {
           padding: EdgeInsets.all(spacing.space2),
           child: HiveSideRail(
             destinations: railDestinations,
+            footerDestinations: railFooterDestinations,
             selectedIndex: _selected,
             onSelected: (i) => setState(() => _selected = i),
             markLabel: 'Agentic Hive',
@@ -937,6 +1282,7 @@ class _RailSectionShowcaseState extends State<_RailSectionShowcase> {
               ),
               HiveRailDestination(icon: HiveIcons.runs, label: 'Runs'),
             ],
+            footerDestinations: railFooterDestinations,
             selectedIndex: _selected,
             onSelected: (i) => setState(() => _selected = i),
             markLabel: 'Agentic Hive',

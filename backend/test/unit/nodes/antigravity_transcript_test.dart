@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
@@ -30,11 +29,10 @@ final class _StubAgentPromptResolver implements AgentPromptResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-AntigravityNode _buildNode() => AntigravityNode(
-  sessionGate: AcpSessionGate(),
-  processLauncher: const _StubProcessLauncher(),
-  resultContract: const _StubResultContract(),
-  agentPromptResolver: const _StubAgentPromptResolver(),
+AntigravityNode _buildNode() => const AntigravityNode(
+  processLauncher: _StubProcessLauncher(),
+  resultContract: _StubResultContract(),
+  agentPromptResolver: _StubAgentPromptResolver(),
 );
 
 List<RunLogEntry> _loadFixture() =>

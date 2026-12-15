@@ -1272,4 +1272,74 @@ void main() {
       expect(maxInFlight, 1);
     },
   );
+
+  test('childWorktrees is accepted and ignored without git', () async {
+    final wf = Workflow(
+      id: 'parent-wf',
+      name: 'Parent Flow',
+      entryNodeId: 'seed',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+      nodes: [
+        fakeNode('seed'),
+        const WorkflowNode(
+          id: 'fan',
+          type: NodeTypeId.fanOut,
+          label: 'Fan',
+          position: WorkflowPosition(x: 200, y: 0),
+          config: {
+            'workflowId': 'child-wf',
+            'itemsNodeId': 'seed',
+            'itemsPath': 'items',
+            'concurrency': 1,
+            'childWorktrees': 'delete',
+          },
+        ),
+      ],
+      edges: [edge('seed', NodeOutput.onSuccess, 'fan')],
+    );
+
+    h.script.on('seed', [
+      (_) async => const Success(
+        NodeOutcome(
+          outputLabel: NodeOutput.onSuccess,
+          data: {
+            'items': ['a', 'b'],
+          },
+        ),
+      ),
+    ]);
+    h.script.on('work', [
+      (_) async =>
+          const Success(NodeOutcome(outputLabel: NodeOutput.onSuccess)),
+      (_) async =>
+          const Success(NodeOutcome(outputLabel: NodeOutput.onSuccess)),
+    ]);
+
+    await h.runs.create(
+      Run(
+        id: 'run-1',
+        workflowId: 'parent-wf',
+        workflowName: 'Parent Flow',
+        workflowDefinition: wf,
+        workspaceRoot: '.',
+        workspaceId: 'ws-1',
+        status: RunStatus.running,
+        startedAt: DateTime.utc(2026),
+      ),
+    );
+    await h.engine.start('run-1');
+    await service.waitForActiveExecutions();
+
+    expect(h.run.status, RunStatus.succeeded, reason: h.run.errorMessage);
+    final children = h.runs.runs.values
+        .where((r) => r.parentRunId == 'run-1')
+        .toList();
+    expect(children, hasLength(2));
+    for (final child in children) {
+      expect(child.removeWorktreeOnFinish, isFalse);
+      expect(child.worktreeTemporary, isFalse);
+      expect(child.worktreeCleanup, WorktreeCleanupState.none);
+    }
+  });
 }

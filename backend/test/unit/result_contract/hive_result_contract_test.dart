@@ -110,6 +110,8 @@ void main() {
         final instructions = contract.instructionsFor(ctx);
         expect(instructions, contains('report_result'));
         expect(instructions, contains('ask_human'));
+        expect(instructions, contains('`questions`'));
+        expect(instructions, contains('Legacy shorthand'));
         expect(instructions, contains('"approved"'));
         expect(instructions, contains('"changesRequested"'));
         expect(
@@ -370,7 +372,7 @@ void main() {
           runId: ctx.runId,
           nodeId: ctx.nodeId,
           attempt: ctx.attempt,
-          question: 'Need input?',
+          questions: const [Question(question: 'Need input?')],
         );
 
         await session.dispose();

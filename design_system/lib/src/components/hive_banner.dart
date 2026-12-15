@@ -66,6 +66,7 @@ class HiveBanner extends StatelessWidget {
     required this.tone,
     required this.title,
     this.density = HiveBannerDensity.regular,
+    this.shrinkWrap = false,
     this.message,
     this.detail,
     this.actions = const <Widget>[],
@@ -83,6 +84,10 @@ class HiveBanner extends StatelessWidget {
 
   /// Spacing and text density.
   final HiveBannerDensity density;
+
+  /// Whether the banner hugs its content width instead of expanding to fill
+  /// available width.
+  final bool shrinkWrap;
 
   /// One-line summary.
   final String title;
@@ -130,10 +135,12 @@ class HiveBanner extends StatelessWidget {
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
           children: <Widget>[
             HiveToneBadge(tone: tone, diameter: badgeDiameter),
             SizedBox(width: spacing.space2),
-            Expanded(
+            Flexible(
+              fit: shrinkWrap ? FlexFit.loose : FlexFit.tight,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -144,8 +151,12 @@ class HiveBanner extends StatelessWidget {
                     ),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
+                      widthFactor: shrinkWrap ? 1 : null,
                       child: Text(
                         title,
+                        textWidthBasis: shrinkWrap
+                            ? TextWidthBasis.longestLine
+                            : TextWidthBasis.parent,
                         style: typography.labelLarge.copyWith(
                           color: colors.onSurface,
                         ),
@@ -155,6 +166,9 @@ class HiveBanner extends StatelessWidget {
                   if (body != null)
                     Text(
                       body,
+                      textWidthBasis: shrinkWrap
+                          ? TextWidthBasis.longestLine
+                          : TextWidthBasis.parent,
                       style: density
                           .messageStyle(typography)
                           .copyWith(color: colors.onSurfaceMuted),

@@ -361,6 +361,8 @@ void main() {
         RunEventType.snapshotRestored: 'snapshot.restored',
         RunEventType.snapshotWarning: 'snapshot.warning',
         RunEventType.warning: 'run.warning',
+        RunEventType.worktreeRemoved: 'worktree.removed',
+        RunEventType.worktreeRemovalSkipped: 'worktree.removal_skipped',
       };
 
       expect(expected.length, RunEventType.values.length);
@@ -585,6 +587,76 @@ void main() {
       expect(request.target, isNull);
       expect(request.toJson().containsKey('target'), isFalse);
     });
+
+    test('StartRunRequest round-trips removeWorktreeOnFinish', () {
+      for (final value in <bool?>[true, false, null]) {
+        final dto = StartRunRequest(
+          workflowId: 'wf',
+          workspaceId: 'ws',
+          removeWorktreeOnFinish: value,
+        );
+        final json = dto.toJson();
+        expect(StartRunRequest.fromJson(json).removeWorktreeOnFinish, value);
+        if (value == null) {
+          expect(json.containsKey('removeWorktreeOnFinish'), isFalse);
+        }
+      }
+    });
+
+    test(
+      'Run round-trips worktree cleanup fields and defaults legacy JSON',
+      () {
+        final run = Run(
+          id: 'run-wc',
+          workflowName: 'Flow',
+          workflowDefinition: sampleWorkflow,
+          workspaceRoot: '/tmp/ws',
+          status: RunStatus.succeeded,
+          startedAt: DateTime.utc(2026, 11, 20, 12),
+          removeWorktreeOnFinish: true,
+          worktreeTemporary: true,
+          worktreeCleanup: WorktreeCleanupState.removed,
+        );
+        final json = run.toJson();
+        expect(json['removeWorktreeOnFinish'], isTrue);
+        expect(json['worktreeTemporary'], isTrue);
+        expect(json['worktreeCleanup'], 'removed');
+        expect(Run.fromJson(json), run);
+
+        json
+          ..remove('removeWorktreeOnFinish')
+          ..remove('worktreeTemporary')
+          ..remove('worktreeCleanup');
+        final legacy = Run.fromJson(json);
+        expect(legacy.removeWorktreeOnFinish, isFalse);
+        expect(legacy.worktreeTemporary, isFalse);
+        expect(legacy.worktreeCleanup, WorktreeCleanupState.none);
+      },
+    );
+
+    test(
+      'WorktreeCleanupState and WorktreeRemovalSkipReason names round-trip',
+      () {
+        for (final state in WorktreeCleanupState.values) {
+          expect(WorktreeCleanupState.values.byName(state.name), state);
+        }
+        for (final reason in WorktreeRemovalSkipReason.values) {
+          expect(WorktreeRemovalSkipReason.values.byName(reason.name), reason);
+        }
+        expect(
+          RunEventType.fromWireName('worktree.removed'),
+          RunEventType.worktreeRemoved,
+        );
+        expect(
+          RunEventType.fromWireName('worktree.removal_skipped'),
+          RunEventType.worktreeRemovalSkipped,
+        );
+        expect(
+          () => RunEventType.fromWireName('worktree.unknown'),
+          throwsFormatException,
+        );
+      },
+    );
 
     test('RunNodeLogsResponse round-trips through JSON', () {
       final dto = RunNodeLogsResponse(

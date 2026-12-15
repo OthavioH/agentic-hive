@@ -1206,7 +1206,9 @@ class RunDetailController extends _$RunDetailController {
       RunEventType.snapshotCaptured ||
       RunEventType.snapshotRestored ||
       RunEventType.snapshotWarning ||
-      RunEventType.warning => fallback,
+      RunEventType.warning ||
+      RunEventType.worktreeRemoved ||
+      RunEventType.worktreeRemovalSkipped => fallback,
     };
   }
 
@@ -1337,6 +1339,8 @@ class RunDetailController extends _$RunDetailController {
       case RunEventType.snapshotRestored:
       case RunEventType.snapshotWarning:
       case RunEventType.warning:
+      case RunEventType.worktreeRemoved:
+      case RunEventType.worktreeRemovalSkipped:
         break;
     }
 

@@ -564,4 +564,51 @@ void main() {
 
     expect(find.text('Scaled message', findRichText: true), findsOneWidget);
   });
+
+  testWidgets(
+    'Run Detail transcript keeps framed view without Chat author or copy rows',
+    (tester) async {
+      final repo = _RichTranscriptRunRepository(
+        transcript: const <TranscriptEntry>[
+          TranscriptEntry.agentMessage(
+            id: 'a1',
+            firstOffset: 1,
+            lastOffset: 1,
+            text: 'Checked `main.dart`',
+          ),
+          TranscriptEntry.toolCall(
+            id: 't1',
+            firstOffset: 2,
+            lastOffset: 2,
+            name: 'read_file',
+            input: <String, Object?>{'path': 'lib/main.dart'},
+          ),
+        ],
+      );
+
+      await _pumpPage(tester, runs: repo, size: const Size(1440, 900));
+
+      final transcriptFinder = find.byType(HiveTranscriptView);
+      expect(transcriptFinder, findsOneWidget);
+      expect(
+        tester.widget<HiveTranscriptView>(transcriptFinder).framed,
+        isTrue,
+      );
+      expect(
+        find.descendant(
+          of: transcriptFinder,
+          matching: find.byType(HiveMarkdownView),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: transcriptFinder,
+          matching: find.byType(HiveAgentAvatar),
+        ),
+        findsNothing,
+      );
+      expect(find.byTooltip('Copy message'), findsNothing);
+    },
+  );
 }

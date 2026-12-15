@@ -109,132 +109,116 @@ class RunsPage extends ConsumerWidget {
     final colors = context.hiveColors;
     final stateAsync = ref.watch(runsListControllerProvider);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface1,
-        borderRadius: context.hiveRadii.panel,
-        border: Border.all(
-          color: colors.borderSubtle,
-          width: context.hiveElevation.hairline,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(spacing.space4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            HivePageHeader(
-              title: l10n.navRuns,
-              subtitle: l10n.runsPageSubtitle,
-              actions: <Widget>[
-                HiveButton(
-                  key: const Key('runs_refresh_button'),
-                  label: l10n.runsRefreshAction,
+    return HivePage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          HivePageHeader(
+            title: l10n.navRuns,
+            subtitle: l10n.runsPageSubtitle,
+            actions: <Widget>[
+              HiveButton(
+                key: const Key('runs_refresh_button'),
+                label: l10n.runsRefreshAction,
+                icon: HiveIcons.refresh,
+                variant: HiveButtonVariant.secondary,
+                loading: stateAsync.asData?.value.isRefreshing ?? false,
+                onPressed: () => unawaited(
+                  ref.read(runsListControllerProvider.notifier).refresh(),
+                ),
+              ),
+              HiveButton(
+                key: const Key('runs_new_button'),
+                label: l10n.runsNewAction,
+                icon: HiveIcons.play,
+                onPressed: () => unawaited(_startNewRun(context)),
+              ),
+            ],
+          ),
+          Expanded(
+            child: stateAsync.when(
+              loading: () => Center(
+                child: HiveSpinner(size: spacing.space4, color: colors.accent),
+              ),
+              error: (error, _) => HiveEmptyState(
+                icon: HiveIcons.alert,
+                title: l10n.runsLoadErrorTitle,
+                message: RunL10n.localizeError(l10n, error),
+                action: HiveButton(
+                  label: l10n.runsRetryAction,
                   icon: HiveIcons.refresh,
-                  variant: HiveButtonVariant.secondary,
-                  loading: stateAsync.asData?.value.isRefreshing ?? false,
                   onPressed: () => unawaited(
                     ref.read(runsListControllerProvider.notifier).refresh(),
                   ),
                 ),
-                HiveButton(
-                  key: const Key('runs_new_button'),
-                  label: l10n.runsNewAction,
-                  icon: HiveIcons.play,
-                  onPressed: () => unawaited(_startNewRun(context)),
-                ),
-              ],
-            ),
-            Expanded(
-              child: stateAsync.when(
-                loading: () => Center(
-                  child: HiveSpinner(
-                    size: spacing.space4,
-                    color: colors.accent,
-                  ),
-                ),
-                error: (error, _) => HiveEmptyState(
-                  icon: HiveIcons.alert,
-                  title: l10n.runsLoadErrorTitle,
-                  message: RunL10n.localizeError(l10n, error),
-                  action: HiveButton(
-                    label: l10n.runsRetryAction,
-                    icon: HiveIcons.refresh,
-                    onPressed: () => unawaited(
-                      ref.read(runsListControllerProvider.notifier).refresh(),
+              ),
+              data: (listState) {
+                if (listState.isGlobalSelected) {
+                  return HiveFadeIn(
+                    child: HiveEmptyState(
+                      icon: HiveIcons.runs,
+                      title: l10n.runsGlobalEmptyTitle,
+                      message: l10n.runsGlobalEmptyDescription,
                     ),
-                  ),
-                ),
-                data: (listState) {
-                  if (listState.isGlobalSelected) {
-                    return HiveFadeIn(
-                      child: HiveEmptyState(
-                        icon: HiveIcons.runs,
-                        title: l10n.runsGlobalEmptyTitle,
-                        message: l10n.runsGlobalEmptyDescription,
-                      ),
-                    );
-                  }
-                  if (listState.runs.isEmpty && !listState.hasActiveFilters) {
-                    return HiveFadeIn(
-                      child: HiveEmptyState(
-                        icon: HiveIcons.runs,
-                        title: l10n.runsEmptyTitle,
-                        message: l10n.runsEmptyDescription,
-                      ),
-                    );
-                  }
+                  );
+                }
+                if (listState.runs.isEmpty && !listState.hasActiveFilters) {
+                  return HiveFadeIn(
+                    child: HiveEmptyState(
+                      icon: HiveIcons.runs,
+                      title: l10n.runsEmptyTitle,
+                      message: l10n.runsEmptyDescription,
+                    ),
+                  );
+                }
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _RunsFilterBar(state: listState),
-                      if (listState.actionFailure != null) ...<Widget>[
-                        SizedBox(height: spacing.space2),
-                        HiveBadge(
-                          label: RunL10n.localizeFailure(
-                            l10n,
-                            listState.actionFailure!,
-                          ),
-                          tone: HiveBadgeTone.danger,
-                          icon: HiveIcons.alert,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _RunsFilterBar(state: listState),
+                    if (listState.actionFailure != null) ...<Widget>[
+                      SizedBox(height: spacing.space2),
+                      HiveBadge(
+                        label: RunL10n.localizeFailure(
+                          l10n,
+                          listState.actionFailure!,
                         ),
-                      ],
-                      SizedBox(height: spacing.space3),
-                      Expanded(
-                        child: listState.runs.isEmpty
-                            ? HiveEmptyState(
-                                icon: HiveIcons.search,
-                                title: l10n.runsFilterEmptyTitle,
-                                message: l10n.runsFilterEmptyDescription,
-                                action: HiveButton(
-                                  key: const Key('runs_clear_filters_button'),
-                                  label: l10n.runsClearFiltersAction,
-                                  variant: HiveButtonVariant.secondary,
-                                  onPressed: () => unawaited(
-                                    ref
-                                        .read(
-                                          runsListControllerProvider.notifier,
-                                        )
-                                        .clearFilters(),
-                                  ),
-                                ),
-                              )
-                            : _buildRunsList(
-                                context,
-                                ref,
-                                l10n,
-                                spacing,
-                                listState,
-                              ),
+                        tone: HiveBadgeTone.danger,
+                        icon: HiveIcons.alert,
                       ),
                     ],
-                  );
-                },
-              ),
+                    SizedBox(height: spacing.space3),
+                    Expanded(
+                      child: listState.runs.isEmpty
+                          ? HiveEmptyState(
+                              icon: HiveIcons.search,
+                              title: l10n.runsFilterEmptyTitle,
+                              message: l10n.runsFilterEmptyDescription,
+                              action: HiveButton(
+                                key: const Key('runs_clear_filters_button'),
+                                label: l10n.runsClearFiltersAction,
+                                variant: HiveButtonVariant.secondary,
+                                onPressed: () => unawaited(
+                                  ref
+                                      .read(runsListControllerProvider.notifier)
+                                      .clearFilters(),
+                                ),
+                              ),
+                            )
+                          : _buildRunsList(
+                              context,
+                              ref,
+                              l10n,
+                              spacing,
+                              listState,
+                            ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

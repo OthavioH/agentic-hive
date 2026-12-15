@@ -395,7 +395,7 @@ void main() {
                 runId: context.runId,
                 nodeId: context.nodeId,
                 attempt: context.attempt,
-                question: 'Which option?',
+                questions: const [Question(question: 'Which option?')],
               ),
             );
             await Future<void>.delayed(Duration.zero);

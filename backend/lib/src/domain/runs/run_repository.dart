@@ -117,4 +117,18 @@ abstract interface class RunRepository {
     String? workspaceId,
     Set<String> orphanIds = const {},
   });
+
+  /// Updates the [WorktreeCleanupState] of run [runId] (ADR 0037).
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  );
+
+  /// Clears `worktreeTemporary` on every other run of [workspaceId] whose
+  /// worktree folder matches [worktreePath] (ADR 0037).
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  });
 }

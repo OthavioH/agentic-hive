@@ -1,3 +1,6 @@
+/// Persisted value meaning the Global entry is selected.
+const String globalWorkspaceSelection = '__global__';
+
 /// Persistence abstraction for the last open workspace identifier.
 abstract interface class WorkspaceSelectionStore {
   /// Loads the persisted workspace ID, or null when unset or unreadable.

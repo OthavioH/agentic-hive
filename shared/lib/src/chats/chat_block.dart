@@ -1,0 +1,137 @@
+import 'package:agentic_hive_shared/src/json_fields.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'chat_block.freezed.dart';
+part 'chat_block.g.dart';
+
+/// Status of an item in a chat plan block.
+enum ChatPlanItemStatus {
+  /// Not started yet.
+  @JsonValue('pending')
+  pending,
+
+  /// Currently being worked on.
+  @JsonValue('in_progress')
+  inProgress,
+
+  /// Finished.
+  @JsonValue('completed')
+  completed,
+}
+
+/// Reason a divider block was inserted into a chat timeline.
+enum ChatDividerKind {
+  /// The chat's harness was changed.
+  @JsonValue('harness_changed')
+  harnessChanged,
+
+  /// The chat's agent was changed.
+  @JsonValue('agent_changed')
+  agentChanged,
+
+  /// The session was restored after a restart or switch.
+  @JsonValue('session_restored')
+  sessionRestored,
+}
+
+/// A file diff shown inside a tool call block.
+@freezed
+sealed class ChatFileDiff with _$ChatFileDiff {
+  /// Creates a chat file diff.
+  const factory({
+    required String path,
+    required String newText,
+    String? oldText,
+  }) = _ChatFileDiff;
+
+  /// Decodes a chat file diff; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatFileDiffFromJson);
+}
+
+/// One step inside a [ChatBlockPlan].
+@freezed
+sealed class ChatPlanItem with _$ChatPlanItem {
+  /// Creates a chat plan item.
+  const factory({required String content, required ChatPlanItemStatus status}) =
+      _ChatPlanItem;
+
+  /// Decodes a chat plan item; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatPlanItemFromJson);
+}
+
+/// One entry in a chat's timeline.
+@Freezed(unionKey: 'type')
+sealed class ChatBlock with _$ChatBlock {
+  /// A message sent by the user.
+  const factory userMessage({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String text,
+    String? turnId,
+    @Default(<String>[]) List<String> attachmentIds,
+  }) = ChatBlockUserMessage;
+
+  /// A markdown reply from the harness.
+  const factory agentMessage({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String markdown,
+    String? turnId,
+  }) = ChatBlockAgentMessage;
+
+  /// Reasoning/thinking text emitted by the harness.
+  const factory thought({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String text,
+    String? turnId,
+  }) = ChatBlockThought;
+
+  /// A tool invocation emitted by the harness.
+  const factory toolCall({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String toolCallId,
+    required String title,
+    String? turnId,
+    String? kind,
+    String? status,
+    @Default(<String>[]) List<String> paths,
+    @Default(<ChatFileDiff>[]) List<ChatFileDiff> diffs,
+  }) = ChatBlockToolCall;
+
+  /// A plan emitted by the harness.
+  const factory plan({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required List<ChatPlanItem> items,
+    String? turnId,
+  }) = ChatBlockPlan;
+
+  /// A summary of files edited during a turn.
+  const factory editedFiles({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required List<String> paths,
+    String? turnId,
+  }) = ChatBlockEditedFiles;
+
+  /// A visual divider marking a settings or session change.
+  const factory divider({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required ChatDividerKind kind,
+    String? turnId,
+    String? label,
+  }) = ChatBlockDivider;
+
+  /// Decodes a chat block; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatBlockFromJson);
+}

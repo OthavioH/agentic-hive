@@ -13,6 +13,11 @@ sealed class UpdateSettingsRequest with _$UpdateSettingsRequest {
     String? agentsDir,
     @Default(<HarnessId, String>{}) Map<HarnessId, String> harnessOverrides,
     bool? autoInstallSkills,
+    bool? usageNotifications,
+    bool? runSucceededNotifications,
+    bool? runFailedNotifications,
+    bool? humanAskedNotifications,
+    bool? permissionRequestedNotifications,
   }) = _UpdateSettingsRequest;
 
   /// Decodes an [UpdateSettingsRequest]; throws a [FormatException] on a bad

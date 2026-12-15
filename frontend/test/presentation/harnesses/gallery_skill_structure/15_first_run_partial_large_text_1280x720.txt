@@ -18,6 +18,18 @@ SemanticsNode#
        │   │   label: "Agentic Hive"
        │   │
        │   ├─SemanticsNode#
+       │   │   actions: tap
+       │   │   flags: isButton, hasEnabledState, isEnabled
+       │   │   label: "Collapse navigation rail"
+       │   │
+       │   ├─SemanticsNode#
+       │   │ │ traversalParentIdentifier: _OverlayPortalState#
+       │   │ │
+       │   │ └─SemanticsNode#
+       │   │     label: "Workspace"
+       │   │     value: "Global"
+       │   │
+       │   ├─SemanticsNode#
        │   │ │ flags: hasImplicitScrolling
        │   │ │ scrollExtentMin: 0.0
        │   │ │ scrollPosition: 0.0
@@ -27,6 +39,11 @@ SemanticsNode#
        │   │ │   flags: isSelected, isButton, hasEnabledState, isEnabled,
        │   │ │     hasSelectedState
        │   │ │   label: "Overview"
+       │   │ │
+       │   │ ├─SemanticsNode#
+       │   │ │   actions: tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │   │ │   label: "New Chat"
        │   │ │
        │   │ ├─SemanticsNode#
        │   │ │   actions: tap
@@ -54,51 +71,57 @@ SemanticsNode#
        │   │ │   label: "Harnesses"
        │   │ │
        │   │ ├─SemanticsNode#
+       │   │ │   actions: focus, tap
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, isFocusable,
+       │   │ │     hasSelectedState
+       │   │ │   label: "Workspaces"
+       │   │ │
+       │   │ ├─SemanticsNode#
        │   │ │   actions: tap
-       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasSelectedState
-       │   │ │   label: "Settings"
+       │   │ │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState,
+       │   │ │     isExpanded
+       │   │ │   label: "Chats"
        │   │ │
        │   │ └─SemanticsNode#
-       │   │     actions: focus, tap
-       │   │     flags: isButton, hasEnabledState, isEnabled, isFocusable,
-       │   │       hasSelectedState
-       │   │     label: "Workspaces"
+       │   │     label: "No chats yet"
        │   │
        │   └─SemanticsNode#
        │       actions: tap
-       │       flags: isButton, hasEnabledState, isEnabled
-       │       label: "Expand navigation rail"
-       │
-       ├─SemanticsNode#
-       │   label: "No workspace registered"
-       │
-       ├─SemanticsNode#
-       │ │ flags: isLiveRegion
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Some installs did not finish"
-       │ │
-       │ ├─SemanticsNode#
-       │ │   actions: tap
-       │ │   flags: isButton, hasEnabledState, isEnabled
-       │ │   label: "Dismiss notice"
-       │ │
-       │ ├─SemanticsNode#
-       │ │   label: "Codex MCP: codex mcp add exited with code 1"
-       │ │
-       │ └─SemanticsNode#
-       │     actions: tap
-       │     flags: isButton, hasEnabledState, isEnabled
-       │     label: "Retry"
+       │       flags: isButton, hasEnabledState, isEnabled, hasSelectedState
+       │       label: "Settings"
        │
        └─SemanticsNode#
-           actions: tap
-           flags: isButton, hasEnabledState, isEnabled
-           label: "Workspaces"
+         │ flags: isLiveRegion
+         │
+         ├─SemanticsNode#
+         │   label: "Some installs did not finish"
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled
+         │   label: "Dismiss notice"
+         │
+         ├─SemanticsNode#
+         │   label: "Codex MCP: codex mcp add exited with code 1"
+         │
+         └─SemanticsNode#
+             actions: tap
+             flags: isButton, hasEnabledState, isEnabled
+             label: "Retry"
 
 --- texts ---
-No workspace registered
+Global
+Overview
+New Chat
+Workflows
+Runs
+Pauses
+Agents
+Harnesses
 Workspaces
+Chats
+No chats yet
+Settings
 Some installs did not finish
 Codex MCP: codex mcp add exited with code 1
 Retry

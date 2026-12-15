@@ -33,8 +33,12 @@ The AI model a harness node asks its harness to use, named in that harness's own
 _Avoid_: harness, provider, LLM (when naming the setting)
 
 **Effort**:
-How hard a harness node asks its harness to reason, on one scale shared by all harnesses: `low`, `medium`, `high` or `max`.
+How hard a harness node asks its harness to reason, named in that harness's own terms (e.g. `low`, `xhigh`, `ultra`). Without one, the harness uses its own default.
 _Avoid_: reasoning, thinking budget, reasoning level
+
+**Model catalog**:
+The Models a harness offers the signed-in user, each with the Effort levels it supports, as the hive last read them.
+_Avoid_: model list, model registry
 
 **Workflow**:
 A graph of nodes and edges saved by the user. It is the recipe, not the execution.
@@ -129,8 +133,12 @@ The isolated git repository kept outside the user's workspace where snapshots fo
 _Avoid_: shadow git, hidden repo, backup repo
 
 **Worktree**:
-A named, persistent working copy of a git workspace on its own branch. Runs can use it one at a time, and it is removed only when the user asks.
+A named, persistent working copy of a git workspace on its own branch. Runs can use it one at a time. It is removed when the user asks or, if it is a temporary worktree, when the run that created it finishes.
 _Avoid_: clone, sandbox, temp copy
+
+**Temporary worktree**:
+A worktree a run created for itself, which that run asked to have removed when it finishes. It stops being temporary as soon as another run targets it.
+_Avoid_: run-owned worktree, throwaway worktree, temp copy
 
 **Checkpoint**:
 The saved state of the graph (position, attempts, node outputs) at the end of each node.
@@ -175,6 +183,32 @@ _Avoid_: current step, live node
 **Active agent**:
 An agent that an active node is executing right now. An agent is never active on its own: it is only active through a node of a run.
 _Avoid_: online agent, running agent (an agent is a file, not a service)
+
+**Desktop notification**:
+An operating system notification the app shows while it is running, for a usage limit or for one of four kinds of run activity: run succeeded, run failed, human asked or permission requested.
+_Avoid_: toast, alert, popup
+
+**Human asked**:
+The desktop notification kind for a pause that waits for a human answer through `ask_human` or an approval node.
+_Avoid_: question notification, approval notification
+
+**Notification sound**:
+The sound the app itself plays alongside a desktop notification. Only run succeeded, run failed and `ask_human` pauses have one.
+_Avoid_: alert sound, ping, toast sound
+
+**Chat**:
+A direct conversation with a harness outside runs.
+_Avoid_: conversation, thread, session (in user-facing copy)
+
+**Turn**:
+One user message and the agent's reply within a chat.
+
+**Chat attachment**:
+A file attached to a chat message.
+_Avoid_: run attachment (when referring to chats)
+
+**Scratch folder**:
+A no-workspace chat's private folder under app data.
 
 ## Distribution
 

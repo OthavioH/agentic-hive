@@ -76,11 +76,40 @@ void main() {
       });
     }
 
-    testWidgets('keeps the collapsed item a 48 px circle', (tester) async {
+    testWidgets('keeps the collapsed item a 40 px circle', (tester) async {
       await tester.pumpWidget(buildItem(badgeCount: 1000));
 
-      expect(tester.getSize(find.byType(HiveRailItem)), const Size(48, 48));
+      expect(tester.getSize(find.byType(HiveRailItem)), const Size(40, 40));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(buildItem(badgeCount: 99));
+      final itemRect = tester.getRect(find.byType(HiveRailItem));
+      final badgeRect = tester.getRect(
+        find
+            .ancestor(of: find.text('99'), matching: find.byType(Container))
+            .first,
+      );
+      expect(badgeRect.left, greaterThanOrEqualTo(itemRect.left));
+      expect(badgeRect.top, greaterThanOrEqualTo(itemRect.top));
+      expect(badgeRect.right, lessThanOrEqualTo(itemRect.right));
+      expect(badgeRect.bottom, lessThanOrEqualTo(itemRect.bottom));
     });
+
+    for (final expanded in <bool>[false, true]) {
+      final mode = expanded ? 'expanded' : 'collapsed';
+
+      testWidgets('uses 24 px HiveIcon and 40 px height while $mode', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          buildItem(badgeCount: 1000, expanded: expanded),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.byType(HiveRailItem)).height, 40);
+        expect(tester.widget<HiveIcon>(find.byType(HiveIcon)).size, 24);
+      });
+    }
 
     testWidgets('paints onWarning text on a warning pill', (tester) async {
       final theme = HiveTheme.light();

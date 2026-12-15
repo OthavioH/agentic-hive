@@ -4,6 +4,7 @@ import 'package:design_system/src/components/hive_hex_mark.dart';
 import 'package:design_system/src/components/hive_icon_button.dart';
 import 'package:design_system/src/components/hive_rail_item.dart';
 import 'package:design_system/src/foundation/hive_interaction.dart';
+import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:flutter/services.dart';
@@ -124,12 +125,42 @@ class HiveRailSection {
   final HiveRailSectionController? controller;
 }
 
+/// Workspace selector hosted directly under the header of a [HiveSideRail].
+@immutable
+class HiveRailWorkspaceSelector {
+  /// Creates a workspace selector.
+  const new({
+    required this.selector,
+    required this.icon,
+    required this.semanticLabel,
+    required this.panel,
+    this.controller,
+  });
+
+  /// Widget shown in the expanded rail.
+  final Widget selector;
+
+  /// Icon for the collapsed trigger.
+  final HiveIconData icon;
+
+  /// Accessibility label and tooltip for the collapsed trigger.
+  final String semanticLabel;
+
+  /// Flyout body shown in the collapsed rail; fills the flyout height.
+  final Widget panel;
+
+  /// Optional controller to open or close the flyout programmatically.
+  final HiveRailSectionController? controller;
+}
+
 /// The app's floating pill-shaped navigation rail.
 ///
-/// Collapsed by default (icons only) and expandable to show labels. The Hive
-/// hexagon mark sits on top, the active destination is a filled `accent`
-/// circle, and the background is the app's only gradient: a subtle green to
-/// black vertical fade.
+/// Collapsed by default (icons only) and expandable to show labels. The top
+/// header holds the Hive hexagon mark and the expand/collapse toggle; the
+/// active destination is a filled `accent` circle, and the background is the
+/// app's only gradient: a subtle green to black vertical fade. Optional
+/// [footerDestinations] are pinned at the bottom below a `borderSubtle`
+/// hairline outside the scroll view.
 ///
 /// The expanded state is internal unless [expanded] is given; then the
 /// parent owns it and listens through [onExpandedChanged].
@@ -145,7 +176,10 @@ class HiveSideRail extends StatefulWidget {
     this.expanded,
     this.initiallyExpanded = false,
     this.onExpandedChanged,
+    this.workspaceSelector,
     this.section,
+    this.collapsibleSection,
+    this.footerDestinations = const <HiveRailDestination>[],
     super.key,
   });
 
@@ -176,8 +210,19 @@ class HiveSideRail extends StatefulWidget {
   /// Called when the toggle asks to expand or collapse.
   final ValueChanged<bool>? onExpandedChanged;
 
+  /// Optional workspace selector hosted directly under the header.
+  final HiveRailWorkspaceSelector? workspaceSelector;
+
   /// Optional section hosted below the destinations.
   final HiveRailSection? section;
+
+  /// Optional collapsible section rendered below destinations and hidden when
+  /// the rail is collapsed.
+  final Widget? collapsibleSection;
+
+  /// Destinations pinned below a `borderSubtle` hairline outside the scroll
+  /// view; indices continue after [destinations].
+  final List<HiveRailDestination> footerDestinations;
 
   @override
   State<HiveSideRail> createState() => _HiveSideRailState();
@@ -186,16 +231,23 @@ class HiveSideRail extends StatefulWidget {
 class _HiveSideRailState extends State<HiveSideRail> {
   late bool _expanded = widget.initiallyExpanded;
   final OverlayPortalController _overlayController = OverlayPortalController();
+  final OverlayPortalController _workspaceFlyoutController =
+      OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
   final Object _tapRegionGroupId = Object();
+  final Object _workspaceTapRegionGroupId = Object();
+  final FocusNode _toggleFocusNode = FocusNode();
+  final FocusNode _workspaceTriggerFocusNode = FocusNode();
   final FocusNode _sectionEntryFocusNode = FocusNode();
   final FocusScopeNode _panelFocusScopeNode = FocusScopeNode();
+  final FocusScopeNode _workspaceFlyoutScopeNode = FocusScopeNode();
 
   Timer? _hoverOpenTimer;
   Timer? _hoverCloseTimer;
   bool _pointerInEntry = false;
   bool _pointerInPanel = false;
   bool _isPanelOpen = false;
+  bool _isWorkspaceFlyoutOpen = false;
   double? _railHeight;
 
   bool get _isExpanded => widget.expanded ?? _expanded;
@@ -205,6 +257,9 @@ class _HiveSideRailState extends State<HiveSideRail> {
   void initState() {
     super.initState();
     widget.section?.controller?.addListener(_onSectionControllerChanged);
+    widget.workspaceSelector?.controller?.addListener(
+      _onWorkspaceControllerChanged,
+    );
   }
 
   @override
@@ -215,6 +270,15 @@ class _HiveSideRailState extends State<HiveSideRail> {
         _onSectionControllerChanged,
       );
       widget.section?.controller?.addListener(_onSectionControllerChanged);
+    }
+    if (oldWidget.workspaceSelector?.controller !=
+        widget.workspaceSelector?.controller) {
+      oldWidget.workspaceSelector?.controller?.removeListener(
+        _onWorkspaceControllerChanged,
+      );
+      widget.workspaceSelector?.controller?.addListener(
+        _onWorkspaceControllerChanged,
+      );
     }
     final section = widget.section;
     if (section == null || section.pinned) {
@@ -230,14 +294,31 @@ class _HiveSideRailState extends State<HiveSideRail> {
         });
       }
     }
+    if (widget.workspaceSelector == null || _isExpanded) {
+      _isWorkspaceFlyoutOpen = false;
+      if (_workspaceFlyoutController.isShowing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_workspaceFlyoutController.isShowing) return;
+          if (widget.workspaceSelector == null || _isExpanded) {
+            _workspaceFlyoutController.hide();
+          }
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     widget.section?.controller?.removeListener(_onSectionControllerChanged);
+    widget.workspaceSelector?.controller?.removeListener(
+      _onWorkspaceControllerChanged,
+    );
     _cancelTimers();
+    _toggleFocusNode.dispose();
+    _workspaceTriggerFocusNode.dispose();
     _sectionEntryFocusNode.dispose();
     _panelFocusScopeNode.dispose();
+    _workspaceFlyoutScopeNode.dispose();
     super.dispose();
   }
 
@@ -255,6 +336,20 @@ class _HiveSideRailState extends State<HiveSideRail> {
     }
   }
 
+  void _onWorkspaceControllerChanged() {
+    final selector = widget.workspaceSelector;
+    final controller = selector?.controller;
+    if (selector == null || controller == null) return;
+    final pending = controller._consumePending();
+    if (pending == null) {
+      _toggleWorkspaceFlyout();
+    } else if (pending) {
+      _openWorkspaceFlyout();
+    } else {
+      _closeWorkspaceFlyout();
+    }
+  }
+
   void _cancelTimers() {
     _hoverOpenTimer?.cancel();
     _hoverOpenTimer = null;
@@ -264,13 +359,57 @@ class _HiveSideRailState extends State<HiveSideRail> {
 
   void _toggle() {
     final next = !_isExpanded;
+    if (next) _closeWorkspaceFlyout();
     if (widget.expanded == null) setState(() => _expanded = next);
     widget.onExpandedChanged?.call(next);
+  }
+
+  void _openWorkspaceFlyout({bool focusPanel = false}) {
+    if (widget.workspaceSelector == null || _isExpanded) return;
+    _closePanel();
+    if (!_isWorkspaceFlyoutOpen) {
+      setState(() => _isWorkspaceFlyoutOpen = true);
+      if (!_workspaceFlyoutController.isShowing) {
+        _workspaceFlyoutController.show();
+      }
+    }
+    if (focusPanel) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _workspaceFlyoutScopeNode
+          ..requestFocus()
+          ..nextFocus();
+      });
+    }
+  }
+
+  void _closeWorkspaceFlyout({bool returnFocus = false}) {
+    if (_isWorkspaceFlyoutOpen || _workspaceFlyoutController.isShowing) {
+      setState(() => _isWorkspaceFlyoutOpen = false);
+      if (_workspaceFlyoutController.isShowing) {
+        _workspaceFlyoutController.hide();
+      }
+    }
+    if (returnFocus) {
+      _workspaceTriggerFocusNode.requestFocus();
+    }
+  }
+
+  void _toggleWorkspaceFlyout() {
+    if (widget.workspaceSelector == null || _isExpanded) return;
+    if (_isWorkspaceFlyoutOpen) {
+      _closeWorkspaceFlyout();
+    } else {
+      _openWorkspaceFlyout(
+        focusPanel: _workspaceTriggerFocusNode.hasPrimaryFocus,
+      );
+    }
   }
 
   void _openPanel({bool focusPanel = false}) {
     final section = widget.section;
     if (section == null || section.pinned) return;
+    _closeWorkspaceFlyout();
     _cancelTimers();
     if (!_isPanelOpen) {
       setState(() => _isPanelOpen = true);
@@ -398,11 +537,82 @@ class _HiveSideRailState extends State<HiveSideRail> {
     return KeyEventResult.ignored;
   }
 
+  KeyEventResult _handleWorkspaceTriggerKeyEvent(
+    FocusNode node,
+    KeyEvent event,
+  ) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.arrowRight) {
+      _openWorkspaceFlyout(focusPanel: true);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape && _isWorkspaceFlyoutOpen) {
+      _closeWorkspaceFlyout(returnFocus: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _handleWorkspaceFlyoutKeyEvent(
+    FocusNode node,
+    KeyEvent event,
+  ) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeWorkspaceFlyout(returnFocus: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  double _panelWidth(BuildContext context) {
+    final spacing = context.hiveSpacing;
+    return spacing.space8 * 5 + spacing.space2;
+  }
+
+  BoxDecoration _panelDecoration(BuildContext context) {
+    final colors = context.hiveColors;
+    return BoxDecoration(
+      color: colors.surface1,
+      borderRadius: context.hiveRadii.panel,
+      border: Border.all(
+        color: colors.borderSubtle,
+        width: context.hiveElevation.hairline,
+      ),
+      boxShadow: context.hiveElevation.shadowMedium,
+    );
+  }
+
+  Widget _buildWorkspaceFlyout(
+    BuildContext context,
+    HiveRailWorkspaceSelector selector,
+  ) {
+    return FocusScope(
+      node: _workspaceFlyoutScopeNode,
+      onKeyEvent: _handleWorkspaceFlyoutKeyEvent,
+      child: TapRegion(
+        groupId: _workspaceTapRegionGroupId,
+        onTapOutside: (_) {
+          if (_isCurrentRoute && _isWorkspaceFlyoutOpen) {
+            _closeWorkspaceFlyout();
+          }
+        },
+        child: Container(
+          width: _panelWidth(context),
+          decoration: _panelDecoration(context),
+          clipBehavior: Clip.antiAlias,
+          child: selector.panel,
+        ),
+      ),
+    );
+  }
+
   Widget _buildPanel(BuildContext context, HiveRailSection section) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
-    final panelWidth = spacing.space8 * 5 + spacing.space2;
 
     return FocusScope(
       node: _panelFocusScopeNode,
@@ -413,16 +623,8 @@ class _HiveSideRailState extends State<HiveSideRail> {
         child: TapRegion(
           groupId: _tapRegionGroupId,
           child: Container(
-            width: panelWidth,
-            decoration: BoxDecoration(
-              color: colors.surface1,
-              borderRadius: context.hiveRadii.panel,
-              border: Border.all(
-                color: colors.borderSubtle,
-                width: context.hiveElevation.hairline,
-              ),
-              boxShadow: context.hiveElevation.shadowMedium,
-            ),
+            width: _panelWidth(context),
+            decoration: _panelDecoration(context),
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -475,10 +677,11 @@ class _HiveSideRailState extends State<HiveSideRail> {
     final motion = context.hiveMotion;
     final expanded = _isExpanded;
     final section = widget.section;
-    // Items are `space6` circles; add the horizontal padding and the hairline
+    final workspaceSelector = widget.workspaceSelector;
+    // Items are `space5` circles; add the horizontal padding and the hairline
     // border on both sides so they keep their full size.
     final collapsedWidth =
-        spacing.space6 +
+        spacing.space5 +
         spacing.space1 * 2 +
         context.hiveElevation.hairline * 2;
     final expandedWidth = spacing.space8 * 4;
@@ -527,17 +730,66 @@ class _HiveSideRailState extends State<HiveSideRail> {
                     ? CrossAxisAlignment.stretch
                     : CrossAxisAlignment.center,
                 children: <Widget>[
-                  Align(
-                    alignment: expanded
-                        ? Alignment.centerLeft
-                        : Alignment.center,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: spacing.spaceHalf,
-                      ),
-                      child: HiveHexMark(semanticLabel: widget.markLabel),
-                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final mark = HiveHexMark(semanticLabel: widget.markLabel);
+                      final toggle = HiveIconButton(
+                        icon: expanded
+                            ? HiveIcons.collapseRail
+                            : HiveIcons.expandRail,
+                        semanticLabel: expanded
+                            ? widget.collapseLabel
+                            : widget.expandLabel,
+                        focusNode: _toggleFocusNode,
+                        onPressed: _toggle,
+                      );
+                      if (expanded &&
+                          constraints.maxWidth >=
+                              spacing.space5 * 2 + spacing.spaceHalf * 2) {
+                        return Row(
+                          children: <Widget>[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: spacing.spaceHalf,
+                              ),
+                              child: mark,
+                            ),
+                            const Spacer(),
+                            toggle,
+                          ],
+                        );
+                      }
+                      return Column(
+                        children: <Widget>[
+                          mark,
+                          SizedBox(height: spacing.space1),
+                          toggle,
+                        ],
+                      );
+                    },
                   ),
+                  if (workspaceSelector != null) ...[
+                    SizedBox(height: spacing.space2),
+                    if (expanded)
+                      workspaceSelector.selector
+                    else
+                      HiveTooltip(
+                        message: workspaceSelector.semanticLabel,
+                        child: Focus(
+                          onKeyEvent: _handleWorkspaceTriggerKeyEvent,
+                          skipTraversal: true,
+                          child: TapRegion(
+                            groupId: _workspaceTapRegionGroupId,
+                            child: HiveIconButton(
+                              icon: workspaceSelector.icon,
+                              semanticLabel: workspaceSelector.semanticLabel,
+                              focusNode: _workspaceTriggerFocusNode,
+                              onPressed: _toggleWorkspaceFlyout,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                   SizedBox(height: spacing.space3),
                   Expanded(
                     child: SingleChildScrollView(
@@ -551,7 +803,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                             i < widget.destinations.length;
                             i++
                           ) ...[
-                            if (i > 0) SizedBox(height: spacing.space1),
+                            if (i > 0) SizedBox(height: spacing.spaceHalf),
                             HiveRailItem(
                               icon: widget.destinations[i].icon,
                               label: widget.destinations[i].label,
@@ -564,37 +816,50 @@ class _HiveSideRailState extends State<HiveSideRail> {
                             ),
                           ],
                           if (section != null) ...[
-                            SizedBox(height: spacing.space1),
-                            Container(
-                              height: context.hiveElevation.hairline,
-                              color: colors.borderSubtle,
-                            ),
-                            SizedBox(height: spacing.space1),
+                            SizedBox(height: spacing.spaceHalf),
                             _buildSectionEntry(
                               context,
                               section: section,
                               expanded: expanded,
                             ),
                           ],
+                          if (expanded &&
+                              widget.collapsibleSection != null) ...[
+                            SizedBox(height: spacing.space1),
+                            widget.collapsibleSection!,
+                          ],
                         ],
                       ),
                     ),
                   ),
-                  SizedBox(height: spacing.space2),
-                  Align(
-                    alignment: expanded
-                        ? Alignment.centerRight
-                        : Alignment.center,
-                    child: HiveIconButton(
-                      icon: expanded
-                          ? HiveIcons.collapseRail
-                          : HiveIcons.expandRail,
-                      semanticLabel: expanded
-                          ? widget.collapseLabel
-                          : widget.expandLabel,
-                      onPressed: _toggle,
+                  if (widget.footerDestinations.isNotEmpty) ...[
+                    SizedBox(height: spacing.space1),
+                    Container(
+                      height: context.hiveElevation.hairline,
+                      color: colors.borderSubtle,
                     ),
-                  ),
+                    SizedBox(height: spacing.space1),
+                    for (
+                      var j = 0;
+                      j < widget.footerDestinations.length;
+                      j++
+                    ) ...[
+                      if (j > 0) SizedBox(height: spacing.spaceHalf),
+                      HiveRailItem(
+                        icon: widget.footerDestinations[j].icon,
+                        label: widget.footerDestinations[j].label,
+                        selected:
+                            widget.destinations.length + j ==
+                            widget.selectedIndex,
+                        expanded: expanded,
+                        badgeCount: widget.footerDestinations[j].badgeCount,
+                        semanticLabel:
+                            widget.footerDestinations[j].semanticLabel,
+                        onPressed: () =>
+                            widget.onSelected(widget.destinations.length + j),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -603,24 +868,46 @@ class _HiveSideRailState extends State<HiveSideRail> {
       },
     );
 
-    if (section == null) return railBody;
+    Widget content = railBody;
 
-    if (section.pinned) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          railBody,
-          SizedBox(width: spacing.space1),
-          _buildPanel(context, section),
-        ],
-      );
+    if (section != null) {
+      if (section.pinned) {
+        content = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            content,
+            SizedBox(width: spacing.space1),
+            _buildPanel(context, section),
+          ],
+        );
+      } else {
+        content = OverlayPortal(
+          controller: _overlayController,
+          overlayChildBuilder: (overlayContext) {
+            final panel = _buildPanel(overlayContext, section);
+            return Positioned(
+              left: 0,
+              top: 0,
+              child: CompositedTransformFollower(
+                link: _layerLink,
+                targetAnchor: Alignment.topRight,
+                offset: Offset(spacing.space1, 0),
+                child: SizedBox(height: _railHeight, child: panel),
+              ),
+            );
+          },
+          child: content,
+        );
+      }
     }
 
+    if (workspaceSelector == null) return content;
+
     return OverlayPortal(
-      controller: _overlayController,
+      controller: _workspaceFlyoutController,
       overlayChildBuilder: (overlayContext) {
-        final panel = _buildPanel(overlayContext, section);
+        final flyout = _buildWorkspaceFlyout(overlayContext, workspaceSelector);
         return Positioned(
           left: 0,
           top: 0,
@@ -628,11 +915,11 @@ class _HiveSideRailState extends State<HiveSideRail> {
             link: _layerLink,
             targetAnchor: Alignment.topRight,
             offset: Offset(spacing.space1, 0),
-            child: SizedBox(height: _railHeight, child: panel),
+            child: SizedBox(height: _railHeight, child: flyout),
           ),
         );
       },
-      child: railBody,
+      child: content,
     );
   }
 
@@ -644,7 +931,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final motion = context.hiveMotion;
-    final diameter = spacing.space6;
+    final diameter = spacing.space5;
     final active = _isPanelOpen || section.pinned;
     final count = section.badgeCount;
     final hasBadge = count != null && count > 0;

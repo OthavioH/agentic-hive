@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harnesses_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
@@ -12,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_model_catalog_repository.dart';
+
 Widget _buildHost({
   required List<FallbackEntry> entries,
   Map<String, HarnessStatus>? statuses,
@@ -20,7 +23,12 @@ Widget _buildHost({
 }) {
   return UncontrolledProviderScope(
     container: ProviderContainer.test(
-      overrides: [harnessStatusByTypeIdProvider.overrideWithValue(statuses)],
+      overrides: [
+        harnessStatusByTypeIdProvider.overrideWithValue(statuses),
+        modelCatalogRepositoryProvider.overrideWithValue(
+          FakeModelCatalogRepository(),
+        ),
+      ],
     ),
     child: MaterialApp(
       theme: HiveTheme.dark(),
@@ -301,6 +309,7 @@ void main() {
       final expectedKeys = <Key>[
         const Key('config_fallback_1_model'),
         const Key('config_fallback_1_effort'),
+        const Key('config_fallback_1_model_refresh'),
         const Key('config_fallback_1_up'),
         const Key('config_fallback_1_down'),
         const Key('config_fallback_1_remove'),

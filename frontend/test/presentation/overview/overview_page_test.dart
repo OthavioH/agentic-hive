@@ -1,15 +1,19 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/overview/controllers/overview_controller.dart';
+import 'package:agentic_hive_frontend/presentation/overview/controllers/usage_limits_controller.dart';
 import 'package:agentic_hive_frontend/presentation/overview/pages/overview_page.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_active_nodes_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_active_runs_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_metrics_section.dart';
 import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_pending_pauses_section.dart';
+import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_recent_runs_section.dart';
+import 'package:agentic_hive_frontend/presentation/overview/widgets/overview_usage_limits_section.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/node_visuals.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -21,8 +25,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
 import '../pauses/fake_pause_repository.dart';
 import 'fake_overview_repository.dart';
+import 'fake_usage_limits_repository.dart';
 
 void main() {
   const desktopSize = Size(1440, 900);
@@ -40,13 +46,18 @@ void main() {
   Future<void> pumpOverviewPage(
     WidgetTester tester,
     FakeOverviewRepository overviewRepo,
-    FakePauseRepository pauseRepo,
-  ) {
+    FakePauseRepository pauseRepo, {
+    FakeUsageLimitsRepository? usageRepo,
+    double textScale = 1.0,
+  }) {
+    final resolvedUsageRepo = usageRepo ?? FakeUsageLimitsRepository();
     return tester.pumpWidget(
       ProviderScope(
+        key: UniqueKey(),
         overrides: [
           overviewRepositoryProvider.overrideWithValue(overviewRepo),
           pauseRepositoryProvider.overrideWithValue(pauseRepo),
+          usageLimitsRepositoryProvider.overrideWithValue(resolvedUsageRepo),
           overviewClockConfigProvider.overrideWithValue(
             OverviewClockConfig(now: () => baseTime),
           ),
@@ -62,11 +73,174 @@ void main() {
               GlobalWidgetsLocalizations.delegate,
             ],
             supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
             home: const Scaffold(body: OverviewPage()),
           ),
         ),
       ),
     );
+  }
+
+  OverviewSnapshot emptySnapshot({
+    List<RunSummary> recentRuns = const <RunSummary>[],
+  }) {
+    return OverviewSnapshot(
+      metrics: const OverviewMetrics(
+        activeRunsCount: 0,
+        activeNodesCount: 0,
+        pendingPausesCount: 0,
+        succeededLast24hCount: 2,
+        failedLast24hCount: 0,
+      ),
+      activeRuns: const <ActiveRunSummary>[],
+      activeNodes: const <ActiveNodeSummary>[],
+      pendingPauses: const <PendingPauseSummary>[],
+      recentRuns: recentRuns,
+    );
+  }
+
+  OverviewSnapshot activeSnapshot({
+    List<RunSummary> recentRuns = const <RunSummary>[],
+  }) {
+    return OverviewSnapshot(
+      metrics: const OverviewMetrics(
+        activeRunsCount: 1,
+        activeNodesCount: 1,
+        pendingPausesCount: 1,
+        succeededLast24hCount: 8,
+        failedLast24hCount: 0,
+      ),
+      activeRuns: <ActiveRunSummary>[
+        ActiveRunSummary(
+          runId: 'run-1',
+          workflowName: 'Release Pipeline',
+          status: RunStatus.running,
+          startedAt: startedEarlier,
+          activeNodeCount: 1,
+        ),
+      ],
+      activeNodes: <ActiveNodeSummary>[
+        ActiveNodeSummary(
+          runId: 'run-1',
+          workflowName: 'Release Pipeline',
+          nodeId: 'node-claude',
+          nodeType: NodeTypeId.claudeCode,
+          nodeLabel: 'Code Review',
+          agentId: 'reviewer',
+          agentName: 'Code Reviewer',
+          status: ActiveNodeStatus.running,
+          startedAt: startedEarlier,
+        ),
+      ],
+      pendingPauses: <PendingPauseSummary>[
+        PendingPauseSummary(
+          pauseId: 'pause-simple',
+          runId: 'run-1',
+          workflowName: 'Release Pipeline',
+          nodeId: 'node-approve',
+          nodeLabel: 'Simple Approval',
+          pauseKind: PauseKind.humanApproval,
+          prompt: 'Deploy build?',
+          requiresFeedback: false,
+          createdAt: startedEarlier,
+        ),
+      ],
+      recentRuns: recentRuns,
+    );
+  }
+
+  List<RunSummary> makeRecentRuns(
+    int count, {
+    String prefix = 'Recent Workflow',
+  }) {
+    return List<RunSummary>.generate(
+      count,
+      (i) => RunSummary(
+        id: 'recent-$i',
+        workflowName: '$prefix $i',
+        status: RunStatus.succeeded,
+        startedAt: startedEarlier,
+        finishedAt: finishedEarlier,
+        checkpointCount: 2,
+      ),
+    );
+  }
+
+  HarnessUsageReport usageReport({int harnesses = 1}) {
+    final allHarnesses = <HarnessUsage>[
+      HarnessUsage(
+        harnessId: HarnessId.codex,
+        checkedAt: baseTime,
+        groups: <UsageLimitGroup>[
+          UsageLimitGroup(
+            windows: <UsageLimitWindow>[
+              UsageLimitWindow(
+                id: '5h',
+                durationMinutes: 300,
+                usedFraction: 0.42,
+                resetsAt: DateTime.utc(2026, 11, 21, 14),
+              ),
+              UsageLimitWindow(
+                id: 'weekly',
+                durationMinutes: 10080,
+                usedFraction: 0.74,
+                resetsAt: DateTime.utc(2026, 11, 24, 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+      HarnessUsage(
+        harnessId: HarnessId.claudeCode,
+        checkedAt: baseTime,
+        groups: <UsageLimitGroup>[
+          UsageLimitGroup(
+            windows: <UsageLimitWindow>[
+              UsageLimitWindow(
+                id: '5h',
+                durationMinutes: 300,
+                usedFraction: 0.85,
+                resetsAt: DateTime.utc(2026, 11, 21, 12, 45),
+              ),
+            ],
+          ),
+        ],
+      ),
+      HarnessUsage(
+        harnessId: HarnessId.antigravity,
+        checkedAt: baseTime,
+        groups: <UsageLimitGroup>[
+          UsageLimitGroup(
+            name: 'Gemini Models',
+            windows: <UsageLimitWindow>[
+              UsageLimitWindow(
+                id: 'gemini-5h-extended-limit-window',
+                durationMinutes: 300,
+                usedFraction: 0.35,
+                resetsAt: DateTime.utc(2026, 11, 21, 15),
+              ),
+            ],
+          ),
+          UsageLimitGroup(
+            name: 'Claude and GPT models',
+            windows: <UsageLimitWindow>[
+              UsageLimitWindow(
+                id: '3p-5h-extended-limit-window',
+                durationMinutes: 300,
+                usedFraction: 1,
+                resetsAt: DateTime.utc(2026, 11, 23, 12),
+                disabled: true,
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+    return HarnessUsageReport(harnesses: allHarnesses.take(harnesses).toList());
   }
 
   testWidgets('renders empty state with metrics, CTA, and recent runs', (
@@ -370,6 +544,9 @@ void main() {
           overrides: [
             overviewRepositoryProvider.overrideWithValue(overviewRepo),
             pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            usageLimitsRepositoryProvider.overrideWithValue(
+              FakeUsageLimitsRepository(),
+            ),
             overviewClockConfigProvider.overrideWithValue(
               OverviewClockConfig(
                 now: () => currentTime,
@@ -608,6 +785,9 @@ void main() {
           overrides: [
             overviewRepositoryProvider.overrideWithValue(overviewRepo),
             pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            usageLimitsRepositoryProvider.overrideWithValue(
+              FakeUsageLimitsRepository(),
+            ),
             overviewClockConfigProvider.overrideWithValue(
               OverviewClockConfig(now: () => baseTime),
             ),
@@ -646,6 +826,717 @@ void main() {
       expect(find.byKey(const Key('pauses_destination')), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'wide empty state places usage limits beside metrics and recent runs '
+    'below it',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(
+          emptySnapshot(recentRuns: makeRecentRuns(3)),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(usageReport()),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+      final usage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+      final recent = tester.getRect(find.byType(OverviewRecentRunsSection));
+      final empty = tester.getRect(find.byType(HiveEmptyState));
+
+      expect(usage.top, metrics.top);
+      expect(usage.left, greaterThan(metrics.right));
+      expect(recent.top, greaterThan(usage.bottom));
+      expect(recent.left, usage.left);
+      expect(empty.top, greaterThan(metrics.bottom));
+      expect(empty.left, metrics.left);
+      expect(metrics.width / usage.width, closeTo(1.5, 0.05));
+    },
+  );
+
+  testWidgets(
+    'wide empty state keeps usage limits in right column while loading',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(emptySnapshot()),
+      );
+      final pauseRepo = FakePauseRepository();
+      final usageRepo = FakeUsageLimitsRepository(
+        pendingCompleter: Completer<Result<HarnessUsageReport>>(),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+      final usage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+
+      expect(usage.top, metrics.top);
+      expect(usage.left, greaterThan(metrics.right));
+    },
+  );
+
+  testWidgets(
+    'wide active state places usage limits below metrics in the right column',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(
+          activeSnapshot(recentRuns: makeRecentRuns(2)),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(usageReport()),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+      final usage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+      final activeRuns = tester.getRect(find.byType(OverviewActiveRunsSection));
+
+      expect(usage.left, metrics.left);
+      expect(usage.top, greaterThan(metrics.bottom));
+      expect(usage.left, greaterThan(activeRuns.right));
+      expect(usage.width, metrics.width);
+    },
+  );
+
+  testWidgets('narrow layouts keep the stacked order', (tester) async {
+    configureSize(tester, narrowDesktopSize);
+
+    final emptyOverviewRepo = FakeOverviewRepository(
+      initialResult: Success<OverviewSnapshot>(
+        emptySnapshot(recentRuns: makeRecentRuns(2)),
+      ),
+    );
+    final emptyPauseRepo = FakePauseRepository();
+    final emptyUsageRepo = FakeUsageLimitsRepository(
+      nextResult: Success<HarnessUsageReport>(usageReport()),
+    );
+    addTearDown(() async {
+      await emptyOverviewRepo.dispose();
+      await emptyPauseRepo.dispose();
+    });
+
+    await pumpOverviewPage(
+      tester,
+      emptyOverviewRepo,
+      emptyPauseRepo,
+      usageRepo: emptyUsageRepo,
+    );
+    await tester.pumpAndSettle();
+
+    final eMetrics = tester.getRect(find.byType(OverviewMetricsSection));
+    final eUsage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+    final eEmpty = tester.getRect(find.byType(HiveEmptyState));
+    final eRecent = tester.getRect(find.byType(OverviewRecentRunsSection));
+
+    expect(eUsage.top, greaterThan(eMetrics.bottom));
+    expect(eEmpty.top, greaterThan(eUsage.bottom));
+    expect(eRecent.top, greaterThan(eEmpty.bottom));
+    expect(eUsage.left, eMetrics.left);
+    expect(eEmpty.left, eMetrics.left);
+    expect(eRecent.left, eMetrics.left);
+
+    final activeOverviewRepo = FakeOverviewRepository(
+      initialResult: Success<OverviewSnapshot>(
+        activeSnapshot(recentRuns: makeRecentRuns(2)),
+      ),
+    );
+    final activePauseRepo = FakePauseRepository();
+    final activeUsageRepo = FakeUsageLimitsRepository(
+      nextResult: Success<HarnessUsageReport>(usageReport()),
+    );
+    addTearDown(() async {
+      await activeOverviewRepo.dispose();
+      await activePauseRepo.dispose();
+    });
+
+    await pumpOverviewPage(
+      tester,
+      activeOverviewRepo,
+      activePauseRepo,
+      usageRepo: activeUsageRepo,
+    );
+    await tester.pumpAndSettle();
+
+    final aPauses = tester.getRect(find.byType(OverviewPendingPausesSection));
+    final aMetrics = tester.getRect(find.byType(OverviewMetricsSection));
+    final aUsage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+    final aActiveRuns = tester.getRect(find.byType(OverviewActiveRunsSection));
+    final aActiveNodes = tester.getRect(
+      find.byType(OverviewActiveNodesSection),
+    );
+    final aRecent = tester.getRect(find.byType(OverviewRecentRunsSection));
+
+    expect(aMetrics.top, greaterThan(aPauses.bottom));
+    expect(aUsage.top, greaterThan(aMetrics.bottom));
+    expect(aActiveRuns.top, greaterThan(aUsage.bottom));
+    expect(aActiveNodes.top, greaterThan(aActiveRuns.bottom));
+    expect(aRecent.top, greaterThan(aActiveNodes.bottom));
+  });
+
+  testWidgets(
+    'wide empty state collapses to full width when right column is empty',
+    (tester) async {
+      configureSize(tester, desktopSize);
+
+      final variants = <FakeUsageLimitsRepository>[
+        FakeUsageLimitsRepository(),
+        FakeUsageLimitsRepository(
+          nextResult: const FailureResult<HarnessUsageReport>(
+            NetworkFailure('offline'),
+          ),
+        ),
+      ];
+
+      for (final usageRepo in variants) {
+        final overviewRepo = FakeOverviewRepository(
+          initialResult: Success<OverviewSnapshot>(emptySnapshot()),
+        );
+        final pauseRepo = FakePauseRepository();
+
+        await pumpOverviewPage(
+          tester,
+          overviewRepo,
+          pauseRepo,
+          usageRepo: usageRepo,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OverviewUsageLimitsSection), findsNothing);
+        final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+        final empty = tester.getRect(find.byType(HiveEmptyState));
+        final scrollView = find.byType(SingleChildScrollView);
+        final contentWidth = tester.getSize(scrollView).width;
+
+        expect(metrics.width, contentWidth);
+        expect(empty.width, contentWidth);
+
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'wide empty state keeps two columns when only usage limits or only '
+    'recent runs is present',
+    (tester) async {
+      configureSize(tester, desktopSize);
+
+      final variants =
+          <({bool hasUsage, bool hasRecent, Type rightSectionType})>[
+            (
+              hasUsage: true,
+              hasRecent: false,
+              rightSectionType: OverviewUsageLimitsSection,
+            ),
+            (
+              hasUsage: false,
+              hasRecent: true,
+              rightSectionType: OverviewRecentRunsSection,
+            ),
+          ];
+
+      for (final variant in variants) {
+        final overviewRepo = FakeOverviewRepository(
+          initialResult: Success<OverviewSnapshot>(
+            emptySnapshot(
+              recentRuns: variant.hasRecent
+                  ? makeRecentRuns(2)
+                  : const <RunSummary>[],
+            ),
+          ),
+        );
+        final pauseRepo = FakePauseRepository();
+        final usageRepo = FakeUsageLimitsRepository(
+          nextResult: Success<HarnessUsageReport>(
+            variant.hasUsage
+                ? usageReport()
+                : const HarnessUsageReport(harnesses: <HarnessUsage>[]),
+          ),
+        );
+
+        await pumpOverviewPage(
+          tester,
+          overviewRepo,
+          pauseRepo,
+          usageRepo: usageRepo,
+        );
+        await tester.pumpAndSettle();
+
+        final scrollView = find.byType(SingleChildScrollView);
+        final contentWidth = tester.getSize(scrollView).width;
+        final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+        final rightSection = tester.getRect(
+          find.byType(variant.rightSectionType),
+        );
+
+        expect(metrics.width, lessThan(contentWidth));
+        expect(rightSection.left, greaterThan(metrics.right));
+        expect(rightSection.top, metrics.top);
+
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      }
+    },
+  );
+
+  testWidgets('no overflow at the 960 px breakpoint', (tester) async {
+    configureSize(tester, const Size(1024, 900));
+
+    for (final textScale in <double>[1, 2]) {
+      for (final isActive in <bool>[false, true]) {
+        final recent = makeRecentRuns(
+          5,
+          prefix: 'Very Long Workflow Execution Pipeline Name',
+        );
+        final snapshot = isActive
+            ? activeSnapshot(recentRuns: recent)
+            : emptySnapshot(recentRuns: recent);
+        final overviewRepo = FakeOverviewRepository(
+          initialResult: Success<OverviewSnapshot>(snapshot),
+        );
+        final pauseRepo = FakePauseRepository();
+        final usageRepo = FakeUsageLimitsRepository(
+          nextResult: Success<HarnessUsageReport>(usageReport(harnesses: 3)),
+        );
+
+        await pumpOverviewPage(
+          tester,
+          overviewRepo,
+          pauseRepo,
+          usageRepo: usageRepo,
+          textScale: textScale,
+        );
+        await tester.pumpAndSettle();
+
+        final usage = tester.getRect(find.byType(OverviewUsageLimitsSection));
+        if (isActive) {
+          final activeRuns = tester.getRect(
+            find.byType(OverviewActiveRunsSection),
+          );
+          expect(usage.left, greaterThan(activeRuns.right));
+        } else {
+          final metrics = tester.getRect(find.byType(OverviewMetricsSection));
+          expect(usage.left, greaterThan(metrics.right));
+        }
+        expect(tester.takeException(), isNull);
+
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      }
+    }
+  });
+
+  testWidgets(
+    'refresh button triggers usage refresh=true and shows loading while '
+    'pending',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: const Success<OverviewSnapshot>(
+          OverviewSnapshot(
+            metrics: OverviewMetrics(
+              activeRunsCount: 0,
+              activeNodesCount: 0,
+              pendingPausesCount: 0,
+              succeededLast24hCount: 1,
+              failedLast24hCount: 0,
+            ),
+            activeRuns: <ActiveRunSummary>[],
+            activeNodes: <ActiveNodeSummary>[],
+            pendingPauses: <PendingPauseSummary>[],
+            recentRuns: <RunSummary>[],
+          ),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseTime,
+            groups: const <UsageLimitGroup>[
+              UsageLimitGroup(
+                windows: <UsageLimitWindow>[
+                  UsageLimitWindow(
+                    id: '5h',
+                    durationMinutes: 300,
+                    usedFraction: 0.5,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(report),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final completer = Completer<Result<HarnessUsageReport>>();
+      usageRepo.pendingCompleter = completer;
+
+      await tester.tap(find.byKey(const Key('overview_refresh_button')));
+      await tester.pump();
+
+      expect(usageRepo.refreshCalls, <bool>[false, true]);
+      expect(overviewRepo.getOverviewCalls, greaterThanOrEqualTo(2));
+      // Overview snapshot resolves immediately; top Refresh button loading
+      // reflects only overviewControllerProvider.isRefreshing, not usage.
+      await tester.pump();
+      final refreshButton = tester.widget<HiveButton>(
+        find.byKey(const Key('overview_refresh_button')),
+      );
+      expect(refreshButton.loading, isFalse);
+
+      completer.complete(Success<HarnessUsageReport>(report));
+      await tester.pumpAndSettle();
+      final doneButton = tester.widget<HiveButton>(
+        find.byKey(const Key('overview_refresh_button')),
+      );
+      expect(doneButton.loading, isFalse);
+    },
+  );
+
+  testWidgets(
+    'harness with isRefreshing shows loading card button while top button is '
+    'not loading',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(emptySnapshot()),
+      );
+      final pauseRepo = FakePauseRepository();
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseTime,
+            isRefreshing: true,
+            groups: const <UsageLimitGroup>[],
+          ),
+        ],
+      );
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(report),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final topButton = tester.widget<HiveButton>(
+        find.byKey(const Key('overview_refresh_button')),
+      );
+      expect(topButton.loading, isFalse);
+
+      final cardButton = tester.widget<HiveIconButton>(
+        find.byKey(const Key('usage_limits_refresh_codex')),
+      );
+      expect(cardButton.loading, isTrue);
+    },
+  );
+
+  testWidgets(
+    'remounting OverviewPage keeps usage data without showing HiveSpinner '
+    'again',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: Success<OverviewSnapshot>(emptySnapshot()),
+      );
+      final pauseRepo = FakePauseRepository();
+      final report = HarnessUsageReport(
+        harnesses: <HarnessUsage>[
+          HarnessUsage(
+            harnessId: HarnessId.codex,
+            checkedAt: baseTime,
+            groups: const <UsageLimitGroup>[],
+          ),
+        ],
+      );
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: Success<HarnessUsageReport>(report),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      final showOverview = ValueNotifier<bool>(true);
+      addTearDown(showOverview.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            overviewRepositoryProvider.overrideWithValue(overviewRepo),
+            pauseRepositoryProvider.overrideWithValue(pauseRepo),
+            usageLimitsRepositoryProvider.overrideWithValue(usageRepo),
+            overviewClockConfigProvider.overrideWithValue(
+              OverviewClockConfig(now: () => baseTime),
+            ),
+          ],
+          child: NodeVisualScope(
+            registry: createNodeVisualRegistry(),
+            child: MaterialApp(
+              theme: HiveTheme.dark(),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Consumer(
+                  builder: (_, ref, _) {
+                    // Keep overviewControllerProvider alive while OverviewPage
+                    // unmounts so remounting renders _OverviewBody immediately.
+                    ref.watch(overviewControllerProvider);
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: showOverview,
+                      builder: (_, visible, _) => visible
+                          ? const OverviewPage()
+                          : const SizedBox.shrink(),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('usage_limits_card_codex')), findsOneWidget);
+
+      showOverview.value = false;
+      await tester.pump();
+      expect(find.byType(OverviewPage), findsNothing);
+
+      showOverview.value = true;
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('overview_usage_limits_section')),
+          matching: find.byType(HiveSpinner),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('usage_limits_card_codex')), findsOneWidget);
+    },
+  );
+
+  testWidgets('1-minute ticker updates relative age from 2m ago to 3m ago', (
+    tester,
+  ) async {
+    configureSize(tester, desktopSize);
+    final overviewRepo = FakeOverviewRepository(
+      initialResult: Success<OverviewSnapshot>(emptySnapshot()),
+    );
+    final pauseRepo = FakePauseRepository();
+    var currentNow = DateTime.utc(2026, 11, 21, 12, 2);
+    _FakePeriodicTimer? ticker;
+    final report = HarnessUsageReport(
+      harnesses: <HarnessUsage>[
+        HarnessUsage(
+          harnessId: HarnessId.codex,
+          checkedAt: baseTime,
+          groups: const <UsageLimitGroup>[],
+        ),
+      ],
+    );
+    final usageRepo = FakeUsageLimitsRepository(
+      nextResult: Success<HarnessUsageReport>(report),
+    );
+    addTearDown(() async {
+      await overviewRepo.dispose();
+      await pauseRepo.dispose();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          overviewRepositoryProvider.overrideWithValue(overviewRepo),
+          pauseRepositoryProvider.overrideWithValue(pauseRepo),
+          usageLimitsRepositoryProvider.overrideWithValue(usageRepo),
+          overviewClockConfigProvider.overrideWithValue(
+            OverviewClockConfig(
+              now: () => currentNow,
+              createPeriodicTimer: (duration, callback) {
+                final timer = _FakePeriodicTimer(callback);
+                if (duration == usageAgeTickInterval) {
+                  ticker = timer;
+                }
+                return timer;
+              },
+            ),
+          ),
+        ],
+        child: NodeVisualScope(
+          registry: createNodeVisualRegistry(),
+          child: MaterialApp(
+            theme: HiveTheme.dark(),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: OverviewPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Updated 2m ago'), findsOneWidget);
+    expect(ticker, isNotNull);
+
+    currentNow = DateTime.utc(2026, 11, 21, 12, 3);
+    ticker!.fire();
+    await tester.pump();
+
+    expect(find.text('Updated 3m ago'), findsOneWidget);
+  });
+
+  testWidgets(
+    'usage limits error hides section while rest of Overview renders',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository(
+        initialResult: const Success<OverviewSnapshot>(
+          OverviewSnapshot(
+            metrics: OverviewMetrics(
+              activeRunsCount: 0,
+              activeNodesCount: 0,
+              pendingPausesCount: 0,
+              succeededLast24hCount: 3,
+              failedLast24hCount: 0,
+            ),
+            activeRuns: <ActiveRunSummary>[],
+            activeNodes: <ActiveNodeSummary>[],
+            pendingPauses: <PendingPauseSummary>[],
+            recentRuns: <RunSummary>[],
+          ),
+        ),
+      );
+      final pauseRepo = FakePauseRepository();
+      final usageRepo = FakeUsageLimitsRepository(
+        nextResult: const FailureResult<HarnessUsageReport>(
+          NetworkFailure('offline'),
+        ),
+      );
+      addTearDown(() async {
+        await overviewRepo.dispose();
+        await pauseRepo.dispose();
+      });
+
+      await pumpOverviewPage(
+        tester,
+        overviewRepo,
+        pauseRepo,
+        usageRepo: usageRepo,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(OverviewMetricsSection), findsOneWidget);
+      expect(find.byType(OverviewUsageLimitsSection), findsNothing);
+      expect(find.text('Usage limits'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'OverviewPage wraps in HivePage with single space3 inset (no double pad)',
+    (tester) async {
+      configureSize(tester, desktopSize);
+      final overviewRepo = FakeOverviewRepository();
+      final pauseRepo = FakePauseRepository();
+      await pumpOverviewPage(tester, overviewRepo, pauseRepo);
+      await tester.pumpAndSettle();
+
+      expectHivePageInset(tester, find.byType(HivePageHeader));
+    },
+  );
+
+  testWidgets('OverviewPage renders without overflow at 800x700', (
+    tester,
+  ) async {
+    configureSize(tester, const Size(800, 700));
+    final overviewRepo = FakeOverviewRepository();
+    final pauseRepo = FakePauseRepository();
+    await pumpOverviewPage(tester, overviewRepo, pauseRepo);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final class _FakePeriodicTimer implements Timer {

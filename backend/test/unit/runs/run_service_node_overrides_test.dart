@@ -174,7 +174,7 @@ void main() {
 
   test('bad effort returns ValidationFailure and creates no run', () async {
     final result = await service.startRun(
-      makeRequest(nodeOverrides: const {'h': NodeOverride(effort: 'turbo')}),
+      makeRequest(nodeOverrides: const {'h': NodeOverride(effort: '-x')}),
     );
     expect(result.failureOrNull, isA<ValidationFailure>());
     final failure = result.failureOrNull! as ValidationFailure;

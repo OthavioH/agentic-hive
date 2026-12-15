@@ -14,6 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
+
 final class _FakeAgentRepository implements AgentRepository {
   new({List<AgentDetail>? initial}) {
     for (final item in initial ?? const <AgentDetail>[]) {
@@ -303,6 +305,17 @@ void main() {
       expect(find.text('Agent saved.'), findsOneWidget);
       await tester.pump(HiveToast.displayDuration);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('wraps in HivePage with space3 inset', (tester) async {
+      configureDesktop(tester);
+      final repo = _FakeAgentRepository(initial: <AgentDetail>[reviewer]);
+      addTearDown(repo.dispose);
+
+      await pumpAgentsPage(tester, repo);
+      await tester.pumpAndSettle();
+
+      expectHivePageInset(tester, find.byType(HivePageHeader));
     });
   });
 }

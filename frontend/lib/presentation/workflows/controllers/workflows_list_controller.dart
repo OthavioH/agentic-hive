@@ -21,6 +21,7 @@ final class WorkflowsListState {
     this.searchQuery = '',
     this.busyWorkflowId,
     this.actionFailure,
+    this.isRefreshing = false,
   });
 
   /// All loaded workflow summaries.
@@ -34,6 +35,9 @@ final class WorkflowsListState {
 
   /// Transient failure from a list action (create, duplicate).
   final Failure? actionFailure;
+
+  /// Whether a manual refresh is in flight; the list stays on screen.
+  final bool isRefreshing;
 
   /// Workflows matching [searchQuery].
   List<WorkflowSummary> get filteredWorkflows {
@@ -53,6 +57,7 @@ final class WorkflowsListState {
     String? searchQuery,
     String? Function()? busyWorkflowId,
     Failure? Function()? actionFailure,
+    bool? isRefreshing,
   }) {
     return WorkflowsListState(
       workflows: workflows ?? this.workflows,
@@ -63,6 +68,7 @@ final class WorkflowsListState {
       actionFailure: actionFailure != null
           ? actionFailure()
           : this.actionFailure,
+      isRefreshing: isRefreshing ?? this.isRefreshing,
     );
   }
 }
@@ -92,7 +98,8 @@ class WorkflowsListController extends _$WorkflowsListController {
       ),
     );
     final scope = DefinitionScope.ofWorkspaceId(workspaceId);
-    final changes = ref.read(watchWorkflowChangesProvider).call().listen((
+    // watch, not read: the auto-dispose feed dies after a read (ADR 0036).
+    final changes = ref.watch(watchWorkflowChangesProvider).call().listen((
       payload,
     ) {
       if (payload.workspaceId == null ||
@@ -127,20 +134,35 @@ class WorkflowsListController extends _$WorkflowsListController {
     };
   }
 
-  /// Reloads the workflow list from the backend.
+  /// Reloads the workflow list from the backend, keeping existing data on
+  /// screen while refreshing.
   Future<void> refresh() async {
-    final currentQuery = state.asData?.value.searchQuery ?? '';
-    state = const AsyncLoading<WorkflowsListState>();
+    final current = state.asData?.value;
+    if (current != null) {
+      state = AsyncData(
+        current.copyWith(isRefreshing: true, actionFailure: () => null),
+      );
+    } else {
+      state = const AsyncLoading<WorkflowsListState>();
+    }
     final result = await ref.read(listWorkflowsProvider).call(scope: _scope);
     if (!ref.mounted) return;
     state = switch (result) {
       Success<List<WorkflowSummary>>(:final value) => AsyncData(
-        WorkflowsListState(workflows: value, searchQuery: currentQuery),
+        WorkflowsListState(
+          workflows: value,
+          searchQuery: current?.searchQuery ?? '',
+        ),
       ),
-      FailureResult<List<WorkflowSummary>>(:final failure) => AsyncError(
-        failure,
-        StackTrace.current,
-      ),
+      FailureResult<List<WorkflowSummary>>(:final failure) =>
+        current != null
+            ? AsyncData(
+                current.copyWith(
+                  isRefreshing: false,
+                  actionFailure: () => failure,
+                ),
+              )
+            : AsyncError(failure, StackTrace.current),
     };
   }
 

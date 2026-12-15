@@ -1,0 +1,30 @@
+{
+  "id": "goal-creation",
+  "name": "Goal Creation",
+  "nodes": [
+    {
+      "id": "write_goal",
+      "type": "harness.claude_code",
+      "label": "Write goal issue",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "config": {
+        "agentId": "goal-writer",
+        "additionalInstructions": "The run input is the goal in plain words. Publish it as a GitHub issue titled 'Goal: <summary>' with the needs-triage label, following your agent definition. Do not interview the human and do not design a solution.",
+        "extraArgs": [],
+        "model": "claude-sonnet-5-5",
+        "effort": "low",
+        "timeoutSeconds": 900,
+        "fallback": []
+      }
+    }
+  ],
+  "edges": [],
+  "createdAt": "2026-12-06T00:00:00.000000Z",
+  "updatedAt": "2026-12-06T00:00:00.000000Z",
+  "description": "Documents a wanted feature or change as a GitHub issue 'Goal: ...' labelled needs-triage, with no grill and no spec. Run input: the goal in plain words. Triage, Feature Intake and Spec Implementation pick it up later.",
+  "entryNodeId": "write_goal",
+  "schemaVersion": 1
+}

@@ -20,6 +20,7 @@ import 'package:agentic_hive_backend/src/domain/runs/run_target_preparer.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_transcript_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
+import 'package:agentic_hive_backend/src/domain/workflows/workflow_normalizer.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_runs_deleter.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_validator.dart';
@@ -57,6 +58,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     this._attachments,
     this._deletions,
     this._processTreeKiller,
+    this._normalizer,
     RunPreparationRegistry? preparations,
     p.Context? pathContext,
     String Function()? generateId,
@@ -100,6 +102,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
   final RunAttachmentStore? _attachments;
   final WorkflowDeletionRegistry? _deletions;
   final ProcessTreeKiller? _processTreeKiller;
+  final WorkflowNormalizer? _normalizer;
   final RunPreparationRegistry _preparations;
   final p.Context _pathContext;
   final String Function() _generateId;
@@ -164,6 +167,9 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     await waitForActiveExecutions();
   }
 
+  Workflow _normalize(Workflow workflow) =>
+      _normalizer?.normalize(workflow) ?? workflow;
+
   /// Resolves [workflowId] for a run: workspace-scoped workflows of the run's
   /// workspace first, then global ones (ADR 0025). Workspace workflow ids are
   /// file slugs and global ids are random, so a hit in either is unambiguous.
@@ -175,9 +181,11 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     final scoped = _workspaceWorkflows;
     if (scoped != null && workspaceRoot != null) {
       final inWorkspace = await scoped.getById(workspaceRoot, workflowId);
-      if (inWorkspace is Success<Workflow>) return inWorkspace;
+      if (inWorkspace is Success<Workflow>) {
+        return inWorkspace.map(_normalize);
+      }
     }
-    return await globalWorkflows.getById(workflowId);
+    return (await globalWorkflows.getById(workflowId)).map(_normalize);
   }
 
   /// Validates [request] (including any per-run node overrides, which are
@@ -261,6 +269,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     var ignorePatterns = request.ignorePatterns;
     // A child follows its parent run, never the current setting (ADR 0034).
     var fullPermissions = child?.fullPermissions ?? false;
+    var removeSetting = false;
     final executionSettings = _executionSettings;
     if (executionSettings != null &&
         (child == null || ignorePatterns == null)) {
@@ -271,6 +280,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         return FailureResult(failure);
       }
       ignorePatterns ??= effective.valueOrNull!.ignorePatterns;
+      removeSetting = effective.valueOrNull!.removeTemporaryWorktreesOnFinish;
       if (child == null) {
         fullPermissions = effective.valueOrNull!.fullPermissions;
       }
@@ -365,6 +375,15 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       }
 
       final preparing = prepared.reservation != null;
+      final temporary = prepared.reservation != null;
+      final removeOnFinish =
+          temporary &&
+          switch (child?.childWorktrees) {
+            null => request.removeWorktreeOnFinish ?? removeSetting,
+            ChildWorktreePolicy.useAppSetting => removeSetting,
+            ChildWorktreePolicy.delete => true,
+            ChildWorktreePolicy.keep => false,
+          };
       var attachmentsWritten = false;
       var rowCreated = false;
       var undone = false;
@@ -413,6 +432,8 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
           childIndex: child?.index,
           childName: child?.name,
           fullPermissions: fullPermissions,
+          removeWorktreeOnFinish: removeOnFinish,
+          worktreeTemporary: temporary,
         );
 
         if (_deletingFailureFor(workflowId, workspace.id)
@@ -439,6 +460,18 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
           return FailureResult(failure);
         }
         rowCreated = true;
+
+        if (prepared.worktreePath case final path?) {
+          final cleared = await _runs.clearWorktreeTemporary(
+            workspaceId: workspace.id,
+            worktreePath: path,
+            exceptRunId: runId,
+          );
+          if (cleared case FailureResult<void>(:final failure)) {
+            await undo();
+            return FailureResult(failure);
+          }
+        }
 
         if (preparing) {
           if (_deletingFailureFor(workflowId, workspace.id)

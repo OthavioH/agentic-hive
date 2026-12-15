@@ -70,7 +70,7 @@ class HiveRailItem extends StatelessWidget {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final motion = context.hiveMotion;
-    final diameter = spacing.space6;
+    final diameter = spacing.space5;
     final count = badgeCount;
     final badge = count != null && count > 0
         ? _RailBadge(text: badgeText(count))

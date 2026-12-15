@@ -430,7 +430,9 @@ void main() {
     );
     final container = await boot();
 
-    container.read(workspaceRegistryControllerProvider.notifier).selectGlobal();
+    await container
+        .read(workspaceRegistryControllerProvider.notifier)
+        .selectGlobal();
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
 

@@ -301,9 +301,10 @@ Call the `report_result` tool from the `hive` MCP server with:
 - `artifacts` (optional array of strings): workspace-relative file paths
 
 ### Clarification: `ask_human` MCP tool
-If you need user input to proceed, call `ask_human` with:
-- `question` (required non-blank string)
-- `options` (optional array of suggested answer strings)
+If you need user input to proceed, call `ask_human` once per round with:
+- `questions` (required array of 1 to 10 objects): each `{question: non-blank string, suggestions?: array of up to 10 non-blank suggested answers}`, in the order the human should answer them
+The answer comes back as Markdown pairing each question with its answer; skipped questions read `_(skipped)_`.
+Legacy shorthand for one question: `question` (string) with optional `options` (array of strings). Never send both shapes.
 
 ### Fallback (when MCP is unavailable): `result.json`
 Write a JSON object with the exact same schema (`status`, `summary`, optional `data`, optional `artifacts`) to:

@@ -2,6 +2,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_repository.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/human_pause_gateway.dart';
 import 'package:agentic_hive_backend/src/util/json_equality.dart';
@@ -218,21 +219,36 @@ final class AskHumanPauseAnswerHandler extends PauseAnswerHandler {
     required HumanPauseGateway pauseGateway,
     required ResumePausedRunCallback resumePausedRun,
   }) async {
-    final rawAnswer = request.answer;
-    if (rawAnswer == null || rawAnswer.trim().isEmpty) {
-      return const FailureResult(
+    final answers = request.answers;
+    if (answers == null || answers.length != pause.questions.length) {
+      return FailureResult(
         ValidationFailure(
-          'Field "answer" must be a non-blank string for an ask_human pause.',
+          'Field "answers" must have one entry per question '
+          '(${pause.questions.length}) for an ask_human pause.',
         ),
       );
     }
+
+    final trimmed = [for (final a in answers) a.trim()];
+    if (trimmed.every((a) => a.isEmpty)) {
+      return const FailureResult(
+        ValidationFailure(
+          'At least one answer in "answers" must be non-blank.',
+        ),
+      );
+    }
+
+    final formatted = formatHumanAnswer(
+      questions: pause.questions,
+      answers: trimmed,
+    );
 
     // Live-waiter path (ADR 0019): unblock the active hive-mcp HTTP request
     // when the harness is still running in this backend process, verifying
     // (runId, nodeId) so an answer can never be delivered across runs.
     final liveResult = pauseGateway.submitAnswer(
       pauseId: pause.id,
-      answer: rawAnswer,
+      answer: formatted,
       runId: pause.runId,
       nodeId: pause.nodeId,
     );
@@ -240,7 +256,7 @@ final class AskHumanPauseAnswerHandler extends PauseAnswerHandler {
       return await pauses.markAnswered(
         pause.id,
         answeredAt: answeredAt,
-        answer: rawAnswer,
+        answers: trimmed,
       );
     }
 
@@ -249,7 +265,7 @@ final class AskHumanPauseAnswerHandler extends PauseAnswerHandler {
     // mark the pause answered once the resume handoff succeeds.
     final resumed = await resumePausedRun(
       pause.runId,
-      input: HumanAnswerInput(nodeId: pause.nodeId, answer: rawAnswer),
+      input: HumanAnswerInput(nodeId: pause.nodeId, answer: formatted),
     );
     if (resumed case FailureResult<Run>(:final failure)) {
       return FailureResult(failure);
@@ -258,7 +274,7 @@ final class AskHumanPauseAnswerHandler extends PauseAnswerHandler {
     return await pauses.markAnswered(
       pause.id,
       answeredAt: answeredAt,
-      answer: rawAnswer,
+      answers: trimmed,
     );
   }
 }

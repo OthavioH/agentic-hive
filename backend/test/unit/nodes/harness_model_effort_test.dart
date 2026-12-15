@@ -219,23 +219,37 @@ void main() {
     expect(blankArgs, isNot(contains('--effort')));
   });
 
-  test('claude: max passes through', () {
+  test('claude: max and harness-specific effort pass through; whitespace-only '
+      'adds no flag', () {
     final node = ClaudeCodeNode(
       processRunner: processRunner,
       resultContract: resultContract,
       agentPromptResolver: agentPromptResolver,
     );
-    final args = node
+    for (final effort in ['max', 'xhigh']) {
+      final args = node
+          .buildInvocation(
+            config: HarnessNodeConfig(
+              additionalInstructions: 'x',
+              effort: effort,
+            ),
+            workingDirectory: '/tmp/w',
+            prompt: 'p',
+          )
+          .arguments;
+      expect(args, containsAllInOrder(['--effort', effort]));
+    }
+    final whitespaceArgs = node
         .buildInvocation(
           config: const HarnessNodeConfig(
             additionalInstructions: 'x',
-            effort: 'max',
+            effort: '  ',
           ),
           workingDirectory: '/tmp/w',
           prompt: 'p',
         )
         .arguments;
-    expect(args, containsAllInOrder(['--effort', 'max']));
+    expect(whitespaceArgs, isNot(contains('--effort')));
   });
 
   test('codex: model -> --model; effort -> -c model_reasoning_effort=<v>', () {
@@ -268,18 +282,23 @@ void main() {
       expect(args.any((a) => a.contains('"')), isFalse);
     }
 
-    final maxArgs = node
-        .buildInvocation(
-          config: const HarnessNodeConfig(
-            additionalInstructions: 'x',
-            effort: 'max',
-          ),
-          workingDirectory: '/tmp/w',
-          prompt: 'p',
-        )
-        .arguments;
-    expect(maxArgs, containsAllInOrder(['-c', 'model_reasoning_effort=xhigh']));
-    expect(maxArgs.any((a) => a.contains('"')), isFalse);
+    for (final effort in ['max', 'ultra']) {
+      final passThroughArgs = node
+          .buildInvocation(
+            config: HarnessNodeConfig(
+              additionalInstructions: 'x',
+              effort: effort,
+            ),
+            workingDirectory: '/tmp/w',
+            prompt: 'p',
+          )
+          .arguments;
+      expect(
+        passThroughArgs,
+        containsAllInOrder(['-c', 'model_reasoning_effort=$effort']),
+      );
+      expect(passThroughArgs.any((a) => a.contains('"')), isFalse);
+    }
   });
 
   test('gemini: model -> --model; effort produces no flag', () {

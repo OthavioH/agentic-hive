@@ -14,6 +14,8 @@ final class _UnusedRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
   }) => throw UnimplementedError();
 }
 

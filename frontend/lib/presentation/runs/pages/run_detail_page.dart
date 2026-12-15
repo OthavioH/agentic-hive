@@ -37,51 +37,40 @@ class RunDetailPage extends ConsumerWidget {
     final colors = context.hiveColors;
     final stateAsync = ref.watch(runDetailControllerProvider(runId));
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface1,
-        borderRadius: context.hiveRadii.panel,
-        border: Border.all(
-          color: colors.borderSubtle,
-          width: context.hiveElevation.hairline,
+    return HivePage(
+      child: stateAsync.when(
+        loading: () => Center(
+          child: HiveSpinner(size: spacing.space4, color: colors.accent),
         ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(spacing.space4),
-        child: stateAsync.when(
-          loading: () => Center(
-            child: HiveSpinner(size: spacing.space4, color: colors.accent),
-          ),
-          error: (error, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _HeaderRow(
-                title: l10n.navRuns,
-                onBack: () => const RunsRoute().go(context),
-              ),
-              Expanded(
-                child: HiveEmptyState(
-                  icon: HiveIcons.alert,
-                  title: l10n.runDetailLoadErrorTitle,
-                  message: RunL10n.localizeError(l10n, error),
-                  action: HiveButton(
-                    label: l10n.runsRetryAction,
-                    icon: HiveIcons.refresh,
-                    onPressed: () => unawaited(
-                      ref
-                          .read(runDetailControllerProvider(runId).notifier)
-                          .refresh(),
-                    ),
+        error: (error, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _HeaderRow(
+              title: l10n.navRuns,
+              onBack: () => const RunsRoute().go(context),
+            ),
+            Expanded(
+              child: HiveEmptyState(
+                icon: HiveIcons.alert,
+                title: l10n.runDetailLoadErrorTitle,
+                message: RunL10n.localizeError(l10n, error),
+                action: HiveButton(
+                  label: l10n.runsRetryAction,
+                  icon: HiveIcons.refresh,
+                  onPressed: () => unawaited(
+                    ref
+                        .read(runDetailControllerProvider(runId).notifier)
+                        .refresh(),
                   ),
                 ),
               ),
-            ],
-          ),
-          data: (detailState) => _RunDetailBody(
-            runId: runId,
-            detailState: detailState,
-            onBack: () => const RunsRoute().go(context),
-          ),
+            ),
+          ],
+        ),
+        data: (detailState) => _RunDetailBody(
+          runId: runId,
+          detailState: detailState,
+          onBack: () => const RunsRoute().go(context),
         ),
       ),
     );
@@ -761,6 +750,15 @@ class _EventTimelineColumn extends ConsumerWidget {
                           colors,
                           event,
                         ),
+                      if (event.type == RunEventType.worktreeRemoved ||
+                          event.type == RunEventType.worktreeRemovalSkipped)
+                        ..._buildWorktreeSummary(
+                          l10n,
+                          spacing,
+                          typography,
+                          colors,
+                          event,
+                        ),
                       if (isExpanded) ...<Widget>[
                         SizedBox(height: spacing.space2),
                         HiveCodeBlock(
@@ -777,6 +775,26 @@ class _EventTimelineColumn extends ConsumerWidget {
               },
             ),
     );
+  }
+
+  List<Widget> _buildWorktreeSummary(
+    AppLocalizations l10n,
+    HiveSpacing spacing,
+    HiveTypography typography,
+    HiveColors colors,
+    RunEvent event,
+  ) {
+    final summary = RunL10n.worktreeEventSummary(l10n, event);
+    return <Widget>[
+      SizedBox(height: spacing.space1),
+      Text(
+        summary,
+        key: Key('run_event_worktree_summary_${event.id}'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: typography.bodySmall.copyWith(color: colors.onSurface),
+      ),
+    ];
   }
 
   List<Widget> _buildFallbackSummary(

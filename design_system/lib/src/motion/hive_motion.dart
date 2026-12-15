@@ -97,7 +97,7 @@ abstract final class HiveMotion {
     return FluxPageRoute<T>(
       builder: builder,
       spec: FluxPageRouteSpec.fadeThrough(
-        duration: motion.long,
+        duration: motion.medium,
         reverseDuration: motion.medium,
         curve: motion.emphasizedCurve,
         reverseCurve: motion.exitCurve,

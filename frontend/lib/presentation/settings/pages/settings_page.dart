@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/utils/harness_logo.dart';
 import 'package:agentic_hive_frontend/presentation/settings/controllers/settings_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -19,7 +20,6 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final spacing = context.hiveSpacing;
     final asyncState = ref.watch(settingsControllerProvider);
     final currentState = asyncState.value;
     final canAct =
@@ -28,8 +28,7 @@ class SettingsPage extends ConsumerWidget {
         !currentState.isSaving;
     final isSaving = currentState?.isSaving ?? false;
 
-    return Padding(
-      padding: EdgeInsets.all(spacing.space3),
+    return HivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -230,9 +229,28 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 onAutoInstallSkillsChanged: controller.setAutoInstallSkills,
               ),
               SizedBox(height: spacing.space3),
+              _NotificationsSection(
+                state: state,
+                onUsageNotificationsChanged: controller.setUsageNotifications,
+                onRunSucceededNotificationsChanged:
+                    controller.setRunSucceededNotifications,
+                onRunFailedNotificationsChanged:
+                    controller.setRunFailedNotifications,
+                onHumanAskedNotificationsChanged:
+                    controller.setHumanAskedNotifications,
+                onPermissionRequestedNotificationsChanged:
+                    controller.setPermissionRequestedNotifications,
+              ),
+              SizedBox(height: spacing.space3),
               _PermissionsSection(
                 state: state,
                 onFullPermissionsChanged: controller.setFullPermissions,
+              ),
+              SizedBox(height: spacing.space3),
+              _WorktreesSection(
+                state: state,
+                onRemoveTemporaryWorktreesChanged:
+                    controller.setRemoveTemporaryWorktrees,
               ),
             ],
           ),
@@ -456,7 +474,7 @@ class _HarnessesSection extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.all(spacing.space1),
                       child: HiveIcon(
-                        _harnessLogo(id),
+                        harnessLogo(id),
                         size: spacing.space3,
                         color: colors.onSurface,
                       ),
@@ -519,13 +537,6 @@ class _HarnessesSection extends StatelessWidget {
     );
   }
 
-  HiveIconData _harnessLogo(HarnessId id) => switch (id) {
-    HarnessId.claudeCode => HiveIcons.harnessClaudeCode,
-    HarnessId.codex => HiveIcons.harnessCodex,
-    HarnessId.geminiCli => HiveIcons.harnessGeminiCli,
-    HarnessId.antigravity => HiveIcons.harnessAntigravity,
-  };
-
   String _harnessLabel(HarnessId id, AppLocalizations l10n) => switch (id) {
     HarnessId.claudeCode => l10n.settingsHarnessClaudeCode,
     HarnessId.codex => l10n.settingsHarnessCodex,
@@ -564,6 +575,33 @@ class _PermissionsSection extends StatelessWidget {
   }
 }
 
+class _WorktreesSection extends StatelessWidget {
+  const new({
+    required this.state,
+    required this.onRemoveTemporaryWorktreesChanged,
+  });
+
+  final SettingsState state;
+  final ValueChanged<bool> onRemoveTemporaryWorktreesChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return HiveCard(
+      child: HiveSwitch(
+        key: const ValueKey<String>(
+          'settings_remove_temporary_worktrees_switch',
+        ),
+        label: l10n.settingsRemoveTemporaryWorktreesLabel,
+        helperText: l10n.settingsRemoveTemporaryWorktreesHelp,
+        value: state.removeTemporaryWorktreesDraft,
+        onChanged: state.isSaving ? null : onRemoveTemporaryWorktreesChanged,
+      ),
+    );
+  }
+}
+
 class _SkillsSection extends StatelessWidget {
   const new({required this.state, required this.onAutoInstallSkillsChanged});
 
@@ -581,6 +619,91 @@ class _SkillsSection extends StatelessWidget {
         helperText: l10n.settingsAutoInstallSkillsHelp,
         value: state.autoInstallSkillsDraft,
         onChanged: state.isSaving ? null : onAutoInstallSkillsChanged,
+      ),
+    );
+  }
+}
+
+class _NotificationsSection extends StatelessWidget {
+  const new({
+    required this.state,
+    required this.onUsageNotificationsChanged,
+    required this.onRunSucceededNotificationsChanged,
+    required this.onRunFailedNotificationsChanged,
+    required this.onHumanAskedNotificationsChanged,
+    required this.onPermissionRequestedNotificationsChanged,
+  });
+
+  final SettingsState state;
+  final ValueChanged<bool> onUsageNotificationsChanged;
+  final ValueChanged<bool> onRunSucceededNotificationsChanged;
+  final ValueChanged<bool> onRunFailedNotificationsChanged;
+  final ValueChanged<bool> onHumanAskedNotificationsChanged;
+  final ValueChanged<bool> onPermissionRequestedNotificationsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+
+    return HiveCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _SectionHeader(title: l10n.settingsSectionNotifications),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>('settings_usage_notifications_switch'),
+            label: l10n.settingsUsageNotificationsLabel,
+            helperText: l10n.settingsUsageNotificationsHelp,
+            value: state.usageNotificationsDraft,
+            onChanged: state.isSaving ? null : onUsageNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_run_succeeded_notifications_switch',
+            ),
+            label: l10n.settingsRunSucceededNotificationsLabel,
+            helperText: l10n.settingsRunSucceededNotificationsHelp,
+            value: state.runSucceededNotificationsDraft,
+            onChanged: state.isSaving
+                ? null
+                : onRunSucceededNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_run_failed_notifications_switch',
+            ),
+            label: l10n.settingsRunFailedNotificationsLabel,
+            helperText: l10n.settingsRunFailedNotificationsHelp,
+            value: state.runFailedNotificationsDraft,
+            onChanged: state.isSaving ? null : onRunFailedNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_human_asked_notifications_switch',
+            ),
+            label: l10n.settingsHumanAskedNotificationsLabel,
+            helperText: l10n.settingsHumanAskedNotificationsHelp,
+            value: state.humanAskedNotificationsDraft,
+            onChanged: state.isSaving ? null : onHumanAskedNotificationsChanged,
+          ),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>(
+              'settings_permission_requested_notifications_switch',
+            ),
+            label: l10n.settingsPermissionRequestedNotificationsLabel,
+            helperText: l10n.settingsPermissionRequestedNotificationsHelp,
+            value: state.permissionRequestedNotificationsDraft,
+            onChanged: state.isSaving
+                ? null
+                : onPermissionRequestedNotificationsChanged,
+          ),
+        ],
       ),
     );
   }

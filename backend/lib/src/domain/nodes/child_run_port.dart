@@ -41,6 +41,7 @@ final class ChildRunRequest {
     required this.workspaceId,
     required this.placement,
     required this.fullPermissions,
+    this.childWorktrees = ChildWorktreePolicy.useAppSetting,
     this.worktreeName,
     this.baseCommit,
     this.input,
@@ -70,6 +71,10 @@ final class ChildRunRequest {
 
   /// The parent run's stored full permissions value (ADR 0034).
   final bool fullPermissions;
+
+  /// The fan-out option for this child's worktree; ignored for
+  /// [ChildRunPlacement.lentFolder].
+  final ChildWorktreePolicy childWorktrees;
 
   /// Sanitized worktree folder name for [ChildRunPlacement.worktree].
   final String? worktreeName;

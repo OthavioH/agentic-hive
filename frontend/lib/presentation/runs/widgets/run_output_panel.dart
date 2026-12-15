@@ -5,6 +5,7 @@ import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/runs/controllers/run_detail_controller.dart';
 import 'package:agentic_hive_frontend/presentation/runs/utils/run_l10n.dart';
 import 'package:agentic_hive_frontend/presentation/runs/widgets/pty_terminal_panel.dart';
+import 'package:agentic_hive_frontend/presentation/shared/transcript_tool_call_details.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/rendering.dart';
@@ -111,12 +112,16 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
         id: id,
         text: text,
       ),
-      TranscriptToolCall(:final id, :final name, :final input) =>
-        HiveTranscriptToolCall(
+      TranscriptToolCall(:final id, :final name, :final input) => () {
+        final details = toolCallDetailsFromInput(input);
+        return HiveTranscriptToolCall(
           id: id,
           name: name,
           input: _formatToolInput(input),
-        ),
+          paths: details.paths,
+          diffs: details.diffs,
+        );
+      }(),
       TranscriptToolResult(:final id, :final output) =>
         HiveTranscriptToolResult(id: id, text: output),
       TranscriptError(:final id, :final message) => HiveTranscriptError(

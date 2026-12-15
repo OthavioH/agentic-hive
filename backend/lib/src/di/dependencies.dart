@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
 import 'package:agentic_hive_backend/src/api/overview/overview_handler.dart';
 import 'package:agentic_hive_backend/src/api/pauses/pauses_handler.dart';
@@ -24,11 +29,16 @@ import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart
 import 'package:agentic_hive_backend/src/data/agents/local_workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_resolver.dart';
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
+import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
+import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
@@ -66,6 +76,10 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
@@ -73,7 +87,16 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart'
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_prewarmer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_limit_announcement_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_snapshot_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/usage_threshold_detector.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/building_blocks_text_formatter.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_scope_resolver.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/mcp_tool_registry.dart';
@@ -88,7 +111,10 @@ import 'package:agentic_hive_backend/src/domain/mcp_tools/tools/list_workspaces_
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_create_input.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_patcher.dart';
 import 'package:agentic_hive_backend/src/domain/mcp_tools/workflow_text_formatter.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_registry.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
@@ -121,6 +147,7 @@ import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_servic
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_events.dart';
+import 'package:agentic_hive_backend/src/domain/workflows/workflow_normalizer.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_validator.dart';
@@ -132,6 +159,7 @@ import 'package:agentic_hive_backend/src/domain/workspace/workspace_events.dart'
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/temporary_worktree_cleanup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/http/api_handler.dart';
 import 'package:agentic_hive_backend/src/http/handlers/shutdown_handler.dart';
@@ -147,9 +175,11 @@ import 'package:agentic_hive_backend/src/server/server_info_file.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_backend/src/ws/connection_registry.dart';
 import 'package:agentic_hive_backend/src/ws/ws_gateway.dart';
+import 'package:agentic_hive_backend/src/ws/ws_model_catalog_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workflow_events.dart';
 import 'package:agentic_hive_backend/src/ws/ws_workspace_events.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:get_it/get_it.dart';
 
 Future<void> _noOpShutdown() async {}
@@ -172,6 +202,9 @@ Future<void> registerDependencies(
   IOSink? consoleOut,
   List<String> agentsMigrationConflicts = const <String>[],
 }) async {
+  void offerSessionCatalog(ModelCatalog catalog) =>
+      unawaited(di<ModelCatalogService>().offerSessionCatalog(catalog));
+
   di
     ..registerSingleton<AppConfig>(config)
     ..registerSingleton<PlatformPaths>(platformPaths)
@@ -272,6 +305,10 @@ Future<void> registerDependencies(
         processRunner: di<ProcessRunner>(),
       ),
       CodexAcpDetector(
+        executableLocator: di<ExecutableLocator>(),
+        processRunner: di<ProcessRunner>(),
+      ),
+      AntigravityAcpDetector(
         executableLocator: di<ExecutableLocator>(),
         processRunner: di<ProcessRunner>(),
       ),
@@ -382,6 +419,20 @@ Future<void> registerDependencies(
     ..registerSingleton<NodeRegistry>(
       NodeRegistry.withDefaults(
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
+        catalogAdapterDetectors: [
+          ClaudeAgentAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+          CodexAcpDetector(
+            executableLocator: di<ExecutableLocator>(),
+            processRunner: di<ProcessRunner>(),
+            timeout: fallbackAdapterProbeTimeout,
+            cacheByFingerprint: true,
+          ),
+        ],
         processRunner: di<NodeProcessRunner>(),
         acpProcessLauncher: di<DuplexProcessLauncher>(),
         ptyRunner: di<PtyRunner>(),
@@ -392,10 +443,20 @@ Future<void> registerDependencies(
         processTreeKiller: di<ProcessTreeKiller>(),
         executionSettings: () => di<ExecutionSettingsService>(),
         childRuns: () => di<ChildRunPort>(),
+        onSessionCatalog: offerSessionCatalog,
+        claudeCodeUsageObserver: (windows) => unawaited(
+          di<HarnessUsageService>().ingestPassiveUsage(
+            HarnessId.claudeCode,
+            windows,
+          ),
+        ),
       ),
     )
     ..registerSingleton<WorkflowValidator>(
       WorkflowValidator(nodeRegistry: di<NodeRegistry>()),
+    )
+    ..registerSingleton<WorkflowNormalizer>(
+      WorkflowNormalizer(di<NodeRegistry>()),
     )
     ..registerSingletonWithDependencies<WorkspaceRepository>(
       () => DriftWorkspaceRepository(di<AppDatabase>()),
@@ -460,13 +521,70 @@ Future<void> registerDependencies(
     ..registerSingleton<WorkspaceCapabilitiesService>(
       WorkspaceCapabilitiesService(di<GitClient>()),
     )
+    ..registerSingletonWithDependencies<ChatRepository>(
+      () => DriftChatRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingleton<ChatFolderStore>(
+      FileChatFolderStore(
+        chatsDir: config.chatsDir,
+        pathContext: platformPaths.context,
+      ),
+    )
+    ..registerSingletonWithDependencies<ChatSessionManager>(
+      () => ChatSessionManager(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        hiveMcpServer: (chatId) {
+          final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
+          if (cmd == null) return null;
+          return AcpStdioMcpServer(
+            name: 'hive',
+            command: cmd.executable,
+            args: cmd.chatArgumentsFor(
+              socketPath: config.socketPath,
+              chatId: chatId,
+            ),
+            env: <String, String>{
+              'HIVE_SOCKET_PATH': config.socketPath,
+              'HIVE_CHAT_ID': chatId,
+            },
+          );
+        },
+        profiles: [
+          AntigravityNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
+          ),
+          ClaudeCodeAcpNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
+          ),
+          CodexAcpNode(
+            processLauncher: di<DuplexProcessLauncher>(),
+            resultContract: di<ResultContract>(),
+            agentPromptResolver: di<AgentPromptResolver>(),
+            onSessionCatalog: offerSessionCatalog,
+          ),
+        ],
+      ),
+      dependsOn: [ChatRepository],
+      dispose: (manager) => manager.dispose(),
+    )
     ..registerSingletonWithDependencies<WorkspaceService>(
       () => WorkspaceService(
         workspaces: di<WorkspaceRepository>(),
         capabilities: di<WorkspaceCapabilitiesService>(),
+        chats: di<ChatRepository>(),
+        chatFolders: di<ChatFolderStore>(),
+        chatSessions: di<ChatSessionManager>(),
         pathContext: platformPaths.context,
       ),
-      dependsOn: [WorkspaceRepository],
+      dependsOn: [WorkspaceRepository, ChatRepository, ChatSessionManager],
     )
     ..registerSingletonWithDependencies<WorkspaceWorkflowWatcher>(
       () => WorkspaceWorkflowWatcher(
@@ -516,6 +634,7 @@ Future<void> registerDependencies(
         git: di<GitClient>(),
         activeRuns: di<ActiveRunLookup>(),
         worktreesDir: config.worktreesDir,
+        events: di<WorkspaceEvents>(),
         pathContext: platformPaths.context,
       ),
       dependsOn: [ActiveRunLookup],
@@ -524,7 +643,6 @@ Future<void> registerDependencies(
       () => WorktreesHandler(
         workspaces: di<WorkspaceService>(),
         worktrees: di<WorktreeService>(),
-        events: di<WorkspaceEvents>(),
       ),
       dependsOn: [WorkspaceService, WorktreeService],
     )
@@ -550,6 +668,22 @@ Future<void> registerDependencies(
       ),
       dependsOn: [ShadowSnapshotService],
     )
+    ..registerSingletonWithDependencies<TemporaryWorktreeCleanup>(
+      () => TemporaryWorktreeCleanup(
+        runs: di<RunRepository>(),
+        events: di<RunEventRepository>(),
+        workspaces: di<WorkspaceRepository>(),
+        worktrees: di<WorktreeService>(),
+        activeRuns: di<ActiveRunLookup>(),
+      ),
+      dependsOn: [
+        RunRepository,
+        RunEventRepository,
+        WorkspaceRepository,
+        WorktreeService,
+        ActiveRunLookup,
+      ],
+    )
     ..registerSingletonWithDependencies<RunRecoveryService>(
       () => RunRecoveryService(
         runs: di<RunRepository>(),
@@ -557,12 +691,14 @@ Future<void> registerDependencies(
         events: di<RunEventRepository>(),
         worktrees: di<WorktreeService>(),
         attachments: di<RunAttachmentStore>(),
+        worktreeCleanup: di<TemporaryWorktreeCleanup>(),
       ),
       dependsOn: [
         RunRepository,
         CheckpointRepository,
         RunEventRepository,
         WorktreeService,
+        TemporaryWorktreeCleanup,
       ],
     )
     ..registerSingleton<RunPreparationRegistry>(RunPreparationRegistry())
@@ -580,6 +716,7 @@ Future<void> registerDependencies(
         logStore: di<RunLogStore>(),
         attachments: di<RunAttachmentStore>(),
         preparations: di<RunPreparationRegistry>(),
+        worktreeCleanup: di<TemporaryWorktreeCleanup>(),
       ),
       dependsOn: [
         RunRepository,
@@ -588,6 +725,7 @@ Future<void> registerDependencies(
         RunRecoveryService,
         ShadowSnapshotService,
         PauseRepository,
+        TemporaryWorktreeCleanup,
       ],
     )
     ..registerSingleton<WorkflowDeletionRegistry>(WorkflowDeletionRegistry())
@@ -609,6 +747,7 @@ Future<void> registerDependencies(
         attachments: di<RunAttachmentStore>(),
         deletions: di<WorkflowDeletionRegistry>(),
         processTreeKiller: di<ProcessTreeKiller>(),
+        normalizer: di<WorkflowNormalizer>(),
         preparations: di<RunPreparationRegistry>(),
         pathContext: platformPaths.context,
       ),
@@ -639,6 +778,7 @@ Future<void> registerDependencies(
         runsDeleter: di<RunService>(),
         deletions: di<WorkflowDeletionRegistry>(),
         deletionEvents: di<WorkflowDeletionEvents>(),
+        normalizer: di<WorkflowNormalizer>(),
       ),
       dependsOn: [WorkflowRepository, WorkspaceRepository, RunService],
     )
@@ -771,6 +911,34 @@ Future<void> registerDependencies(
     ..registerSingleton<WorkflowEvents>(
       WsWorkflowEvents(di<ConnectionRegistry>()),
     )
+    ..registerSingleton<ModelCatalogEvents>(
+      WsModelCatalogEvents(di<ConnectionRegistry>()),
+    )
+    ..registerSingletonWithDependencies<ModelCatalogRepository>(
+      () => DriftModelCatalogRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogService>(
+      () => DefaultModelCatalogService(
+        registry: di<NodeRegistry>(),
+        repository: di<ModelCatalogRepository>(),
+        events: di<ModelCatalogEvents>(),
+        executableLocator: di<ExecutableLocator>(),
+      ),
+      dependsOn: [ModelCatalogRepository],
+    )
+    ..registerSingletonWithDependencies<ModelCatalogPrewarmer>(
+      () => DefaultModelCatalogPrewarmer(
+        harnesses: di<HarnessService>(),
+        catalogs: di<ModelCatalogService>(),
+      ),
+      dependsOn: [ModelCatalogService],
+      dispose: (prewarmer) => prewarmer.dispose(),
+    )
+    ..registerSingletonWithDependencies<ModelCatalogHandler>(
+      () => ModelCatalogHandler(service: di<ModelCatalogService>()),
+      dependsOn: [ModelCatalogService],
+    )
     ..registerSingleton<AgentService>(
       AgentService(
         di<AgentRepository>(),
@@ -791,6 +959,30 @@ Future<void> registerDependencies(
       dependsOn: [SettingsRepository],
     )
     ..registerSingleton<AgentsHandler>(AgentsHandler(di<AgentService>()))
+    ..registerSingletonWithDependencies<ChatService>(
+      () => ChatService(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        workspaces: di<WorkspaceRepository>(),
+        worktrees: di<WorktreeService>(),
+        agents: di<AgentService>(),
+        harnesses: di<HarnessService>(),
+        executionSettings: di<ExecutionSettingsService>(),
+        sessions: di<ChatSessionManager>(),
+        agentPrompts: di<AgentPromptResolver>(),
+      ),
+      dependsOn: [
+        ChatRepository,
+        WorkspaceRepository,
+        WorktreeService,
+        ExecutionSettingsService,
+        ChatSessionManager,
+      ],
+    )
+    ..registerSingletonWithDependencies<ChatsHandler>(
+      () => ChatsHandler(service: di<ChatService>()),
+      dependsOn: [ChatService],
+    )
     ..registerSingletonWithDependencies<WorkspaceAgentWatchers>(
       () => WorkspaceAgentWatchers(
         listWorkspaces: () => di<WorkspaceService>().list(),
@@ -829,6 +1021,44 @@ Future<void> registerDependencies(
       () => SettingsHandler(di<SettingsService>()),
       dependsOn: [SettingsService],
     )
+    ..registerSingletonWithDependencies<UsageLimitAnnouncementRepository>(
+      () => DriftUsageLimitAnnouncementRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<UsageThresholdDetector>(
+      () => UsageThresholdDetector(
+        repository: di<UsageLimitAnnouncementRepository>(),
+      ),
+      dependsOn: [UsageLimitAnnouncementRepository],
+      dispose: (detector) => detector.dispose(),
+    )
+    ..registerSingletonWithDependencies<UsageSnapshotRepository>(
+      () => DriftUsageSnapshotRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<HarnessUsageService>(
+      () => HarnessUsageService(
+        harnessService: di<HarnessService>(),
+        settingsService: di<SettingsService>(),
+        probes: harnessUsageProbes(
+          executableLocator: di<ExecutableLocator>(),
+          processRunner: di<ProcessRunner>(),
+          processLauncher: di<DuplexProcessLauncher>(),
+        ),
+        thresholdDetector: di<UsageThresholdDetector>(),
+        snapshots: di<UsageSnapshotRepository>(),
+      ),
+      dependsOn: [
+        SettingsService,
+        UsageThresholdDetector,
+        UsageSnapshotRepository,
+      ],
+      dispose: (service) => service.dispose(),
+    )
+    ..registerSingletonWithDependencies<HarnessUsageHandler>(
+      () => HarnessUsageHandler(service: di<HarnessUsageService>()),
+      dependsOn: [HarnessUsageService],
+    )
     ..registerSingletonWithDependencies<SkillAutoInstallMarkStore>(
       () => MetadataSkillAutoInstallMarkStore(di<MetadataRepository>()),
       dependsOn: [MetadataRepository],
@@ -858,9 +1088,12 @@ Future<void> registerDependencies(
         runEvents: di<DriftRunEventRepository>().events,
         runOutputs: di<RunTranscriptService>().outputs,
         ptySessions: di<PtySessionRegistry>(),
+        chatSessions: di<ChatSessionManager>(),
         pauseCreated: di<DriftPauseRepository>().created,
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
+        usageThresholdCrossings: di<UsageThresholdDetector>().crossings,
+        usageUpdates: di<HarnessUsageService>().updates,
       ),
       dependsOn: [
         SettingsService,
@@ -868,6 +1101,9 @@ Future<void> registerDependencies(
         DriftPauseRepository,
         SkillAutoInstallService,
         RunTranscriptService,
+        UsageThresholdDetector,
+        HarnessUsageService,
+        ChatSessionManager,
       ],
       dispose: (gateway) => gateway.close(),
     )
@@ -892,6 +1128,8 @@ Future<void> registerDependencies(
           agentsHandler: di<AgentsHandler>(),
           agentsMigrationHandler: di<AgentsMigrationHandler>(),
           harnessesHandler: di<HarnessesHandler>(),
+          harnessUsageHandler: di<HarnessUsageHandler>(),
+          modelCatalogHandler: di<ModelCatalogHandler>(),
           workflowHandler: di<WorkflowHandler>(),
           workflowDeletionHandler: di<WorkflowDeletionHandler>(),
           resultContractHandler: di<ResultContractHandler>(),
@@ -902,6 +1140,7 @@ Future<void> registerDependencies(
           workspaceHandler: di<WorkspaceHandler>(),
           workspacesHandler: di<WorkspacesHandler>(),
           worktreesHandler: di<WorktreesHandler>(),
+          chatsHandler: di<ChatsHandler>(),
           settingsHandler: di<SettingsHandler>(),
           executionSettingsHandler: di<ExecutionSettingsHandler>(),
           skillAutoInstallHandler: di<SkillAutoInstallHandler>(),
@@ -926,7 +1165,9 @@ Future<void> registerDependencies(
         WorkspaceHandler,
         WorkspacesHandler,
         WorktreesHandler,
+        ChatsHandler,
         SettingsHandler,
+        HarnessUsageHandler,
         ExecutionSettingsHandler,
         SkillAutoInstallHandler,
         WsGateway,

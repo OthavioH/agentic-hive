@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_tree_changes_source.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter/foundation.dart';
@@ -118,6 +122,13 @@ final class RunsListState {
   }
 }
 
+const int _liveReloadDebounceMs = 250;
+
+/// Quiet period that groups a burst of run lifecycle events into one reload.
+@riverpod
+Duration runsListDebounce(Ref ref) =>
+    const Duration(milliseconds: _liveReloadDebounceMs);
+
 /// Manages the runs list, status/workflow filters, pagination, and deletion.
 @riverpod
 class RunsListController extends _$RunsListController {
@@ -125,6 +136,9 @@ class RunsListController extends _$RunsListController {
   static const int pageSize = 50;
 
   int _requestToken = 0;
+  Timer? _debounceTimer;
+  bool _reloading = false;
+  bool _reloadAgain = false;
 
   ({String? workspaceId, bool isGlobal}) get _workspaceSelection {
     final registry = ref
@@ -141,6 +155,22 @@ class RunsListController extends _$RunsListController {
 
   @override
   Future<RunsListState> build() async {
+    // watch, not read: the auto-dispose feed dies after a read (ADR 0036).
+    final changes = ref.watch(watchWorkspaceTreeChangesProvider)().listen((
+      change,
+    ) {
+      if (change == WorkspaceTreeChange.run ||
+          change == WorkspaceTreeChange.resync) {
+        _scheduleReload();
+      }
+    });
+    ref.onDispose(() {
+      unawaited(changes.cancel());
+      _debounceTimer?.cancel();
+      _debounceTimer = null;
+      _reloadAgain = false;
+    });
+
     final selection = await ref.watch(
       workspaceRegistryControllerProvider.selectAsync(
         (s) => (
@@ -178,6 +208,7 @@ class RunsListController extends _$RunsListController {
         workflowFilter: workflowFilter,
         workspaceId: selection.workspaceId,
         isGlobal: selection.isGlobal,
+        limit: current == null ? pageSize : _loadedLimit(current),
       );
       if (!ref.mounted || token != _requestToken) return;
       state = AsyncData(
@@ -354,11 +385,77 @@ class RunsListController extends _$RunsListController {
     }
   }
 
+  void _scheduleReload() {
+    if (_debounceTimer?.isActive ?? false) return;
+    _debounceTimer = Timer(
+      ref.read(runsListDebounceProvider),
+      () => unawaited(_reloadLive()),
+    );
+  }
+
+  Future<void> _reloadLive() async {
+    if (!ref.mounted) return;
+    if (_reloading) {
+      _reloadAgain = true;
+      return;
+    }
+    _reloading = true;
+    try {
+      do {
+        _reloadAgain = false;
+        await _reloadOnce();
+      } while (_reloadAgain && ref.mounted);
+    } finally {
+      _reloading = false;
+    }
+  }
+
+  Future<void> _reloadOnce() async {
+    final current = state.asData?.value;
+    if (current == null || current.isGlobalSelected) return;
+    if (current.isLoadingMore || current.isRefreshing) {
+      _scheduleReload();
+      return;
+    }
+    final selection = _workspaceSelection;
+    if (selection.isGlobal || selection.workspaceId == null) return;
+    final token = _requestToken;
+    try {
+      final loaded = await _load(
+        statusFilter: current.statusFilter,
+        workflowFilter: current.workflowFilter,
+        workspaceId: selection.workspaceId,
+        isGlobal: selection.isGlobal,
+        limit: _loadedLimit(current),
+      );
+      if (!ref.mounted) return;
+      final latest = state.asData?.value ?? current;
+      if (token != _requestToken || latest.isLoadingMore) {
+        _scheduleReload();
+        return;
+      }
+      state = AsyncData(
+        loaded.copyWith(
+          expandedRunIds: latest.expandedRunIds,
+          busyRunId: () => latest.busyRunId,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (!ref.mounted) return;
+      final latest = state.asData?.value ?? current;
+      if (token != _requestToken) return;
+      state = AsyncData(latest.copyWith(actionFailure: () => failure));
+    }
+  }
+
+  int _loadedLimit(RunsListState s) => math.max(pageSize, s.runs.length);
+
   Future<RunsListState> _load({
     required RunStatus? statusFilter,
     required String? workflowFilter,
     required String? workspaceId,
     required bool isGlobal,
+    int limit = pageSize,
   }) async {
     if (isGlobal || workspaceId == null) {
       return RunsListState(
@@ -377,7 +474,7 @@ class RunsListController extends _$RunsListController {
           workspaceId: workspaceId,
           status: statusFilter,
           workflowId: workflowFilter,
-          limit: pageSize,
+          limit: limit,
           offset: 0,
         );
     final workflowsFuture = ref

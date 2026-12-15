@@ -450,16 +450,16 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
   List<String> buildModelArgs(String model) => const <String>[];
 
   /// CLI flags that set [effort]; empty when this harness cannot set one.
-  List<String> buildEffortArgs(HarnessEffort effort) => const <String>[];
+  List<String> buildEffortArgs(String effort) => const <String>[];
 
   /// Flags for the config's model and effort; each unset or blank value adds
   /// nothing.
   List<String> buildModelAndEffortArgs(HarnessNodeConfig config) {
     final model = config.model?.trim();
-    final effort = HarnessEffort.tryParse(config.effort);
+    final effort = config.effort?.trim();
     return <String>[
       if (model != null && model.isNotEmpty) ...buildModelArgs(model),
-      if (effort != null) ...buildEffortArgs(effort),
+      if (effort != null && effort.isNotEmpty) ...buildEffortArgs(effort),
     ];
   }
 
@@ -480,6 +480,9 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     List<String> deniedTools = const <String>[],
     String? runId,
   });
+
+  /// Sees every output line; must not throw or block.
+  void observeOutput(String stream, String line) {}
 
   @override
   Future<Result<ProcessExecutionResult>> runHarness(
@@ -521,7 +524,10 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
         runId: invocation.runId ?? context.runId,
         nodeId: invocation.nodeId ?? context.nodeId,
       ),
-      onOutput: context.onOutput,
+      onOutput: (stream, line) {
+        context.onOutput?.call(stream, line);
+        observeOutput(stream, line);
+      },
     );
   }
 }

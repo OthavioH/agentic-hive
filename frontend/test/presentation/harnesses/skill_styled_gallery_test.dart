@@ -4,8 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/backend/app_version_provider.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -38,6 +40,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
 import '../workspace/fake_workspace_repository.dart';
@@ -120,6 +123,14 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
 
   @override
   Future<void> save(String? workspaceId) async {}
+}
+
+final class _FakeExpandedStore implements SideRailExpandedStore {
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> save(bool expanded) async {}
 }
 
 final class _NoChangesSource implements WorkspaceTreeChangesSource {
@@ -415,12 +426,14 @@ Future<void> _captureShellState(
     overrides: [
       workspaceRepositoryProvider.overrideWithValue(FakeWorkspaceRepository()),
       workspaceSelectionStoreProvider.overrideWithValue(_FakeSelectionStore()),
+      sideRailExpandedStoreProvider.overrideWithValue(_FakeExpandedStore()),
       runRepositoryProvider.overrideWithValue(_FakeRunsRepo()),
       pauseRepositoryProvider.overrideWithValue(_FakePauseRepo()),
       sideRailTreeClockProvider.overrideWithValue(() => fixedNow),
       workspaceTreeChangesSourceProvider.overrideWithValue(_NoChangesSource()),
       harnessRepositoryProvider.overrideWithValue(harnessRepo),
       skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+      chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
       outdatedBannerStoreProvider.overrideWithValue(
         MemoryOutdatedBannerStore(),
       ),

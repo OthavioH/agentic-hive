@@ -82,9 +82,22 @@ void main() {
           status: PauseStatus.cancelled,
           workflowName: workflow.name,
           nodeLabel: 'Other',
-          question: 'Old?',
+          questions: const [Question(question: 'Old?')],
           createdAt: DateTime.utc(2026, 11, 21, 10),
           answeredAt: DateTime.utc(2026, 11, 21, 10, 2),
+        ),
+      );
+      await pauses.create(
+        Pause(
+          id: 'pause-ask',
+          runId: 'run-paused-1',
+          nodeId: 'ask',
+          kind: PauseKind.askHuman,
+          status: PauseStatus.pending,
+          workflowName: workflow.name,
+          nodeLabel: 'Ask',
+          questions: const [Question(question: 'Which port?')],
+          createdAt: DateTime.utc(2026, 11, 21, 10, 3),
         ),
       );
       await pauses.close();
@@ -117,8 +130,8 @@ void main() {
       final listed = PausesListResponse.fromJson(
         jsonDecode(listResp.body) as JsonMap,
       );
-      expect(listed.total, 1);
-      expect(listed.items.single.id, 'pause-1');
+      expect(listed.total, 2);
+      expect(listed.items.first.id, 'pause-1');
 
       // status=all includes cancelled pause-2, ordered createdAt ASC.
       final allResp = await client.get('/api/v1/pauses?status=all');
@@ -126,7 +139,7 @@ void main() {
       final all = PausesListResponse.fromJson(
         jsonDecode(allResp.body) as JsonMap,
       );
-      expect(all.items.map((p) => p.id), ['pause-2', 'pause-1']);
+      expect(all.items.map((p) => p.id), ['pause-2', 'pause-1', 'pause-ask']);
 
       // Get by id: 200 & 404.
       expect((await client.get('/api/v1/pauses/pause-1')).statusCode, 200);
@@ -169,6 +182,21 @@ void main() {
         body: jsonEncode(const {'decision': 'rejected'}),
       );
       expect(conflictResp.statusCode, 409);
+
+      // ask_human pause rejects empty or all-blank answers with 400.
+      final emptyAskResp = await client.post(
+        '/api/v1/pauses/pause-ask/answer',
+        body: jsonEncode(const {'answers': <String>[]}),
+      );
+      expect(emptyAskResp.statusCode, 400);
+
+      final blankAskResp = await client.post(
+        '/api/v1/pauses/pause-ask/answer',
+        body: jsonEncode(const {
+          'answers': ['  '],
+        }),
+      );
+      expect(blankAskResp.statusCode, 400);
     },
   );
 }

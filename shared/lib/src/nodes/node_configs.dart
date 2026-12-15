@@ -1,5 +1,4 @@
 import 'package:agentic_hive_shared/src/json_fields.dart';
-import 'package:agentic_hive_shared/src/nodes/harness_effort.dart';
 import 'package:agentic_hive_shared/src/nodes/node_category.dart';
 import 'package:agentic_hive_shared/src/nodes/node_config_validation.dart';
 import 'package:agentic_hive_shared/src/nodes/node_type_change.dart';
@@ -63,11 +62,11 @@ sealed class HarnessNodeConfig with _$HarnessNodeConfig {
       field: 'timeoutSeconds',
       issues: issues,
     );
-    if (!isBlank(effort) && !harnessEffortIds.contains(effort)) {
+    if (!isBlank(effort) && effort!.trim().startsWith('-')) {
       issues.add(
-        NodeConfigIssue(
+        const NodeConfigIssue(
           field: 'effort',
-          message: 'Must be one of: ${harnessEffortIds.join(', ')}.',
+          message: 'Must not start with "-".',
         ),
       );
     }
@@ -253,11 +252,11 @@ sealed class FallbackEntry with _$FallbackEntry {
       );
     }
     if (!isBlank(effort)) {
-      if (!harnessEffortIds.contains(effort)) {
+      if (effort!.trim().startsWith('-')) {
         issues.add(
           NodeConfigIssue(
             field: '${prefix}effort',
-            message: 'Must be one of: ${harnessEffortIds.join(', ')}.',
+            message: 'Must not start with "-".',
           ),
         );
       } else if (validHarness &&
@@ -545,6 +544,19 @@ const int fanOutDefaultConcurrency = 2;
 /// Default maximum number of items of a fan-out node.
 const int fanOutDefaultMaxItems = 20;
 
+/// How a fan-out node handles each child run's temporary git worktree
+/// after the parent run finishes (ADR 0037).
+enum ChildWorktreePolicy {
+  /// Follow the global setting at each child run's start.
+  useAppSetting,
+
+  /// Always mark each child's temporary worktree for removal on finish.
+  delete,
+
+  /// Always keep each child's temporary worktree on finish.
+  keep,
+}
+
 /// Typed configuration for `fan_out` nodes.
 @freezed
 sealed class FanOutNodeConfig with _$FanOutNodeConfig {
@@ -558,6 +570,8 @@ sealed class FanOutNodeConfig with _$FanOutNodeConfig {
     String? nameField,
     @Default(fanOutDefaultConcurrency) int concurrency,
     @Default(fanOutDefaultMaxItems) int maxItems,
+    @Default(ChildWorktreePolicy.useAppSetting)
+    ChildWorktreePolicy childWorktrees,
   }) = _FanOutNodeConfig;
 
   const new _();

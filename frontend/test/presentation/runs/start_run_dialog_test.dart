@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
@@ -892,7 +893,9 @@ void main() {
     }
 
     Future<void> pasteShortcut(WidgetTester tester) async {
-      await tester.tap(find.byKey(const Key('start_run_input_field')));
+      final inputFinder = find.byKey(const Key('start_run_input_field'));
+      await tester.ensureVisible(inputFinder);
+      await tester.tap(inputFinder);
       await tester.pump();
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
@@ -1350,6 +1353,285 @@ void main() {
     expect(find.byType(StartRunDialog), findsNothing);
     expect(dialogResult, preparingRun);
     expect(runsRepo.lastStartRequest?.target, const RunTarget.newWorktree());
+  });
+
+  group('remove worktree switch', () {
+    const switchKey = Key('start_run_remove_worktree_switch');
+    final now = DateTime.utc(2026, 11, 21, 4, 30);
+
+    Future<void> openDialog(
+      WidgetTester tester, {
+      required _FakeRunRepository runsRepo,
+      required FakeWorkspaceRepository workspaceRepo,
+      required FakeWorkspaceSettingsRepository settingsRepo,
+    }) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(runsRepo),
+            workflowRepositoryProvider.overrideWithValue(
+              _FakeWorkflowRepository(),
+            ),
+            workspaceRepositoryProvider.overrideWithValue(workspaceRepo),
+            workspaceSettingsRepositoryProvider.overrideWithValue(settingsRepo),
+            attachmentInputSourceProvider.overrideWithValue(
+              FakeAttachmentInputSource(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: HiveTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: HiveButton(
+                  label: 'Open',
+                  onPressed: () => unawaited(StartRunDialog.show(context)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    FakeWorkspaceRepository gitWorkspaceRepo({bool hasCommits = true}) =>
+        FakeWorkspaceRepository()
+          ..workspaces = <Workspace>[
+            Workspace(
+              id: 'ws-1',
+              name: 'Hive',
+              rootPath: '/projects/hive',
+              isGit: true,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ]
+          ..capabilities = Success(
+            WorkspaceCapabilities(
+              isGitRepo: true,
+              gitAvailable: true,
+              hasCommits: hasCommits,
+            ),
+          )
+          ..worktreesByWorkspaceId['ws-1'] = const <Worktree>[
+            Worktree(
+              id: 'wt-1',
+              name: 'feat-ui',
+              path: '/worktrees/ws-1/feat-ui',
+              isPrimary: false,
+              branch: 'feature/ui',
+              hasUncommittedChanges: false,
+            ),
+          ];
+
+    testWidgets(
+      'only shown for new worktree target and sits between branch and input',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openDialog(
+          tester,
+          runsRepo: _FakeRunRepository(),
+          workspaceRepo: gitWorkspaceRepo(),
+          settingsRepo: FakeWorkspaceSettingsRepository(
+            global: const EffectiveExecutionSettings(
+              defaultIsolationMode: WorkspaceIsolationMode.direct,
+              ignorePatterns: <String>[],
+              defaultShell: 'bash',
+            ),
+          ),
+        );
+
+        // Primary target: absent.
+        expect(find.byKey(switchKey), findsNothing);
+
+        // Existing worktree target: absent.
+        await tester.tap(
+          find.byKey(const Key('start_run_target_existing_worktree')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(switchKey), findsNothing);
+
+        // New worktree target: present between branch field and input.
+        await tester.tap(
+          find.byKey(const Key('start_run_target_new_worktree')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(switchKey), findsOneWidget);
+
+        final branchTop = tester
+            .getTopLeft(find.byKey(const Key('start_run_branch_field')))
+            .dy;
+        final switchTop = tester.getTopLeft(find.byKey(switchKey)).dy;
+        final inputTop = tester
+            .getTopLeft(find.byKey(const Key('start_run_input_field')))
+            .dy;
+        expect(switchTop, greaterThan(branchTop));
+        expect(inputTop, greaterThan(switchTop));
+
+        final semanticsFinder = find.bySemanticsLabel(
+          'Delete worktree when the run finishes',
+        );
+        expect(semanticsFinder, findsOneWidget);
+        expect(
+          tester.getSemantics(semanticsFinder).flagsCollection.isToggled !=
+              ui.Tristate.none,
+          isTrue,
+        );
+
+        // Switching back to primary hides it again.
+        await tester.tap(find.byKey(const Key('start_run_target_primary')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(switchKey), findsNothing);
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('preselects from effective setting and defaults off on error', (
+      tester,
+    ) async {
+      await openDialog(
+        tester,
+        runsRepo: _FakeRunRepository(),
+        workspaceRepo: gitWorkspaceRepo(),
+        settingsRepo: FakeWorkspaceSettingsRepository(
+          global: const EffectiveExecutionSettings(
+            defaultIsolationMode: WorkspaceIsolationMode.worktree,
+            ignorePatterns: <String>[],
+            defaultShell: 'bash',
+            removeTemporaryWorktreesOnFinish: true,
+          ),
+        ),
+      );
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+
+      // Failure result gives off.
+      await tester.tap(find.byKey(const Key('start_run_cancel_button')));
+      await tester.pumpAndSettle();
+      await openDialog(
+        tester,
+        runsRepo: _FakeRunRepository(),
+        workspaceRepo: gitWorkspaceRepo(),
+        settingsRepo: FakeWorkspaceSettingsRepository()
+          ..getFailure = const NetworkFailure('down'),
+      );
+      await tester.tap(find.byKey(const Key('start_run_target_new_worktree')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isFalse);
+
+      // Throw gives off.
+      await tester.tap(find.byKey(const Key('start_run_cancel_button')));
+      await tester.pumpAndSettle();
+      await openDialog(
+        tester,
+        runsRepo: _FakeRunRepository(),
+        workspaceRepo: gitWorkspaceRepo(),
+        settingsRepo: FakeWorkspaceSettingsRepository()..throwOnGet = true,
+      );
+      await tester.tap(find.byKey(const Key('start_run_target_new_worktree')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isFalse);
+    });
+
+    testWidgets(
+      'sends removeWorktreeOnFinish for new worktree and null for primary, '
+      'and disables while submitting',
+      (tester) async {
+        final completer = Completer<Result<Run>>();
+        final pendingRepo = _PendingStartRunRepository(completer.future);
+        await openDialog(
+          tester,
+          runsRepo: pendingRepo,
+          workspaceRepo: gitWorkspaceRepo(),
+          settingsRepo: FakeWorkspaceSettingsRepository(
+            global: const EffectiveExecutionSettings(
+              defaultIsolationMode: WorkspaceIsolationMode.worktree,
+              ignorePatterns: <String>[],
+              defaultShell: 'bash',
+            ),
+          ),
+        );
+
+        // Toggle on and submit.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(switchKey),
+            matching: find.byType(HiveInteraction),
+          ),
+        );
+        await tester.pump();
+        expect(tester.widget<HiveSwitch>(find.byKey(switchKey)).value, isTrue);
+
+        await tester.tap(find.byKey(const Key('start_run_confirm_button')));
+        await tester.pump();
+        expect(
+          tester.widget<HiveSwitch>(find.byKey(switchKey)).onChanged,
+          isNull,
+        );
+        expect(pendingRepo.lastStartRequest?.removeWorktreeOnFinish, isTrue);
+
+        completer.complete(const FailureResult(NetworkFailure('err')));
+        await tester.pumpAndSettle();
+
+        // Toggle off and submit.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(switchKey),
+            matching: find.byType(HiveInteraction),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('start_run_confirm_button')));
+        await tester.pump();
+        expect(pendingRepo.lastStartRequest?.removeWorktreeOnFinish, isFalse);
+
+        // Switch to primary and submit -> null.
+        await tester.tap(find.byKey(const Key('start_run_target_primary')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('start_run_confirm_button')));
+        await tester.pump();
+        expect(pendingRepo.lastStartRequest?.removeWorktreeOnFinish, isNull);
+      },
+    );
+
+    testWidgets('absent without git or without commits', (tester) async {
+      final nonGitRepo = FakeWorkspaceRepository()
+        ..workspaces = <Workspace>[
+          Workspace(
+            id: 'ws-nogit',
+            name: 'Plain',
+            rootPath: '/projects/plain',
+            isGit: false,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ];
+      await openDialog(
+        tester,
+        runsRepo: _FakeRunRepository(),
+        workspaceRepo: nonGitRepo,
+        settingsRepo: FakeWorkspaceSettingsRepository(),
+      );
+      expect(find.byKey(switchKey), findsNothing);
+
+      await tester.tap(find.byKey(const Key('start_run_cancel_button')));
+      await tester.pumpAndSettle();
+
+      await openDialog(
+        tester,
+        runsRepo: _FakeRunRepository(),
+        workspaceRepo: gitWorkspaceRepo(hasCommits: false),
+        settingsRepo: FakeWorkspaceSettingsRepository(),
+      );
+      expect(find.byKey(switchKey), findsNothing);
+    });
   });
 }
 

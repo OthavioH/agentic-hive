@@ -8,9 +8,21 @@ export 'package:agentic_hive_backend/src/mcp/hive_mcp_socket_client.dart'
 ///
 /// Never opens TCP ports, never sends an `Origin` header, holds no state, and
 /// performs no retry loops.
-final class HiveMcpBackendClient {
+sealed class HiveMcpBackendClient {
+  const new();
+
+  /// Forwards `report_result` to the backend (or rejects it in chat mode).
+  Future<BackendToolCallResponse> reportResult(Map<String, Object?> arguments);
+
+  /// Forwards `ask_human` to the backend with no short HTTP timeout so it
+  /// blocks cleanly until the human answers or the run/turn ends.
+  Future<BackendToolCallResponse> askHuman(Map<String, Object?> arguments);
+}
+
+/// Backend client scoped to a workflow node attempt.
+final class RunHiveMcpBackendClient extends HiveMcpBackendClient {
   /// Creates a client targeting [socketPath] for a single node attempt.
-  new({
+  const new({
     required this.socketPath,
     required this.runId,
     required this.nodeId,
@@ -37,7 +49,7 @@ final class HiveMcpBackendClient {
       '/nodes/${Uri.encodeComponent(nodeId)}'
       '/attempts/$attempt';
 
-  /// Forwards `report_result` to the backend.
+  @override
   Future<BackendToolCallResponse> reportResult(
     Map<String, Object?> arguments,
   ) => _socket.postJson(
@@ -46,8 +58,36 @@ final class HiveMcpBackendClient {
     timeout: const Duration(seconds: 15),
   );
 
-  /// Forwards `ask_human` to the backend with no short HTTP timeout so it
-  /// blocks cleanly until the human answers or the run is cancelled.
+  @override
   Future<BackendToolCallResponse> askHuman(Map<String, Object?> arguments) =>
       _socket.postJson('$_basePath/ask-human', arguments);
+}
+
+/// Backend client scoped to a chat session.
+final class ChatHiveMcpBackendClient extends HiveMcpBackendClient {
+  /// Creates a client targeting [socketPath] for [chatId].
+  const new({required this.socketPath, required this.chatId});
+
+  /// Path to the backend Unix domain socket.
+  final String socketPath;
+
+  /// Active chat identifier.
+  final String chatId;
+
+  @override
+  Future<BackendToolCallResponse> reportResult(
+    Map<String, Object?> arguments,
+  ) async => const BackendToolCallResponse(
+    isError: true,
+    message:
+        'Chats have no result contract: report_result is only available inside '
+        'an Agentic Hive workflow run. Reply to the user in the chat instead.',
+  );
+
+  @override
+  Future<BackendToolCallResponse> askHuman(Map<String, Object?> arguments) =>
+      HiveMcpSocketClient(socketPath: socketPath).postJson(
+        '/api/v1/internal/chats/${Uri.encodeComponent(chatId)}/ask-human',
+        arguments,
+      );
 }

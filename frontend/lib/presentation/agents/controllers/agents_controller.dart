@@ -81,7 +81,9 @@ class AgentsController extends _$AgentsController {
     state = state.copyWith(globalOnly: globalOnly);
     clearSelection();
     if (globalOnly) {
-      ref.read(workspaceRegistryControllerProvider.notifier).selectGlobal();
+      await ref
+          .read(workspaceRegistryControllerProvider.notifier)
+          .selectGlobal();
     }
     await loadAgents();
   }

@@ -26,9 +26,7 @@ class AreaPlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.hiveSpacing;
-    return Padding(
-      padding: EdgeInsets.all(spacing.space3),
+    return HivePage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

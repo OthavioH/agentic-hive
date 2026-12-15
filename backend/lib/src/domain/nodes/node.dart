@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
@@ -26,6 +27,9 @@ abstract base class Node {
   List<NodeConfigIssue> validateConfig(JsonMap config) =>
       descriptor.validateConfig(config);
 
+  /// Load-time normalization of a stored [config] (ADR 0036). No-op by default.
+  JsonMap normalizeConfig(JsonMap config) => config;
+
   /// Creates the [TranscriptInterpreter] for one attempt of this node.
   ///
   /// Harness subclasses override this to interpret their CLI's events
@@ -35,6 +39,38 @@ abstract base class Node {
 
   /// Executes this node within [context].
   Future<Result<NodeOutcome>> execute(NodeExecutionContext context);
+
+  /// Executable name whose file metadata fingerprints this node's Model
+  /// catalog, or null when the node has no catalog executable.
+  String? get modelCatalogExecutable => null;
+
+  /// Reads the Model catalog this node type offers (ADR 0036). Node types
+  /// without an ACP adapter have none.
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async => ModelCatalogResponse.unavailable(
+    nodeType: typeId,
+    reason: ModelCatalogUnavailableReason.adapterMissing,
+    message:
+        'This harness does not share a list of models. Type the model name '
+        'yourself.',
+  );
+
+  /// Reads the supported [EffortLevel]s for [modelId] on demand (ADR 0045).
+  /// Node types without an ACP adapter have none.
+  Future<ModelEffortsResponse> readModelEfforts({
+    required String modelId,
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async => ModelEffortsResponse.unavailable(
+    nodeType: typeId,
+    modelId: modelId,
+    reason: ModelCatalogUnavailableReason.adapterMissing,
+    message:
+        'This harness does not share a list of models. Type the model name '
+        'yourself.',
+  );
 
   /// Resolves [relativePath] inside [targetFolder], returning a
   /// [ValidationFailure] if it is absolute or escapes the target folder

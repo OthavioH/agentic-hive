@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nativeapi/nativeapi.dart' as na;
 import 'package:path/path.dart' as p;
@@ -58,6 +59,14 @@ final class NativeAttachmentInputSource implements AttachmentInputSource {
   }
 
   @override
+  Future<List<RunAttachmentCandidate>> pickFiles() async {
+    if (_disposed) return const <RunAttachmentCandidate>[];
+    final files = await openFiles();
+    if (files.isEmpty) return const <RunAttachmentCandidate>[];
+    return await readCandidates([for (final file in files) file.path]);
+  }
+
+  @override
   Stream<AttachmentDropEvent> get drops => _controller.stream;
 
   void _ensureDropTarget() {
@@ -90,6 +99,17 @@ final class NativeAttachmentInputSource implements AttachmentInputSource {
   }
 
   Future<void> _handleDropped(List<String> filePaths) async {
+    final candidates = await readCandidates(filePaths);
+    if (_disposed || _controller.isClosed) return;
+    _controller.add(AttachmentFilesDropped(candidates));
+  }
+
+  /// Reads [filePaths] into [RunAttachmentCandidate]s, skipping bytes when a
+  /// file exceeds the maximum attachment size or cannot be read.
+  @visibleForTesting
+  Future<List<RunAttachmentCandidate>> readCandidates(
+    List<String> filePaths,
+  ) async {
     final candidates = <RunAttachmentCandidate>[];
     for (final path in filePaths) {
       final fileName = p.basename(path);
@@ -112,8 +132,7 @@ final class NativeAttachmentInputSource implements AttachmentInputSource {
         );
       }
     }
-    if (_disposed || _controller.isClosed) return;
-    _controller.add(AttachmentFilesDropped(candidates));
+    return candidates;
   }
 
   @override

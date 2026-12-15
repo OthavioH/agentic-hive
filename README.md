@@ -97,7 +97,7 @@ Adding an ACP harness means one `AcpHarnessNode` subclass plus registration (lau
 | `design_system/` | Flutter package: tokens, themes, `Hive*` components, icons |
 | `widgetbook/` | Visual catalog of the design system |
 | `packages/acp_client/` | Agent Client Protocol client used by the ACP harness mode |
-| `tools/hive_lints/` | Analyzer plugin enforcing design-system and import rules |
+| `packages/hive_lints/` | Analyzer plugin enforcing design-system and import rules |
 | `tool/` | Codegen, backend bundle, release and spec-workflow scripts |
 | `docs/adrs/` | Architecture decision records |
 
@@ -125,8 +125,7 @@ See [ADR 0033](docs/adrs/0033-acp-harness-mode.md) and [ADR 0034](docs/adrs/0034
 - **`extraArgs` break.** Flags that only work in headless mode (for example print-mode or output-format flags) now fail with the CLI's own error on ACP attempts. Remove them from those nodes.
 - **Adapters (optional, recommended).** `npm i -g @agentclientprotocol/claude-agent-acp` (>= 0.113.0) and `npm i -g @agentclientprotocol/codex-acp` (>= 2.12.1). They need Node. The hive never installs them and never runs them through `npx`. Missing or outdated → headless, shown on the Harnesses page.
 - **Antigravity needs `agy` 1.5.0 or later** and now always runs through `agy acp`; there is no stream-json fallback. Old run transcripts still render.
-- **Antigravity account risk.** ACP lowers but does not remove the risk that Google suspends the account's Antigravity access (reportedly also for its family group). See the FAQ: https://antigravity.google/docs/faq/.
-- **One Antigravity session at a time** across the backend; other attempts wait in a FIFO queue ("Waiting for Antigravity" in the node log), and waiting is not counted toward the node timeout. Each Antigravity attempt takes about 8-9 s to start.
+- **Antigravity sessions run concurrently** (ADR 0042). Each Antigravity attempt takes about 8-9 s to start.
 
 ## Development
 

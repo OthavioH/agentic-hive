@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/util/ids.dart';
@@ -155,6 +156,18 @@ class Runs extends Table {
   /// Full permissions copied from the settings at start (ADR 0034).
   BoolColumn get fullPermissions =>
       boolean().withDefault(const Constant(false))();
+
+  /// Whether to remove this run's temporary worktree on finish (ADR 0037).
+  BoolColumn get removeWorktreeOnFinish =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Whether this run created a temporary worktree for itself (ADR 0037).
+  BoolColumn get worktreeTemporary =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Outcome of automatic temporary worktree cleanup (ADR 0037).
+  TextColumn get worktreeCleanup =>
+      text().withDefault(const Constant('none'))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -339,10 +352,12 @@ class Pauses extends Table {
   /// Whether free-form feedback is allowed for `humanApproval` pauses.
   BoolColumn get allowFeedback => boolean().withDefault(const Constant(true))();
 
-  /// Question text for `askHuman` pauses.
+  /// Legacy question text for `askHuman` pauses (superseded in v17 by
+  /// [questionsJson]).
   TextColumn get question => text().nullable()();
 
-  /// JSON-encoded list of suggested answer options for `askHuman` pauses.
+  /// Legacy JSON-encoded list of suggested answer options for `askHuman` pauses
+  /// (superseded in v17 by [questionsJson]).
   TextColumn get optionsJson => text()();
 
   /// Approval decision (`approved` or `rejected`) when answered.
@@ -351,7 +366,8 @@ class Pauses extends Table {
   /// Optional reviewer feedback when answered.
   TextColumn get feedback => text().nullable()();
 
-  /// Free-text answer for `askHuman` when answered.
+  /// Chosen option id of an answered `permissionRequest` pause (also legacy
+  /// `askHuman` answer, superseded in v17 by [answersJson]).
   TextColumn get answer => text().nullable()();
 
   /// JSON-encoded original proposal value read from the source node.
@@ -375,8 +391,269 @@ class Pauses extends Table {
   /// JSON-encoded `PermissionRequest` of a `permissionRequest` pause.
   TextColumn get permissionRequestJson => text().nullable()();
 
+  /// JSON-encoded ordered `Question` list of an `askHuman` pause.
+  TextColumn get questionsJson => text().nullable()();
+
+  /// JSON-encoded ordered answers of an answered `askHuman` pause.
+  TextColumn get answersJson => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Persisted usage limit threshold announcements per harness, window and cycle.
+@DataClassName('UsageLimitAnnouncementRow')
+class UsageLimitAnnouncements extends Table {
+  /// Harness wire name (`antigravity`, `codex`, `claude_code`, etc.).
+  TextColumn get harnessId => text()();
+
+  /// Limit window identifier within the harness.
+  TextColumn get windowId => text()();
+
+  /// Cycle key (`resetsAt` UTC ISO-8601, `resetText`, or empty string).
+  TextColumn get cycleKey => text()();
+
+  /// Highest announced threshold (`70`, `90`, or `100`).
+  IntColumn get threshold => integer()();
+
+  /// Optional UTC ISO-8601 reset timestamp for pruning expired cycles.
+  TextColumn get resetsAt => text().nullable()();
+
+  /// UTC ISO-8601 timestamp when this threshold was announced.
+  TextColumn get announcedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {harnessId, windowId, cycleKey};
+}
+
+/// Direct conversations with a harness outside runs.
+@DataClassName('ChatRow')
+@TableIndex(name: 'idx_chats_workspace_id', columns: {#workspaceId})
+@TableIndex(name: 'idx_chats_last_used_at', columns: {#lastUsedAt})
+class Chats extends Table {
+  /// Unique chat identifier.
+  TextColumn get id => text()();
+
+  /// Display title (empty until the first message is sent).
+  TextColumn get title => text()();
+
+  /// Optional owning [Workspaces] row; null for scratch chats.
+  TextColumn get workspaceId => text().nullable().references(
+    Workspaces,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// Target kind wire name (`scratch`, `primary_checkout`, or `worktree`).
+  TextColumn get targetKind => text()();
+
+  /// Target folder path on disk.
+  TextColumn get targetPath => text()();
+
+  /// Optional worktree identifier when [targetKind] is `worktree`.
+  TextColumn get worktreeId => text().nullable()();
+
+  /// Selected harness wire name.
+  TextColumn get harnessId => text()();
+
+  /// Optional model override; null uses the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Optional effort override; null uses the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Optional agent identifier.
+  TextColumn get agentId => text().nullable()();
+
+  /// Whether full permissions are enabled for this chat.
+  BoolColumn get fullPermissions => boolean()();
+
+  /// Optional ACP external session identifier for resuming sessions.
+  TextColumn get externalSessionId => text().nullable()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  /// UTC ISO-8601 last-used timestamp for ordering and preset selection.
+  TextColumn get lastUsedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Turns within a chat (one user message and the agent's reply).
+@DataClassName('ChatTurnRow')
+@TableIndex(
+  name: 'idx_chat_turns_chat_sequence',
+  columns: {#chatId, #sequence},
+  unique: true,
+)
+class ChatTurns extends Table {
+  /// Unique turn identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// 1-based monotonic sequence number within the chat.
+  IntColumn get sequence => integer()();
+
+  /// Turn status wire name (`running`, `waiting`, `completed`, etc.).
+  TextColumn get status => text()();
+
+  /// Optional error message when the turn failed.
+  TextColumn get errorMessage => text().nullable()();
+
+  /// UTC ISO-8601 start timestamp.
+  TextColumn get startedAt => text()();
+
+  /// Optional UTC ISO-8601 finish timestamp.
+  TextColumn get finishedAt => text().nullable()();
+
+  /// Harness wire name that ran this turn; null on turns before ADR 0044.
+  TextColumn get harnessId => text().nullable()();
+
+  /// Model override used for this turn, or null for the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Reasoning effort override for this turn, or null for the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Agent identifier selected for this turn, or null when none.
+  TextColumn get agentId => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Timeline blocks within a chat.
+@DataClassName('ChatBlockRow')
+@TableIndex(
+  name: 'idx_chat_blocks_chat_sequence',
+  columns: {#chatId, #sequence},
+)
+class ChatBlocks extends Table {
+  /// Unique block identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Optional owning [ChatTurns] row; null for system dividers.
+  TextColumn get turnId => text().nullable().references(
+    ChatTurns,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// Monotonic sequence number within the chat.
+  IntColumn get sequence => integer()();
+
+  /// Union discriminator (`userMessage`, `agentMessage`, `thought`, etc.).
+  TextColumn get type => text()();
+
+  /// Serialized `ChatBlock` JSON payload.
+  TextColumn get payloadJson => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// File attachments belonging to a chat.
+@DataClassName('ChatAttachmentRow')
+@TableIndex(name: 'idx_chat_attachments_chat_id', columns: {#chatId})
+class ChatAttachments extends Table {
+  /// Unique attachment identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Optional [ChatBlocks] row that references this attachment.
+  TextColumn get blockId => text().nullable().references(
+    ChatBlocks,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// Backend-only stored filename inside the chat's attachments directory.
+  TextColumn get storedFileName => text()();
+
+  /// Original display filename.
+  TextColumn get fileName => text()();
+
+  /// MIME type of the attached file.
+  TextColumn get mimeType => text()();
+
+  /// File size in bytes.
+  IntColumn get sizeBytes => integer()();
+
+  /// Attachment kind wire name (`image` or `document`).
+  TextColumn get kind => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Saved Model catalog per harness node type (ADR 0045).
+@DataClassName('ModelCatalogRow')
+class ModelCatalogs extends Table {
+  /// Harness node type (for example `harness.codex`).
+  TextColumn get nodeType => text()();
+
+  /// JSON-encoded `ModelCatalog`.
+  TextColumn get catalogJson => text()();
+
+  /// Listing source (`native`, `acp`, or `session`).
+  TextColumn get source => text()();
+
+  /// UTC ISO-8601 timestamp when the listing completed.
+  TextColumn get listedAt => text()();
+
+  /// Resolved path of the harness executable at listing time.
+  TextColumn get executablePath => text().nullable()();
+
+  /// UTC ISO-8601 modified timestamp of the executable at listing time.
+  TextColumn get executableModifiedAt => text().nullable()();
+
+  /// File size in bytes of the executable at listing time.
+  IntColumn get executableSize => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {nodeType};
+}
+
+/// Latest valid usage snapshot per harness (spec #548).
+class HarnessUsageSnapshots extends Table {
+  /// Wire name of the harness (`HarnessId.wireName`).
+  TextColumn get harnessId => text()();
+
+  /// UTC ISO-8601 timestamp when the snapshot was captured.
+  TextColumn get checkedAt => text()();
+
+  /// JSON-encoded `List<UsageLimitGroup>`.
+  TextColumn get groupsJson => text()();
+
+  /// UTC ISO-8601 timestamp when the row was last written.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {harnessId};
 }
 
 /// The backend's SQLite database.
@@ -394,6 +671,13 @@ class Pauses extends Table {
     Snapshots,
     Pauses,
     Workspaces,
+    UsageLimitAnnouncements,
+    Chats,
+    ChatTurns,
+    ChatBlocks,
+    ChatAttachments,
+    ModelCatalogs,
+    HarnessUsageSnapshots,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -409,7 +693,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -513,6 +797,46 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(pauses, pauses.permissionRequestJson);
         }
       }
+      if (from < 17) {
+        if (from >= 6) {
+          await m.addColumn(pauses, pauses.questionsJson);
+          await m.addColumn(pauses, pauses.answersJson);
+          await _migrateAskHumanQuestions();
+        }
+      }
+      if (from < 18) {
+        if (from >= 3) {
+          await m.addColumn(runs, runs.removeWorktreeOnFinish);
+          await m.addColumn(runs, runs.worktreeTemporary);
+          await m.addColumn(runs, runs.worktreeCleanup);
+        }
+      }
+      if (from < 19) {
+        await m.createTable(usageLimitAnnouncements);
+      }
+      if (from < 20) {
+        await m.createTable(chats);
+        await m.createTable(chatTurns);
+        await m.createTable(chatBlocks);
+        await m.createTable(chatAttachments);
+        await m.createIndex(idxChatsWorkspaceId);
+        await m.createIndex(idxChatsLastUsedAt);
+        await m.createIndex(idxChatTurnsChatSequence);
+        await m.createIndex(idxChatBlocksChatSequence);
+        await m.createIndex(idxChatAttachmentsChatId);
+      }
+      if (from == 20) {
+        await m.addColumn(chatTurns, chatTurns.harnessId);
+        await m.addColumn(chatTurns, chatTurns.model);
+        await m.addColumn(chatTurns, chatTurns.effort);
+        await m.addColumn(chatTurns, chatTurns.agentId);
+      }
+      if (from < 22) {
+        await m.createTable(harnessUsageSnapshots);
+      }
+      if (from < 23) {
+        await m.createTable(modelCatalogs);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -555,6 +879,39 @@ class AppDatabase extends _$AppDatabase {
         'UPDATE runs SET workspace_id = ? WHERE workspace_path = ?',
         variables: [Variable<String>(id), Variable<String>(path)],
         updates: {runs},
+      );
+    }
+  }
+
+  /// Migration 16 to 17: moves legacy single-question `askHuman` rows into
+  /// `questions_json` and `answers_json`.
+  Future<void> _migrateAskHumanQuestions() async {
+    final rows = await customSelect(
+      'SELECT id, question, options_json, answer '
+      "FROM pauses WHERE kind = 'askHuman'",
+    ).get();
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final question = row.readNullable<String>('question');
+      final optionsJson = row.read<String>('options_json');
+      final answer = row.readNullable<String>('answer');
+      final questions = question == null
+          ? <Map<String, Object?>>[]
+          : <Map<String, Object?>>[
+              <String, Object?>{
+                'question': question,
+                'suggestions': jsonDecode(optionsJson),
+              },
+            ];
+      final answers = answer == null ? null : <String>[answer];
+      await customUpdate(
+        'UPDATE pauses SET questions_json = ?, answers_json = ? WHERE id = ?',
+        variables: [
+          Variable<String>(jsonEncode(questions)),
+          Variable<String>(answers == null ? null : jsonEncode(answers)),
+          Variable<String>(id),
+        ],
+        updates: {pauses},
       );
     }
   }

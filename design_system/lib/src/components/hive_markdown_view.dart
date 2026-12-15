@@ -10,12 +10,14 @@ import 'package:material_ui/material_ui.dart';
 /// Renders GitHub-flavored Markdown with design-system tokens only.
 ///
 /// Headings use `title`, `titleSmall` and `labelLarge`; paragraphs and list
-/// items `body` in `onSurface`; inline and fenced code Geist Mono on
-/// `surface3` / `surface2` (`radiusCard` blocks); quotes an `onSurfaceMuted`
+/// items `body` in `onSurface`; inline code as `surface3` pill chips and
+/// fenced code as Geist Mono on `surface2` (`radiusCard` blocks); quotes as
+/// `onSurfaceMuted`
 /// text with a `borderSubtle` bar; rules and tables `borderSubtle`
 /// hairlines. Links are underlined, show a click cursor and call
 /// [onTapLink]; nothing is opened by the design system. Raw HTML is shown as
-/// text, never interpreted.
+/// text, never interpreted. Images render as muted alt or URL text and are
+/// never fetched.
 ///
 /// The view lays out its blocks in a [Column]; put it in a scroll view for
 /// long documents.
@@ -96,6 +98,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       spacing: context.hiveSpacing,
       typography: context.hiveTypography,
       cardRadius: context.hiveRadii.card,
+      pillRadius: context.hiveRadii.pill,
       hairline: context.hiveElevation.hairline,
       onTapLink: widget.onTapLink,
       recognizers: _recognizers,
@@ -136,6 +139,7 @@ class _MarkdownRenderer {
     required this.spacing,
     required this.typography,
     required this.cardRadius,
+    required this.pillRadius,
     required this.hairline,
     required this.onTapLink,
     required this.recognizers,
@@ -145,6 +149,7 @@ class _MarkdownRenderer {
   final HiveSpacing spacing;
   final HiveTypography typography;
   final BorderRadius cardRadius;
+  final BorderRadius pillRadius;
   final double hairline;
   final ValueChanged<String>? onTapLink;
   final List<TapGestureRecognizer> recognizers;
@@ -282,6 +287,7 @@ class _MarkdownRenderer {
             spacing: spacing,
             typography: typography,
             cardRadius: cardRadius,
+            pillRadius: pillRadius,
             hairline: hairline,
             onTapLink: onTapLink,
             recognizers: recognizers,
@@ -387,13 +393,24 @@ class _MarkdownRenderer {
         final del = style.copyWith(decoration: TextDecoration.lineThrough);
         return TextSpan(style: del, children: _inlines(children, del));
       case 'code':
-        return TextSpan(
-          text: node.textContent,
-          style: typography.mono.copyWith(
-            color: colors.onSurface,
-            backgroundColor: colors.surface3,
-            fontSize: style.fontSize,
-            height: style.height,
+        return WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: spacing.spaceHalf),
+            decoration: BoxDecoration(
+              color: colors.surface3,
+              borderRadius: pillRadius,
+              border: Border.all(color: colors.borderSubtle, width: hairline),
+            ),
+            child: Text(
+              node.textContent,
+              style: typography.mono.copyWith(
+                color: colors.onSurface,
+                fontSize: style.fontSize,
+                height: style.height,
+              ),
+            ),
           ),
         );
       case 'br':
@@ -417,8 +434,12 @@ class _MarkdownRenderer {
           mouseCursor: recognizer == null ? null : SystemMouseCursors.click,
         );
       case 'img':
+        final alt = node.attributes['alt'] ?? '';
+        final label = alt.trim().isNotEmpty
+            ? alt
+            : (node.attributes['src'] ?? '');
         return TextSpan(
-          text: node.attributes['alt'] ?? '',
+          text: label,
           style: style.copyWith(color: colors.onSurfaceMuted),
         );
       case 'input':

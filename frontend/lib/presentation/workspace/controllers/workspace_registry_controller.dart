@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -27,7 +28,7 @@ final class WorkspaceRegistryState {
   final bool isSubmitting;
 
   /// Whether the fixed Global entry is selected: no workspace is current and
-  /// pages manage only global items (ADR 0025). Not persisted across restarts.
+  /// pages manage only global items (ADR 0025).
   final bool isGlobalSelected;
 
   /// Currently selected [Workspace], or null when [currentWorkspaceId] is
@@ -73,10 +74,14 @@ class WorkspaceRegistryController extends _$WorkspaceRegistryController {
     final workspacesResult = results[0]! as Result<List<Workspace>>;
     final savedId = results[1] as String?;
 
+    final isGlobal = savedId == globalWorkspaceSelection;
     return switch (workspacesResult) {
       Success<List<Workspace>>(:final value) => WorkspaceRegistryState(
         workspaces: value,
-        currentWorkspaceId: _resolveSelectedId(value, savedId),
+        currentWorkspaceId: isGlobal
+            ? null
+            : _resolveSelectedId(value, savedId),
+        isGlobalSelected: isGlobal,
       ),
       FailureResult<List<Workspace>>(:final failure) => throw StateError(
         failure.message,
@@ -126,13 +131,15 @@ class WorkspaceRegistryController extends _$WorkspaceRegistryController {
     await ref.read(saveLastWorkspaceIdProvider)(id);
   }
 
-  /// Selects the fixed Global entry, so pages manage only global items.
-  void selectGlobal() {
+  /// Selects the fixed Global entry, so pages manage only global items, and
+  /// persists the selection.
+  Future<void> selectGlobal() async {
     final current = state.asData?.value;
     if (current == null) return;
     state = AsyncData<WorkspaceRegistryState>(
       current.copyWith(currentWorkspaceId: () => null, isGlobalSelected: true),
     );
+    await ref.read(saveLastWorkspaceIdProvider)(globalWorkspaceSelection);
   }
 
   /// Opens the native folder picker for selecting a workspace root folder.

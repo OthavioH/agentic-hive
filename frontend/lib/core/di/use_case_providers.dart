@@ -3,7 +3,11 @@
 // Feature use case providers are registered here so presentation controllers
 // depend on domain use cases without importing data implementations.
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_changes_providers.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/usage_limits_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/overview/overview_providers.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -26,13 +30,34 @@ import 'package:agentic_hive_frontend/domain/agents/get_agents_migration_status_
 import 'package:agentic_hive_frontend/domain/agents/list_agents_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permission.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_model_efforts_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_usage_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_model_catalog_changes_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_updates_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/get_overview_use_case.dart';
 import 'package:agentic_hive_frontend/domain/overview/use_cases/watch_overview_events_use_case.dart';
 import 'package:agentic_hive_frontend/domain/pauses/use_cases/answer_pause_use_case.dart';
@@ -149,6 +174,44 @@ DismissAgentsMigrationUseCase dismissAgentsMigrationUseCase(Ref ref) =>
 @riverpod
 GetHarnessesUseCase getHarnessesUseCase(Ref ref) =>
     GetHarnessesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [GetModelCatalogUseCase].
+@Riverpod(keepAlive: true)
+GetModelCatalogUseCase getModelCatalogUseCase(Ref ref) =>
+    GetModelCatalogUseCase(ref.watch(modelCatalogRepositoryProvider));
+
+/// Provides [GetModelEffortsUseCase].
+@riverpod
+GetModelEffortsUseCase getModelEffortsUseCase(Ref ref) =>
+    GetModelEffortsUseCase(ref.watch(modelCatalogRepositoryProvider));
+
+/// Provides [WatchModelCatalogChanges].
+@Riverpod(keepAlive: true)
+WatchModelCatalogChanges watchModelCatalogChanges(Ref ref) =>
+    WatchModelCatalogChanges(ref.watch(modelCatalogChangesSourceProvider));
+
+/// Provides [GetUsageLimitsUseCase].
+@Riverpod(keepAlive: true)
+GetUsageLimitsUseCase getUsageLimitsUseCase(Ref ref) =>
+    GetUsageLimitsUseCase(ref.watch(usageLimitsRepositoryProvider));
+
+/// Provides [RefreshHarnessUsageUseCase].
+@Riverpod(keepAlive: true)
+RefreshHarnessUsageUseCase refreshHarnessUsageUseCase(Ref ref) =>
+    RefreshHarnessUsageUseCase(ref.watch(usageLimitsRepositoryProvider));
+
+/// Provides [WatchUsageLimitThresholdCrossingsUseCase].
+@riverpod
+WatchUsageLimitThresholdCrossingsUseCase
+watchUsageLimitThresholdCrossingsUseCase(Ref ref) =>
+    WatchUsageLimitThresholdCrossingsUseCase(
+      ref.watch(usageLimitsRepositoryProvider),
+    );
+
+/// Provides [WatchUsageUpdatesUseCase].
+@Riverpod(keepAlive: true)
+WatchUsageUpdatesUseCase watchUsageUpdatesUseCase(Ref ref) =>
+    WatchUsageUpdatesUseCase(ref.watch(usageLimitsRepositoryProvider));
 
 /// Provides [RefreshHarnessesUseCase].
 @riverpod
@@ -504,3 +567,68 @@ StartWindowDragUseCase startWindowDragUseCase(Ref ref) =>
 @riverpod
 ShowWindowSystemMenuUseCase showWindowSystemMenuUseCase(Ref ref) =>
     ShowWindowSystemMenuUseCase(ref.watch(windowControlsRepositoryProvider));
+
+/// Provides [ListChats].
+@riverpod
+ListChats listChats(Ref ref) => ListChats(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatPreset].
+@riverpod
+GetChatPreset getChatPreset(Ref ref) =>
+    GetChatPreset(ref.watch(chatRepositoryProvider));
+
+/// Provides [CreateChat].
+@riverpod
+CreateChat createChat(Ref ref) => CreateChat(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChat].
+@riverpod
+GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
+
+/// Provides [RenameChat].
+@riverpod
+RenameChat renameChat(Ref ref) => RenameChat(ref.watch(chatRepositoryProvider));
+
+/// Provides [UpdateChatSettings].
+@riverpod
+UpdateChatSettings updateChatSettings(Ref ref) =>
+    UpdateChatSettings(ref.watch(chatRepositoryProvider));
+
+/// Provides [SendChatMessage].
+@riverpod
+SendChatMessage sendChatMessage(Ref ref) =>
+    SendChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [StopChatTurn].
+@riverpod
+StopChatTurn stopChatTurn(Ref ref) =>
+    StopChatTurn(ref.watch(chatRepositoryProvider));
+
+/// Provides [AnswerChatPermission].
+@riverpod
+AnswerChatPermission answerChatPermission(Ref ref) =>
+    AnswerChatPermission(ref.watch(chatRepositoryProvider));
+
+/// Provides [AnswerChatQuestion].
+@riverpod
+AnswerChatQuestion answerChatQuestion(Ref ref) =>
+    AnswerChatQuestion(ref.watch(chatRepositoryProvider));
+
+/// Provides [RetryChatTurn].
+@riverpod
+RetryChatTurn retryChatTurn(Ref ref) =>
+    RetryChatTurn(ref.watch(chatRepositoryProvider));
+
+/// Provides [DeleteChat].
+@riverpod
+DeleteChat deleteChat(Ref ref) => DeleteChat(ref.watch(chatRepositoryProvider));
+
+/// Provides [WatchChatEvents].
+@riverpod
+WatchChatEvents watchChatEvents(Ref ref) =>
+    WatchChatEvents(ref.watch(chatRepositoryProvider));
+
+/// Provides [SetChatPresence].
+@riverpod
+SetChatPresence setChatPresence(Ref ref) =>
+    SetChatPresence(ref.watch(chatRepositoryProvider));

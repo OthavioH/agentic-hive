@@ -1,11 +1,19 @@
 import 'dart:convert';
 
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_model_list.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
+
+/// Callback receiving passive usage windows parsed from headless CLI output.
+typedef PassiveUsageObserver = void Function(List<UsageLimitWindow> windows);
 
 /// Claude Code headless harness (`claude -p`).
 final class ClaudeCodeNode extends HeadlessHarnessNode {
@@ -14,7 +22,11 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     required super.processRunner,
     required super.resultContract,
     required super.agentPromptResolver,
+    this.usageObserver,
   });
+
+  /// Optional observer notified when a `rate_limit_event` carries usage data.
+  final PassiveUsageObserver? usageObserver;
 
   static final RegExp _authPattern = RegExp(
     r'\b(not logged in|please login|authentication failed|invalid api key|'
@@ -40,8 +52,70 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     'mcp__hive__ask_human',
   ];
 
+  static final Logger _catalogLog = Logger('model_catalog');
+
+  static const Duration _listModelsTimeout = Duration(seconds: 15);
+
   @override
   String get typeId => NodeTypeId.claudeCode;
+
+  @override
+  Future<ModelCatalogResponse> readModelCatalog({
+    required String workingDirectory,
+    ModelCatalogTrace? trace,
+  }) async {
+    trace?.source = ModelCatalogSource.native;
+    trace?.executable = 'claude';
+    final watch = Stopwatch()..start();
+    final result = await processRunner.run(
+      ProcessInvocation(
+        executable: 'claude',
+        arguments: const <String>[
+          '-p',
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '--verbose',
+          '--strict-mcp-config',
+          '--settings',
+          '{"disableAllHooks":true}',
+        ],
+        workingDirectory: workingDirectory,
+        stdinContent: claudeListModelsRequestLine(),
+        timeout: _listModelsTimeout,
+      ),
+    );
+    trace?.phasesMs['listMs'] = watch.elapsedMilliseconds;
+
+    final String failureReason;
+    switch (result) {
+      case FailureResult<ProcessExecutionResult>(:final failure):
+        failureReason = 'failed to start: ${failure.message}';
+      case Success<ProcessExecutionResult>(:final value):
+        if (value.timedOut) {
+          failureReason = 'timeout after 15 s';
+        } else if (value.exitCode != 0) {
+          failureReason = 'exit code ${value.exitCode}';
+        } else {
+          switch (parseClaudeModelList(value.stdout)) {
+            case Success<ModelCatalog>(:final value):
+              return ModelCatalogResponse.available(catalog: value);
+            case FailureResult<ModelCatalog>(:final failure):
+              failureReason = failure.message;
+          }
+        }
+    }
+
+    _catalogLog.info(
+      'nodeType=claude_code native_listing_failed reason=$failureReason',
+    );
+    return ModelCatalogResponse.unavailable(
+      nodeType: typeId,
+      reason: ModelCatalogUnavailableReason.probeFailed,
+      message: 'Claude Code could not list its models. Refresh to try again.',
+    );
+  }
 
   @override
   List<String> buildPermissionArgs({
@@ -87,10 +161,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
   List<String> buildModelArgs(String model) => <String>['--model', model];
 
   @override
-  List<String> buildEffortArgs(HarnessEffort effort) => <String>[
-    '--effort',
-    effort.name,
-  ];
+  List<String> buildEffortArgs(String effort) => <String>['--effort', effort];
 
   @override
   ProcessInvocation buildInvocation({
@@ -142,8 +213,69 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
       );
 
   @override
+  void observeOutput(String stream, String line) {
+    if (stream != 'stdout' || usageObserver == null) return;
+    final windows = parseRateLimitEvent(line);
+    if (windows.isEmpty) return;
+    try {
+      usageObserver!(windows);
+    } on Object {
+      // Passive usage telemetry must never fail or interrupt a harness run.
+    }
+  }
+
+  @override
   TranscriptInterpreter createTranscriptInterpreter() =>
       _ClaudeCodeTranscriptInterpreter();
+
+  /// Parses a headless `rate_limit_event` stdout line into [UsageLimitWindow]s.
+  ///
+  /// Returns an empty list for any non-matching, malformed, or unrecognized
+  /// line; never throws.
+  static List<UsageLimitWindow> parseRateLimitEvent(String line) {
+    if (!line.contains('rate_limit_event')) return const [];
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException {
+      return const [];
+    }
+    if (decoded case {
+      'type': 'rate_limit_event',
+      'rate_limit_info': {'unifiedWindows': final Map<String, Object?> windows},
+    }) {
+      const mapping = <(String, String, int)>[
+        ('five_hour', 'current-session', 300),
+        ('seven_day', 'current-week-all-models', 10080),
+      ];
+      final result = <UsageLimitWindow>[];
+      for (final (key, id, minutes) in mapping) {
+        if (windows[key]
+            case final Map<String, Object?> raw && {'utilization': final num u}
+            when u.isFinite) {
+          result.add(
+            UsageLimitWindow(
+              id: id,
+              durationMinutes: minutes,
+              usedFraction: u.toDouble(),
+              resetsAt: _unixSecondsToUtc(raw['resetsAt']),
+            ),
+          );
+        }
+      }
+      return result;
+    }
+    return const [];
+  }
+
+  static const int _maxEpochMillis = 8640000000000000;
+
+  static DateTime? _unixSecondsToUtc(Object? v) {
+    if (v is! num) return null;
+    final ms = v * 1000;
+    if (!ms.isFinite || ms.abs() > _maxEpochMillis) return null;
+    return DateTime.fromMillisecondsSinceEpoch(ms.round(), isUtc: true);
+  }
 }
 
 /// Claude Code harness, driven over ACP through `claude-agent-acp` (ADR 0033).
@@ -153,6 +285,7 @@ final class ClaudeCodeAcpNode extends AcpHarnessNode {
     required super.processLauncher,
     required super.resultContract,
     required super.agentPromptResolver,
+    super.onSessionCatalog,
   });
 
   @override

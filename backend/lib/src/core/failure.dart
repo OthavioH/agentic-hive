@@ -170,3 +170,18 @@ final class HarnessMcpInstallFailure extends Failure {
   /// Creates an MCP installation failure with a safe CLI summary [message].
   const new(super.message);
 }
+
+/// Probing a harness CLI for usage limits failed (`500`).
+final class HarnessUsageProbeFailure extends Failure {
+  /// Creates a usage probe failure with a safe [message].
+  const new(super.message);
+}
+
+/// A chat's target folder no longer exists on disk (`409`).
+final class ChatFolderMissingFailure extends Failure {
+  /// Creates a folder-missing failure for [path].
+  const new(super.message, {required this.path});
+
+  /// Target folder path that is missing on disk.
+  final String path;
+}

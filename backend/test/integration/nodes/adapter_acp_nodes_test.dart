@@ -55,6 +55,7 @@ typedef _Adapter = ({
     required DuplexProcessLauncher processLauncher,
     required ResultContract resultContract,
     required AgentPromptResolver agentPromptResolver,
+    void Function(ModelCatalog)? onSessionCatalog,
   })
   build,
   String typeId,
@@ -113,6 +114,7 @@ void main() {
         List<RunAttachmentFile> attachments = const [],
         CancelSignal? cancelSignal,
         Future<Result<String>> Function(PermissionRequest)? requestPermission,
+        void Function(ModelCatalog)? onSessionCatalog,
       }) {
         launcher = RedirectingDuplexLauncher(
           writeScenario(side, {...scenario, 'steps': steps}),
@@ -121,26 +123,44 @@ void main() {
           processLauncher: launcher,
           resultContract: const FileResultContract(),
           agentPromptResolver: const ToolAgentResolver(),
+          onSessionCatalog: onSessionCatalog,
         );
-        return node.execute(
-          NodeExecutionContext(
-            runId: 'adapter-run-${runs++}',
-            nodeId: 'node-1',
-            targetFolder: workspace.path,
-            resultJsonPath: p.join(side.path, 'results', 'r.json'),
-            fullPermissions: fullPermissions,
-            runAttachments: attachments,
-            cancelSignal: cancelSignal,
-            requestPermission: requestPermission,
-            onOutput: (stream, line) => output.add(line),
-            config: {
-              'agentId': 'dev',
-              'additionalInstructions': 'PROMPT MARKER',
-              ...config,
-            },
-          ),
-        );
+        return node
+            .execute(
+              NodeExecutionContext(
+                runId: 'adapter-run-${runs++}',
+                nodeId: 'node-1',
+                targetFolder: workspace.path,
+                resultJsonPath: p.join(side.path, 'results', 'r.json'),
+                fullPermissions: fullPermissions,
+                runAttachments: attachments,
+                cancelSignal: cancelSignal,
+                requestPermission: requestPermission,
+                onOutput: (stream, line) => output.add(line),
+                config: {
+                  'agentId': 'dev',
+                  'additionalInstructions': 'PROMPT MARKER',
+                  ...config,
+                },
+              ),
+            )
+            .then((result) {
+              // Shown only when the test fails, so a CI flake names its cause.
+              printOnFailure(
+                'run: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+                '${output.join('\n')}',
+              );
+              return result;
+            });
       }
+
+      void expectSucceeded(Result<NodeOutcome> result) => expect(
+        result.valueOrNull?.outputLabel,
+        NodeOutput.onSuccess,
+        reason:
+            'run failed: ${result.failureOrNull?.message}\n'
+            '${output.join('\n')}',
+      );
 
       test(
         'runs the bare adapter, grants the folders through session/new',
@@ -221,7 +241,7 @@ void main() {
       test('names its harness in the permission request', () async {
         final asked = <PermissionRequest>[];
 
-        await run(
+        final result = await run(
           [_permission('shell', 'execute'), _report, _respond],
           requestPermission: (request) async {
             asked.add(request);
@@ -229,6 +249,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect('harness.${asked.single.harness.wireName}', adapter.typeId);
         expect(
           ((recordedLines('replies.jsonl').single['result']! as Map)['outcome']
@@ -237,8 +258,64 @@ void main() {
         );
       });
 
+      test('reports session catalog from session/new configOptions', () async {
+        final captured = <ModelCatalog>[];
+        final result = await run(
+          [_report, _respond],
+          scenario: {
+            'configOptions': [
+              {
+                'id': 'model',
+                'name': 'Model',
+                'category': 'model',
+                'type': 'select',
+                'currentValue': 'sonnet',
+                'options': [
+                  {'value': 'sonnet', 'name': 'Sonnet'},
+                  {'value': 'opus', 'name': 'Opus'},
+                ],
+              },
+              {
+                'id': 'reasoning',
+                'name': 'Reasoning',
+                'category': 'thought_level',
+                'type': 'select',
+                'currentValue': 'medium',
+                'options': [
+                  {'value': 'medium', 'name': 'Medium'},
+                  {'value': 'high', 'name': 'High'},
+                ],
+              },
+            ],
+          },
+          config: {'model': 'opus'},
+          onSessionCatalog: captured.add,
+        );
+
+        expectSucceeded(result);
+        expect(captured, hasLength(1));
+        final catalog = captured.single;
+        expect(catalog.nodeType, adapter.typeId);
+        expect(catalog.defaultModelId, 'sonnet');
+        expect(catalog.models.map((m) => m.id), ['sonnet', 'opus']);
+        expect(catalog.models.first.levelsKnown, isTrue);
+        expect(catalog.models.first.levels.map((l) => l.id), [
+          'medium',
+          'high',
+        ]);
+        expect(catalog.models.last.levelsKnown, isFalse);
+
+        final emptyCaptured = <ModelCatalog>[];
+        final emptyResult = await run([
+          _report,
+          _respond,
+        ], onSessionCatalog: emptyCaptured.add);
+        expectSucceeded(emptyResult);
+        expect(emptyCaptured, isEmpty);
+      });
+
       test('answers permissions with Full permissions off', () async {
-        await run(
+        final result = await run(
           [
             _permission('shell', 'execute'),
             _permission('report_result', 'other'),
@@ -252,6 +329,7 @@ void main() {
           },
         );
 
+        expectSucceeded(result);
         expect(
           [
             for (final reply in recordedLines('replies.jsonl'))
@@ -310,7 +388,7 @@ void main() {
       });
 
       test(
-        'sets the model first, then the effort; max uses the highest',
+        'sets the model first, then ignores an unoffered effort with a warning',
         () async {
           final modelOption = _option('model', ['model-a']);
           final result = await run(
@@ -330,9 +408,12 @@ void main() {
               for (final line in recordedLines('set_config.jsonl'))
                 '${line['configId']}=${line['value']}',
             ],
-            ['model=model-a', 'thought_level=high'],
+            ['model=model-a'],
           );
-          expect(output.join(' '), contains('Warning: Effort "max"'));
+          expect(
+            output.join(' '),
+            contains('Warning: Effort "max" is not offered'),
+          );
         },
       );
 

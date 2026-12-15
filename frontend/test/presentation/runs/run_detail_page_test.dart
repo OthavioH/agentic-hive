@@ -21,6 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
+
 final class _FakeWsSession implements BackendWebSocketSession {
   final StreamController<WsEnvelope> _messages =
       StreamController<WsEnvelope>.broadcast();
@@ -55,6 +57,8 @@ final class _FakeWsSession implements BackendWebSocketSession {
 
 final class _FakeRunRepository implements RunRepository {
   final DateTime now = DateTime.utc(2026, 11, 21, 4, 30);
+  Completer<void>? getRunGate;
+  Result<Run>? getRunOverride;
 
   @override
   Future<Result<RunsListResponse>> listRuns({
@@ -66,26 +70,34 @@ final class _FakeRunRepository implements RunRepository {
   }) async => const Success(RunsListResponse(items: <RunSummary>[], total: 0));
 
   @override
-  Future<Result<Run>> getRun(String id) async => Success(
-    Run(
-      id: id,
-      workflowId: 'wf-1',
-      workflowName: 'Release Build',
-      workflowDefinition: Workflow(
-        id: 'wf-1',
-        name: 'Release Build',
-        nodes: const <WorkflowNode>[],
-        edges: const <WorkflowEdge>[],
-        createdAt: now,
-        updatedAt: now,
+  Future<Result<Run>> getRun(String id) async {
+    if (getRunGate != null) {
+      await getRunGate!.future;
+    }
+    if (getRunOverride case final override?) {
+      return override;
+    }
+    return Success(
+      Run(
+        id: id,
+        workflowId: 'wf-1',
+        workflowName: 'Release Build',
+        workflowDefinition: Workflow(
+          id: 'wf-1',
+          name: 'Release Build',
+          nodes: const <WorkflowNode>[],
+          edges: const <WorkflowEdge>[],
+          createdAt: now,
+          updatedAt: now,
+        ),
+        workspaceRoot: '/projects/hive',
+        status: RunStatus.failed,
+        startedAt: now,
+        finishedAt: DateTime.utc(2026, 11, 21, 4, 30, 15),
+        errorMessage: 'Build script exited with 1',
       ),
-      workspaceRoot: '/projects/hive',
-      status: RunStatus.failed,
-      startedAt: now,
-      finishedAt: DateTime.utc(2026, 11, 21, 4, 30, 15),
-      errorMessage: 'Build script exited with 1',
-    ),
-  );
+    );
+  }
 
   @override
   Future<Result<RunEventsResponse>> getRunEvents(
@@ -1073,6 +1085,8 @@ void main() {
       },
     );
   });
+
+  addShellWireframeTests();
 }
 
 Run _makePrepRun({
@@ -1268,4 +1282,70 @@ final class _LiveMonitorRunRepository extends _FakeRunRepository {
     final run = (await getRun(id)).valueOrNull!;
     return Success(run.copyWith(status: RunStatus.running));
   }
+}
+
+void addShellWireframeTests() {
+  group('RunDetailPage shell wireframe layout', () {
+    testWidgets('wraps in HivePage with no page panel in loading state', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final gate = Completer<void>();
+      final repo = _FakeRunRepository()..getRunGate = gate;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [runRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pump();
+
+      expectNoPagePanel(tester, find.byType(HiveSpinner));
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('wraps in HivePage with no page panel in error state', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeRunRepository()
+        ..getRunOverride = const FailureResult(NetworkFailure('offline'));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [runRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expectNoPagePanel(tester, find.byType(HiveEmptyState));
+    });
+
+    testWidgets('wraps in HivePage with no page panel in success state', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(_FakeRunRepository()),
+          ],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expectNoPagePanel(tester, find.byType(HiveIconButton).first);
+    });
+  });
 }

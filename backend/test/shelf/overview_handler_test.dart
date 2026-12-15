@@ -45,6 +45,19 @@ final class _FakeRunRepository implements RunRepository {
       const Success(null);
 
   @override
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  ) async => const Success(null);
+
+  @override
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  }) async => const Success(null);
+
+  @override
   Future<Result<Map<String, Run>>> getByIds(Iterable<String> ids) async =>
       const Success(<String, Run>{});
 
@@ -230,6 +243,7 @@ final class _FakePauseRepository implements PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   }) => throw UnimplementedError();
 
@@ -512,7 +526,7 @@ void main() {
         status: PauseStatus.pending,
         workflowName: wfDeploy.name,
         nodeLabel: 'Implement Fix',
-        question: 'Which branch?',
+        questions: const [Question(question: 'Which branch?')],
         createdAt: now.subtract(const Duration(minutes: 2)),
       ),
       Pause(

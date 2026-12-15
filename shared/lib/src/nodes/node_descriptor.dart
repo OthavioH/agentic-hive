@@ -1,5 +1,4 @@
 import 'package:agentic_hive_shared/src/json_fields.dart';
-import 'package:agentic_hive_shared/src/nodes/harness_effort.dart';
 import 'package:agentic_hive_shared/src/nodes/node_category.dart';
 import 'package:agentic_hive_shared/src/nodes/node_config_field.dart';
 import 'package:agentic_hive_shared/src/nodes/node_config_validation.dart';
@@ -57,10 +56,7 @@ abstract final class NodeDescriptors {
     kind: NodeConfigFieldKind.integer,
   );
   static const NodeConfigField _model = NodeConfigField(name: 'model');
-  static const NodeConfigField _effort = NodeConfigField(
-    name: 'effort',
-    values: harnessEffortIds,
-  );
+  static const NodeConfigField _effort = NodeConfigField(name: 'effort');
   static const NodeConfigField _fallback = NodeConfigField(
     name: 'fallback',
     kind: NodeConfigFieldKind.objectList,
@@ -292,6 +288,10 @@ abstract final class NodeDescriptors {
     NodeConfigField(name: 'nameField'),
     NodeConfigField(name: 'concurrency', kind: NodeConfigFieldKind.integer),
     NodeConfigField(name: 'maxItems', kind: NodeConfigFieldKind.integer),
+    NodeConfigField(
+      name: 'childWorktrees',
+      values: {'useAppSetting', 'delete', 'keep'},
+    ),
   ];
 
   static JsonMap _defaultFanOutConfig() => const FanOutNodeConfig(

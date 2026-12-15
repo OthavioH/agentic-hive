@@ -1,7 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:design_system/design_system.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -409,6 +409,58 @@ void main() {
 
       expect(find.text('On failure'), findsNothing);
     });
+
+    testWidgets(
+      'long option truncates when closed and wraps inside trigger-width menu',
+      (tester) async {
+        const longLabel = 'Claude Opus 5.5 (Thinking) extended context preview';
+        const options = <HiveSelectOption<String>>[
+          HiveSelectOption<String>(value: 'short', label: 'Short'),
+          HiveSelectOption<String>(value: 'long', label: longLabel),
+        ];
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: SizedBox(
+              width: 320,
+              child: HiveSelect<String>(
+                label: 'Model',
+                options: options,
+                value: 'long',
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+
+        final closedText = tester.widget<Text>(find.text(longLabel));
+        expect(closedText.maxLines, 1);
+        expect(closedText.overflow, TextOverflow.ellipsis);
+        expect(tester.takeException(), isNull);
+
+        final triggerRect = tester.getRect(find.byType(HiveSelect<String>));
+
+        await tester.tap(find.text(longLabel));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final shortRender = tester.renderObject<RenderParagraph>(
+          find.text('Short'),
+        );
+        final menuTexts = find.text(longLabel).evaluate().toList();
+        expect(menuTexts, hasLength(2));
+        final openRender = menuTexts[1].renderObject! as RenderParagraph;
+        expect(openRender.size.height, greaterThan(shortRender.size.height));
+
+        final menuPanel = find.ancestor(
+          of: find.text('Short'),
+          matching: find.byType(Material),
+        );
+        final menuRect = tester.getRect(menuPanel.first);
+        expect(menuRect.width, lessThanOrEqualTo(triggerRect.width + 0.01));
+      },
+    );
   });
 
   group('HiveSwitch', () {

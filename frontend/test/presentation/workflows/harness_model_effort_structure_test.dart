@@ -324,38 +324,13 @@ void main() {
       );
     });
 
-    testWidgets('effort options', (tester) async {
+    testWidgets('effort is a text field', (tester) async {
       await _pumpHarness(tester, _nodeOf(NodeTypeId.claudeCode));
       await tester.pumpAndSettle();
 
       final effortFinder = find.byKey(effortKey);
-      await tester.ensureVisible(effortFinder);
-      await tester.tap(effortFinder);
-      await tester.pumpAndSettle();
-
-      const expectedLabels = <String>[
-        'Harness default',
-        'Low',
-        'Medium',
-        'High',
-        'Max',
-      ];
-      final itemTops = <double>[];
-      for (final label in expectedLabels) {
-        final itemFinder = find.descendant(
-          of: find.byType(MenuItemButton),
-          matching: find.text(label),
-        );
-        expect(itemFinder, findsOneWidget);
-        itemTops.add(tester.getTopLeft(itemFinder).dy);
-      }
-      for (var i = 0; i < itemTops.length - 1; i++) {
-        expect(
-          itemTops[i],
-          lessThan(itemTops[i + 1]),
-          reason: '${expectedLabels[i]} must precede ${expectedLabels[i + 1]}',
-        );
-      }
+      expect(effortFinder, findsOneWidget);
+      expect(tester.widget<HiveTextField>(effortFinder).label, 'Effort');
     });
 
     test('token-only guard', () {

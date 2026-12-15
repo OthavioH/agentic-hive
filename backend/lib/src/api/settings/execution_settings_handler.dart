@@ -24,9 +24,11 @@ final class ExecutionSettingsHandler {
     );
   }
 
+  static const _globalOnlyKeys = <String>{'removeTemporaryWorktreesOnFinish'};
+
   /// `PUT /api/v1/settings/execution`: replaces the global settings.
   Future<Response> putGlobal(Request request) async {
-    final parsed = await _readSettings(request);
+    final parsed = await _readSettings(request, allowGlobalOnly: true);
     if (parsed.error != null) return parsed.error!;
     final result = await _service.updateGlobal(parsed.value!);
     return result.fold<Response>(
@@ -59,8 +61,9 @@ final class ExecutionSettingsHandler {
   }
 
   Future<({ExecutionSettings? value, Response? error})> _readSettings(
-    Request request,
-  ) async {
+    Request request, {
+    bool allowGlobalOnly = false,
+  }) async {
     Response bad(String message) => errorResponse(
       request,
       400,
@@ -77,15 +80,18 @@ final class ExecutionSettingsHandler {
     if (decoded is! Map<String, Object?>) {
       return (value: null, error: bad('Request body must be a JSON object.'));
     }
+    final allowedKeys = allowGlobalOnly
+        ? <String>{...ExecutionSettings.overridableKeys, ..._globalOnlyKeys}
+        : ExecutionSettings.overridableKeys;
     final unknown = decoded.keys
-        .where((key) => !ExecutionSettings.overridableKeys.contains(key))
+        .where((key) => !allowedKeys.contains(key))
         .toList();
     if (unknown.isNotEmpty) {
       return (
         value: null,
         error: bad(
           'Not an execution setting: ${unknown.join(', ')}. Only '
-          '${ExecutionSettings.overridableKeys.join(', ')} can be set here.',
+          '${allowedKeys.join(', ')} can be set here.',
         ),
       );
     }

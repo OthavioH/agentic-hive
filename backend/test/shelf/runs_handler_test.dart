@@ -47,6 +47,19 @@ final class _FakeRunRepository implements RunRepository {
       const Success(null);
 
   @override
+  Future<Result<void>> updateWorktreeCleanup(
+    String runId,
+    WorktreeCleanupState state,
+  ) async => const Success(null);
+
+  @override
+  Future<Result<void>> clearWorktreeTemporary({
+    required String workspaceId,
+    required String worktreePath,
+    required String exceptRunId,
+  }) async => const Success(null);
+
+  @override
   Future<Result<List<String>>> delete(String id) async {
     final existing = store[id];
     if (existing == null) {

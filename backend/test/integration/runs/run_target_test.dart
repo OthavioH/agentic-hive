@@ -70,7 +70,11 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
     return WorkflowResponse.fromJson(res.json).workflow.id;
   }
 
-  Future<SocketResponse> startRun(String wsId, RunTarget? target) async {
+  Future<SocketResponse> startRun(
+    String wsId,
+    RunTarget? target, {
+    bool? removeWorktreeOnFinish,
+  }) async {
     final res = await http.post(
       '/api/v1/runs',
       body: jsonEncode(
@@ -78,6 +82,7 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
           workflowId: workflowId,
           workspaceId: wsId,
           target: target,
+          removeWorktreeOnFinish: removeWorktreeOnFinish,
         ).toJson(),
       ),
     );
@@ -279,5 +284,98 @@ Future<void> main() => Future<void>.delayed(const Duration(seconds: 60));
     expect(res.statusCode, 400);
     final direct = await startRun(plainId, const RunTarget.primary());
     expect(direct.statusCode, 201);
+  });
+
+  group('worktree cleanup decision and temporary mark', () {
+    test('newWorktree resolves flag and global setting', () async {
+      final explicitTrue = Run.fromJson(
+        (await startRun(
+          workspaceId,
+          const RunTarget.newWorktree(),
+          removeWorktreeOnFinish: true,
+        )).json,
+      );
+      expect(explicitTrue.removeWorktreeOnFinish, isTrue);
+      expect(explicitTrue.worktreeTemporary, isTrue);
+
+      final absentFalse = Run.fromJson(
+        (await startRun(workspaceId, const RunTarget.newWorktree())).json,
+      );
+      expect(absentFalse.removeWorktreeOnFinish, isFalse);
+      expect(absentFalse.worktreeTemporary, isTrue);
+
+      await http.put(
+        '/api/v1/settings/execution',
+        body: jsonEncode({'removeTemporaryWorktreesOnFinish': true}),
+      );
+
+      final absentTrue = Run.fromJson(
+        (await startRun(workspaceId, const RunTarget.newWorktree())).json,
+      );
+      expect(absentTrue.removeWorktreeOnFinish, isTrue);
+      expect(absentTrue.worktreeTemporary, isTrue);
+
+      final explicitFalse = Run.fromJson(
+        (await startRun(
+          workspaceId,
+          const RunTarget.newWorktree(),
+          removeWorktreeOnFinish: false,
+        )).json,
+      );
+      expect(explicitFalse.removeWorktreeOnFinish, isFalse);
+      expect(explicitFalse.worktreeTemporary, isTrue);
+    });
+
+    test('primary and existing worktree targets are never temporary or '
+        'marked for removal', () async {
+      final primary = Run.fromJson(
+        (await startRun(
+          workspaceId,
+          const RunTarget.primary(),
+          removeWorktreeOnFinish: true,
+        )).json,
+      );
+      expect(primary.removeWorktreeOnFinish, isFalse);
+      expect(primary.worktreeTemporary, isFalse);
+      await http.post('/api/v1/runs/${primary.id}/cancel');
+
+      final wt = await createWorktree('wt-existing');
+      final existing = Run.fromJson(
+        (await startRun(
+          workspaceId,
+          RunTarget.worktree(worktreeId: wt.id),
+          removeWorktreeOnFinish: true,
+        )).json,
+      );
+      expect(existing.removeWorktreeOnFinish, isFalse);
+      expect(existing.worktreeTemporary, isFalse);
+    });
+
+    test('starting a run in an existing temporary worktree clears the mark on '
+        'the earlier run', () async {
+      final first = Run.fromJson(
+        (await startRun(
+          workspaceId,
+          const RunTarget.newWorktree(),
+          removeWorktreeOnFinish: false,
+        )).json,
+      );
+      expect(first.worktreeTemporary, isTrue);
+      await waitUntilNotPreparing(http, first.id);
+      await http.post('/api/v1/runs/${first.id}/cancel');
+
+      final secondRes = await startRun(
+        workspaceId,
+        RunTarget.worktree(worktreeId: first.id),
+      );
+      expect(secondRes.statusCode, 201);
+      final second = Run.fromJson(secondRes.json);
+      expect(second.worktreeTemporary, isFalse);
+
+      final reloadedFirst = Run.fromJson(
+        (await http.get('/api/v1/runs/${first.id}')).json,
+      );
+      expect(reloadedFirst.worktreeTemporary, isFalse);
+    });
   });
 }

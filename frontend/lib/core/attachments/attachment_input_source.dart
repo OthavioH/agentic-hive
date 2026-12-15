@@ -32,6 +32,9 @@ abstract interface class AttachmentInputSource {
   /// platform cannot read clipboard images.
   Future<Uint8List?> readClipboardImage();
 
+  /// Opens the native multi-file picker and returns candidate files.
+  Future<List<RunAttachmentCandidate>> pickFiles();
+
   /// Broadcast stream of native drag-and-drop events.
   Stream<AttachmentDropEvent> get drops;
 

@@ -385,6 +385,24 @@ void main() {
           message: 'Execution crashed',
         ),
       ]);
+
+      final rateLimitEntries = interpreter.interpret(
+        _entry(
+          offset: 3,
+          chunk: jsonEncode(<String, Object?>{
+            'type': 'rate_limit_event',
+            'rate_limit_info': <String, Object?>{
+              'unifiedWindows': <String, Object?>{
+                'five_hour': <String, Object?>{
+                  'utilization': 0.23,
+                  'resetsAt': 1765300000,
+                },
+              },
+            },
+          }),
+        ),
+      );
+      expect(rateLimitEntries, isEmpty);
     });
   });
 }

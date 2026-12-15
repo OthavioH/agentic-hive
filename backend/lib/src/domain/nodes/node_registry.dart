@@ -1,7 +1,6 @@
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/child_run_port.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/command_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/fan_out_node.dart';
@@ -48,9 +47,14 @@ final class NodeRegistry {
     ProcessTreeKiller? processTreeKiller,
     ExecutionSettingsService Function()? executionSettings,
     List<HarnessAdapterDetector> adapterDetectors = const [],
+    List<HarnessAdapterDetector> catalogAdapterDetectors = const [],
+    void Function(ModelCatalog catalog)? onSessionCatalog,
+    PassiveUsageObserver? claudeCodeUsageObserver,
   }) {
     final adapters = {for (final d in adapterDetectors) d.harnessId: d};
-    final antigravityGate = AcpSessionGate();
+    final catalogAdapters = {
+      for (final d in catalogAdapterDetectors) d.harnessId: d,
+    };
     final registry = NodeRegistry();
     registry
       ..register(NodeDescriptors.claudeCode, () {
@@ -58,6 +62,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          usageObserver: claudeCodeUsageObserver,
         );
         final detector = adapters[HarnessId.claudeCode];
         if (detector == null) return headless;
@@ -66,9 +71,11 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.claudeCode],
         );
       })
       ..register(NodeDescriptors.codex, () {
@@ -76,6 +83,7 @@ final class NodeRegistry {
           processRunner: processRunner,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          modelListLauncher: acpProcessLauncher,
         );
         final detector = adapters[HarnessId.codex];
         if (detector == null) return headless;
@@ -84,9 +92,11 @@ final class NodeRegistry {
             processLauncher: acpProcessLauncher,
             resultContract: resultContract,
             agentPromptResolver: agentPromptResolver,
+            onSessionCatalog: onSessionCatalog,
           ),
           headless: headless,
           adapterDetector: detector,
+          catalogAdapterDetector: catalogAdapters[HarnessId.codex],
         );
       })
       ..register(
@@ -100,10 +110,10 @@ final class NodeRegistry {
       ..register(
         NodeDescriptors.antigravity,
         () => AntigravityNode(
-          sessionGate: antigravityGate,
           processLauncher: acpProcessLauncher,
           resultContract: resultContract,
           agentPromptResolver: agentPromptResolver,
+          onSessionCatalog: onSessionCatalog,
         ),
       )
       ..register(

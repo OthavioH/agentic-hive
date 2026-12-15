@@ -90,6 +90,51 @@ void main() {
       ['planner'],
     );
   });
+
+  test('GET/PUT /api/v1/settings persists, merges, broadcasts, and restarts '
+      'run-activity notification flags', () async {
+    final ws = await _connectWs(backend.socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    final initialRes = await client.get('/api/v1/settings');
+    expect(initialRes.statusCode, 200);
+    final initial = AppSettings.fromJson(initialRes.json);
+    expect(initial.runSucceededNotifications, isTrue);
+    expect(initial.runFailedNotifications, isTrue);
+    expect(initial.humanAskedNotifications, isTrue);
+    expect(initial.permissionRequestedNotifications, isTrue);
+
+    final putRes = await client.put(
+      '/api/v1/settings',
+      body: jsonEncode(
+        const UpdateSettingsRequest(
+          runFailedNotifications: false,
+          permissionRequestedNotifications: false,
+        ).toJson(),
+      ),
+    );
+    expect(putRes.statusCode, 200);
+    final updated = AppSettings.fromJson(putRes.json);
+    expect(updated.runSucceededNotifications, isTrue);
+    expect(updated.runFailedNotifications, isFalse);
+    expect(updated.humanAskedNotifications, isTrue);
+    expect(updated.permissionRequestedNotifications, isFalse);
+
+    final event = await ws.next();
+    expect(event.type, WsMessageType.settingsUpdated);
+    expect(SettingsUpdatedPayload.fromJson(event.payload).settings, updated);
+
+    await ws.close();
+    await backend.stop();
+
+    final restarted = await startBackend(tempDir.path);
+    addTearDown(restarted.stop);
+    final restartedClient = openClient(restarted.socketPath);
+    final afterRestartRes = await restartedClient.get('/api/v1/settings');
+    expect(afterRestartRes.statusCode, 200);
+    expect(AppSettings.fromJson(afterRestartRes.json), updated);
+  });
 }
 
 Future<_WsClient> _connectWs(String socketPath) async {

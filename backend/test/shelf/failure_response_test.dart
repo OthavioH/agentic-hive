@@ -12,6 +12,26 @@ import 'support.dart';
 
 void main() {
   group('mapFailureToHttp', () {
+    test('maps ChatFolderMissingFailure to 409 chat_folder_missing with '
+        'details.path', () {
+      final mapped = mapFailureToHttp(
+        const ChatFolderMissingFailure(
+          "This chat's folder no longer exists. History is read-only.",
+          path: '/tmp/missing',
+        ),
+        requestId: 'req-chat',
+      );
+
+      expect(mapped.statusCode, 409);
+      expect(mapped.error.code, ApiErrorCode.chatFolderMissing);
+      expect(
+        mapped.error.message,
+        "This chat's folder no longer exists. History is read-only.",
+      );
+      expect(mapped.error.requestId, 'req-chat');
+      expect(mapped.error.details, {'path': '/tmp/missing'});
+    });
+
     test('maps WorkflowDeletingFailure to 409 workflow_deleting with '
         'details.operationId', () {
       final mapped = mapFailureToHttp(

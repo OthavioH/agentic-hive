@@ -1,10 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/nodes/os_shell_provider.dart';
 import 'package:agentic_hive_backend/src/data/result_contract/hive_result_contract.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/headless_harness_nodes.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -25,6 +25,7 @@ final class _FakeProcessRunner implements NodeProcessRunner {
   new(this.result);
 
   ProcessExecutionResult result;
+  List<(String, String)> outputLines = const <(String, String)>[];
   ProcessInvocation? lastInvocation;
 
   @override
@@ -33,6 +34,11 @@ final class _FakeProcessRunner implements NodeProcessRunner {
     NodeOutputCallback? onOutput,
   }) async {
     lastInvocation = invocation;
+    if (onOutput != null) {
+      for (final (stream, line) in outputLines) {
+        onOutput(stream, line);
+      }
+    }
     return Success(result);
   }
 }
@@ -220,6 +226,7 @@ NodeExecutionContext _context({
   List<RunAttachmentFile> runAttachments = const <RunAttachmentFile>[],
   bool fullPermissions = false,
   String? resultJsonPath,
+  NodeOutputCallback? onOutput,
 }) => NodeExecutionContext(
   runId: runId,
   nodeId: 'node-1',
@@ -231,6 +238,7 @@ NodeExecutionContext _context({
   runAttachments: runAttachments,
   fullPermissions: fullPermissions,
   resultJsonPath: resultJsonPath,
+  onOutput: onOutput,
 );
 
 void main() {
@@ -1015,7 +1023,7 @@ void main() {
           runId: 'run-rc',
           nodeId: 'node-rc',
           attempt: 1,
-          question: 'Dangling question?',
+          questions: const [Question(question: 'Dangling question?')],
         );
 
         final submit = coordinator.submitMcpReport(
@@ -1562,6 +1570,87 @@ void main() {
         },
       );
 
+      test('ClaudeCodeNode forwards stdout rate_limit_event to usageObserver '
+          'without altering context.onOutput', () async {
+        final captured = <List<UsageLimitWindow>>[];
+        final node = ClaudeCodeNode(
+          processRunner: processRunner,
+          resultContract: resultContract,
+          agentPromptResolver: agentResolver,
+          usageObserver: captured.add,
+        );
+        final plainNode = ClaudeCodeNode(
+          processRunner: processRunner,
+          resultContract: resultContract,
+          agentPromptResolver: agentResolver,
+        );
+
+        final validFrame = jsonEncode(<String, Object?>{
+          'type': 'rate_limit_event',
+          'rate_limit_info': <String, Object?>{
+            'unifiedWindows': <String, Object?>{
+              'five_hour': <String, Object?>{
+                'utilization': 0.23,
+                'resetsAt': 1765300000,
+              },
+              'seven_day': <String, Object?>{
+                'utilization': 0.42,
+                'resetsAt': 1765800000,
+              },
+            },
+          },
+        });
+        final lines = <(String, String)>[
+          ('stdout', '{"type":"assistant","message":{"content":[]}}'),
+          ('stdout', validFrame),
+          ('stdout', '{"type":"rate_limit_event",'),
+          ('stderr', validFrame),
+        ];
+        processRunner
+          ..result = const ProcessExecutionResult(exitCode: 0)
+          ..outputLines = lines;
+
+        final seenByContext = <(String, String)>[];
+        final resultWithObserver = await node.execute(
+          _context(onOutput: (s, l) => seenByContext.add((s, l))),
+        );
+        final resultWithoutObserver = await plainNode.execute(_context());
+
+        expect(captured, hasLength(1));
+        expect(captured.single.map((w) => w.id), [
+          'current-session',
+          'current-week-all-models',
+        ]);
+        expect(seenByContext, lines);
+        expect(resultWithObserver.isSuccess, resultWithoutObserver.isSuccess);
+      });
+
+      test(
+        'ClaudeCodeNode swallows usageObserver errors without failing the run',
+        () async {
+          final node = ClaudeCodeNode(
+            processRunner: processRunner,
+            resultContract: resultContract,
+            agentPromptResolver: agentResolver,
+            usageObserver: (_) => throw StateError('boom'),
+          );
+          final validFrame = jsonEncode(<String, Object?>{
+            'type': 'rate_limit_event',
+            'rate_limit_info': <String, Object?>{
+              'unifiedWindows': <String, Object?>{
+                'five_hour': <String, Object?>{'utilization': 0.23},
+              },
+            },
+          });
+          processRunner
+            ..result = const ProcessExecutionResult(exitCode: 0)
+            ..outputLines = [('stdout', validFrame)];
+
+          final result = await node.execute(_context());
+          expect(result.isSuccess, isTrue);
+        },
+      );
+
       test('CodexNode detects JSON and GraphQL rate-limit payloads', () async {
         resultContract.report = null;
         final node = CodexNode(
@@ -1621,7 +1710,6 @@ void main() {
 
       test('AntigravityNode detects quota, capacity, and rate-limit codes', () {
         final node = AntigravityNode(
-          sessionGate: AcpSessionGate(),
           processLauncher: const _UnusedProcessLauncher(),
           resultContract: resultContract,
           agentPromptResolver: agentResolver,

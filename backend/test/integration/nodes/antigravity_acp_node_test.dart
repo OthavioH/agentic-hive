@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/cancel_signal.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_execution_context.dart';
@@ -164,37 +163,44 @@ void main() {
     List<String> allowed = const [],
     List<String> denied = const [],
     CancelSignal? cancelSignal,
-    AcpSessionGate? gate,
     Future<Result<String>> Function(PermissionRequest)? requestPermission,
   }) {
     launcher = RedirectingDuplexLauncher(
       writeScenario(side, {...scenario, 'steps': steps}),
     );
     final node = AntigravityNode(
-      sessionGate: gate ?? AcpSessionGate(),
       processLauncher: launcher,
       resultContract: const FileResultContract(),
       agentPromptResolver: ToolAgentResolver(allowed: allowed, denied: denied),
     );
     runId = 'acp-run-${runs++}';
-    return node.execute(
-      NodeExecutionContext(
-        runId: runId,
-        nodeId: 'node-1',
-        targetFolder: workspace.path,
-        resultJsonPath: p.join(side.path, 'results', 'r.json'),
-        fullPermissions: fullPermissions,
-        runAttachments: attachments,
-        cancelSignal: cancelSignal,
-        requestPermission: requestPermission,
-        config: {
-          'agentId': 'dev',
-          'additionalInstructions': 'PROMPT MARKER',
-          ...config,
-        },
-        onOutput: (stream, line) => output.add((stream, line)),
-      ),
-    );
+    return node
+        .execute(
+          NodeExecutionContext(
+            runId: runId,
+            nodeId: 'node-1',
+            targetFolder: workspace.path,
+            resultJsonPath: p.join(side.path, 'results', 'r.json'),
+            fullPermissions: fullPermissions,
+            runAttachments: attachments,
+            cancelSignal: cancelSignal,
+            requestPermission: requestPermission,
+            config: {
+              'agentId': 'dev',
+              'additionalInstructions': 'PROMPT MARKER',
+              ...config,
+            },
+            onOutput: (stream, line) => output.add((stream, line)),
+          ),
+        )
+        .then((result) {
+          // Shown only when the test fails, so a CI flake names its cause.
+          printOnFailure(
+            'run $runId: ${result.failureOrNull?.message ?? 'succeeded'}\n'
+            '${output.map((o) => '${o.$1}: ${o.$2}').join('\n')}',
+          );
+          return result;
+        });
   }
 
   Object? recorded(String name) =>
@@ -213,6 +219,12 @@ void main() {
 
   String stored(String stream) =>
       output.where((o) => o.$1 == stream).map((o) => o.$2).join('\n');
+
+  void expectSucceeded(Result<NodeOutcome> result) => expect(
+    result.valueOrNull?.outputLabel,
+    NodeOutput.onSuccess,
+    reason: 'run failed: ${result.failureOrNull?.message}\n${stored('stderr')}',
+  );
 
   bool exists(String name) => File(p.join(workspace.path, name)).existsSync();
 
@@ -262,6 +274,7 @@ void main() {
     final prompt = jsonEncode(recorded('prompt.json'));
     expect(prompt, contains('PROMPT MARKER'));
     expect(prompt, contains('Do not use native question tools'));
+    expect(prompt, contains('`questions: [{question, suggestions?}]`'));
     expect(
       (recorded('session_new.json')! as Map).containsKey(
         'additionalDirectories',
@@ -303,7 +316,7 @@ void main() {
   });
 
   test('answers permissions with Full permissions off', () async {
-    await run(
+    final result = await run(
       [
         _permission('shell', 'execute'),
         _permission('report_result', 'other'),
@@ -315,6 +328,7 @@ void main() {
       allowed: ['read'],
     );
 
+    expectSucceeded(result);
     expect(chosenOptions(), ['no', 'once', 'once']);
     expect(
       File(p.join(workspace.path, 'set_config.jsonl')).existsSync(),
@@ -351,7 +365,7 @@ void main() {
         },
       );
 
-      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expectSucceeded(result);
       expect(chosenOptions(), ['once', 'once', 'always']);
       expect(asked.single.toolTitle, 'Edit a.txt');
       expect(asked.single.harness, HarnessId.antigravity);
@@ -360,7 +374,7 @@ void main() {
     test('Full permissions never asks', () async {
       var asked = 0;
 
-      await run(
+      final result = await run(
         [ask, _report, _respond],
         fullPermissions: true,
         requestPermission: (_) async {
@@ -369,17 +383,19 @@ void main() {
         },
       );
 
+      expectSucceeded(result);
       expect(asked, 0);
       expect(chosenOptions(), ['once']);
     });
 
     test('answers cancelled when the pause was cancelled', () async {
-      await run(
+      final result = await run(
         [ask, _report, _respond],
         requestPermission: (_) async =>
             const FailureResult(ConflictFailure('cancelled')),
       );
 
+      expectSucceeded(result);
       expect(
         (recordedLines('replies.jsonl').single['result']! as Map)['outcome'],
         {'outcome': 'cancelled'},
@@ -496,34 +512,36 @@ void main() {
       expect(result.failureOrNull, isA<NodeExecutionFailure>());
     });
 
-    test('keeps the Antigravity slot while paused', () async {
-      final gate = AcpSessionGate();
-      final answer = Completer<Result<String>>();
-      var asked = false;
-      final paused = run(
-        [ask, _report, _respond],
-        gate: gate,
-        requestPermission: (_) {
-          asked = true;
-          return answer.future;
-        },
-      );
-      await waitFor(() => asked);
-      final pausedLauncher = launcher;
+    test(
+      'a paused Antigravity session does not block another Antigravity run',
+      () async {
+        final answer = Completer<Result<String>>();
+        var asked = false;
+        final paused = run(
+          [ask, _report, _respond],
+          requestPermission: (_) {
+            asked = true;
+            return answer.future;
+          },
+        );
+        await waitFor(() => asked);
+        final pausedLauncher = launcher;
 
-      var acquired = false;
-      final next = gate.acquire().then((release) {
-        acquired = true;
-        return release;
-      });
-      await pumpEventQueue();
-      expect(acquired, isFalse);
+        final second = await run([_report, _respond])
+            .timeout(const Duration(seconds: 30));
+        expect(second.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+        expect(launcher.invocations, hasLength(1));
+        expect(
+          output.where((e) => e.$2.contains('Waiting for Antigravity')),
+          isEmpty,
+        );
 
-      answer.complete(const Success('once'));
-      await paused;
-      (await next)!();
-      expect(pausedLauncher.invocations, hasLength(1));
-    });
+        answer.complete(const Success('once'));
+        final first = await paused;
+        expect(first.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+        expect(pausedLauncher.invocations, hasLength(1));
+      },
+    );
   });
 
   test('Full permissions sets the bypass mode, allows once and still rejects '
@@ -687,15 +705,12 @@ void main() {
     );
   });
 
-  AntigravityNode nodeWith(
-    DuplexProcessLauncher processLauncher, {
-    AcpSessionGate? gate,
-  }) => AntigravityNode(
-    sessionGate: gate ?? AcpSessionGate(),
-    processLauncher: processLauncher,
-    resultContract: const FileResultContract(),
-    agentPromptResolver: const ToolAgentResolver(),
-  );
+  AntigravityNode nodeWith(DuplexProcessLauncher processLauncher) =>
+      AntigravityNode(
+        processLauncher: processLauncher,
+        resultContract: const FileResultContract(),
+        agentPromptResolver: const ToolAgentResolver(),
+      );
 
   NodeExecutionContext plainContext() => NodeExecutionContext(
     runId: 'acp-plain',
@@ -883,6 +898,21 @@ void main() {
       expect(stored('stderr'), isNot(contains('Warning')));
     });
 
+    test('migrated family and effort apply model and thought_level', () async {
+      final result = await apply(
+        {'model': 'gemini-4-neon', 'effort': 'medium'},
+        scenario: {
+          'configOptions': [
+            _option('model', ['gemini-4-neon']),
+            _option('thought_level', ['low', 'medium', 'high']),
+          ],
+        },
+      );
+
+      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
+      expect(sent(), ['model=gemini-4-neon', 'thought_level=medium']);
+    });
+
     test('an unknown model fails with the harness message and the offered '
         'values, before the prompt', () async {
       final result = await apply(
@@ -922,18 +952,26 @@ void main() {
       expect(result.failureOrNull?.message, contains('Offered models: none.'));
     });
 
-    test('max not offered uses the highest level and warns', () async {
+    test('an unoffered effort is ignored with a warning', () async {
       final result = await apply({'effort': 'max'});
 
       expect(result.isSuccess, isTrue);
-      expect(sent(), ['thought_level=high']);
-      expect(
-        stored('stderr'),
-        contains(
-          'Warning: Effort "max" is not offered; using the highest offered '
-          'level "high".',
-        ),
+      expect(exists('set_config.jsonl'), isFalse);
+      expect(stored('stderr'), contains('Effort "max" is not offered'));
+    });
+
+    test('a harness-specific level is sent unchanged', () async {
+      await apply(
+        {'effort': 'xhigh'},
+        scenario: {
+          'configOptions': [
+            _option('thought_level', ['low', 'xhigh']),
+          ],
+        },
       );
+
+      expect(sent(), ['thought_level=xhigh']);
+      expect(stored('stderr'), isNot(contains('Warning')));
     });
 
     test('max offered is sent without a warning', () async {
@@ -979,7 +1017,7 @@ void main() {
 
     test('reads the levels again after setting the model', () async {
       await apply(
-        {'model': 'model-c', 'effort': 'max'},
+        {'model': 'model-c', 'effort': 'high'},
         scenario: {
           ..._modelScenario,
           'configOptions': [
@@ -1085,114 +1123,12 @@ void main() {
     });
   });
 
-  group('session gate', () {
+  group('process tree', () {
     Future<void> waitUntil(bool Function() condition) async {
       for (var i = 0; !condition() && i < 200; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
     }
-
-    test('queued attempt waits without spawning and logs to stderr', () async {
-      final gate = AcpSessionGate();
-      final release = (await gate.acquire())!;
-
-      final future = run([_report, _respond], gate: gate);
-      await waitUntil(
-        () => output.any(
-          (e) =>
-              e.$1 == 'stderr' &&
-              e.$2 == 'Waiting for Antigravity: another session is active.',
-        ),
-      );
-      expect(
-        output,
-        contains((
-          'stderr',
-          'Waiting for Antigravity: another session is active.',
-        )),
-      );
-      expect(launcher.invocations, isEmpty);
-
-      release();
-      final result = await future;
-      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
-      expect(launcher.invocations, hasLength(1));
-    });
-
-    test('queue time is excluded from the node timeout', () async {
-      final gate = AcpSessionGate();
-      final release = (await gate.acquire())!;
-
-      final future = run(
-        [_report, _respond],
-        config: const {'timeoutSeconds': 5},
-        gate: gate,
-      );
-      await Future<void>.delayed(const Duration(seconds: 6));
-      release();
-
-      final result = await future;
-      expect(result.valueOrNull?.outputLabel, NodeOutput.onSuccess);
-    });
-
-    test('cancel while queued removes waiter without spawning', () async {
-      final gate = AcpSessionGate();
-      final release = (await gate.acquire())!;
-      final signal = CancelSignal();
-
-      final future = run([_report, _respond], cancelSignal: signal, gate: gate);
-      await waitUntil(
-        () => output.any(
-          (e) =>
-              e.$1 == 'stderr' &&
-              e.$2 == 'Waiting for Antigravity: another session is active.',
-        ),
-      );
-
-      await signal.request();
-      final result = await future;
-      expect(result.failureOrNull?.message, contains('cancelled before'));
-      expect(launcher.invocations, isEmpty);
-
-      release();
-      var acquiredImmediately = false;
-      final next = gate.acquire().then((r) {
-        acquiredImmediately = true;
-        return r;
-      });
-      await pumpEventQueue();
-      expect(acquiredImmediately, isTrue);
-      (await next)!();
-    });
-
-    test('slot stays held during a long turn until cancel finishes', () async {
-      final gate = AcpSessionGate();
-      final signal = CancelSignal();
-
-      final future = run(
-        [
-          {'hangUntilCancel': true},
-        ],
-        cancelSignal: signal,
-        gate: gate,
-      );
-      final promptFile = File(p.join(workspace.path, 'prompt.json'));
-      await waitUntil(promptFile.existsSync);
-      expect(promptFile.existsSync(), isTrue);
-
-      var secondAcquired = false;
-      final second = gate.acquire().then((r) {
-        secondAcquired = true;
-        return r;
-      });
-      await pumpEventQueue();
-      expect(secondAcquired, isFalse);
-
-      await signal.request();
-      await future;
-      (await second)!();
-      expect(secondAcquired, isTrue);
-    });
 
     final outcomes = <String, List<Map<String, Object?>>>{
       'success': [_report, _respond],
@@ -1213,8 +1149,7 @@ void main() {
     };
 
     for (final entry in outcomes.entries) {
-      test('releases gate after ${entry.key} and tree exit', () async {
-        final gate = AcpSessionGate();
+      test('kills the tree after ${entry.key}', () async {
         final childFile = File(p.join(workspace.path, 'child.pid'));
         if (childFile.existsSync()) childFile.deleteSync();
 
@@ -1223,31 +1158,20 @@ void main() {
           config: entry.key == 'timeout'
               ? const {'timeoutSeconds': 5}
               : const {},
-          gate: gate,
         );
 
         if (childFile.existsSync()) {
           expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
         }
-        final release = await gate.acquire().timeout(
-          const Duration(seconds: 1),
-        );
-        expect(release, isNotNull);
-        release!();
       });
     }
 
-    test('releases gate after cancel and tree exit', () async {
-      final gate = AcpSessionGate();
+    test('kills the tree after cancel', () async {
       final signal = CancelSignal();
-      final future = run(
-        [
-          {'spawnChild': true},
-          {'ignoreCancel': true},
-        ],
-        cancelSignal: signal,
-        gate: gate,
-      );
+      final future = run([
+        {'spawnChild': true},
+        {'ignoreCancel': true},
+      ], cancelSignal: signal);
       final promptFile = File(p.join(workspace.path, 'prompt.json'));
       final childFile = File(p.join(workspace.path, 'child.pid'));
       await waitUntil(() => promptFile.existsSync() && childFile.existsSync());
@@ -1256,21 +1180,12 @@ void main() {
       await future;
 
       expect(isProcessAlive(recorded('child.pid')! as int), isFalse);
-      final release = await gate.acquire().timeout(const Duration(seconds: 1));
-      expect(release, isNotNull);
-      release!();
     });
 
-    test('releases gate on launch failure and unconfirmed kill', () async {
-      final gate = AcpSessionGate();
-
-      final launchFail = await nodeWith(
-        const _FailingLauncher(),
-        gate: gate,
-      ).execute(plainContext());
+    test('surfaces launch failure and unconfirmed kill', () async {
+      final launchFail = await nodeWith(const _FailingLauncher())
+          .execute(plainContext());
       expect(launchFail.failureOrNull?.message, 'no launch');
-      final r1 = await gate.acquire().timeout(const Duration(seconds: 1));
-      r1!();
 
       final unconfirmed = await nodeWith(
         _UnconfirmedLauncher(
@@ -1280,11 +1195,8 @@ void main() {
             }),
           ),
         ),
-        gate: gate,
       ).execute(plainContext());
       expect(unconfirmed.failureOrNull?.message, 'not confirmed');
-      final r2 = await gate.acquire().timeout(const Duration(seconds: 1));
-      r2!();
     });
   });
 }

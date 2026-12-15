@@ -72,6 +72,15 @@ HttpFailureMapping mapFailureToHttp(Failure failure, {String? requestId}) =>
           requestId: requestId,
         ),
       ),
+      ChatFolderMissingFailure(:final message, :final path) => (
+        statusCode: 409,
+        error: ApiError(
+          code: ApiErrorCode.chatFolderMissing,
+          message: message,
+          details: {'path': path},
+          requestId: requestId,
+        ),
+      ),
       HarnessMcpInstallFailure(:final message) => (
         statusCode: 500,
         error: ApiError(
@@ -84,7 +93,8 @@ HttpFailureMapping mapFailureToHttp(Failure failure, {String? requestId}) =>
       UnexpectedFailure() ||
       HarnessAuthenticationFailure() ||
       HarnessRateLimitFailure() ||
-      NodeExecutionFailure() => (
+      NodeExecutionFailure() ||
+      HarnessUsageProbeFailure() => (
         statusCode: 500,
         error: ApiError(
           code: ApiErrorCode.internalError,

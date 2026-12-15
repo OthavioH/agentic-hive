@@ -418,6 +418,171 @@ void main() {
       expect((result as Success<AppSettings>).value.autoInstallSkills, isTrue);
     });
   });
+
+  group('usageNotifications', () {
+    test('defaults to true when settings table is empty', () async {
+      final result = await service.getSettings();
+      expect(result, isA<Success<AppSettings>>());
+      expect((result as Success<AppSettings>).value.usageNotifications, isTrue);
+    });
+
+    test('persists false across restarts, preserves on omitted update, and '
+        'restores true', () async {
+      final updates = <AppSettings>[];
+      final sub = service.settingsUpdates.listen(updates.add);
+      addTearDown(sub.cancel);
+
+      final offResult = await service.updateSettings(
+        const UpdateSettingsRequest(usageNotifications: false),
+      );
+      expect(
+        (offResult as Success<AppSettings>).value.usageNotifications,
+        isFalse,
+      );
+      final storedAfterOff =
+          (await repository.getAll() as Success<Map<String, String>>).value;
+      expect(
+        storedAfterOff[DefaultSettingsService.usageNotificationsKey],
+        'false',
+      );
+
+      // Simulate restart: a new service over the same repository reads false.
+      final restartedService = DefaultSettingsService(
+        repository: repository,
+        config: AppConfig(mode: RuntimeMode.development, dataDir: tempDir.path),
+        executableValidator: executableValidator,
+        agentRepository: agentRepository,
+        agentDirectoryWatcher: agentWatcher,
+        harnessService: harnessService,
+      );
+      addTearDown(restartedService.dispose);
+      expect(
+        (await restartedService.getSettings() as Success<AppSettings>)
+            .value
+            .usageNotifications,
+        isFalse,
+      );
+
+      final omittedResult = await service.updateSettings(
+        const UpdateSettingsRequest(),
+      );
+      expect(
+        (omittedResult as Success<AppSettings>).value.usageNotifications,
+        isFalse,
+      );
+
+      final onResult = await service.updateSettings(
+        const UpdateSettingsRequest(usageNotifications: true),
+      );
+      expect(
+        (onResult as Success<AppSettings>).value.usageNotifications,
+        isTrue,
+      );
+      await pumpEventQueue();
+      expect(updates.map((s) => s.usageNotifications), [false, false, true]);
+    });
+
+    test('treats non-false stored values as true', () async {
+      await repository.applyChanges(<String, String?>{
+        DefaultSettingsService.usageNotificationsKey: 'maybe',
+      });
+      final result = await service.getSettings();
+      expect((result as Success<AppSettings>).value.usageNotifications, isTrue);
+    });
+  });
+
+  group('run-activity notifications', () {
+    final cases =
+        <
+          ({
+            String name,
+            String key,
+            bool Function(AppSettings) read,
+            UpdateSettingsRequest Function(bool) buildRequest,
+          })
+        >[
+          (
+            name: 'runSucceededNotifications',
+            key: DefaultSettingsService.runSucceededNotificationsKey,
+            read: (s) => s.runSucceededNotifications,
+            buildRequest: (v) =>
+                UpdateSettingsRequest(runSucceededNotifications: v),
+          ),
+          (
+            name: 'runFailedNotifications',
+            key: DefaultSettingsService.runFailedNotificationsKey,
+            read: (s) => s.runFailedNotifications,
+            buildRequest: (v) =>
+                UpdateSettingsRequest(runFailedNotifications: v),
+          ),
+          (
+            name: 'humanAskedNotifications',
+            key: DefaultSettingsService.humanAskedNotificationsKey,
+            read: (s) => s.humanAskedNotifications,
+            buildRequest: (v) =>
+                UpdateSettingsRequest(humanAskedNotifications: v),
+          ),
+          (
+            name: 'permissionRequestedNotifications',
+            key: DefaultSettingsService.permissionRequestedNotificationsKey,
+            read: (s) => s.permissionRequestedNotifications,
+            buildRequest: (v) =>
+                UpdateSettingsRequest(permissionRequestedNotifications: v),
+          ),
+        ];
+
+    for (final c in cases) {
+      group(c.name, () {
+        test('defaults to true when settings table is empty', () async {
+          final result = await service.getSettings();
+          expect(c.read((result as Success<AppSettings>).value), isTrue);
+        });
+
+        test('persists false, preserves on omitted update, restores true, and '
+            'emits updates', () async {
+          final updates = <AppSettings>[];
+          final sub = service.settingsUpdates.listen(updates.add);
+          addTearDown(sub.cancel);
+
+          final offResult = await service.updateSettings(c.buildRequest(false));
+          expect(c.read((offResult as Success<AppSettings>).value), isFalse);
+          final storedAfterOff =
+              (await repository.getAll() as Success<Map<String, String>>).value;
+          expect(storedAfterOff[c.key], 'false');
+
+          final omittedResult = await service.updateSettings(
+            const UpdateSettingsRequest(),
+          );
+          expect(
+            c.read((omittedResult as Success<AppSettings>).value),
+            isFalse,
+          );
+
+          final onResult = await service.updateSettings(c.buildRequest(true));
+          expect(c.read((onResult as Success<AppSettings>).value), isTrue);
+          await pumpEventQueue();
+          expect(updates.map(c.read), [false, false, true]);
+        });
+
+        test('treats non-false stored values as true', () async {
+          await repository.applyChanges(<String, String?>{c.key: 'maybe'});
+          final result = await service.getSettings();
+          expect(c.read((result as Success<AppSettings>).value), isTrue);
+        });
+      });
+    }
+
+    test('updating one field leaves the other three unchanged', () async {
+      final result = await service.updateSettings(
+        const UpdateSettingsRequest(runFailedNotifications: false),
+      );
+      final updated = (result as Success<AppSettings>).value;
+      expect(updated.runSucceededNotifications, isTrue);
+      expect(updated.runFailedNotifications, isFalse);
+      expect(updated.humanAskedNotifications, isTrue);
+      expect(updated.permissionRequestedNotifications, isTrue);
+    });
+  });
 }
 
 final class _FakeExecutableValidator implements ExecutableValidator {

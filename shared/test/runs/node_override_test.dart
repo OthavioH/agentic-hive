@@ -76,13 +76,16 @@ void main() {
       expect(issues.map((i) => i.field), contains('nodeOverrides.h'));
     });
 
-    test('effort must be a known level', () {
-      final bad = NodeOverrideValidation.validate(const {
-        'h': NodeOverride(effort: 'extreme'),
-      }, workflow);
-      expect(bad.map((i) => i.field), contains('nodeOverrides.h.effort'));
-
-      for (final level in ['low', 'medium', 'high', 'max']) {
+    test('effort accepts any non-blank level name', () {
+      for (final level in [
+        'extreme',
+        'xhigh',
+        'ultra',
+        'low',
+        'medium',
+        'high',
+        'max',
+      ]) {
         expect(
           NodeOverrideValidation.validate({
             'h': NodeOverride(effort: level),
@@ -90,6 +93,16 @@ void main() {
           isEmpty,
         );
       }
+
+      final dash = NodeOverrideValidation.validate(const {
+        'h': NodeOverride(effort: '-x'),
+      }, workflow);
+      expect(dash.map((i) => i.field), contains('nodeOverrides.h.effort'));
+
+      final blank = NodeOverrideValidation.validate(const {
+        'h': NodeOverride(effort: '  '),
+      }, workflow);
+      expect(blank.map((i) => i.field), contains('nodeOverrides.h'));
     });
 
     test('model must not start with a dash', () {
@@ -155,7 +168,7 @@ void main() {
 
     test('all issues are returned', () {
       final issues = NodeOverrideValidation.validate(const {
-        'h': NodeOverride(model: '--bad', effort: 'extreme'),
+        'h': NodeOverride(model: '--bad', effort: '-bad'),
         'zzz': NodeOverride(model: 'm'),
       }, workflow);
       expect(issues.length, greaterThanOrEqualTo(3));

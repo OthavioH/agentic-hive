@@ -1,12 +1,21 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_controller.dart';
 import 'package:agentic_hive_frontend/core/shell/side_rail_pin_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chats_rail_section.dart';
 import 'package:agentic_hive_frontend/presentation/pauses/controllers/pending_pauses_count_provider.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/chat_notification_host.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notification_host.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_limits_lifecycle_host.dart';
+import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
+import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
+import 'package:agentic_hive_frontend/presentation/workspace/widgets/rail_workspace_selector.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/widgets/side_rail_tree.dart';
-import 'package:agentic_hive_frontend/presentation/workspace/widgets/workspace_switcher_bar.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,20 +48,33 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   final HiveRailSectionController _sectionController =
       HiveRailSectionController();
+  final HiveRailSectionController _workspaceFlyoutController =
+      HiveRailSectionController();
 
   @override
   void dispose() {
     _sectionController.dispose();
+    _workspaceFlyoutController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(modelCatalogSyncProvider);
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
     final pendingPausesCount =
         ref.watch(pendingPausesCountProvider).asData?.value ?? 0;
     final pinned = ref.watch(sideRailPinControllerProvider);
+    final railExpanded = ref.watch(sideRailExpandedControllerProvider);
+    final registryAsync = ref.watch(workspaceRegistryControllerProvider);
+    final currentWorkspace = registryAsync.asData?.value.currentWorkspace;
+    final offline = ref.watch(
+      backendConnectionProvider.select(
+        (conn) =>
+            conn.isDisconnected || (conn.sessionOrNull?.isClosed ?? false),
+      ),
+    );
     final treeAsync = ref.watch(sideRailTreeControllerProvider);
     final treeState = treeAsync.asData?.value;
     final isRefreshing = treeState?.isRefreshing ?? false;
@@ -75,6 +97,14 @@ class _AppShellState extends ConsumerState<AppShell> {
         badgeCount: null,
         semanticLabel: null,
         navigate: (context) => const OverviewRoute().go(context),
+      ),
+      (
+        path: NewChatRoute.path,
+        icon: HiveIcons.add,
+        label: l10n.navNewChat,
+        badgeCount: null,
+        semanticLabel: null,
+        navigate: (context) => const NewChatRoute().go(context),
       ),
       (
         path: WorkflowsRoute.path,
@@ -133,6 +163,17 @@ class _AppShellState extends ConsumerState<AppShell> {
           widget.location == spec.path ||
           widget.location.startsWith('${spec.path}/'),
     );
+    // Settings is last in `specs`; it is pinned in the footer and keeps
+    // index 7.
+    final railDestinations = <HiveRailDestination>[
+      for (final spec in specs)
+        HiveRailDestination(
+          icon: spec.icon,
+          label: spec.label,
+          badgeCount: spec.badgeCount,
+          semanticLabel: spec.semanticLabel,
+        ),
+    ];
 
     return Scaffold(
       body: SafeArea(
@@ -142,20 +183,32 @@ class _AppShellState extends ConsumerState<AppShell> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               HiveSideRail(
-                destinations: <HiveRailDestination>[
-                  for (final spec in specs)
-                    HiveRailDestination(
-                      icon: spec.icon,
-                      label: spec.label,
-                      badgeCount: spec.badgeCount,
-                      semanticLabel: spec.semanticLabel,
-                    ),
-                ],
+                expanded: railExpanded,
+                onExpandedChanged: (value) => unawaited(
+                  ref
+                      .read(sideRailExpandedControllerProvider.notifier)
+                      .setExpanded(value),
+                ),
+                destinations: railDestinations.sublist(0, specs.length - 1),
+                footerDestinations: railDestinations.sublist(specs.length - 1),
                 selectedIndex: matchedIndex >= 0 ? matchedIndex : null,
                 onSelected: (index) => specs[index].navigate(context),
                 markLabel: l10n.appTitle,
                 expandLabel: l10n.railExpandTooltip,
                 collapseLabel: l10n.railCollapseTooltip,
+                workspaceSelector: HiveRailWorkspaceSelector(
+                  selector: const RailWorkspaceSelector(),
+                  icon: currentWorkspace == null
+                      ? HiveIcons.global
+                      : HiveIcons.folder,
+                  semanticLabel: offline
+                      ? l10n.railWorkspaceOffline
+                      : currentWorkspace?.name ?? l10n.workspaceGlobalLabel,
+                  panel: RailWorkspacePanel(
+                    onDone: _workspaceFlyoutController.close,
+                  ),
+                  controller: _workspaceFlyoutController,
+                ),
                 section: HiveRailSection(
                   icon: HiveIcons.folder,
                   label: l10n.navWorkspaces,
@@ -190,14 +243,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                     onRunSelected: _sectionController.close,
                   ),
                 ),
+                collapsibleSection: ChatsRailSection(
+                  currentLocation: widget.location,
+                ),
               ),
               SizedBox(width: spacing.space2),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    const WorkspaceSwitcherBar(),
-                    SizedBox(height: spacing.space2),
+                    const UsageNotificationHost(),
+                    const UsageLimitsLifecycleHost(),
+                    const RunNotificationHost(),
+                    const ChatNotificationHost(),
                     SkillNoticeHost(location: widget.location),
                     Expanded(child: widget.child),
                   ],

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/nodes/os_process_platform.dart';
 import 'package:agentic_hive_backend/src/data/nodes/pty_session_runner.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/pty_session.dart';
@@ -729,6 +730,8 @@ final class PosixPtyRunner extends PtySessionRunner {
         ),
       );
     }
+
+    await ensurePosixStdioFdsOpen();
 
     final libc = _PosixLibc._(config.errnoSymbol);
     final masterFd = libc.posixOpenpt(

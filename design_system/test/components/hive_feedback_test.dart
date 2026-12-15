@@ -321,5 +321,53 @@ void main() {
         handle.dispose();
       }
     });
+
+    testWidgets(
+      'shrinkWrap hugs content and wraps long text in a narrow rail',
+      (tester) async {
+        const containerWidth = 500.0;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const SizedBox(
+              width: containerWidth,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: HiveBanner(
+                  tone: HiveFeedbackTone.danger,
+                  density: HiveBannerDensity.compact,
+                  shrinkWrap: true,
+                  title: "Couldn't load chats",
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final shortWidth = tester.getSize(find.byType(HiveBanner)).width;
+        expect(shortWidth, lessThan(containerWidth));
+
+        const narrowWidth = 180.0;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const SizedBox(
+              width: narrowWidth,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: HiveBanner(
+                  tone: HiveFeedbackTone.danger,
+                  density: HiveBannerDensity.compact,
+                  shrinkWrap: true,
+                  title: "Couldn't load workspaces",
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        final wrappedWidth = tester.getSize(find.byType(HiveBanner)).width;
+        expect(wrappedWidth, lessThan(narrowWidth));
+      },
+    );
   });
 }

@@ -12,6 +12,16 @@ const Map<String, String> _useCases = <String, String>{
   'Primary · Default': 'Run workflow',
   'Collapsed (default)': '',
   'Interactive shell': 'Nothing in Overview yet',
+  'Expanded · Footer active': 'Settings',
+  'Collapsed · Footer active': '',
+  'Expanded · Badges 3 and 99+': '99+',
+  'Collapsed · Badges 3 and 99+': '99+',
+  'Expanded · Long labels': 'Settings and application preferences',
+  'Expanded · Long label · Badge 99+': '99+',
+  'With section · Expanded · Badge': 'Workspaces',
+  'Expanded · Workspace selector + Chats section': 'Chats',
+  'Collapsed · Workspace selector': '',
+  'Collapsed · Workspace flyout open': 'agentic-hive',
   'Search input': 'Search by id, name, description or tag',
   'Mono prompt (filled)': 'Prompt',
   'Tag editor': 'design-system',
@@ -71,6 +81,15 @@ const Map<String, String> _useCases = <String, String>{
   'With label and helper text':
       'Automatically install the skill for newly detected harnesses.',
   'Side by side · Default': 'Inspector',
+  'Long · Multi-line':
+      'Keep the legacy question/options shape as a one-question call so '
+      'existing prompts and skills keep working, and reject calls that send '
+      'both shapes.',
+  'Meter · Danger': 'Weekly',
+  'HivePage': 'Nightly dependency audit',
+  'Composer · Attachments': 'spec.md · 4 KB',
+  'Composer · Offline': 'Ask anything…',
+  'Composer · Stop (streaming)': 'Reply…',
 };
 
 void main() {
@@ -230,6 +249,48 @@ void main() {
     await tester.pump(HiveMotionTokens.standard.short);
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('interactive shell selects the pinned footer destination', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HiveWidgetbook());
+    await tester.pump();
+
+    final node = find.text('Interactive shell').first;
+    await tester.ensureVisible(node);
+    await tester.pump();
+    await tester.tap(node);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byType(HiveRailItem).last);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Nothing in Settings yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('HiveRailCollapsibleSection expanded use case renders', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HiveWidgetbook());
+    await tester.pump();
+
+    final component = find.text('HiveRailCollapsibleSection').first;
+    await tester.ensureVisible(component);
+    await tester.pump();
+    await tester.tap(component);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final expanded = find.text('Rail section · Expanded').first;
+    await tester.ensureVisible(expanded);
+    await tester.pump();
+    await tester.tap(expanded);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(HiveRailCollapsibleSection), findsOneWidget);
+    expect(find.text('Refactor side rail'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

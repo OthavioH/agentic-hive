@@ -122,7 +122,7 @@ void main() {
           runId: 'r-live',
           nodeId: 'agent',
           attempt: 1,
-          question: 'Which port?',
+          questions: const [Question(question: 'Which port?')],
         );
         final req = gateway.allPending.single;
 
@@ -135,19 +135,19 @@ void main() {
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Agent',
-            question: req.question,
+            questions: req.questions,
             createdAt: req.createdAt,
           ),
         );
 
         final result = await service.answerPause(
           req.pauseId,
-          const AnswerPauseRequest(answer: '8080'),
+          const AnswerPauseRequest(answers: ['8080']),
         );
         expect(result.isSuccess, isTrue);
-        expect(result.valueOrNull!.answer, '8080');
+        expect(result.valueOrNull!.answers, const ['8080']);
         expect(resumedCalls, isEmpty);
-        expect((await answerFuture).valueOrNull, '8080');
+        expect((await answerFuture).valueOrNull, '**Q1. Which port?**\n8080');
       },
     );
 
@@ -163,62 +163,120 @@ void main() {
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Agent',
-            question: 'Which port?',
+            questions: const [Question(question: 'Which port?')],
             createdAt: DateTime.utc(2026, 11, 21, 11),
           ),
         );
 
         final result = await service.answerPause(
           'p-restarted',
-          const AnswerPauseRequest(answer: '9090'),
+          const AnswerPauseRequest(answers: ['9090']),
         );
         expect(result.isSuccess, isTrue);
         expect(resumedCalls, hasLength(1));
         expect(resumedCalls.single.$1, 'r-dead');
         final input = resumedCalls.single.$2 as HumanAnswerInput;
         expect(input.nodeId, 'agent');
-        expect(input.answer, '9090');
+        expect(input.answer, '**Q1. Which port?**\n9090');
       },
     );
 
     test(
-      'returns 404 when missing, 400 on blank answer, 409 when resolved',
+      'returns 404 when missing, 400 on invalid answers, 409 when resolved',
       () async {
         final missing = await service.answerPause(
           'nope',
-          const AnswerPauseRequest(answer: 'yes'),
+          const AnswerPauseRequest(answers: ['yes']),
         );
         expect(missing.failureOrNull, isA<NotFoundFailure>());
 
+        final waiter = gateway.requestHumanAnswer(
+          runId: 'r-1',
+          nodeId: 'agent',
+          attempt: 1,
+          questions: const [Question(question: 'Q?')],
+        );
+        final req = gateway.allPending.single;
         await repo.create(
           Pause(
-            id: 'p-q',
+            id: req.pauseId,
             runId: 'r-1',
             nodeId: 'agent',
             kind: PauseKind.askHuman,
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Agent',
-            question: 'Q?',
-            createdAt: DateTime.utc(2026, 11, 21, 11),
+            questions: req.questions,
+            createdAt: req.createdAt,
           ),
         );
 
-        final blank = await service.answerPause(
-          'p-q',
-          const AnswerPauseRequest(answer: '   '),
-        );
-        expect(blank.failureOrNull, isA<ValidationFailure>());
+        for (final invalid in const [
+          AnswerPauseRequest(),
+          AnswerPauseRequest(answers: []),
+          AnswerPauseRequest(answers: ['   ']),
+          AnswerPauseRequest(answers: ['a', 'b']),
+        ]) {
+          final failed = await service.answerPause(req.pauseId, invalid);
+          expect(failed.failureOrNull, isA<ValidationFailure>());
+          expect(gateway.pendingForRun('r-1'), hasLength(1));
+          expect(resumedCalls, isEmpty);
+          expect(
+            (await repo.getById(req.pauseId)).valueOrNull?.status,
+            PauseStatus.pending,
+          );
+        }
 
         await service.answerPause(
-          'p-q',
-          const AnswerPauseRequest(answer: 'ok'),
+          req.pauseId,
+          const AnswerPauseRequest(answers: ['ok']),
         );
+        expect((await waiter).valueOrNull, '**Q1. Q?**\nok');
         final conflict = await service.answerPause(
-          'p-q',
-          const AnswerPauseRequest(answer: 'again'),
+          req.pauseId,
+          const AnswerPauseRequest(answers: ['again']),
         );
         expect(conflict.failureOrNull, isA<ConflictFailure>());
+      },
+    );
+
+    test(
+      'accepts partial skipped answers when at least one is non-blank',
+      () async {
+        final waiter = gateway.requestHumanAnswer(
+          runId: 'r-multi',
+          nodeId: 'agent',
+          attempt: 1,
+          questions: const [
+            Question(question: 'Q1?'),
+            Question(question: 'Q2?'),
+          ],
+        );
+        final req = gateway.allPending.single;
+        await repo.create(
+          Pause(
+            id: req.pauseId,
+            runId: 'r-multi',
+            nodeId: 'agent',
+            kind: PauseKind.askHuman,
+            status: PauseStatus.pending,
+            workflowName: 'Flow',
+            nodeLabel: 'Agent',
+            questions: req.questions,
+            createdAt: req.createdAt,
+          ),
+        );
+
+        final result = await service.answerPause(
+          req.pauseId,
+          const AnswerPauseRequest(answers: ['', ' b ']),
+        );
+        expect(result.isSuccess, isTrue);
+        expect(result.valueOrNull!.answers, const ['', 'b']);
+        expect(
+          (await waiter).valueOrNull,
+          '**Q1. Q1?**\n_(skipped)_\n\n**Q2. Q2?**\nb',
+        );
       },
     );
 
@@ -266,14 +324,14 @@ void main() {
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Agent',
-            question: 'Retry?',
+            questions: const [Question(question: 'Retry?')],
             createdAt: DateTime.utc(2026, 11, 21, 11),
           ),
         );
 
         final failed = await failingService.answerPause(
           'p-rollback-fail',
-          const AnswerPauseRequest(answer: 'yes'),
+          const AnswerPauseRequest(answers: ['yes']),
         );
         expect(failed.failureOrNull, isA<PersistenceFailure>());
         expect(
@@ -284,7 +342,7 @@ void main() {
         nextResumeFailure = null;
         final retried = await failingService.answerPause(
           'p-rollback-fail',
-          const AnswerPauseRequest(answer: 'yes'),
+          const AnswerPauseRequest(answers: ['yes']),
         );
         expect(retried.isSuccess, isTrue);
         expect(retried.valueOrNull?.status, PauseStatus.answered);
@@ -305,7 +363,7 @@ void main() {
           runId: 'run-live-other',
           nodeId: 'node-b',
           attempt: 1,
-          question: 'Other run question?',
+          questions: const [Question(question: 'Other run question?')],
         );
         final collidingId = collidingGateway.allPending.single.pauseId;
 
@@ -318,7 +376,7 @@ void main() {
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Node A',
-            question: 'Stale run question?',
+            questions: const [Question(question: 'Stale run question?')],
             createdAt: DateTime.utc(2026, 11, 21, 11),
           ),
         );
@@ -350,7 +408,7 @@ void main() {
 
         final answered = await guardedService.answerPause(
           collidingId,
-          const AnswerPauseRequest(answer: 'for-stale-run'),
+          const AnswerPauseRequest(answers: ['for-stale-run']),
         );
         expect(answered.isSuccess, isTrue);
         expect(resumedCalls, hasLength(1));
@@ -755,6 +813,7 @@ final class _FakePauseRepository implements PauseRepository {
     String? decision,
     String? feedback,
     String? answer,
+    List<String>? answers,
     Object? editedProposal,
   }) async {
     final existing = _items[id];
@@ -767,6 +826,7 @@ final class _FakePauseRepository implements PauseRepository {
       decision: decision,
       feedback: feedback,
       answer: answer,
+      answers: answers,
       editedProposal: editedProposal,
       answeredAt: answeredAt,
     );

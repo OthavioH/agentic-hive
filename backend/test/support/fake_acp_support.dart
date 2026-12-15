@@ -171,7 +171,10 @@ bool isProcessAlive(int pid) {
     ]);
     return (result.stdout as String).contains('$pid');
   }
-  return Process.runSync('kill', <String>['-0', '$pid']).exitCode == 0;
+  // A killed child stays a zombie until its parent reaps it; count it as dead.
+  final result = Process.runSync('ps', <String>['-o', 'stat=', '-p', '$pid']);
+  final stat = (result.stdout as String).trim();
+  return result.exitCode == 0 && stat.isNotEmpty && !stat.startsWith('Z');
 }
 
 /// Deletes [folder], retrying while Windows still holds the working directory

@@ -93,7 +93,8 @@ void main() {
     await container.read(workspaceRegistryControllerProvider.future);
     final notifier = container.read(
       workspaceRegistryControllerProvider.notifier,
-    )..selectGlobal();
+    );
+    await notifier.selectGlobal();
     var state = container.read(workspaceRegistryControllerProvider).value!;
     expect(state.isGlobalSelected, isTrue);
     expect(state.currentWorkspaceId, isNull);
@@ -107,6 +108,37 @@ void main() {
     state = container.read(workspaceRegistryControllerProvider).value!;
     expect(state.isGlobalSelected, isFalse);
     expect(state.currentWorkspaceId, 'ws-1');
+  });
+
+  test('selectGlobal persists and is restored on a new container', () async {
+    final ws1 = makeWorkspace(name: 'One');
+    repo.workspaces = [ws1];
+
+    final container1 = createContainer();
+    await container1.read(workspaceRegistryControllerProvider.future);
+    await container1
+        .read(workspaceRegistryControllerProvider.notifier)
+        .selectGlobal();
+    expect(selectionStore.savedId, globalWorkspaceSelection);
+
+    final container2 = createContainer();
+    final restored = await container2.read(
+      workspaceRegistryControllerProvider.future,
+    );
+    expect(restored.isGlobalSelected, isTrue);
+    expect(restored.currentWorkspaceId, isNull);
+  });
+
+  test('saved Global with empty registry stays Global', () async {
+    repo.workspaces = [];
+    selectionStore.savedId = globalWorkspaceSelection;
+
+    final container = createContainer();
+    final restored = await container.read(
+      workspaceRegistryControllerProvider.future,
+    );
+    expect(restored.isGlobalSelected, isTrue);
+    expect(restored.currentWorkspaceId, isNull);
   });
 
   test('addWorkspace registers, selects, and persists new workspace', () async {

@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/core/lifecycle/window_lifecycle_service.da
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/core/theme/app_theme_preference.dart';
 import 'package:agentic_hive_frontend/core/theme/theme_preference_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
@@ -32,6 +33,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_chat_repository.dart';
 import 'harnesses/scripted_harness_repository.dart';
 import 'skills/memory_outdated_banner_store.dart';
 import 'skills/scripted_skill_notice_repository.dart';
@@ -294,6 +296,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -322,7 +325,13 @@ void main() {
 
         final l10n = l10nFrom(tester);
 
-        // Expand rail to verify labels appear, then collapse again.
+        // Rail starts expanded with labels visible; collapse and expand again.
+        expect(find.text(l10n.navWorkflows), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel(l10n.railCollapseTooltip));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.navWorkflows), findsNothing);
+
         await tester.tap(find.bySemanticsLabel(l10n.railExpandTooltip));
         await tester.pumpAndSettle();
         expect(find.text(l10n.navWorkflows), findsOneWidget);
@@ -368,6 +377,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -407,6 +417,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -460,6 +471,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(
                 _FakeWindowLifecycleService(),
@@ -495,6 +507,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(windowService),
               trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -524,6 +537,7 @@ void main() {
           ProviderScope(
             overrides: [
               backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
               backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
               windowLifecycleServiceProvider.overrideWithValue(windowService),
               trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -602,6 +616,7 @@ void main() {
         ProviderScope(
           overrides: [
             backendClientProvider.overrideWithValue(fakeClient),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
             windowLifecycleServiceProvider.overrideWithValue(
               _FakeWindowLifecycleService(),
@@ -648,6 +663,7 @@ void main() {
         ProviderScope(
           overrides: [
             backendClientProvider.overrideWithValue(fakeClient),
+            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
             backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
             windowLifecycleServiceProvider.overrideWithValue(windowService),
             trayServiceProvider.overrideWithValue(_FakeTrayService()),
@@ -663,5 +679,65 @@ void main() {
 
       expect(find.byType(HiveTitleBar), findsNothing);
     });
+
+    testWidgets(
+      'custom title bar does not overlap rail toggle and footer Settings '
+      'navigates',
+      (tester) async {
+        configureDesktopWindow(tester);
+        final fakeClient = _FakeBackendClient(statusResult: okStatus);
+        final windowService = _FakeWindowLifecycleService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              backendClientProvider.overrideWithValue(fakeClient),
+              chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
+              backendLauncherProvider.overrideWithValue(_FakeBackendLauncher()),
+              windowLifecycleServiceProvider.overrideWithValue(windowService),
+              trayServiceProvider.overrideWithValue(_FakeTrayService()),
+              themePreferenceStoreProvider.overrideWithValue(
+                _FakeThemePreferenceStore(),
+              ),
+              ...skillOverrides(),
+            ],
+            child: const HiveApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n = l10nFrom(tester);
+        final titleBarRect = tester.getRect(find.byType(HiveTitleBar));
+        final toggleFinder = find.bySemanticsLabel(l10n.railCollapseTooltip);
+        expect(
+          titleBarRect.bottom,
+          lessThanOrEqualTo(tester.getRect(toggleFinder).top),
+        );
+
+        await tester.tap(toggleFinder);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(l10n.railExpandTooltip), findsOneWidget);
+        expect(windowService.startDraggingCount, 0);
+        expect(windowService.toggleMaximizeCount, 0);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HiveSideRail),
+            matching: find.bySemanticsLabel(l10n.navSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsPage), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HiveSideRail),
+            matching: find.bySemanticsLabel(l10n.navOverview),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(OverviewPage), findsOneWidget);
+      },
+    );
   });
 }

@@ -117,7 +117,8 @@ abstract final class RunL10n {
       RunEventType.nodeRetried ||
       RunEventType.nodeFallback ||
       RunEventType.snapshotWarning ||
-      RunEventType.warning => HiveBadgeTone.warning,
+      RunEventType.warning ||
+      RunEventType.worktreeRemovalSkipped => HiveBadgeTone.warning,
       RunEventType.runSucceeded ||
       RunEventType.nodeCompleted ||
       RunEventType.snapshotRestored => HiveBadgeTone.success,
@@ -126,7 +127,8 @@ abstract final class RunL10n {
       RunEventType.nodeFailed => HiveBadgeTone.danger,
       RunEventType.runCancelled ||
       RunEventType.checkpointSaved ||
-      RunEventType.snapshotCaptured => HiveBadgeTone.neutral,
+      RunEventType.snapshotCaptured ||
+      RunEventType.worktreeRemoved => HiveBadgeTone.neutral,
     };
   }
 
@@ -202,5 +204,35 @@ abstract final class RunL10n {
     final model = entry.model?.trim();
     if (model == null || model.isEmpty) return harnessLabel;
     return l10n.runDetailFallbackEntry(harnessLabel, model);
+  }
+
+  /// Formats a one-line summary for a temporary-worktree lifecycle [event].
+  static String worktreeEventSummary(AppLocalizations l10n, RunEvent event) {
+    if (event.type == RunEventType.worktreeRemoved) {
+      final path = event.payload['worktreePath'] as String? ?? '';
+      final branch = event.payload['worktreeBranch'];
+      if (branch is String && branch.isNotEmpty) {
+        return l10n.runDetailWorktreeRemoved(path, branch);
+      }
+      return l10n.runDetailWorktreeRemovedNoBranch(path);
+    }
+    final rawReason = event.payload['reason'];
+    final reasonEnum = rawReason is String
+        ? WorktreeRemovalSkipReason.values.asNameMap()[rawReason]
+        : null;
+    final reasonText = switch (reasonEnum) {
+      WorktreeRemovalSkipReason.uncommittedChanges =>
+        l10n.runDetailWorktreeKeptReasonUncommittedChanges,
+      WorktreeRemovalSkipReason.reusedByAnotherRun =>
+        l10n.runDetailWorktreeKeptReasonReusedByAnotherRun,
+      WorktreeRemovalSkipReason.runActive =>
+        l10n.runDetailWorktreeKeptReasonRunActive,
+      WorktreeRemovalSkipReason.removalFailed =>
+        l10n.runDetailWorktreeKeptReasonRemovalFailed(
+          event.payload['error'] as String? ?? '',
+        ),
+      null => rawReason is String ? rawReason : '',
+    };
+    return l10n.runDetailWorktreeKept(reasonText);
   }
 }

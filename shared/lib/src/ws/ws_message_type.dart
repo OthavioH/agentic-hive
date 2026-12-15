@@ -28,6 +28,10 @@ abstract final class WsMessageType {
   /// Server → client, broadcast when a harness's detected status changes.
   static const harnessStatusUpdated = 'harness.status_updated';
 
+  /// Server → client, broadcast when a harness's saved Model catalog changes
+  /// or a listing with no saved catalog fails.
+  static const modelCatalogChanged = 'modelCatalog.changed';
+
   /// Server → client, broadcast when runtime settings are updated.
   static const settingsUpdated = 'settings.updated';
 
@@ -83,6 +87,22 @@ abstract final class WsMessageType {
   /// Server → client, broadcast when a workflow deletion finished.
   static const workflowDeleted = 'workflow.deleted';
 
+  /// Server → client, broadcast when a limit window crosses 70/90/100%.
+  static const usageLimitThresholdCrossed = 'usage.threshold_crossed';
+
+  /// Server → client, broadcast when a harness usage lane changes; payload is
+  /// `HarnessUsageReport.toJson()`.
+  static const usageUpdated = 'usage.updated';
+
   /// Server → client, broadcast when a workflow deletion failed.
   static const workflowDeleteFailed = 'workflow.delete.failed';
+
+  /// Server → client, broadcast when a chat emits a turn or block event.
+  static const chatEvent = 'chat.event';
+
+  /// Client → server, notifies the backend that the user is viewing a chat.
+  static const chatViewed = 'chat.viewed';
+
+  /// Client → server, notifies the backend that the user closed a chat view.
+  static const chatClosed = 'chat.closed';
 }

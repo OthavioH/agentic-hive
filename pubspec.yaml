@@ -10,7 +10,7 @@ workspace:
   - shared
   - design_system
   - widgetbook
-  - tools/hive_lints
+  - packages/hive_lints
   - packages/acp_client
 
 dependencies:

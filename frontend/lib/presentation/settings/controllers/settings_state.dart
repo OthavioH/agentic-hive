@@ -12,8 +12,14 @@ sealed class SettingsState with _$SettingsState {
     required String agentsDirDraft,
     required Map<HarnessId, String> harnessOverridesDraft,
     required bool autoInstallSkillsDraft,
+    required bool usageNotificationsDraft,
+    required bool runSucceededNotificationsDraft,
+    required bool runFailedNotificationsDraft,
+    required bool humanAskedNotificationsDraft,
+    required bool permissionRequestedNotificationsDraft,
     required ExecutionSettings savedExecution,
     required bool fullPermissionsDraft,
+    required bool removeTemporaryWorktreesDraft,
     @Default(false) bool isSaving,
     @Default(<String, String>{}) Map<String, String> fieldErrors,
   }) = _SettingsState;
@@ -30,23 +36,47 @@ sealed class SettingsState with _$SettingsState {
           settings.harnessOverrides,
         ),
         autoInstallSkillsDraft: settings.autoInstallSkills,
+        usageNotificationsDraft: settings.usageNotifications,
+        runSucceededNotificationsDraft: settings.runSucceededNotifications,
+        runFailedNotificationsDraft: settings.runFailedNotifications,
+        humanAskedNotificationsDraft: settings.humanAskedNotifications,
+        permissionRequestedNotificationsDraft:
+            settings.permissionRequestedNotifications,
         savedExecution: execution,
         fullPermissionsDraft: execution.fullPermissions ?? false,
+        removeTemporaryWorktreesDraft:
+            execution.removeTemporaryWorktreesOnFinish ?? false,
       );
 
   /// Whether any draft differs from [saved] or [savedExecution].
   bool get hasUnsavedChanges =>
-      hasUnsavedAppChanges || hasUnsavedFullPermissions;
+      hasUnsavedAppChanges || hasUnsavedExecutionChanges;
 
-  /// Whether the full permissions draft differs from [savedExecution].
-  bool get hasUnsavedFullPermissions =>
-      fullPermissionsDraft != (savedExecution.fullPermissions ?? false);
+  /// Whether any execution setting draft differs from [savedExecution].
+  bool get hasUnsavedExecutionChanges =>
+      fullPermissionsDraft != (savedExecution.fullPermissions ?? false) ||
+      removeTemporaryWorktreesDraft !=
+          (savedExecution.removeTemporaryWorktreesOnFinish ?? false);
 
   /// Whether any path, override, or skill auto-install draft differs from
   /// [saved].
   bool get hasUnsavedAppChanges {
     if (agentsDirDraft.trim() != saved.effectiveAgentsDir) return true;
     if (autoInstallSkillsDraft != saved.autoInstallSkills) return true;
+    if (usageNotificationsDraft != saved.usageNotifications) return true;
+    if (runSucceededNotificationsDraft != saved.runSucceededNotifications) {
+      return true;
+    }
+    if (runFailedNotificationsDraft != saved.runFailedNotifications) {
+      return true;
+    }
+    if (humanAskedNotificationsDraft != saved.humanAskedNotifications) {
+      return true;
+    }
+    if (permissionRequestedNotificationsDraft !=
+        saved.permissionRequestedNotifications) {
+      return true;
+    }
     return !_mapsEqual(normalizedHarnessOverrides, saved.harnessOverrides);
   }
 
@@ -67,6 +97,11 @@ sealed class SettingsState with _$SettingsState {
       agentsDir: agentsDir,
       harnessOverrides: normalizedHarnessOverrides,
       autoInstallSkills: autoInstallSkillsDraft,
+      usageNotifications: usageNotificationsDraft,
+      runSucceededNotifications: runSucceededNotificationsDraft,
+      runFailedNotifications: runFailedNotificationsDraft,
+      humanAskedNotifications: humanAskedNotificationsDraft,
+      permissionRequestedNotifications: permissionRequestedNotificationsDraft,
     );
   }
 

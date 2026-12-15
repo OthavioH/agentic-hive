@@ -58,6 +58,11 @@ sealed class StartRunRequest with _$StartRunRequest {
     String? input,
     Map<String, NodeOverride>? nodeOverrides,
     List<RunAttachmentPayload>? attachments,
+
+    /// Whether to remove a newly created worktree when the run finishes
+    /// (ADR 0037). Absent means use the global setting; ignored (stored as
+    /// keep) unless the target is a new worktree.
+    bool? removeWorktreeOnFinish,
   }) = _StartRunRequest;
 
   /// Decodes a start-run request; throws a [FormatException] on a bad shape.

@@ -1,6 +1,9 @@
 import 'package:agentic_hive_backend/src/api/agents/agents_handler.dart';
 import 'package:agentic_hive_backend/src/api/agents/agents_migration_handler.dart';
+import 'package:agentic_hive_backend/src/api/chats/chats_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/harness_usage_handler.dart';
 import 'package:agentic_hive_backend/src/api/harnesses/harnesses_handler.dart';
+import 'package:agentic_hive_backend/src/api/harnesses/model_catalog_handler.dart';
 import 'package:agentic_hive_backend/src/api/mcp_tools/mcp_tools_handler.dart';
 import 'package:agentic_hive_backend/src/api/overview/overview_handler.dart';
 import 'package:agentic_hive_backend/src/api/pauses/pauses_handler.dart';
@@ -39,6 +42,8 @@ Handler buildApiHandler({
   AgentsHandler? agentsHandler,
   AgentsMigrationHandler? agentsMigrationHandler,
   HarnessesHandler? harnessesHandler,
+  HarnessUsageHandler? harnessUsageHandler,
+  ModelCatalogHandler? modelCatalogHandler,
   WorkflowHandler? workflowHandler,
   WorkflowDeletionHandler? workflowDeletionHandler,
   ResultContractHandler? resultContractHandler,
@@ -49,6 +54,7 @@ Handler buildApiHandler({
   WorkspaceHandler? workspaceHandler,
   WorkspacesHandler? workspacesHandler,
   WorktreesHandler? worktreesHandler,
+  ChatsHandler? chatsHandler,
   SettingsHandler? settingsHandler,
   ExecutionSettingsHandler? executionSettingsHandler,
   SkillAutoInstallHandler? skillAutoInstallHandler,
@@ -108,6 +114,14 @@ Handler buildApiHandler({
   if (workspacesHandler != null) {
     router.mount('/api/v1/workspaces', workspacesHandler.call);
   }
+  if (chatsHandler != null) {
+    router
+      ..mount('/api/v1/chats', chatsHandler.call)
+      ..post(
+        '/api/v1/internal/chats/<chatId>/ask-human',
+        chatsHandler.askHuman,
+      );
+  }
   if (runsHandler != null) {
     router.mount('/api/v1/runs', runsHandler.call);
   }
@@ -126,6 +140,19 @@ Handler buildApiHandler({
         harnessesHandler.installSkill,
       )
       ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill);
+  }
+  if (harnessUsageHandler != null) {
+    router
+      ..get('/api/v1/harnesses/usage', harnessUsageHandler.call)
+      ..post(
+        '/api/v1/harnesses/<id>/usage/refresh',
+        harnessUsageHandler.refreshOne,
+      );
+  }
+  if (modelCatalogHandler != null) {
+    router
+      ..get('/api/v1/model-catalog', modelCatalogHandler.get)
+      ..get('/api/v1/model-catalog/efforts', modelCatalogHandler.getEfforts);
   }
 
   if (agentsMigrationHandler != null) {

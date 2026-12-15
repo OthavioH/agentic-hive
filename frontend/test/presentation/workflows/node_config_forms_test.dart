@@ -1258,9 +1258,7 @@ void main() {
       expect(latest?['fallback'], fallback);
     });
 
-    testWidgets('effort select lists options and emits picked value or null', (
-      tester,
-    ) async {
+    testWidgets('effort text field emits typed value or null', (tester) async {
       JsonMap? latest;
       await pumpHarness(
         tester,
@@ -1271,24 +1269,12 @@ void main() {
 
       final effortFinder = find.byKey(effortKey);
       await tester.ensureVisible(effortFinder);
-      await tester.tap(effortFinder);
+      await tester.enterText(effortFinder, 'xhigh');
       await tester.pumpAndSettle();
 
-      expect(find.text('Low'), findsWidgets);
-      expect(find.text('Medium'), findsWidgets);
-      expect(find.text('High'), findsWidgets);
-      expect(find.text('Max'), findsWidgets);
-      expect(find.text('Harness default'), findsWidgets);
+      expect(HarnessNodeConfig.fromJson(latest!).effort, 'xhigh');
 
-      await tester.tap(find.text('High').last);
-      await tester.pumpAndSettle();
-
-      expect(HarnessNodeConfig.fromJson(latest!).effort, 'high');
-
-      await tester.ensureVisible(effortFinder);
-      await tester.tap(effortFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Harness default').last);
+      await tester.enterText(effortFinder, '');
       await tester.pumpAndSettle();
 
       expect(HarnessNodeConfig.fromJson(latest!).effort, isNull);
@@ -1311,7 +1297,7 @@ void main() {
         'opus',
       );
       expect(
-        tester.widget<HiveSelect<String>>(find.byKey(effortKey)).value,
+        tester.widget<HiveTextField>(find.byKey(effortKey)).controller!.text,
         'max',
       );
     });
@@ -1325,11 +1311,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final effortSelect = tester.widget<HiveSelect<String>>(
-        find.byKey(effortKey),
-      );
+      final effortField = tester.widget<HiveTextField>(find.byKey(effortKey));
       expect(
-        effortSelect.errorText,
+        effortField.errorText,
         'Gemini CLI does not support choosing an effort.',
       );
       expect(
@@ -1369,9 +1353,7 @@ void main() {
 
       final effortFinder = find.byKey(effortKey);
       await tester.ensureVisible(effortFinder);
-      await tester.tap(effortFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Harness default').last);
+      await tester.enterText(effortFinder, '');
       await tester.pumpAndSettle();
 
       expect(find.byKey(effortKey), findsNothing);
@@ -1420,9 +1402,7 @@ void main() {
       );
     });
 
-    testWidgets('unknown effort string shows extra option and error', (
-      tester,
-    ) async {
+    testWidgets('any effort string is accepted without error', (tester) async {
       JsonMap? latest;
       await pumpHarness(
         tester,
@@ -1434,18 +1414,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final effortFinder = find.byKey(effortKey);
-      expect(
-        tester.widget<HiveSelect<String>>(effortFinder).errorText,
-        '"ultra" is not a valid effort.',
-      );
+      final effortField = tester.widget<HiveTextField>(effortFinder);
+      expect(effortField.errorText, isNull);
+      expect(effortField.controller!.text, 'ultra');
 
       await tester.ensureVisible(effortFinder);
-      await tester.tap(effortFinder);
-      await tester.pumpAndSettle();
-
-      expect(find.text('ultra'), findsWidgets);
-
-      await tester.tap(find.text('Low').last);
+      await tester.enterText(effortFinder, 'low');
       await tester.pumpAndSettle();
 
       expect(HarnessNodeConfig.fromJson(latest!).effort, 'low');

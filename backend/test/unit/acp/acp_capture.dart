@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:path/path.dart' as p;
@@ -9,6 +10,56 @@ const acpFixtureHarnesses = {'antigravity', 'claude_code', 'codex'};
 /// Path of the committed fixture for [harness], relative to `backend/`.
 String acpFixturePath(String harness) =>
     p.join('test', 'fixtures', 'acp', '$harness.jsonl');
+
+/// Reads `configOptions` from `session/new` and per-model `configOptions`
+/// from correlated `session/set_config_option` responses in [harness]'s
+/// fixture.
+({List<Object?> configOptions, Map<String, Object?> configOptionsAfter})
+acpFixtureConfig(String harness) {
+  final lines = File(acpFixturePath(harness))
+      .readAsLinesSync()
+      .where((l) => l.trim().isNotEmpty)
+      .map((l) => jsonDecode(l) as Map<String, Object?>)
+      .toList();
+
+  Object? sessionNewId;
+  final setConfigValueById = <Object?, String>{};
+  List<Object?>? initialOptions;
+  final afterOptions = <String, Object?>{};
+
+  for (final entry in lines) {
+    final direction = entry['direction'];
+    final message = _asMap(entry['message']);
+    if (message == null) continue;
+    final id = message['id'];
+    final method = message['method'];
+
+    if (direction == 'outgoing' && method == 'session/new') {
+      sessionNewId = id;
+    } else if (direction == 'outgoing' &&
+        method == 'session/set_config_option') {
+      final value = _asMap(message['params'])?['value'];
+      if (value is String) {
+        setConfigValueById[id] = value;
+      }
+    } else if (direction == 'incoming' && message.containsKey('result')) {
+      final result = _asMap(message['result']);
+      if (result == null) continue;
+      if (id == sessionNewId && initialOptions == null) {
+        initialOptions = _asList(result['configOptions']);
+      } else if (setConfigValueById.containsKey(id)) {
+        afterOptions[setConfigValueById[id]!] = _asList(
+          result['configOptions'],
+        );
+      }
+    }
+  }
+
+  return (
+    configOptions: initialOptions ?? const <Object?>[],
+    configOptionsAfter: afterOptions,
+  );
+}
 
 /// Encodes one wire line as a fixture line: `{"direction":..,"message":..}`.
 String encodeAcpCaptureLine(AcpRawLine raw) => jsonEncode({

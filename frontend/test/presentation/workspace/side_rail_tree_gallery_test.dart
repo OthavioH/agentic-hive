@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_expanded_store.dart';
+import 'package:agentic_hive_frontend/core/shell/side_rail_pin_store.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/pauses/pause_providers.dart';
 import 'package:agentic_hive_frontend/data/runs/run_providers.dart';
@@ -30,6 +33,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_chat_repository.dart';
 import '../harnesses/scripted_harness_repository.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
@@ -44,6 +48,26 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
   @override
   Future<void> save(String? workspaceId) async {
     savedId = workspaceId;
+  }
+}
+
+final class _FakeSideRailExpandedStore implements SideRailExpandedStore {
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> save(bool expanded) async {}
+}
+
+final class _FakePinStore implements SideRailPinStore {
+  bool pinned = false;
+
+  @override
+  Future<bool> load() async => pinned;
+
+  @override
+  Future<void> save(bool next) async {
+    pinned = next;
   }
 }
 
@@ -174,6 +198,7 @@ Future<void> _capture(
   required DateTime fixedNow,
   double textScale = 1.0,
   bool settle = true,
+  Future<void> Function(WidgetTester tester)? before,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -185,14 +210,19 @@ Future<void> _capture(
   addTearDown(noticeRepo.dispose);
   final container = ProviderContainer.test(
     overrides: [
+      sideRailExpandedStoreProvider.overrideWithValue(
+        _FakeSideRailExpandedStore(),
+      ),
       workspaceRepositoryProvider.overrideWithValue(workspaceRepo),
       workspaceSelectionStoreProvider.overrideWithValue(selectionStore),
+      sideRailPinStoreProvider.overrideWithValue(_FakePinStore()),
       runRepositoryProvider.overrideWithValue(runsRepo),
       pauseRepositoryProvider.overrideWithValue(pauseRepo),
       sideRailTreeClockProvider.overrideWithValue(() => fixedNow),
       workspaceTreeChangesSourceProvider.overrideWithValue(_NoChangesSource()),
       harnessRepositoryProvider.overrideWithValue(harnessRepo),
       skillNoticeRepositoryProvider.overrideWithValue(noticeRepo),
+      chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
       outdatedBannerStoreProvider.overrideWithValue(
         MemoryOutdatedBannerStore(),
       ),
@@ -227,6 +257,10 @@ Future<void> _capture(
     await tester.pumpAndSettle();
   } else {
     await tester.pump();
+  }
+
+  if (before != null) {
+    await before(tester);
   }
 
   await tester.runAsync(() async {
@@ -448,6 +482,71 @@ void main() {
       runsRepo: _FakeRunsRepo(),
       pauseRepo: _FakePauseRepo(),
       fixedNow: fixedNow,
+    );
+
+    // 8. Worktree removing (per-row spinner, other rows enabled)
+    final removingCompleter = Completer<Result<RemoveWorktreeResponse>>();
+    final removingWsRepo = FakeWorkspaceRepository()
+      ..workspaces = <Workspace>[
+        makeWorkspace(name: 'Agentic Hive', rootPath: '/repos/hive'),
+      ]
+      ..worktreesByWorkspaceId['ws-1'] = <Worktree>[
+        makeWorktree(path: '/repos/hive'),
+        makeWorktree(
+          id: 'feat-a',
+          name: 'feat-a',
+          path: '/data/worktrees/ws-1/feat-a',
+          isPrimary: false,
+          branch: 'feature/a',
+        ),
+        makeWorktree(
+          id: 'feat-b',
+          name: 'feat-b',
+          path: '/data/worktrees/ws-1/feat-b',
+          isPrimary: false,
+          branch: 'feature/b',
+        ),
+      ]
+      ..onRemoveWorktree = (wsId, wtId, {required force}) =>
+          removingCompleter.future;
+
+    await _capture(
+      tester,
+      name: '08_worktree_removing_desktop',
+      size: const Size(1440, 900),
+      child: const AppShell(
+        location: '/overview',
+        child: Center(child: Text('Workspace content area')),
+      ),
+      workspaceRepo: removingWsRepo,
+      selectionStore: selectionStore,
+      runsRepo: _FakeRunsRepo(),
+      pauseRepo: _FakePauseRepo(),
+      fixedNow: fixedNow,
+      settle: false,
+      before: (tester) async {
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Workspaces').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Pin panel'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('tree_remove_worktree_ws-1_feat-a')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove'));
+        await tester.pump();
+        await tester.pump(HiveMotionTokens.standard.medium);
+      },
+    );
+    removingCompleter.complete(
+      const Success<RemoveWorktreeResponse>(
+        RemoveWorktreeResponse(
+          id: 'feat-a',
+          deleted: true,
+          branchDeleted: true,
+        ),
+      ),
     );
   });
 }

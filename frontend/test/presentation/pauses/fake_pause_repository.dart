@@ -66,7 +66,7 @@ final class FakePauseRepository implements PauseRepository {
       status: PauseStatus.answered,
       decision: request.decision,
       feedback: request.feedback,
-      answer: request.answer,
+      answers: request.answers,
       answeredAt: DateTime.utc(2026, 11, 21, 12),
     );
     _store.remove(id);

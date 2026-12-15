@@ -84,7 +84,22 @@ enum RunEventType {
 
   /// A non-fatal warning occurred during run execution.
   @JsonValue('run.warning')
-  warning('run.warning');
+  warning('run.warning'),
+
+  /// A temporary worktree was removed after the run finished (ADR 0037).
+  ///
+  /// Payload contract:
+  /// `{"worktreePath": s, "worktreeBranch"?: s}`.
+  @JsonValue('worktree.removed')
+  worktreeRemoved('worktree.removed'),
+
+  /// Automatic removal of a temporary worktree was skipped (ADR 0037).
+  ///
+  /// Payload contract:
+  /// `{"worktreePath": s, "worktreeBranch"?: s,`
+  /// `"reason": <WorktreeRemovalSkipReason name>, "error"?: s}`.
+  @JsonValue('worktree.removal_skipped')
+  worktreeRemovalSkipped('worktree.removal_skipped');
 
   new(this.wireName);
 

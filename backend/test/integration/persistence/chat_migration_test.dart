@@ -1,0 +1,183 @@
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
+import 'package:agentic_hive_backend/src/db/app_database.dart';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:test/test.dart';
+
+import 'support/persistence_harness.dart';
+
+void main() {
+  test('migrates schemaVersion 19 to 20 adding chat tables and indexes with '
+      'working FK cascades', () async {
+    final dir = createTestDir();
+    final dbFile = databaseFileIn(dir);
+
+    final fresh = AppDatabase.open(dbFile);
+    await fresh
+        .into(fresh.workspaces)
+        .insert(
+          WorkspacesCompanion.insert(
+            id: 'ws-1',
+            name: 'Workspace',
+            rootPath: dir.path,
+            isGit: false,
+            createdAt: '2026-12-06T00:00:00.000Z',
+            updatedAt: '2026-12-06T00:00:00.000Z',
+          ),
+        );
+
+    // Downgrade to v19 by removing the v20 tables.
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
+    await fresh.customStatement('DROP TABLE IF EXISTS chats');
+    await fresh.customStatement('PRAGMA user_version = 19');
+    await fresh.close();
+
+    final reopened = AppDatabase.open(dbFile);
+    await reopened
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='chats'",
+        )
+        .get();
+
+    final tables =
+        (await reopened
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE type='table' "
+                  "AND name LIKE 'chat%'",
+                )
+                .get())
+            .map((r) => r.read<String>('name'))
+            .toSet();
+    expect(tables, {'chats', 'chat_turns', 'chat_blocks', 'chat_attachments'});
+
+    final indexes =
+        (await reopened
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE type='index' "
+                  "AND name LIKE 'idx_chat%'",
+                )
+                .get())
+            .map((r) => r.read<String>('name'))
+            .toSet();
+    expect(indexes, {
+      'idx_chats_workspace_id',
+      'idx_chats_last_used_at',
+      'idx_chat_turns_chat_sequence',
+      'idx_chat_blocks_chat_sequence',
+      'idx_chat_attachments_chat_id',
+    });
+
+    final ws = await reopened.select(reopened.workspaces).get();
+    expect(ws.map((w) => w.id), ['ws-1']);
+
+    // Verify FK cascade from workspaces -> chats.
+    await reopened
+        .into(reopened.chats)
+        .insert(
+          ChatsCompanion.insert(
+            id: 'chat-1',
+            title: 'Test',
+            workspaceId: const Value('ws-1'),
+            targetKind: 'primary_checkout',
+            targetPath: dir.path,
+            harnessId: 'claude_code',
+            fullPermissions: false,
+            createdAt: '2026-12-06T00:00:00.000Z',
+            updatedAt: '2026-12-06T00:00:00.000Z',
+            lastUsedAt: '2026-12-06T00:00:00.000Z',
+          ),
+        );
+    await (reopened.delete(
+      reopened.workspaces,
+    )..where((t) => t.id.equals('ws-1'))).go();
+    final remainingChats = await reopened.select(reopened.chats).get();
+    expect(remainingChats, isEmpty);
+
+    await reopened.close();
+    expect(await readUserVersion(dbFile), 23);
+  });
+
+  test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
+      'without backfill', () async {
+    final dir = createTestDir();
+    final dbFile = databaseFileIn(dir);
+
+    final fresh = AppDatabase.open(dbFile);
+    await fresh
+        .into(fresh.chats)
+        .insert(
+          ChatsCompanion.insert(
+            id: 'chat-1',
+            title: 'Legacy',
+            targetKind: 'scratch',
+            targetPath: dir.path,
+            harnessId: 'claude_code',
+            fullPermissions: false,
+            createdAt: '2026-12-06T00:00:00.000Z',
+            updatedAt: '2026-12-06T00:00:00.000Z',
+            lastUsedAt: '2026-12-06T00:00:00.000Z',
+          ),
+        );
+    await fresh
+        .into(fresh.chatTurns)
+        .insert(
+          ChatTurnsCompanion.insert(
+            id: 'turn-1',
+            chatId: 'chat-1',
+            sequence: 1,
+            status: 'completed',
+            startedAt: '2026-12-06T00:00:00.000Z',
+          ),
+        );
+
+    // Downgrade chat_turns to v20 by dropping the four v21 columns.
+    await fresh.customStatement(
+      'ALTER TABLE chat_turns DROP COLUMN harness_id',
+    );
+    await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN model');
+    await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN effort');
+    await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN agent_id');
+    await fresh.customStatement('PRAGMA user_version = 20');
+    await fresh.close();
+
+    final reopened = AppDatabase.open(dbFile);
+    final cols = await reopened
+        .customSelect('PRAGMA table_info(chat_turns)')
+        .get();
+    final byName = {
+      for (final row in cols)
+        row.read<String>('name'): row.read<int>('notnull'),
+    };
+    expect(byName['harness_id'], 0);
+    expect(byName['model'], 0);
+    expect(byName['effort'], 0);
+    expect(byName['agent_id'], 0);
+
+    final rawTurn = await reopened
+        .customSelect(
+          'SELECT harness_id, model, effort, agent_id '
+          "FROM chat_turns WHERE id = 'turn-1'",
+        )
+        .getSingle();
+    expect(rawTurn.read<String?>('harness_id'), isNull);
+    expect(rawTurn.read<String?>('model'), isNull);
+    expect(rawTurn.read<String?>('effort'), isNull);
+    expect(rawTurn.read<String?>('agent_id'), isNull);
+
+    final repo = DriftChatRepository(reopened);
+    final detail = switch (await repo.getDetail('chat-1')) {
+      Success(:final value) => value,
+      FailureResult(:final failure) => fail('Unexpected failure: $failure'),
+    };
+    expect(detail.turns, hasLength(1));
+    expect(detail.turns.single.harnessId, isNull);
+    expect(detail.turns.single.model, isNull);
+    expect(detail.turns.single.effort, isNull);
+    expect(detail.turns.single.agentId, isNull);
+
+    await reopened.close();
+    expect(await readUserVersion(dbFile), 23);
+  });
+}

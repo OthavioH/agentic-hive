@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: partially superseded by ADR 0035 (location of hive_lints)
 ---
 
 # Custom design system package, Widgetbook, and first-party analyzer lints

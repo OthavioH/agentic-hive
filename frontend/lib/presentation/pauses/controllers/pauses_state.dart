@@ -54,7 +54,8 @@ final class PausesState {
     this.remoteResolvedNodeLabel,
     this.lastAnnouncement,
     this.feedbackDrafts = const <String, String>{},
-    this.answerDrafts = const <String, String>{},
+    this.answerDrafts = const <String, List<String>>{},
+    this.answerRequiredPauseId,
     this.proposalDrafts = const <String, String>{},
     this.now,
   });
@@ -87,8 +88,11 @@ final class PausesState {
   /// Preserved optional feedback drafts keyed by pause ID.
   final Map<String, String> feedbackDrafts;
 
-  /// Preserved answer drafts keyed by pause ID.
-  final Map<String, String> answerDrafts;
+  /// Preserved answer drafts keyed by pause ID and indexed by question.
+  final Map<String, List<String>> answerDrafts;
+
+  /// Pause ID whose last `askHuman` submission was rejected as all-blank.
+  final String? answerRequiredPauseId;
 
   /// Preserved edited proposal JSON drafts keyed by pause ID.
   ///
@@ -106,8 +110,16 @@ final class PausesState {
   /// Returns the preserved feedback draft for [pauseId].
   String feedbackDraftFor(String pauseId) => feedbackDrafts[pauseId] ?? '';
 
-  /// Returns the preserved answer draft for [pauseId].
-  String answerDraftFor(String pauseId) => answerDrafts[pauseId] ?? '';
+  /// Returns the preserved answer draft for [pauseId] at question [index].
+  String answerDraftFor(String pauseId, int index) {
+    final drafts = answerDrafts[pauseId];
+    if (drafts == null || index < 0 || index >= drafts.length) return '';
+    return drafts[index];
+  }
+
+  /// Whether [pauseId] should show the all-blank answer validation error.
+  bool showsAnswerRequiredError(String pauseId) =>
+      answerRequiredPauseId == pauseId;
 
   /// Whether [pauseId] is currently in proposal editing mode.
   bool isEditingProposal(String pauseId) => proposalDrafts.containsKey(pauseId);
@@ -139,7 +151,8 @@ final class PausesState {
     String? Function()? remoteResolvedNodeLabel,
     PauseAnnouncement? Function()? lastAnnouncement,
     Map<String, String>? feedbackDrafts,
-    Map<String, String>? answerDrafts,
+    Map<String, List<String>>? answerDrafts,
+    String? Function()? answerRequiredPauseId,
     Map<String, String>? proposalDrafts,
     DateTime? now,
   }) {
@@ -166,6 +179,9 @@ final class PausesState {
           : this.lastAnnouncement,
       feedbackDrafts: feedbackDrafts ?? this.feedbackDrafts,
       answerDrafts: answerDrafts ?? this.answerDrafts,
+      answerRequiredPauseId: answerRequiredPauseId != null
+          ? answerRequiredPauseId()
+          : this.answerRequiredPauseId,
       proposalDrafts: proposalDrafts ?? this.proposalDrafts,
       now: now ?? this.now,
     );

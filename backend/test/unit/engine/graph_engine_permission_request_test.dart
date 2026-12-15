@@ -8,7 +8,6 @@ import 'dart:io';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_session_gate.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
@@ -95,7 +94,6 @@ void main() {
       registerNodes: (registry) => registry.register(
         NodeDescriptors.antigravity,
         () => AntigravityNode(
-          sessionGate: AcpSessionGate(),
           processLauncher: launcher,
           resultContract: const FileResultContract(),
           agentPromptResolver: ToolAgentResolver(
@@ -194,7 +192,7 @@ void main() {
 
     expect(pause.kind, PauseKind.permissionRequest);
     expect(pause.nodeId, 'a');
-    expect(pause.question, isNull);
+    expect(pause.questions, isEmpty);
     final request = pause.permissionRequest!;
     expect(request.harness, HarnessId.antigravity);
     expect(request.toolTitle, 'Edit 0.txt');
@@ -629,7 +627,7 @@ void main() {
           status: PauseStatus.pending,
           workflowName: 'Permission flow',
           nodeLabel: 'q',
-          question: 'Which way?',
+          questions: const [Question(question: 'Which way?')],
           createdAt: h.tick(),
         ),
       );
@@ -637,7 +635,7 @@ void main() {
       expect((await service.expirePermissionRequests()).valueOrNull, 0);
       final answered = await service.answerPause(
         'ask',
-        const AnswerPauseRequest(answer: 'left'),
+        const AnswerPauseRequest(answers: ['left']),
       );
       expect(answered.isSuccess, isTrue);
 
@@ -705,14 +703,14 @@ void main() {
           status: PauseStatus.pending,
           workflowName: 'Permission flow',
           nodeLabel: 'a',
-          question: 'Which way?',
+          questions: const [Question(question: 'Which way?')],
           createdAt: h.tick(),
         ),
       );
 
       final answered = await service.answerPause(
         'ask',
-        const AnswerPauseRequest(answer: 'left'),
+        const AnswerPauseRequest(answers: ['left']),
       );
       expect(answered.isSuccess, isTrue);
 

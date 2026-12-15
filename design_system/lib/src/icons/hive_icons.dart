@@ -283,6 +283,30 @@ abstract final class HiveIcons {
     HugeIcons.strokeRoundedBrain02,
   );
 
+  /// Global scope (chat with no workspace).
+  static const HiveIconData global = _HugeGlyph(HugeIcons.strokeRoundedGlobal);
+
+  /// Model selection.
+  static const HiveIconData model = _HugeGlyph(HugeIcons.strokeRoundedCpu);
+
+  /// Reasoning effort selection.
+  static const HiveIconData effort = _HugeGlyph(
+    HugeIcons.strokeRoundedDashboardSpeed01,
+  );
+
+  /// Existing worktree target.
+  static const HiveIconData worktreeExisting = _HugeGlyph(
+    HugeIcons.strokeRoundedGitFork,
+  );
+
+  /// Send a chat message.
+  static const HiveIconData send = _HugeGlyph(HugeIcons.strokeRoundedArrowUp02);
+
+  /// Chats section or conversation icon.
+  static const HiveIconData chat = _HugeGlyph(
+    HugeIcons.strokeRoundedBubbleChat,
+  );
+
   // Faces and harness logos.
 
   /// The flat Hive robot: fallback agent face.
@@ -362,6 +386,12 @@ abstract final class HiveIcons {
     'disconnected': disconnected,
     'tool': tool,
     'thinking': thinking,
+    'global': global,
+    'model': model,
+    'effort': effort,
+    'worktreeExisting': worktreeExisting,
+    'send': send,
+    'chat': chat,
   };
 
   /// Every harness logo by name, for galleries.

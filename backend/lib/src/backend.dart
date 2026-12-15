@@ -6,6 +6,9 @@ import 'package:agentic_hive_backend/src/config/platform_paths.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/agents_directory_migration.dart';
 import 'package:agentic_hive_backend/src/di/dependencies.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_prewarmer.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
@@ -41,12 +44,22 @@ final class Backend {
   ///
   /// [enableSkillAutoInstall] starts the automatic skill install. Off by
   /// default so tests never write into the real home folder.
+  ///
+  /// [enableModelCatalogPrewarm] starts the background model catalog prewarm
+  /// after serving begins. Off by default so tests never spawn real harness
+  /// CLIs.
+  ///
+  /// [enableUsageWarmUp] hydrates persisted usage snapshots, starts the usage
+  /// scheduler, and kicks off parallel warm-up probes. Off by default so
+  /// tests never launch real harness CLIs.
   static Future<Backend> start({
     required AppConfig config,
     PlatformPaths? platformPaths,
     GetIt? di,
     IOSink? consoleOut,
     bool enableSkillAutoInstall = false,
+    bool enableModelCatalogPrewarm = false,
+    bool enableUsageWarmUp = false,
   }) async {
     final paths = platformPaths ?? currentPlatformPaths();
     final container = di ?? GetIt.instance;
@@ -84,6 +97,14 @@ final class Backend {
       if (recovery case FailureResult<int>(:final failure)) {
         throw StateError('Orphaned run recovery failed: ${failure.message}');
       }
+      final interruptedChats = await container<ChatService>()
+          .markInterruptedTurns();
+      if (interruptedChats case FailureResult<int>(:final failure)) {
+        throw StateError(
+          'Interrupted chat turn recovery failed: ${failure.message}',
+        );
+      }
+      await container<ChatService>().sweepOrphanFolders();
       // A permission belongs to one live process, which ended with the
       // previous backend (ADR 0034).
       final expired = await container<PauseService>()
@@ -96,9 +117,15 @@ final class Backend {
           ),
         );
       }
+      if (enableUsageWarmUp) {
+        await container<HarnessUsageService>().start();
+      }
       await container<BackendServer>().start(startedAt: startedAt);
       if (enableSkillAutoInstall) {
         container<SkillAutoInstallService>().start();
+      }
+      if (enableModelCatalogPrewarm) {
+        container<ModelCatalogPrewarmer>().start();
       }
     } on Object {
       await container.reset();

@@ -380,6 +380,180 @@ void main() {
         );
       },
     );
+
+    test(
+      'usageNotificationsDraft tracks dirty state, sends in update, discards, '
+      'and refreshes on WS when clean or preserves dirty draft',
+      () async {
+        final repo = _FakeSettingsRepository()
+          ..getResult = const Success(initialSettings);
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [settingsRepositoryProvider.overrideWithValue(repo)],
+        );
+        final sub = container.listen(settingsControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+
+        final initial = await container.read(settingsControllerProvider.future);
+        expect(initial.usageNotificationsDraft, isTrue);
+        expect(initial.hasUnsavedChanges, isFalse);
+        expect(initial.toUpdateRequest().usageNotifications, isTrue);
+
+        final notifier = container.read(settingsControllerProvider.notifier)
+          ..setUsageNotifications(false);
+        final dirty = container.read(settingsControllerProvider).requireValue;
+        expect(dirty.usageNotificationsDraft, isFalse);
+        expect(dirty.hasUnsavedChanges, isTrue);
+        expect(dirty.toUpdateRequest().usageNotifications, isFalse);
+
+        // External settings update while dirty keeps the draft.
+        repo.updates.add(initialSettings.copyWith(agentsDir: '/other/agents'));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .usageNotificationsDraft,
+          isFalse,
+        );
+
+        notifier.discard();
+        final reverted = container
+            .read(settingsControllerProvider)
+            .requireValue;
+        expect(reverted.usageNotificationsDraft, isTrue);
+        expect(reverted.hasUnsavedChanges, isFalse);
+
+        notifier.setUsageNotifications(false);
+        repo.updateResult = Success(
+          initialSettings.copyWith(usageNotifications: false),
+        );
+        final saveResult = await notifier.save();
+        expect(saveResult.isSuccess, isTrue);
+        expect(repo.lastRequest?.usageNotifications, isFalse);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .hasUnsavedChanges,
+          isFalse,
+        );
+
+        repo.updates.add(initialSettings.copyWith(usageNotifications: true));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .usageNotificationsDraft,
+          isTrue,
+        );
+      },
+    );
+
+    final notificationCases =
+        <
+          ({
+            String name,
+            bool Function(SettingsState) readDraft,
+            bool? Function(UpdateSettingsRequest) readRequest,
+            void Function(SettingsController, bool) setDraft,
+            AppSettings Function(AppSettings, bool) withValue,
+          })
+        >[
+          (
+            name: 'runSucceededNotificationsDraft',
+            readDraft: (s) => s.runSucceededNotificationsDraft,
+            readRequest: (r) => r.runSucceededNotifications,
+            setDraft: (c, v) => c.setRunSucceededNotifications(v),
+            withValue: (s, v) => s.copyWith(runSucceededNotifications: v),
+          ),
+          (
+            name: 'runFailedNotificationsDraft',
+            readDraft: (s) => s.runFailedNotificationsDraft,
+            readRequest: (r) => r.runFailedNotifications,
+            setDraft: (c, v) => c.setRunFailedNotifications(v),
+            withValue: (s, v) => s.copyWith(runFailedNotifications: v),
+          ),
+          (
+            name: 'humanAskedNotificationsDraft',
+            readDraft: (s) => s.humanAskedNotificationsDraft,
+            readRequest: (r) => r.humanAskedNotifications,
+            setDraft: (c, v) => c.setHumanAskedNotifications(v),
+            withValue: (s, v) => s.copyWith(humanAskedNotifications: v),
+          ),
+          (
+            name: 'permissionRequestedNotificationsDraft',
+            readDraft: (s) => s.permissionRequestedNotificationsDraft,
+            readRequest: (r) => r.permissionRequestedNotifications,
+            setDraft: (c, v) => c.setPermissionRequestedNotifications(v),
+            withValue: (s, v) =>
+                s.copyWith(permissionRequestedNotifications: v),
+          ),
+        ];
+
+    for (final c in notificationCases) {
+      test('${c.name} tracks dirty state, sends in update, discards, '
+          'and refreshes on WS when clean or preserves dirty draft', () async {
+        final repo = _FakeSettingsRepository()
+          ..getResult = const Success(initialSettings);
+        addTearDown(repo.dispose);
+
+        final container = ProviderContainer.test(
+          overrides: [settingsRepositoryProvider.overrideWithValue(repo)],
+        );
+        final sub = container.listen(settingsControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+
+        final initial = await container.read(settingsControllerProvider.future);
+        expect(c.readDraft(initial), isTrue);
+        expect(initial.hasUnsavedChanges, isFalse);
+        expect(c.readRequest(initial.toUpdateRequest()), isTrue);
+
+        final notifier = container.read(settingsControllerProvider.notifier);
+        c.setDraft(notifier, false);
+        final dirty = container.read(settingsControllerProvider).requireValue;
+        expect(c.readDraft(dirty), isFalse);
+        expect(dirty.hasUnsavedChanges, isTrue);
+        expect(c.readRequest(dirty.toUpdateRequest()), isFalse);
+
+        // External settings update while dirty keeps the draft.
+        repo.updates.add(initialSettings.copyWith(agentsDir: '/other/agents'));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          c.readDraft(container.read(settingsControllerProvider).requireValue),
+          isFalse,
+        );
+
+        notifier.discard();
+        final reverted = container
+            .read(settingsControllerProvider)
+            .requireValue;
+        expect(c.readDraft(reverted), isTrue);
+        expect(reverted.hasUnsavedChanges, isFalse);
+
+        c.setDraft(notifier, false);
+        repo.updateResult = Success(c.withValue(initialSettings, false));
+        final saveResult = await notifier.save();
+        expect(saveResult.isSuccess, isTrue);
+        expect(c.readRequest(repo.lastRequest!), isFalse);
+        expect(
+          container
+              .read(settingsControllerProvider)
+              .requireValue
+              .hasUnsavedChanges,
+          isFalse,
+        );
+
+        repo.updates.add(c.withValue(initialSettings, true));
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          c.readDraft(container.read(settingsControllerProvider).requireValue),
+          isTrue,
+        );
+      });
+    }
   });
 
   group('SettingsController full permissions', () {
@@ -534,7 +708,7 @@ void main() {
         expect(current().fieldErrors, isEmpty);
         expect(current().fullPermissionsDraft, isTrue);
         expect(current().hasUnsavedAppChanges, isFalse);
-        expect(current().hasUnsavedFullPermissions, isTrue);
+        expect(current().hasUnsavedExecutionChanges, isTrue);
       },
     );
 
@@ -631,5 +805,69 @@ void main() {
         expect(current().hasUnsavedChanges, isFalse);
       },
     );
+
+    test(
+      'setRemoveTemporaryWorktrees(true) saves and keeps fullPermissions',
+      () async {
+        final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+        expect(current().hasUnsavedExecutionChanges, isTrue);
+
+        final result = await notifier.save();
+
+        expect(result, isA<Success<void>>());
+        expect(repo.executionUpdates, hasLength(1));
+        expect(
+          repo.executionUpdates.single.removeTemporaryWorktreesOnFinish,
+          isTrue,
+        );
+        expect(repo.executionUpdates.single.fullPermissions, isNull);
+        expect(
+          current().savedExecution.removeTemporaryWorktreesOnFinish,
+          isTrue,
+        );
+        expect(current().hasUnsavedChanges, isFalse);
+      },
+    );
+
+    test('both execution drafts changed in one save send both', () async {
+      final notifier = (await load())
+        ..setFullPermissions(true)
+        ..setRemoveTemporaryWorktrees(true);
+
+      await notifier.save();
+
+      expect(repo.executionUpdates, hasLength(1));
+      expect(repo.executionUpdates.single.fullPermissions, isTrue);
+      expect(
+        repo.executionUpdates.single.removeTemporaryWorktreesOnFinish,
+        isTrue,
+      );
+    });
+
+    test('remove temporary worktrees toggle while saving survives', () async {
+      final gate = Completer<void>();
+      repo.executionUpdateGate = gate;
+      final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+
+      final save = notifier.save();
+      await Future<void>.delayed(Duration.zero);
+      notifier.setRemoveTemporaryWorktrees(false);
+      gate.complete();
+      await save;
+
+      expect(current().savedExecution.removeTemporaryWorktreesOnFinish, isTrue);
+      expect(current().removeTemporaryWorktreesDraft, isFalse);
+      expect(current().hasUnsavedChanges, isTrue);
+    });
+
+    test('discard resets removeTemporaryWorktreesDraft', () async {
+      final notifier = (await load())..setRemoveTemporaryWorktrees(true);
+      expect(current().removeTemporaryWorktreesDraft, isTrue);
+
+      notifier.discard();
+
+      expect(current().removeTemporaryWorktreesDraft, isFalse);
+      expect(current().hasUnsavedChanges, isFalse);
+    });
   });
 }

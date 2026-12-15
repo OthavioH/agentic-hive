@@ -10,7 +10,23 @@ void main() {
       expect(settings.ignorePatterns, isNull);
       expect(settings.defaultShell, isNull);
       expect(settings.fullPermissions, isNull);
+      expect(settings.removeTemporaryWorktreesOnFinish, isNull);
       expect(settings.isEmpty, isTrue);
+    });
+
+    test('round-trips removeTemporaryWorktreesOnFinish true, false, null', () {
+      for (final value in <bool?>[true, false, null]) {
+        final settings = ExecutionSettings(
+          removeTemporaryWorktreesOnFinish: value,
+        );
+
+        expect(
+          ExecutionSettings.fromJson(settings.toJson())
+              .removeTemporaryWorktreesOnFinish,
+          value,
+        );
+        expect(settings.isEmpty, value == null);
+      }
     });
 
     test('round-trips fullPermissions on, off and inherit', () {
@@ -82,6 +98,7 @@ void main() {
       });
 
       expect(effective.fullPermissions, isFalse);
+      expect(effective.removeTemporaryWorktreesOnFinish, isFalse);
     });
 
     test('a run stored without the key reads as off', () {

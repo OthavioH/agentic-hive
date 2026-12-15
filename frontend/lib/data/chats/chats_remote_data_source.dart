@@ -1,0 +1,233 @@
+import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
+/// Remote data source for querying and mutating chats over the backend REST
+/// API.
+abstract interface class ChatsRemoteDataSource {
+  /// Fetches chats (`GET /api/v1/chats`).
+  Future<Result<List<Chat>>> listChats({String? workspaceId});
+
+  /// Fetches default new-chat preset (`GET /api/v1/chats/preset`).
+  Future<Result<ChatPreset>> getPreset({String? workspaceId});
+
+  /// Creates a new chat (`POST /api/v1/chats`).
+  Future<Result<Chat>> createChat(CreateChatRequest request);
+
+  /// Fetches full chat detail (`GET /api/v1/chats/:id`).
+  Future<Result<ChatDetail>> getChat(String id);
+
+  /// Renames a chat (`PATCH /api/v1/chats/:id`).
+  Future<Result<Chat>> renameChat(String id, RenameChatRequest request);
+
+  /// Updates chat settings (`PUT /api/v1/chats/:id/settings`).
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  );
+
+  /// Sends a user message (`POST /api/v1/chats/:id/messages`).
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    SendChatMessageRequest request,
+  );
+
+  /// Requests stopping the active turn (`POST /api/v1/chats/:id/stop`).
+  Future<Result<ChatTurn>> stopTurn(String id);
+
+  /// Retries the latest failed turn (`POST /api/v1/chats/:id/retry`).
+  Future<Result<ChatTurn>> retryTurn(String id);
+
+  /// Answers a pending permission request
+  /// (`POST /api/v1/chats/:id/permissions/:requestId/answer`).
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    AnswerChatPermissionRequest request,
+  );
+
+  /// Answers a pending question
+  /// (`POST /api/v1/chats/:id/questions/:questionId/answer`).
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    AnswerChatQuestionRequest request,
+  );
+
+  /// Deletes a chat (`DELETE /api/v1/chats/:id`).
+  Future<Result<void>> deleteChat(String id);
+}
+
+/// [ChatsRemoteDataSource] backed by [BackendClient].
+final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
+  /// Creates an HTTP chats data source using [_client].
+  const new(this._client);
+
+  static const String _basePath = '/api/v1/chats';
+
+  final BackendClient _client;
+
+  @override
+  Future<Result<List<Chat>>> listChats({String? workspaceId}) async {
+    final queryParameters = <String, String>{
+      if (workspaceId != null && workspaceId.isNotEmpty)
+        'workspaceId': workspaceId,
+    };
+    final path = Uri(
+      path: _basePath,
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, (json) => ChatListResponse.fromJson(json).items);
+  }
+
+  @override
+  Future<Result<ChatPreset>> getPreset({String? workspaceId}) async {
+    final queryParameters = <String, String>{
+      if (workspaceId != null && workspaceId.isNotEmpty)
+        'workspaceId': workspaceId,
+    };
+    final path = Uri(
+      path: '$_basePath/preset',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatPreset.fromJson);
+  }
+
+  @override
+  Future<Result<Chat>> createChat(CreateChatRequest request) async {
+    final result = await _client.sendJsonRequest(
+      'POST',
+      _basePath,
+      body: request.toJson(),
+    );
+    return _decode(result, Chat.fromJson);
+  }
+
+  @override
+  Future<Result<ChatDetail>> getChat(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'GET',
+      '$_basePath/$encodedId',
+    );
+    return _decode(result, ChatDetail.fromJson);
+  }
+
+  @override
+  Future<Result<Chat>> renameChat(String id, RenameChatRequest request) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'PATCH',
+      '$_basePath/$encodedId',
+      body: request.toJson(),
+    );
+    return _decode(result, Chat.fromJson);
+  }
+
+  @override
+  Future<Result<Chat>> updateSettings(
+    String id,
+    UpdateChatSettingsRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'PUT',
+      '$_basePath/$encodedId/settings',
+      body: request.toJson(),
+    );
+    return _decode(result, Chat.fromJson);
+  }
+
+  @override
+  Future<Result<ChatTurn>> sendMessage(
+    String id,
+    SendChatMessageRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/messages',
+      body: request.toJson(),
+    );
+    return _decode(result, ChatTurn.fromJson);
+  }
+
+  @override
+  Future<Result<ChatTurn>> stopTurn(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/stop',
+    );
+    return _decode(result, ChatTurn.fromJson);
+  }
+
+  @override
+  Future<Result<ChatTurn>> retryTurn(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/retry',
+    );
+    return _decode(result, ChatTurn.fromJson);
+  }
+
+  @override
+  Future<Result<void>> answerPermission(
+    String id,
+    String requestId,
+    AnswerChatPermissionRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedRequestId = Uri.encodeComponent(requestId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/permissions/$encodedRequestId/answer',
+      body: request.toJson(),
+    );
+    return result.map((_) {});
+  }
+
+  @override
+  Future<Result<void>> answerQuestion(
+    String id,
+    String questionId,
+    AnswerChatQuestionRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedQuestionId = Uri.encodeComponent(questionId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/questions/$encodedQuestionId/answer',
+      body: request.toJson(),
+    );
+    return result.map((_) {});
+  }
+
+  @override
+  Future<Result<void>> deleteChat(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'DELETE',
+      '$_basePath/$encodedId',
+    );
+    return result.map((_) {});
+  }
+
+  Result<T> _decode<T>(
+    Result<JsonMap> result,
+    T Function(JsonMap json) parser,
+  ) {
+    return result.flatMap((json) {
+      try {
+        return Success<T>(parser(json));
+      } on FormatException catch (error) {
+        return FailureResult<T>(
+          BackendFailure('Invalid chat payload: ${error.message}'),
+        );
+      }
+    });
+  }
+}

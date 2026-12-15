@@ -2777,9 +2777,51 @@
   "@pausesSubmittingLabel": {
     "description": "Status/button label while a pause response is being submitted."
   },
-  "pausesAnswerRequiredError": "Please enter an answer before submitting.",
+  "pausesAnswerRequiredError": "Answer at least one question before submitting.",
   "@pausesAnswerRequiredError": {
-    "description": "Validation error shown when submitting a blank ask_human answer."
+    "description": "Validation error shown when submitting an ask_human pause with all answers blank."
+  },
+  "pausesQuestionLabel": "Question {index}",
+  "@pausesQuestionLabel": {
+    "description": "Heading label for a single ask_human question.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "pausesQuestionOfLabel": "Question {index} of {total}",
+  "@pausesQuestionOfLabel": {
+    "description": "Heading label for one question in a multi-question ask_human pause.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pausesQuestionFieldSemantic": "Question {index}: {question}",
+  "@pausesQuestionFieldSemantic": {
+    "description": "Accessibility label for an ask_human answer text field.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "pausesSuggestionHint": "Fill answer for question {index}",
+  "@pausesSuggestionHint": {
+    "description": "Accessibility hint for an ask_human suggestion button.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
   },
   "pausesConflictMessage": "This pause was already resolved or cancelled.",
   "@pausesConflictMessage": {
@@ -3024,14 +3066,6 @@
   "@overviewFailureUnexpected": {
     "description": "Fallback localized error message on Overview."
   },
-  "workspaceCurrentLabel": "Current workspace",
-  "@workspaceCurrentLabel": {
-    "description": "Label for the active workspace selector in the shell bar."
-  },
-  "workspaceNoneSelected": "No workspace registered",
-  "@workspaceNoneSelected": {
-    "description": "Placeholder text shown when no workspaces are registered."
-  },
   "workspaceLoading": "Loading workspaces…",
   "@workspaceLoading": {
     "description": "Status text while registered workspaces are loading."
@@ -3044,9 +3078,29 @@
   "@workspaceRetryAction": {
     "description": "Button label to retry loading workspaces."
   },
-  "workspaceManageAction": "Workspaces",
-  "@workspaceManageAction": {
-    "description": "Button label to open the workspace registry dialog."
+  "workspaceGlobalLabel": "Global",
+  "@workspaceGlobalLabel": {
+    "description": "Label for the fixed Global scope entry in the side rail workspace selector and Global chat meta line."
+  },
+  "railWorkspaceAdd": "Add workspace",
+  "@railWorkspaceAdd": {
+    "description": "Menu item in the side rail workspace selector to register a new workspace."
+  },
+  "railWorkspaceManage": "Manage workspaces",
+  "@railWorkspaceManage": {
+    "description": "Menu item in the side rail workspace selector to open the workspace registry dialog."
+  },
+  "railWorkspaceLoadError": "Couldn't load workspaces",
+  "@railWorkspaceLoadError": {
+    "description": "Error label in the side rail workspace selector when loading workspaces fails."
+  },
+  "railWorkspaceOffline": "Backend disconnected",
+  "@railWorkspaceOffline": {
+    "description": "Tooltip and semantic label for the side rail workspace selector when offline."
+  },
+  "railWorkspaceSemantic": "Workspace",
+  "@railWorkspaceSemantic": {
+    "description": "Accessibility label for the side rail workspace selector trigger."
   },
   "workspaceRegistryTitle": "Workspaces",
   "@workspaceRegistryTitle": {
@@ -3517,10 +3571,6 @@
   "@runsGlobalEmptyDescription": {
     "description": "Empty state description on the Runs page when Global is selected."
   },
-  "sideRailTreeGlobalLabel": "Global",
-  "@sideRailTreeGlobalLabel": {
-    "description": "Label for the fixed Global entry in the side rail tree."
-  },
   "workspaceRemoveActiveRunsConflict": "Cannot remove workspace while runs are active. Finish or cancel active runs first.",
   "@workspaceRemoveActiveRunsConflict": {
     "description": "Error message when removing a workspace is rejected with 409 because runs are active."
@@ -3703,22 +3753,6 @@
   "@harnessesAcpCopyInstallCommand": {
     "description": "Accessible label for the button that copies the ACP adapter install command."
   },
-  "harnessesWarningRegionLabel": "Warning",
-  "@harnessesWarningRegionLabel": {
-    "description": "Screen reader label of the region around the Antigravity account-risk warning banner."
-  },
-  "harnessesAntigravityRiskTitle": "Account risk",
-  "@harnessesAntigravityRiskTitle": {
-    "description": "Title of the permanent account-risk warning banner on the Antigravity harness card."
-  },
-  "harnessesAntigravityRiskBody": "Google has not explicitly authorized using a consumer plan from Agentic Hive. It may suspend the account's Antigravity access, reportedly also for its family group.",
-  "@harnessesAntigravityRiskBody": {
-    "description": "Body copy of the permanent account-risk warning banner on the Antigravity harness card."
-  },
-  "harnessesAntigravityRiskFaq": "Read the FAQ",
-  "@harnessesAntigravityRiskFaq": {
-    "description": "Button label on the Antigravity account-risk banner that opens the FAQ."
-  },
   "skillNoticeInstalledTitle": "Installed the Agentic Hive skill and MCP for {harnesses}.",
   "@skillNoticeInstalledTitle": {
     "description": "First-run banner title when automatic skill and MCP installs succeeded.",
@@ -3855,22 +3889,6 @@
   "@nodeConfigHarnessDefaultHint": {
     "description": "Placeholder hint and default option label indicating the harness chooses its own default."
   },
-  "nodeConfigEffortLow": "Low",
-  "@nodeConfigEffortLow": {
-    "description": "Option label for low reasoning effort."
-  },
-  "nodeConfigEffortMedium": "Medium",
-  "@nodeConfigEffortMedium": {
-    "description": "Option label for medium reasoning effort."
-  },
-  "nodeConfigEffortHigh": "High",
-  "@nodeConfigEffortHigh": {
-    "description": "Option label for high reasoning effort."
-  },
-  "nodeConfigEffortMax": "Max",
-  "@nodeConfigEffortMax": {
-    "description": "Option label for maximum reasoning effort."
-  },
   "nodeConfigModelUnsupportedError": "{harness} does not support choosing a model.",
   "@nodeConfigModelUnsupportedError": {
     "description": "Error text shown when a stored model value is configured on a harness that does not support model selection.",
@@ -3885,15 +3903,6 @@
     "description": "Error text shown when a stored effort value is configured on a harness that does not support effort selection.",
     "placeholders": {
       "harness": {
-        "type": "String"
-      }
-    }
-  },
-  "nodeConfigEffortInvalidError": "\"{effort}\" is not a valid effort.",
-  "@nodeConfigEffortInvalidError": {
-    "description": "Error text shown when a stored effort value is not one of the recognized effort levels.",
-    "placeholders": {
-      "effort": {
         "type": "String"
       }
     }
@@ -4387,5 +4396,935 @@
   "sideRailTreePreparingBadgeSemantic": "Worktree is being created",
   "@sideRailTreePreparingBadgeSemantic": {
     "description": "Accessible semantic label for the Preparing badge on a worktree item in the side rail tree."
+  },
+  "modelEffortNotOfferedOption": "{value} (not offered by this harness)",
+  "@modelEffortNotOfferedOption": {
+    "description": "Option label for a stored model or effort value that the harness catalog does not offer.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortModelNotOffered": "{value} is not offered by this harness. It will fail at run time; pick another value.",
+  "@modelEffortModelNotOffered": {
+    "description": "Error text below the Model select when the stored model value is not offered by the harness catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortEffortNotOffered": "{value} is not offered by this harness. It will be ignored at run time; pick another value.",
+  "@modelEffortEffortNotOffered": {
+    "description": "Error text below the Effort select when the stored effort value is not offered by the harness catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortNoLevels": "This model has no effort levels.",
+  "@modelEffortNoLevels": {
+    "description": "Helper text below the Effort select when the chosen model offers no effort levels."
+  },
+  "modelEffortLoading": "Reading models from {harness}…",
+  "@modelEffortLoading": {
+    "description": "Status text shown while reading or refreshing the model catalog from a harness.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortAdapterMissing": "{harness} can't share its model list right now. Type the model and effort.",
+  "@modelEffortAdapterMissing": {
+    "description": "Message shown below free-text model and effort fields when the harness cannot share its model list.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortNotSignedIn": "Model list unavailable: sign in to {harness}, then refresh.",
+  "@modelEffortNotSignedIn": {
+    "description": "Message shown below free-text model and effort fields when the user is not signed in to the harness.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortProbeFailed": "The {harness} model list is unavailable right now. Refresh to try again, or type the model and effort.",
+  "@modelEffortProbeFailed": {
+    "description": "Message shown below free-text model and effort fields when probing the harness fails.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortEmpty": "{harness} reported no models. Type the model and effort.",
+  "@modelEffortEmpty": {
+    "description": "Message shown below free-text model and effort fields when the harness reports zero models.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "modelEffortRefresh": "Refresh model list for {harness}",
+  "@modelEffortRefresh": {
+    "description": "Accessible semantic label for the refresh model list button.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "overviewSectionUsageLimits": "Usage limits",
+  "@overviewSectionUsageLimits": {
+    "description": "Section header for the harness usage limits section on Overview."
+  },
+  "usageLimitWindowWeekly": "Weekly",
+  "@usageLimitWindowWeekly": {
+    "description": "Label for a 7-day (10080-minute) usage limit window."
+  },
+  "usageLimitWindowDays": "{days}-day",
+  "@usageLimitWindowDays": {
+    "description": "Label for a multi-day usage limit window.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitWindowHours": "{hours}-hour",
+  "@usageLimitWindowHours": {
+    "description": "Label for a multi-hour usage limit window.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitWindowMinutes": "{minutes}-minute",
+  "@usageLimitWindowMinutes": {
+    "description": "Fallback label for a usage limit window measured in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitPercentUsed": "{percent}% used",
+  "@usageLimitPercentUsed": {
+    "description": "Percentage of quota used in a limit window.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInMinutes": "resets in {minutes} min",
+  "@usageLimitResetsInMinutes": {
+    "description": "Relative reset time in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInHours": "resets in {hours} h",
+  "@usageLimitResetsInHours": {
+    "description": "Relative reset time in hours.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsInDays": "resets in {days} d",
+  "@usageLimitResetsInDays": {
+    "description": "Relative reset time in days.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitResetsSoon": "resets soon",
+  "@usageLimitResetsSoon": {
+    "description": "Relative reset text when the limit resets in under a minute or is already past."
+  },
+  "usageLimitResetsRaw": "resets {text}",
+  "@usageLimitResetsRaw": {
+    "description": "Unparsed reset text returned by a harness.",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitTrailing": "{percent} · {reset}",
+  "@usageLimitTrailing": {
+    "description": "Trailing text on a usage limit meter combining percent used and reset text.",
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitSemantic": "{harness} {window}: {percent}% used",
+  "@usageLimitSemantic": {
+    "description": "Accessible label for a usage limit meter without reset text.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "window": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitSemanticWithReset": "{harness} {window}: {percent}% used, {reset}",
+  "@usageLimitSemanticWithReset": {
+    "description": "Accessible label for a usage limit meter with reset text.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "window": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitDisabledNote": "Paused until the weekly limit resets",
+  "@usageLimitDisabledNote": {
+    "description": "Note shown beneath a disabled usage limit meter."
+  },
+  "usageLimitUpdatedJustNow": "Updated just now",
+  "@usageLimitUpdatedJustNow": {
+    "description": "Relative age text when usage limits were updated less than a minute ago."
+  },
+  "usageLimitUpdatedMinutesAgo": "Updated {minutes}m ago",
+  "@usageLimitUpdatedMinutesAgo": {
+    "description": "Relative age text when usage limits were updated less than an hour ago.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitUpdatedHoursAgo": "Updated {hours}h ago",
+  "@usageLimitUpdatedHoursAgo": {
+    "description": "Relative age text when usage limits were updated an hour or more ago.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "usageLimitUpdatedTooltip": "Updated {formattedDateTime}",
+  "@usageLimitUpdatedTooltip": {
+    "description": "Tooltip showing the absolute timestamp of the last usage limit update.",
+    "placeholders": {
+      "formattedDateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitStaleBadge": "Stale",
+  "@usageLimitStaleBadge": {
+    "description": "Badge label when the last usage limit refresh failed and cached data is shown."
+  },
+  "usageLimitStaleTooltip": "Last refresh failed. Showing cached limits.",
+  "@usageLimitStaleTooltip": {
+    "description": "Tooltip explaining why the Stale badge is shown on a usage limit card."
+  },
+  "usageLimitStaleSemantic": "Stale: last refresh failed, showing cached limits",
+  "@usageLimitStaleSemantic": {
+    "description": "Accessible label for the Stale badge on a usage limit card."
+  },
+  "usageLimitRefreshHarnessAction": "Refresh {harness} usage",
+  "@usageLimitRefreshHarnessAction": {
+    "description": "Tooltip and accessible label for the per-card usage refresh button.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitRefreshingHarnessStatus": "Refreshing {harness} usage",
+  "@usageLimitRefreshingHarnessStatus": {
+    "description": "Accessible label for the per-card usage refresh button while refreshing.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitRefreshOfflineReason": "Backend is offline.",
+  "@usageLimitRefreshOfflineReason": {
+    "description": "Disabled reason shown when the per-card usage refresh button is offline."
+  },
+  "settingsSectionNotifications": "Notifications",
+  "@settingsSectionNotifications": {
+    "description": "Section title for notification toggles in Settings."
+  },
+  "settingsUsageNotificationsLabel": "Usage limit notifications",
+  "@settingsUsageNotificationsLabel": {
+    "description": "Switch label for enabling desktop notifications on usage limit crossings."
+  },
+  "settingsUsageNotificationsHelp": "Notify me when a usage limit reaches 70%, 90% or 100%.",
+  "@settingsUsageNotificationsHelp": {
+    "description": "Helper text under the usage limit notifications switch in Settings."
+  },
+  "settingsRunSucceededNotificationsLabel": "Run succeeded",
+  "@settingsRunSucceededNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a top-level run finishes successfully."
+  },
+  "settingsRunSucceededNotificationsHelp": "Notify me with a sound when a top-level run finishes successfully.",
+  "@settingsRunSucceededNotificationsHelp": {
+    "description": "Helper text under the run succeeded notifications switch in Settings."
+  },
+  "settingsRunFailedNotificationsLabel": "Run failed",
+  "@settingsRunFailedNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a top-level run fails."
+  },
+  "settingsRunFailedNotificationsHelp": "Notify me with a sound when a top-level run fails.",
+  "@settingsRunFailedNotificationsHelp": {
+    "description": "Helper text under the run failed notifications switch in Settings."
+  },
+  "settingsHumanAskedNotificationsLabel": "Human asked",
+  "@settingsHumanAskedNotificationsLabel": {
+    "description": "Switch label for enabling notifications when a run asks a question or waits for approval."
+  },
+  "settingsHumanAskedNotificationsHelp": "Notify me when a run asks a question (with sound) or waits for approval.",
+  "@settingsHumanAskedNotificationsHelp": {
+    "description": "Helper text under the human asked notifications switch in Settings."
+  },
+  "settingsPermissionRequestedNotificationsLabel": "Permission requested",
+  "@settingsPermissionRequestedNotificationsLabel": {
+    "description": "Switch label for enabling silent notifications when a harness requests tool permission."
+  },
+  "settingsPermissionRequestedNotificationsHelp": "Notify me silently when a harness requests permission to use a tool.",
+  "@settingsPermissionRequestedNotificationsHelp": {
+    "description": "Helper text under the permission requested notifications switch in Settings."
+  },
+  "usageNotificationTitle": "{harness} usage at {percent}%",
+  "@usageNotificationTitle": {
+    "description": "Title of a desktop notification when a harness usage limit crosses a threshold.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "usageNotificationBody": "{window} limit, {reset}",
+  "@usageNotificationBody": {
+    "description": "Body of a usage limit desktop notification with relative reset time.",
+    "placeholders": {
+      "window": {
+        "type": "String"
+      },
+      "reset": {
+        "type": "String"
+      }
+    }
+  },
+  "usageNotificationBodyNoReset": "{window} limit",
+  "@usageNotificationBodyNoReset": {
+    "description": "Body of a usage limit desktop notification when no reset time is available.",
+    "placeholders": {
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "usageNotificationOpenAction": "Open Overview",
+  "@usageNotificationOpenAction": {
+    "description": "Default action label on Linux desktop notifications to open the Overview screen."
+  },
+  "runSucceededNotificationTitle": "Run succeeded",
+  "@runSucceededNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run succeeds."
+  },
+  "runFailedNotificationTitle": "Run failed",
+  "@runFailedNotificationTitle": {
+    "description": "Title of a desktop notification when a top-level workflow run fails."
+  },
+  "runNotificationOpenAction": "Open run",
+  "@runNotificationOpenAction": {
+    "description": "Default action label on Linux desktop notifications to open the run detail screen."
+  },
+  "humanAskedNotificationTitle": "Agentic Hive needs your answer",
+  "@humanAskedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for human input or approval."
+  },
+  "permissionRequestedNotificationTitle": "Permission requested",
+  "@permissionRequestedNotificationTitle": {
+    "description": "Title of a desktop notification when a workflow run pauses for a harness permission request."
+  },
+  "chatUsageLimitNotificationTitle": "{harness} usage limit reached",
+  "@chatUsageLimitNotificationTitle": {
+    "description": "Title of a desktop notification when a chat turn fails due to a harness usage limit.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "pauseNotificationBody": "{workflowName} — {detail}",
+  "@pauseNotificationBody": {
+    "description": "Body of a desktop notification for a paused run, combining workflow name and pause detail.",
+    "placeholders": {
+      "workflowName": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRemoveTemporaryWorktreesLabel": "Delete temporary worktrees when a run finishes",
+  "@settingsRemoveTemporaryWorktreesLabel": {
+    "description": "Switch label for deleting temporary worktrees when a run finishes."
+  },
+  "settingsRemoveTemporaryWorktreesHelp": "Applies to worktrees a run creates for itself. Worktrees with uncommitted changes are kept, and branches are never deleted.",
+  "@settingsRemoveTemporaryWorktreesHelp": {
+    "description": "Helper text under the delete temporary worktrees switch in Settings."
+  },
+  "startRunRemoveWorktreeLabel": "Delete worktree when the run finishes",
+  "@startRunRemoveWorktreeLabel": {
+    "description": "Switch label in Start Run dialog for deleting the temporary worktree when the run finishes."
+  },
+  "startRunRemoveWorktreeHelp": "Kept if the run fails or has uncommitted changes. The branch is kept.",
+  "@startRunRemoveWorktreeHelp": {
+    "description": "Helper text under the delete worktree switch in Start Run dialog."
+  },
+  "nodeConfigFanOutChildWorktreesLabel": "Child worktrees when finished",
+  "@nodeConfigFanOutChildWorktreesLabel": {
+    "description": "Select field label for choosing how a fan-out node handles child worktrees when finished."
+  },
+  "nodeConfigFanOutChildWorktreesUseAppSetting": "Use app setting",
+  "@nodeConfigFanOutChildWorktreesUseAppSetting": {
+    "description": "Option label for using the app-level temporary worktree setting in a fan-out node."
+  },
+  "nodeConfigFanOutChildWorktreesDelete": "Delete",
+  "@nodeConfigFanOutChildWorktreesDelete": {
+    "description": "Option label for deleting child temporary worktrees when a fan-out run finishes."
+  },
+  "nodeConfigFanOutChildWorktreesKeep": "Keep",
+  "@nodeConfigFanOutChildWorktreesKeep": {
+    "description": "Option label for keeping child temporary worktrees when a fan-out run finishes."
+  },
+  "nodeConfigFanOutChildWorktreesNoGitHint": "No effect in a workspace without git: child runs share the parent's folder.",
+  "@nodeConfigFanOutChildWorktreesNoGitHint": {
+    "description": "Helper text under the child worktrees select when the current workspace does not use git."
+  },
+  "runDetailWorktreeRemoved": "Worktree removed: {path} (branch {branch} kept)",
+  "@runDetailWorktreeRemoved": {
+    "description": "Summary line in the run event log when a temporary worktree is removed and its branch is kept.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeRemovedNoBranch": "Worktree removed: {path}",
+  "@runDetailWorktreeRemovedNoBranch": {
+    "description": "Summary line in the run event log when a temporary worktree is removed without a branch name.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeKept": "Worktree kept: {reason}",
+  "@runDetailWorktreeKept": {
+    "description": "Summary line in the run event log when temporary worktree removal is skipped.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "runDetailWorktreeKeptReasonUncommittedChanges": "uncommitted changes",
+  "@runDetailWorktreeKeptReasonUncommittedChanges": {
+    "description": "Reason text when temporary worktree removal is skipped due to uncommitted changes."
+  },
+  "runDetailWorktreeKeptReasonReusedByAnotherRun": "reused by another run",
+  "@runDetailWorktreeKeptReasonReusedByAnotherRun": {
+    "description": "Reason text when temporary worktree removal is skipped because another run reuses it."
+  },
+  "runDetailWorktreeKeptReasonRunActive": "a run is active in it",
+  "@runDetailWorktreeKeptReasonRunActive": {
+    "description": "Reason text when temporary worktree removal is skipped because a run is active in it."
+  },
+  "runDetailWorktreeKeptReasonRemovalFailed": "removal failed: {error}",
+  "@runDetailWorktreeKeptReasonRemovalFailed": {
+    "description": "Reason text when temporary worktree removal fails with an error.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "navNewChat": "New Chat",
+  "@navNewChat": {
+    "description": "Navigation rail destination label for starting a new chat."
+  },
+  "chatsSectionTitle": "Chats",
+  "@chatsSectionTitle": {
+    "description": "Collapsible section title for chats inside the side rail."
+  },
+  "chatsFilterNoWorkspace": "No workspace",
+  "@chatsFilterNoWorkspace": {
+    "description": "Workspace filter option showing scratch chats without a workspace."
+  },
+  "chatsEmpty": "No chats yet",
+  "@chatsEmpty": {
+    "description": "Empty state copy in the side-rail Chats section when no chats exist."
+  },
+  "chatsTimeNow": "now",
+  "@chatsTimeNow": {
+    "description": "Relative timestamp for chats updated less than a minute ago."
+  },
+  "chatsTimeMinutes": "{count}m",
+  "@chatsTimeMinutes": {
+    "description": "Relative timestamp in minutes for chats updated under an hour ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeHours": "{count}h",
+  "@chatsTimeHours": {
+    "description": "Relative timestamp in hours for chats updated under a day ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsTimeDays": "{count}d",
+  "@chatsTimeDays": {
+    "description": "Relative timestamp in days for chats updated under a week ago.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatsLoadError": "Couldn't load chats",
+  "@chatsLoadError": {
+    "description": "Error banner message in the side-rail Chats section."
+  },
+  "chatsRetry": "Retry",
+  "@chatsRetry": {
+    "description": "Retry action label in the side-rail Chats error banner."
+  },
+  "chatsStoppingTurn": "Stopping turn…",
+  "@chatsStoppingTurn": {
+    "description": "Spinner tooltip/semantic label while deleting a chat with an active turn."
+  },
+  "chatsStatusRunning": "Chat turn running",
+  "@chatsStatusRunning": {
+    "description": "Semantic label for the running status dot on a chat row."
+  },
+  "chatsStatusWaiting": "Chat waiting for input",
+  "@chatsStatusWaiting": {
+    "description": "Semantic label for the waiting status dot on a chat row."
+  },
+  "chatsStatusInterrupted": "Chat turn interrupted or failed",
+  "@chatsStatusInterrupted": {
+    "description": "Semantic label for the interrupted/failed status dot on a chat row."
+  },
+  "chatRenameAction": "Rename chat",
+  "@chatRenameAction": {
+    "description": "Tooltip and semantic label for the rename chat icon button."
+  },
+  "chatDeleteAction": "Delete chat",
+  "@chatDeleteAction": {
+    "description": "Tooltip and semantic label for the delete chat icon button."
+  },
+  "chatRenameDialogTitle": "Rename chat",
+  "@chatRenameDialogTitle": {
+    "description": "Title of the rename chat dialog."
+  },
+  "chatTitleLabel": "Title",
+  "@chatTitleLabel": {
+    "description": "Label for the chat title text field in the rename dialog."
+  },
+  "chatSaveAction": "Save",
+  "@chatSaveAction": {
+    "description": "Confirm button label in the rename chat dialog."
+  },
+  "chatDeleteConfirmTitle": "Delete chat?",
+  "@chatDeleteConfirmTitle": {
+    "description": "Title of the delete chat confirmation dialog."
+  },
+  "chatDeleteConfirmMessage": "This stops any running turn and removes the chat history and attachments. Any worktree is kept.",
+  "@chatDeleteConfirmMessage": {
+    "description": "Body copy of the delete chat confirmation dialog."
+  },
+  "chatDeleteConfirmAction": "Delete chat",
+  "@chatDeleteConfirmAction": {
+    "description": "Destructive confirm button label in the delete chat dialog."
+  },
+  "chatLoading": "Loading chat…",
+  "@chatLoading": {
+    "description": "Semantics announcement while loading a chat."
+  },
+  "chatLoadErrorTitle": "Couldn't load chat",
+  "@chatLoadErrorTitle": {
+    "description": "Empty-state title when loading a chat fails."
+  },
+  "chatUntitled": "New chat",
+  "@chatUntitled": {
+    "description": "Fallback title in the chat header when a chat has no title yet."
+  },
+  "chatWelcomeTitle": "Start a chat",
+  "@chatWelcomeTitle": {
+    "description": "Heading on the empty New Chat welcome screen."
+  },
+  "chatWelcomeSubtitle": "Ask a harness directly, attach files, or switch models mid-chat.",
+  "@chatWelcomeSubtitle": {
+    "description": "Subtitle on the empty New Chat welcome screen."
+  },
+  "chatComposerHint": "Reply…",
+  "@chatComposerHint": {
+    "description": "Placeholder text inside the chat message composer."
+  },
+  "chatComposerNewChatHint": "Ask anything…",
+  "@chatComposerNewChatHint": {
+    "description": "Placeholder text inside the New Chat message composer."
+  },
+  "chatTargetScratch": "No workspace (scratch folder)",
+  "@chatTargetScratch": {
+    "description": "Option label for a scratch chat with no workspace."
+  },
+  "chatTargetPrimary": "Primary checkout",
+  "@chatTargetPrimary": {
+    "description": "Option label targeting the workspace's primary checkout."
+  },
+  "chatTargetExistingWorktree": "Existing worktree",
+  "@chatTargetExistingWorktree": {
+    "description": "Option label targeting an existing workspace worktree."
+  },
+  "chatTargetNewWorktree": "New worktree",
+  "@chatTargetNewWorktree": {
+    "description": "Option label creating a new worktree for the chat."
+  },
+  "chatWorktreeLabel": "Worktree",
+  "@chatWorktreeLabel": {
+    "description": "Label for selecting an existing worktree."
+  },
+  "chatHarnessLabel": "Harness",
+  "@chatHarnessLabel": {
+    "description": "Label for the harness selector in the chat composer."
+  },
+  "chatModelLabel": "Model",
+  "@chatModelLabel": {
+    "description": "Label for the model selector in the chat composer."
+  },
+  "chatEffortLabel": "Effort",
+  "@chatEffortLabel": {
+    "description": "Label for the effort selector in the chat composer."
+  },
+  "chatAgentLabel": "Agent",
+  "@chatAgentLabel": {
+    "description": "Label for the agent selector in the chat composer."
+  },
+  "chatNoAgent": "No agent",
+  "@chatNoAgent": {
+    "description": "Option label for running a chat without an agent."
+  },
+  "chatHarnessDefault": "Harness default",
+  "@chatHarnessDefault": {
+    "description": "Option label for using the harness's default model or effort."
+  },
+  "chatFullPermissions": "Full permissions",
+  "@chatFullPermissions": {
+    "description": "Label for the full permissions switch in chat header and welcome."
+  },
+  "chatAttach": "Attach",
+  "@chatAttach": {
+    "description": "Short label on the attach tool chip in the chat composer toolbar."
+  },
+  "chatAttachFiles": "Attach files",
+  "@chatAttachFiles": {
+    "description": "Tooltip and semantic label for the attach files button."
+  },
+  "chatSend": "Send",
+  "@chatSend": {
+    "description": "Primary send button label in the chat composer."
+  },
+  "chatStop": "Stop",
+  "@chatStop": {
+    "description": "Stop button label in the chat composer while a turn is active."
+  },
+  "chatModelSettings": "Model settings",
+  "@chatModelSettings": {
+    "description": "Semantic label for the model settings chip in the chat composer."
+  },
+  "chatModelSection": "MODEL",
+  "@chatModelSection": {
+    "description": "Section header inside the model settings menu."
+  },
+  "chatEffortDefault": "Default",
+  "@chatEffortDefault": {
+    "description": "Default effort option label in the model settings menu."
+  },
+  "chatEffortNotSupported": "Not supported by this model",
+  "@chatEffortNotSupported": {
+    "description": "Disabled reason when effort is not supported by the selected harness or model."
+  },
+  "chatNotOffered": "{value} · not offered",
+  "@chatNotOffered": {
+    "description": "Label for a stored model or effort value not offered by the catalog.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSearchModels": "Search models",
+  "@chatSearchModels": {
+    "description": "Search input hint inside the model submenu."
+  },
+  "chatTypeEffort": "Type an effort",
+  "@chatTypeEffort": {
+    "description": "Free-text input hint inside the effort submenu when no catalog is available."
+  },
+  "chatLoadingModels": "Loading models…",
+  "@chatLoadingModels": {
+    "description": "Loading label shown in model and effort submenus while probing the catalog."
+  },
+  "modelCatalogUpdating": "Updating models…",
+  "@modelCatalogUpdating": {
+    "description": "Non-blocking footer label shown while a cached model catalog is refreshing in the background."
+  },
+  "chatNoModelsMatch": "No models match",
+  "@chatNoModelsMatch": {
+    "description": "Empty search message inside the model submenu."
+  },
+  "chatUseValue": "Use \"{value}\"",
+  "@chatUseValue": {
+    "description": "Action label to apply a custom typed model or effort value.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWorkspaceSection": "WORKSPACE",
+  "@chatWorkspaceSection": {
+    "description": "Section header for workspaces inside the workspace menu."
+  },
+  "chatTargetSection": "TARGET",
+  "@chatTargetSection": {
+    "description": "Section header for target selection inside the workspace menu."
+  },
+  "chatWorkspaceGlobal": "Global",
+  "@chatWorkspaceGlobal": {
+    "description": "Label for the global (no repository) workspace option."
+  },
+  "chatWorkspaceNoRepository": "No repository",
+  "@chatWorkspaceNoRepository": {
+    "description": "Muted value and tooltip for the global workspace option."
+  },
+  "chatWorktreesAvailable": "{count, plural, =1{1 available} other{{count} available}}",
+  "@chatWorktreesAvailable": {
+    "description": "Count of existing worktrees available for the selected workspace.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatWorktreesNoneAvailable": "None available",
+  "@chatWorktreesNoneAvailable": {
+    "description": "Value and disabled reason when a workspace has no existing worktrees."
+  },
+  "chatWorkspaceReadOnly": "A chat stays in its folder",
+  "@chatWorkspaceReadOnly": {
+    "description": "Tooltip and semantic value for the read-only workspace chip on an active chat."
+  },
+  "chatSettingChanged": "{setting} set to {value}",
+  "@chatSettingChanged": {
+    "description": "Screen reader announcement when a chat composer setting changes.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "chatRunning": "Running…",
+  "@chatRunning": {
+    "description": "Status label announced and shown while a chat turn is running."
+  },
+  "chatRetry": "Retry",
+  "@chatRetry": {
+    "description": "Retry button label on a failed turn banner."
+  },
+  "chatSelectorLockedReason": "Cannot change while a turn is running",
+  "@chatSelectorLockedReason": {
+    "description": "Tooltip reason explaining why chat selectors are disabled during an active turn."
+  },
+  "chatFolderMissing": "This chat's folder no longer exists. History is read-only.",
+  "@chatFolderMissing": {
+    "description": "Warning banner shown when a chat's target folder is missing on disk."
+  },
+  "chatTurnCancelled": "Turn cancelled",
+  "@chatTurnCancelled": {
+    "description": "Info banner shown after a turn is cancelled."
+  },
+  "chatTurnInterrupted": "Turn interrupted by backend restart",
+  "@chatTurnInterrupted": {
+    "description": "Warning banner shown when a turn was interrupted by a backend restart."
+  },
+  "chatOffline": "Reconnecting to backend…",
+  "@chatOffline": {
+    "description": "Warning banner shown when the backend WebSocket is disconnected."
+  },
+  "chatCopyMessage": "Copy message",
+  "@chatCopyMessage": {
+    "description": "Tooltip and semantics label for copying a chat message or turn."
+  },
+  "chatCopied": "Copied",
+  "@chatCopied": {
+    "description": "Toast message shown after copying a chat message or turn."
+  },
+  "chatPermissionTitle": "{harness} wants to run a command",
+  "@chatPermissionTitle": {
+    "description": "Title of the inline permission request block in the chat transcript.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPermissionWaiting": "Waiting for your approval",
+  "@chatPermissionWaiting": {
+    "description": "Live-region status label on a pending permission request block."
+  },
+  "chatQuestionFromAgent": "Question from agent",
+  "@chatQuestionFromAgent": {
+    "description": "Title of the inline question card in the chat transcript."
+  },
+  "chatSubmit": "Submit",
+  "@chatSubmit": {
+    "description": "Submit button label on the inline question card."
+  },
+  "chatDividerSwitchedTo": "Switched to {harness}",
+  "@chatDividerSwitchedTo": {
+    "description": "Transcript divider label when switching harnesses.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerAgentChanged": "Agent changed to {agent}",
+  "@chatDividerAgentChanged": {
+    "description": "Transcript divider label when switching to a named agent.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerAgentCleared": "Agent cleared",
+  "@chatDividerAgentCleared": {
+    "description": "Transcript divider label when clearing the selected agent."
+  },
+  "chatDividerSessionRestored": "Session restored",
+  "@chatDividerSessionRestored": {
+    "description": "Transcript divider label when a chat session is restored."
+  },
+  "chatEditedFilesTitle": "Edited files",
+  "@chatEditedFilesTitle": {
+    "description": "Header label for the edited files block in the chat transcript."
+  },
+  "chatPlanTitle": "Plan",
+  "@chatPlanTitle": {
+    "description": "Header label for the plan block in the chat transcript."
+  },
+  "chatPlanPending": "Pending",
+  "@chatPlanPending": {
+    "description": "Label for a pending item in a chat plan block."
+  },
+  "chatPlanInProgress": "In progress",
+  "@chatPlanInProgress": {
+    "description": "Label for an in-progress item in a chat plan block."
+  },
+  "chatPlanCompleted": "Completed",
+  "@chatPlanCompleted": {
+    "description": "Label for a completed item in a chat plan block."
+  },
+  "chatDropCaption": "Drop images or documents to attach",
+  "@chatDropCaption": {
+    "description": "Overlay caption shown when dragging files onto the chat drop zone."
+  },
+  "chatAttachmentTooLarge": "Attachment exceeds 10 MiB limit",
+  "@chatAttachmentTooLarge": {
+    "description": "Validation error shown when a chat attachment is too large."
+  },
+  "chatAttachmentUnsupported": "Unsupported file type",
+  "@chatAttachmentUnsupported": {
+    "description": "Validation error shown when a chat attachment has an unsupported type."
+  },
+  "chatAttachmentLimits": "Up to 10 attachments (25 MiB total) per message",
+  "@chatAttachmentLimits": {
+    "description": "Helper text describing chat attachment limits."
+  },
+  "chatRemoveAttachment": "Remove {name}",
+  "@chatRemoveAttachment": {
+    "description": "Semantic label for removing a staged chat attachment chip.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatNewWorktreeDialogTitle": "New worktree",
+  "@chatNewWorktreeDialogTitle": {
+    "description": "Title of the dialog for naming a new worktree branch."
+  },
+  "chatNewWorktreeBranchLabel": "Branch name (optional)",
+  "@chatNewWorktreeBranchLabel": {
+    "description": "Label for the optional branch name field in the new worktree dialog."
+  },
+  "chatCreate": "Create",
+  "@chatCreate": {
+    "description": "Confirm button label in the new worktree dialog."
+  },
+  "chatCancel": "Cancel",
+  "@chatCancel": {
+    "description": "Cancel button label in chat dialogs."
   }
 }

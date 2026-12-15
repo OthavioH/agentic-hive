@@ -57,6 +57,22 @@ final class DefaultSettingsService implements SettingsService {
   /// SQLite key for the automatic skill install toggle.
   static const autoInstallSkillsKey = 'auto_install_skills';
 
+  /// SQLite key for the usage limit desktop notifications toggle.
+  static const usageNotificationsKey = 'usageNotifications';
+
+  /// SQLite key for the run succeeded notifications toggle.
+  static const runSucceededNotificationsKey = 'runSucceededNotifications';
+
+  /// SQLite key for the run failed notifications toggle.
+  static const runFailedNotificationsKey = 'runFailedNotifications';
+
+  /// SQLite key for the human asked notifications toggle.
+  static const humanAskedNotificationsKey = 'humanAskedNotifications';
+
+  /// SQLite key for the permission requested notifications toggle.
+  static const permissionRequestedNotificationsKey =
+      'permissionRequestedNotifications';
+
   static final _log = Logger('settings');
 
   final SettingsRepository _repository;
@@ -227,6 +243,17 @@ final class DefaultSettingsService implements SettingsService {
 
     final autoInstallSkills =
         request.autoInstallSkills ?? current.autoInstallSkills;
+    final usageNotifications =
+        request.usageNotifications ?? current.usageNotifications;
+    final runSucceededNotifications =
+        request.runSucceededNotifications ?? current.runSucceededNotifications;
+    final runFailedNotifications =
+        request.runFailedNotifications ?? current.runFailedNotifications;
+    final humanAskedNotifications =
+        request.humanAskedNotifications ?? current.humanAskedNotifications;
+    final permissionRequestedNotifications =
+        request.permissionRequestedNotifications ??
+        current.permissionRequestedNotifications;
 
     final updated = AppSettings(
       agentsDir: customAgentsDir,
@@ -234,6 +261,11 @@ final class DefaultSettingsService implements SettingsService {
       defaultAgentsDir: _defaultAgentsDir,
       harnessOverrides: normalizedOverrides,
       autoInstallSkills: autoInstallSkills,
+      usageNotifications: usageNotifications,
+      runSucceededNotifications: runSucceededNotifications,
+      runFailedNotifications: runFailedNotifications,
+      humanAskedNotifications: humanAskedNotifications,
+      permissionRequestedNotifications: permissionRequestedNotifications,
     );
 
     final persistResult = await _repository.applyChanges(_changesFor(updated));
@@ -277,6 +309,18 @@ final class DefaultSettingsService implements SettingsService {
     for (final id in HarnessId.values)
       '$harnessOverridePrefix${id.wireName}': settings.harnessOverrides[id],
     autoInstallSkillsKey: settings.autoInstallSkills ? 'true' : 'false',
+    usageNotificationsKey: settings.usageNotifications ? 'true' : 'false',
+    runSucceededNotificationsKey: settings.runSucceededNotifications
+        ? 'true'
+        : 'false',
+    runFailedNotificationsKey: settings.runFailedNotifications
+        ? 'true'
+        : 'false',
+    humanAskedNotificationsKey: settings.humanAskedNotifications
+        ? 'true'
+        : 'false',
+    permissionRequestedNotificationsKey:
+        settings.permissionRequestedNotifications ? 'true' : 'false',
   };
 
   @override
@@ -304,6 +348,13 @@ final class DefaultSettingsService implements SettingsService {
       defaultAgentsDir: _defaultAgentsDir,
       harnessOverrides: overrides,
       autoInstallSkills: stored[autoInstallSkillsKey] != 'false',
+      usageNotifications: stored[usageNotificationsKey] != 'false',
+      runSucceededNotifications:
+          stored[runSucceededNotificationsKey] != 'false',
+      runFailedNotifications: stored[runFailedNotificationsKey] != 'false',
+      humanAskedNotifications: stored[humanAskedNotificationsKey] != 'false',
+      permissionRequestedNotifications:
+          stored[permissionRequestedNotificationsKey] != 'false',
     );
   }
 }

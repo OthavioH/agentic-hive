@@ -2,6 +2,7 @@ import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/pause_kind.dart';
 import 'package:agentic_hive_shared/src/pauses/pause_status.dart';
 import 'package:agentic_hive_shared/src/pauses/permission_request.dart';
+import 'package:agentic_hive_shared/src/pauses/question.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'pause.freezed.dart';
@@ -24,10 +25,17 @@ sealed class Pause with _$Pause {
     String? title,
     String? instructions,
     @Default(true) bool allowFeedback,
-    String? question,
-    @Default(<String>[]) List<String> options,
+
+    /// Ordered questions of an `askHuman` pause.
+    @Default(<Question>[]) List<Question> questions,
+
+    /// Answers for an `askHuman` pause, one per question when answered; a
+    /// blank string marks a skipped question.
+    List<String>? answers,
     String? decision,
     String? feedback,
+
+    /// Chosen option id of an answered `permissionRequest` pause.
     String? answer,
 
     /// Original JSON proposal value read from the source node.

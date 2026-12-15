@@ -49,7 +49,9 @@ abstract final class HiveMcpToolCatalog {
       name: 'create_workflow',
       description:
           'Create a workflow from nodes and edges. Returns its id, revision '
-          'and validation; graph problems are saved as a draft.',
+          'and validation; graph problems are saved as a draft. '
+          'A fan_out config may set childWorktrees: useAppSetting (default), '
+          'delete or keep; see list_building_blocks.',
       inputSchema: ObjectSchema(
         properties: <String, Schema>{
           'name': StringSchema(description: 'Workflow name.'),
@@ -133,7 +135,9 @@ abstract final class HiveMcpToolCatalog {
                 'that have one)); remove_node {id} (also its edges); '
                 'connect {from, to, output, maxRetries?}; '
                 'disconnect {from, to, output?}; set_entry {id}; '
-                'set_meta {name?, description?}.',
+                'set_meta {name?, description?}. '
+                'A fan_out config may set childWorktrees: useAppSetting '
+                '(default), delete or keep; see list_building_blocks.',
             minItems: 1,
             items: ObjectSchema(
               properties: <String, Schema>{

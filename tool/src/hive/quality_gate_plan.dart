@@ -9,8 +9,8 @@ enum WorkspacePackage {
   /// `backend/`.
   backend('backend', ['dart', 'test', '-r', 'failures-only']),
 
-  /// `tools/hive_lints/`.
-  hiveLints('tools/hive_lints', ['dart', 'test', '-r', 'failures-only']),
+  /// `packages/hive_lints/`.
+  hiveLints('packages/hive_lints', ['dart', 'test', '-r', 'failures-only']),
 
   /// `packages/acp_client/`.
   acpClient('packages/acp_client', ['dart', 'test', '-r', 'failures-only']),
@@ -73,7 +73,7 @@ Set<WorkspacePackage> affectedPackages(Iterable<String> changedPaths) {
         WorkspacePackage.frontend,
       ],
       'widgetbook' => const [WorkspacePackage.widgetbook],
-      'tools' when path.startsWith('tools/hive_lints/') => const [
+      'packages' when path.startsWith('packages/hive_lints/') => const [
         WorkspacePackage.hiveLints,
       ],
       'packages' when path.startsWith('packages/acp_client/') => const [

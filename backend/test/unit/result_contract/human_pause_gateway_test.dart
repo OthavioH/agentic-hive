@@ -24,7 +24,7 @@ void main() {
         runId: 'run-1',
         nodeId: 'node-1',
         attempt: 2,
-        question: 'Which database?',
+        questions: const [Question(question: 'Which database?')],
       );
 
       expect(seen.single.nodeId, 'node-1');
@@ -41,7 +41,7 @@ void main() {
         runId: 'run-1',
         nodeId: 'node-1',
         attempt: 1,
-        question: 'Which database?',
+        questions: const [Question(question: 'Which database?')],
       );
       final pauseId = gateway.pendingForRun('run-1').single.pauseId;
 
@@ -60,7 +60,7 @@ void main() {
         runId: 'run-1',
         nodeId: 'node-1',
         attempt: 1,
-        question: 'Which database?',
+        questions: const [Question(question: 'Which database?')],
       );
 
       gateway.cancelRun('run-1');
@@ -75,14 +75,22 @@ void main() {
         runId: 'run-1',
         nodeId: 'node-1',
         attempt: 1,
-        question: 'Which database?',
-        options: const <String>['SQLite', 'Postgres'],
+        questions: const [
+          Question(
+            question: '  Which database?  ',
+            suggestions: <String>['SQLite', 'Postgres'],
+          ),
+        ],
       );
 
       final pending = gateway.pendingForRun('run-1');
       expect(pending, hasLength(1));
-      expect(pending.single.question, 'Which database?');
-      expect(pending.single.options, const <String>['SQLite', 'Postgres']);
+      expect(pending.single.questions, const [
+        Question(
+          question: 'Which database?',
+          suggestions: <String>['SQLite', 'Postgres'],
+        ),
+      ]);
 
       final submit = gateway.submitAnswer(
         pauseId: pending.single.pauseId,
@@ -102,13 +110,13 @@ void main() {
           runId: 'run-1',
           nodeId: 'node-a',
           attempt: 1,
-          question: 'Question A?',
+          questions: const [Question(question: 'Question A?')],
         );
         final f2 = gateway.requestHumanAnswer(
           runId: 'run-1',
           nodeId: 'node-b',
           attempt: 1,
-          question: 'Question B?',
+          questions: const [Question(question: 'Question B?')],
         );
 
         final pending = gateway.allPending;
@@ -133,19 +141,19 @@ void main() {
           runId: 'run-1',
           nodeId: 'node-a',
           attempt: 1,
-          question: 'Q1?',
+          questions: const [Question(question: 'Q1?')],
         );
         final run1FutureB = gateway.requestHumanAnswer(
           runId: 'run-1',
           nodeId: 'node-b',
           attempt: 1,
-          question: 'Q2?',
+          questions: const [Question(question: 'Q2?')],
         );
         final run2Future = gateway.requestHumanAnswer(
           runId: 'run-2',
           nodeId: 'node-c',
           attempt: 1,
-          question: 'Q3?',
+          questions: const [Question(question: 'Q3?')],
         );
 
         final cancelledCount = gateway.cancelRun('run-1');
@@ -164,12 +172,20 @@ void main() {
       },
     );
 
-    test('rejects blank question and unknown pauseId', () async {
+    test('rejects empty/blank questions and unknown pauseId', () async {
+      final emptyResult = await gateway.requestHumanAnswer(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        attempt: 1,
+        questions: const [],
+      );
+      expect(emptyResult.failureOrNull, isA<ValidationFailure>());
+
       final blankResult = await gateway.requestHumanAnswer(
         runId: 'run-1',
         nodeId: 'node-1',
         attempt: 1,
-        question: '   ',
+        questions: const [Question(question: '   ')],
       );
       expect(blankResult.failureOrNull, isA<ValidationFailure>());
 
@@ -187,13 +203,13 @@ void main() {
           runId: 'run-1',
           nodeId: 'node-a',
           attempt: 1,
-          question: 'Attempt 1?',
+          questions: const [Question(question: 'Attempt 1?')],
         );
         final otherAttemptFuture = gateway.requestHumanAnswer(
           runId: 'run-1',
           nodeId: 'node-a',
           attempt: 2,
-          question: 'Attempt 2?',
+          questions: const [Question(question: 'Attempt 2?')],
         );
 
         final cancelled = gateway.cancelAttempt(
@@ -222,13 +238,13 @@ void main() {
           runId: 'run-1',
           nodeId: 'node-a',
           attempt: 1,
-          question: 'First process question?',
+          questions: const [Question(question: 'First process question?')],
         );
         final f2 = secondGateway.requestHumanAnswer(
           runId: 'run-2',
           nodeId: 'node-b',
           attempt: 1,
-          question: 'Restarted process question?',
+          questions: const [Question(question: 'Restarted process question?')],
         );
 
         final id1 = gateway.pendingForRun('run-1').single.pauseId;
@@ -301,8 +317,7 @@ void main() {
         final answer = open();
 
         expect(seen.single.permissionRequest, request);
-        expect(seen.single.question, 'Edit a.txt');
-        expect(seen.single.options, isEmpty);
+        expect(seen.single.questions, isEmpty);
         gateway.submitAnswer(pauseId: seen.single.pauseId, answer: 'y');
         expect((await answer).valueOrNull, 'y');
         await subscription.cancel();

@@ -25,11 +25,15 @@ void main() {
     });
   });
 
-  test('hive_lints maps to its package; other tools folders do not', () {
-    expect(affectedPackages(['tools/hive_lints/lib/a.dart']), {
+  test('hive_lints maps to its package; old tools path does not', () {
+    const oldPath =
+        'tools'
+        '/hive_lints/lib/a.dart';
+    expect(WorkspacePackage.hiveLints.folder, 'packages/hive_lints');
+    expect(affectedPackages(['packages/hive_lints/lib/a.dart']), {
       WorkspacePackage.hiveLints,
     });
-    expect(affectedPackages(['tools/other/a.dart']), isEmpty);
+    expect(affectedPackages([oldPath]), isEmpty);
   });
 
   test('acp_client maps to its package; other packages folders do not', () {

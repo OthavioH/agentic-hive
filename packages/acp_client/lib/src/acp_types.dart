@@ -3,12 +3,49 @@
 /// that cannot be read becomes [AcpUnknownUpdate].
 library;
 
+/// Capabilities advertised by the agent in `initialize`.
+final class AcpAgentCapabilities {
+  /// Creates agent capabilities.
+  const new({
+    this.loadSession = false,
+    this.resumeSession = false,
+    this.promptImage = false,
+    this.promptEmbeddedContext = false,
+  });
+
+  /// Parses `agentCapabilities`. Never throws; invalid values default to false.
+  factory fromJson(Map<String, Object?> json) {
+    final sessionCaps = json['sessionCapabilities'];
+    final promptCaps = json['promptCapabilities'];
+    return AcpAgentCapabilities(
+      loadSession: json['loadSession'] == true,
+      resumeSession: sessionCaps is Map && sessionCaps['resume'] is Map,
+      promptImage: promptCaps is Map && promptCaps['image'] == true,
+      promptEmbeddedContext:
+          promptCaps is Map && promptCaps['embeddedContext'] == true,
+    );
+  }
+
+  /// Whether `session/load` is supported.
+  final bool loadSession;
+
+  /// Whether `session/resume` is supported.
+  final bool resumeSession;
+
+  /// Whether `session/prompt` accepts image blocks.
+  final bool promptImage;
+
+  /// Whether `session/prompt` accepts embedded resource blocks.
+  final bool promptEmbeddedContext;
+}
+
 /// Result of `initialize`.
 final class AcpInitializeResult {
   /// Creates a parsed `initialize` result.
   const new({
     required this.protocolVersion,
     required this.agentCapabilities,
+    required this.capabilities,
     required this.raw,
   });
 
@@ -17,12 +54,14 @@ final class AcpInitializeResult {
   static AcpInitializeResult? fromJson(Map<String, Object?> json) {
     final version = json['protocolVersion'];
     if (version is! num) return null;
-    final capabilities = json['agentCapabilities'];
+    final rawCaps = json['agentCapabilities'];
+    final agentCapabilities = rawCaps is Map<String, Object?>
+        ? rawCaps
+        : const <String, Object?>{};
     return AcpInitializeResult(
       protocolVersion: version.toInt(),
-      agentCapabilities: capabilities is Map<String, Object?>
-          ? capabilities
-          : const {},
+      agentCapabilities: agentCapabilities,
+      capabilities: AcpAgentCapabilities.fromJson(agentCapabilities),
       raw: json,
     );
   }
@@ -32,6 +71,9 @@ final class AcpInitializeResult {
 
   /// The agent's advertised capabilities, as sent.
   final Map<String, Object?> agentCapabilities;
+
+  /// Typed capabilities parsed from [agentCapabilities].
+  final AcpAgentCapabilities capabilities;
 
   /// The whole result object, as sent.
   final Map<String, Object?> raw;
@@ -170,9 +212,9 @@ final class AcpConfigOption {
   final Map<String, Object?> raw;
 }
 
-/// Result of `session/new`.
+/// Result of `session/new`, `session/resume` or `session/load`.
 final class AcpNewSessionResult {
-  /// Creates a parsed `session/new` result.
+  /// Creates a parsed session result.
   const new({
     required this.sessionId,
     required this.configOptions,
@@ -246,6 +288,100 @@ final class AcpTokenUsage {
 
   /// Cache-write tokens, when the agent reports them.
   final int? cachedWriteTokens;
+}
+
+/// A content block sent in a `session/prompt` request.
+sealed class AcpContentBlock {
+  /// Creates a content block.
+  const new();
+
+  /// Encodes this block as ACP JSON.
+  Map<String, Object?> toJson();
+}
+
+/// A plain-text prompt block.
+final class AcpTextBlock extends AcpContentBlock {
+  /// Creates a text block.
+  const new(this.text);
+
+  /// The text content.
+  final String text;
+
+  @override
+  Map<String, Object?> toJson() => {'type': 'text', 'text': text};
+}
+
+/// A base64-encoded image prompt block.
+final class AcpImageBlock extends AcpContentBlock {
+  /// Creates an image block.
+  const new({required this.data, required this.mimeType, this.uri});
+
+  /// Base64-encoded image bytes.
+  final String data;
+
+  /// MIME type of the image.
+  final String mimeType;
+
+  /// Optional source URI.
+  final String? uri;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'image',
+    'data': data,
+    'mimeType': mimeType,
+    if (uri != null) 'uri': uri,
+  };
+}
+
+/// An embedded text resource prompt block.
+final class AcpTextResourceBlock extends AcpContentBlock {
+  /// Creates a text resource block.
+  const new({required this.uri, required this.text, this.mimeType});
+
+  /// Resource URI.
+  final String uri;
+
+  /// Text contents of the resource.
+  final String text;
+
+  /// Optional MIME type.
+  final String? mimeType;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'resource',
+    'resource': {
+      'uri': uri,
+      'text': text,
+      if (mimeType != null) 'mimeType': mimeType,
+    },
+  };
+}
+
+/// A base64-encoded binary resource prompt block.
+final class AcpBlobResourceBlock extends AcpContentBlock {
+  /// Creates a binary resource block.
+  const new({required this.uri, required this.blob, this.mimeType});
+
+  /// Resource URI.
+  final String uri;
+
+  /// Base64-encoded resource bytes.
+  final String blob;
+
+  /// Optional MIME type.
+  final String? mimeType;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'resource',
+    'resource': {
+      'uri': uri,
+      'blob': blob,
+      if (mimeType != null) 'mimeType': mimeType,
+    },
+  };
 }
 
 /// Result of `session/prompt`.
@@ -335,13 +471,15 @@ sealed class AcpSessionUpdate {
   /// The update object, as sent.
   final Map<String, Object?> raw;
 
-  static String _chunkText(Map<String, Object?> update) {
-    final content = update['content'];
+  static String _chunkText(Map<String, Object?> update) =>
+      _contentBlockText(update['content']) ?? '';
+
+  static String? _contentBlockText(Object? content) {
     if (content is Map<String, Object?> && content['type'] == 'text') {
       final text = content['text'];
       if (text is String) return text;
     }
-    return '';
+    return null;
   }
 
   static AcpToolCallUpdate _toolCall(
@@ -356,7 +494,58 @@ sealed class AcpSessionUpdate {
     title: _optionalString(update, 'title'),
     kind: _optionalString(update, 'kind'),
     status: _optionalString(update, 'status'),
+    content: _toolCallContent(update['content']),
+    locations: _locations(update['locations']),
   );
+
+  static List<AcpToolCallContent>? _toolCallContent(Object? json) {
+    if (json is! List<Object?>) return null;
+    final items = <AcpToolCallContent>[];
+    for (final item in json) {
+      if (item is! Map<String, Object?>) continue;
+      switch (item['type']) {
+        case 'content':
+          items.add(
+            AcpToolCallContentBlock._(
+              raw: item,
+              text: _contentBlockText(item['content']),
+            ),
+          );
+        case 'diff':
+          final path = item['path'];
+          final newText = item['newText'];
+          if (path is! String || newText is! String) continue;
+          final oldText = item['oldText'];
+          items.add(
+            AcpToolCallDiff._(
+              raw: item,
+              path: path,
+              oldText: oldText is String ? oldText : null,
+              newText: newText,
+            ),
+          );
+        case 'terminal':
+          final terminalId = item['terminalId'];
+          if (terminalId is! String) continue;
+          items.add(AcpToolCallTerminal._(raw: item, terminalId: terminalId));
+        default:
+          items.add(AcpToolCallUnknownContent._(raw: item));
+      }
+    }
+    return items;
+  }
+
+  static List<AcpToolCallLocation>? _locations(Object? json) {
+    if (json is! List<Object?>) return null;
+    final items = <AcpToolCallLocation>[];
+    for (final item in json) {
+      if (item is! Map<String, Object?>) continue;
+      final path = item['path'];
+      if (path is! String) continue;
+      items.add(AcpToolCallLocation(path: path, line: _int(item['line'])));
+    }
+    return items;
+  }
 
   static List<AcpPlanEntry> _planEntries(Object? entries) {
     if (entries is! List<Object?>) throw const FormatException('entries');
@@ -407,6 +596,66 @@ final class AcpThoughtChunk extends AcpSessionUpdate {
   final String text;
 }
 
+/// One content item inside an [AcpToolCallUpdate].
+sealed class AcpToolCallContent {
+  const new _({required this.raw});
+
+  /// The content item, as sent.
+  final Map<String, Object?> raw;
+}
+
+/// `content`: a wrapped content block; [text] is set when it is plain text.
+final class AcpToolCallContentBlock extends AcpToolCallContent {
+  const new _({required super.raw, this.text}) : super._();
+
+  /// The text of the inner block, or null if not text.
+  final String? text;
+}
+
+/// `diff`: a file diff produced by a tool call.
+final class AcpToolCallDiff extends AcpToolCallContent {
+  const new _({
+    required super.raw,
+    required this.path,
+    required this.newText,
+    this.oldText,
+  }) : super._();
+
+  /// File path.
+  final String path;
+
+  /// Previous file content, or null for a new file.
+  final String? oldText;
+
+  /// Updated file content.
+  final String newText;
+}
+
+/// `terminal`: a terminal output reference from a tool call.
+final class AcpToolCallTerminal extends AcpToolCallContent {
+  const new _({required super.raw, required this.terminalId}) : super._();
+
+  /// Id of the terminal.
+  final String terminalId;
+}
+
+/// Any tool-call content type this client does not type.
+final class AcpToolCallUnknownContent extends AcpToolCallContent {
+  const new _({required super.raw}) : super._();
+}
+
+/// A file location touched by an [AcpToolCallUpdate].
+final class AcpToolCallLocation {
+  /// Creates a file location.
+  const new({required this.path, this.line});
+
+  /// File path.
+  final String path;
+
+  /// Optional 1-based line number.
+  final int? line;
+}
+
 /// `tool_call` (the first report) or `tool_call_update` (a later one).
 final class AcpToolCallUpdate extends AcpSessionUpdate {
   const new _({
@@ -417,6 +666,8 @@ final class AcpToolCallUpdate extends AcpSessionUpdate {
     this.title,
     this.kind,
     this.status,
+    this.content,
+    this.locations,
   }) : super._();
 
   /// True for `tool_call`, false for `tool_call_update`.
@@ -433,6 +684,12 @@ final class AcpToolCallUpdate extends AcpSessionUpdate {
 
   /// Tool status, when sent.
   final String? status;
+
+  /// Content items; null leaves the previous list unchanged, `[]` replaces it.
+  final List<AcpToolCallContent>? content;
+
+  /// File locations; null leaves the previous list unchanged, `[]` replaces it.
+  final List<AcpToolCallLocation>? locations;
 }
 
 /// `plan`: the agent's current plan, replaced as a whole.

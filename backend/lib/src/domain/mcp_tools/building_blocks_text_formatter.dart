@@ -32,6 +32,12 @@ final class BuildingBlocksTextFormatter {
       '  concurrency (default 2) children run at once; more than maxItems '
       '(default 20) items fails the node. onSuccess only if every child '
       'succeeded, else onFailure.';
+  static const String _fanOut6 =
+      "  childWorktrees (default useAppSetting) decides whether each child's "
+      'worktree is removed once the parent run finishes: useAppSetting follows '
+      "the app setting at the child's start, delete or keep override it. "
+      "Removal waits for the parent's final status, keeps the branch and skips "
+      'folders with uncommitted changes; ignored in a workspace without git.';
 
   /// Notes printed when the fan-out node type is listed (ADR 0029).
   static const List<String> fanOutNotes = [
@@ -40,7 +46,14 @@ final class BuildingBlocksTextFormatter {
     _fanOut3,
     _fanOut4,
     _fanOut5,
+    _fanOut6,
   ];
+
+  /// Note printed when any listed node type declares an `effort` field.
+  static const String effortNote =
+      "effort is the harness's own level name (for example low, xhigh, ultra), "
+      'sent to the harness unchanged; harnesses without an effort field '
+      'reject it.';
 
   /// Formats node types, listed agents and the count of omitted broken agents.
   String format({
@@ -51,6 +64,10 @@ final class BuildingBlocksTextFormatter {
     final lines = <String>[
       'Node types (${nodeTypes.length}). $_legendTail',
       for (final node in nodeTypes) ..._nodeLines(node),
+      if (nodeTypes.any(
+        (node) => node.configFields.any((f) => f.name == 'effort'),
+      ))
+        effortNote,
       if (nodeTypes.any((node) => node.typeId == NodeTypeId.fanOut))
         ...fanOutNotes,
       if (agents.isEmpty)

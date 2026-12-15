@@ -11,9 +11,13 @@ Future<void> main(List<String> args) async {
     await Future<void>.delayed(const Duration(minutes: 10));
     return;
   }
+  if (args.length > 1 && args[1] == 'models') {
+    exit(1);
+  }
   final scenario =
       jsonDecode(File(args.first).readAsStringSync()) as Map<String, Object?>;
   _record('argv.json', args.sublist(1));
+  _record('agent.pid', pid);
   _record('env.json', <String, String>{
     for (final entry in Platform.environment.entries)
       if (entry.key.startsWith('HIVE_TEST_')) entry.key: entry.value,
@@ -21,12 +25,16 @@ Future<void> main(List<String> args) async {
   final lines = StreamIterator<String>(
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
+  var promptIndex = 0;
+  var messagesRead = 0;
   while (await lines.moveNext()) {
+    messagesRead++;
     final message = jsonDecode(lines.current) as Map<String, Object?>;
     final id = message['id'];
     final params = message['params'];
     switch (message['method']) {
       case 'initialize':
+        _append('initialize.jsonl', params);
         final error = scenario['initializeError'];
         if (error != null) {
           await _send(<String, Object?>{'id': id, 'error': error});
@@ -36,12 +44,16 @@ Future<void> main(List<String> args) async {
           'id': id,
           'result': <String, Object?>{
             'protocolVersion': 1,
-            'agentCapabilities': <String, Object?>{},
+            'agentCapabilities':
+                scenario['agentCapabilities'] ?? <String, Object?>{},
             '_meta': <String, Object?>{'tier': 'pro'},
           },
         });
       case 'session/new':
         _record('session_new.json', params);
+        if (scenario['exitOnSessionNew'] == true) {
+          await _quit(1, 'exited on session/new');
+        }
         // Never answers, but records a `session/cancel` sent meanwhile.
         if (scenario['hangOnSessionNew'] == true) {
           await _awaitCancel(lines);
@@ -50,7 +62,45 @@ Future<void> main(List<String> args) async {
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'sessionId': 'sess-1',
+            'sessionId': scenario['sessionId'] ?? 'sess-1',
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/resume':
+        _append('session_resume.jsonl', params);
+        final resumeError = scenario['resumeError'];
+        if (resumeError != null) {
+          await _send(<String, Object?>{'id': id, 'error': resumeError});
+          break;
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
+            'configOptions': scenario['configOptions'] ?? <Object?>[],
+          },
+        });
+      case 'session/load':
+        _append('session_load.jsonl', params);
+        final loadError = scenario['loadError'];
+        if (loadError != null) {
+          await _send(<String, Object?>{'id': id, 'error': loadError});
+          break;
+        }
+        final loadSessionId =
+            (params! as Map<String, Object?>)['sessionId'] ?? 'sess-1';
+        for (final item
+            in (scenario['loadHistory'] as List<Object?>?) ?? const []) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': loadSessionId,
+              'update': item,
+            },
+          });
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
             'configOptions': scenario['configOptions'] ?? <Object?>[],
           },
         });
@@ -77,9 +127,20 @@ Future<void> main(List<String> args) async {
         });
       case 'session/prompt':
         _record('prompt.json', params);
-        await _runSteps(scenario['steps']! as List<Object?>, id, lines);
+        _append('prompts.jsonl', params);
+        final turns = scenario['turns'] as List<Object?>?;
+        final steps = turns != null
+            ? turns[promptIndex]! as List<Object?>
+            : scenario['steps']! as List<Object?>;
+        promptIndex++;
+        await _runSteps(steps, id, lines);
     }
   }
+  stderr.writeln(
+    'fake agent exit 0: stdin closed '
+    '(pid=$pid, messages=$messagesRead)',
+  );
+  await stderr.flush();
 }
 
 Future<void> _runSteps(
@@ -101,7 +162,12 @@ Future<void> _runSteps(
       case 'request':
         final request = value! as Map<String, Object?>;
         await _send(<String, Object?>{'id': requestId++, ...request});
-        if (!await lines.moveNext()) exit(4);
+        if (!await lines.moveNext()) {
+          await _quit(
+            4,
+            'stdin closed waiting for the reply to request ${requestId - 1}',
+          );
+        }
         _append('replies.jsonl', jsonDecode(lines.current));
       // Sends every request at once, then waits for all the replies and
       // records a `session/cancel` seen meanwhile.
@@ -115,7 +181,12 @@ Future<void> _runSteps(
           });
         }
         while (waiting.isNotEmpty) {
-          if (!await lines.moveNext()) exit(4);
+          if (!await lines.moveNext()) {
+            await _quit(
+              4,
+              'stdin closed while waiting for replies to requests $waiting',
+            );
+          }
           final reply = jsonDecode(lines.current) as Map<String, Object?>;
           if (reply['method'] == 'session/cancel') {
             _record('cancel.json', reply['params']);
@@ -130,7 +201,12 @@ Future<void> _runSteps(
           'id': requestId++,
           ...value! as Map<String, Object?>,
         });
-        if (!await lines.moveNext()) exit(4);
+        if (!await lines.moveNext()) {
+          await _quit(
+            4,
+            'stdin closed waiting for the reply to request ${requestId - 1}',
+          );
+        }
         _append('replies.jsonl', jsonDecode(lines.current));
       case 'unansweredRequest':
         await _send(<String, Object?>{
@@ -198,7 +274,14 @@ Future<void> _awaitCancel(StreamIterator<String> lines) async {
     _record('cancel.json', message['params']);
     return;
   }
-  exit(4);
+  await _quit(4, 'stdin closed before session/cancel');
+}
+
+/// Exits with [code] after saying why on stderr, so a test failure shows it.
+Future<Never> _quit(int code, String why) async {
+  stderr.writeln('fake agent exit $code: $why');
+  await stderr.flush();
+  exit(code);
 }
 
 Future<void> _send(Map<String, Object?> message) async {

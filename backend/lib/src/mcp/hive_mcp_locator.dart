@@ -33,6 +33,12 @@ final class HiveMcpLaunchCommand {
     '--attempt',
     attempt.toString(),
   ];
+
+  /// Returns full CLI arguments for a chat-scoped `hive-mcp` session.
+  List<String> chatArgumentsFor({
+    required String socketPath,
+    required String chatId,
+  }) => <String>[...baseArguments, '--socket', socketPath, '--chat-id', chatId];
 }
 
 /// OS-specific companion binary names for `hive-mcp` (ADR 0012).

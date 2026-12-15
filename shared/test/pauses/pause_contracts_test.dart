@@ -84,14 +84,33 @@ void main() {
         status: PauseStatus.answered,
         workflowName: 'Deploy',
         nodeLabel: 'Coder',
-        question: 'Which region?',
-        options: const ['us-east-1', 'eu-west-1'],
-        answer: 'us-east-1',
+        questions: const [
+          Question(
+            question: 'Which region?',
+            suggestions: ['us-east-1', 'eu-west-1'],
+          ),
+          Question(question: 'Any notes?'),
+        ],
+        answers: const ['us-east-1', ''],
         createdAt: DateTime.utc(2026, 11, 21, 10, 5),
         answeredAt: DateTime.utc(2026, 11, 21, 10, 6),
       );
-      final decodedQuestion = Pause.fromJson(question.toJson());
+      final wireQuestion =
+          jsonDecode(jsonEncode(question.toJson())) as Map<String, dynamic>;
+      final decodedQuestion = Pause.fromJson(wireQuestion);
       expect(decodedQuestion, question);
+    });
+
+    test('Question round-trips JSON and suggestions defaults to empty', () {
+      const withSuggestions = Question(
+        question: 'Which DB?',
+        suggestions: ['Postgres', 'SQLite'],
+      );
+      expect(Question.fromJson(withSuggestions.toJson()), withSuggestions);
+
+      final withoutSuggestions = Question.fromJson(const {'question': 'Why?'});
+      expect(withoutSuggestions.question, 'Why?');
+      expect(withoutSuggestions.suggestions, isEmpty);
     });
 
     test('Pause.parentRunId round-trips JSON and defaults to null', () {
@@ -130,8 +149,9 @@ void main() {
       );
       expect(AnswerPauseRequest.fromJson(proposalReq.toJson()), proposalReq);
 
-      const questionReq = AnswerPauseRequest(answer: 'Use port 8080');
+      const questionReq = AnswerPauseRequest(answers: ['Use port 8080']);
       expect(AnswerPauseRequest.fromJson(questionReq.toJson()), questionReq);
+      expect(AnswerPauseRequest.fromJson(const {}).answers, isNull);
 
       final listResp = PausesListResponse(
         items: [
@@ -143,7 +163,7 @@ void main() {
             status: PauseStatus.pending,
             workflowName: 'Flow',
             nodeLabel: 'Step',
-            question: 'Ready?',
+            questions: const [Question(question: 'Ready?')],
             createdAt: DateTime.utc(2026, 11, 21, 12),
           ),
         ],
@@ -218,7 +238,8 @@ void main() {
       expect(decoded.options.single.kind, 'vendor_custom');
     });
 
-    test('Legacy pause JSON without permissionRequest decodes to null', () {
+    test('Legacy pause JSON without permissionRequest or questions decodes '
+        'defaults', () {
       final legacy = Pause(
         id: 'pause-legacy',
         runId: 'run-1',
@@ -227,17 +248,24 @@ void main() {
         status: PauseStatus.pending,
         workflowName: 'Flow',
         nodeLabel: 'Coder',
-        question: 'Which region?',
         createdAt: DateTime.utc(2026, 11, 30, 10),
       ).toJson();
       expect(legacy.containsKey('permissionRequest'), isFalse);
-      expect(Pause.fromJson(legacy).permissionRequest, isNull);
+      final decoded = Pause.fromJson(legacy);
+      expect(decoded.permissionRequest, isNull);
+      expect(decoded.questions, isEmpty);
+      expect(decoded.answers, isNull);
     });
 
     test('AnswerPauseRequest.optionId round-trips and defaults to null', () {
       const answer = AnswerPauseRequest(optionId: 'allow-once');
       expect(AnswerPauseRequest.fromJson(answer.toJson()), answer);
-      expect(AnswerPauseRequest.fromJson({'answer': 'x'}).optionId, isNull);
+      expect(
+        AnswerPauseRequest.fromJson({
+          'answers': ['x'],
+        }).optionId,
+        isNull,
+      );
       expect(
         AnswerPauseRequest.fromJson({'decision': 'approved'}).optionId,
         isNull,

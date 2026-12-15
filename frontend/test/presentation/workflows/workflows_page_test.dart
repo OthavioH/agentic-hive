@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/shell_page_asserts.dart';
 import 'scripted_workflow_repository.dart';
 
 Widget _buildRouterHost({required List<String> navigatedPaths}) {
@@ -530,6 +531,83 @@ void main() {
     expect(repo.deleteCalls.last.revision, 'r2');
   });
 
+  testWidgets('Reload after a revision conflict keeps the list on screen while '
+      'refreshing', (tester) async {
+    final repo = ScriptedWorkflowRepository()
+      ..items.add(_workflow())
+      ..scripts.add(<WorkflowDeletionUpdate>[
+        const WorkflowDeletionRejected(
+          BackendFailure(
+            'Revision changed.',
+            code: ApiErrorCode.revisionConflict,
+            statusCode: 409,
+            details: {'currentRevision': 'r2'},
+          ),
+        ),
+      ]);
+    await _pump(tester, repo);
+
+    await _startDelete(tester, 'wf-1');
+
+    final gate = Completer<void>();
+    repo
+      ..listGate = gate
+      ..items.clear()
+      ..items.add(_workflow(revision: 'r2'));
+    repo.scripts.add(<WorkflowDeletionUpdate>[
+      const WorkflowDeletionStarted(operationId: 'op-2'),
+      const WorkflowDeletionSucceeded(),
+    ]);
+
+    await tester.tap(find.byKey(const Key('workflows_delete_reload_button')));
+    await tester.pump();
+
+    expect(find.text('Release Flow'), findsOneWidget);
+    expect(find.byType(HiveSpinner), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HiveConfirmDialog), findsOneWidget);
+  });
+
+  testWidgets('Reload after a revision conflict does not reopen confirm when '
+      'refresh fails', (tester) async {
+    final repo = ScriptedWorkflowRepository()
+      ..items.add(_workflow())
+      ..scripts.add(<WorkflowDeletionUpdate>[
+        const WorkflowDeletionRejected(
+          BackendFailure(
+            'Revision changed.',
+            code: ApiErrorCode.revisionConflict,
+            statusCode: 409,
+            details: {'currentRevision': 'r2'},
+          ),
+        ),
+      ]);
+    await _pump(tester, repo);
+    final l10n = _l10n(tester);
+
+    await _startDelete(tester, 'wf-1');
+
+    repo.listFailure = const NetworkFailure('socket closed');
+
+    await tester.tap(find.byKey(const Key('workflows_delete_reload_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HiveConfirmDialog), findsNothing);
+    expect(find.text('Release Flow'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is HiveBadge &&
+            widget.tone == HiveBadgeTone.danger &&
+            widget.label == l10n.workflowsFailureNetwork,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('network failure shows the localized message', (tester) async {
     final repo = ScriptedWorkflowRepository()
       ..items.add(_workflow())
@@ -917,6 +995,71 @@ void main() {
         isTrue,
         reason: 'Retry button was not focused within 10 Tabs',
       );
+    });
+  });
+
+  group('WorkflowsPage shell wireframe layout', () {
+    testWidgets(
+      'wraps in HivePage with space3 inset, no page panel, and surface1 cards',
+      (tester) async {
+        final repo = ScriptedWorkflowRepository()..items.add(_workflow());
+        await _pump(tester, repo);
+
+        expectHivePageInset(tester, find.byType(HivePageHeader));
+        expectNoPagePanel(tester, find.byType(HivePageHeader));
+
+        final card = tester.widget<HiveCard>(
+          find.byKey(const Key('workflow_card_wf-1')),
+        );
+        expect(card.surface, HiveCardSurface.surface1);
+      },
+    );
+
+    testWidgets('loading state has HivePage and no page-level surface1 panel', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final repo = ScriptedWorkflowRepository()..listGate = gate;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(navigatedPaths: <String>[]),
+        ),
+      );
+      await tester.pump();
+
+      expectNoPagePanel(tester, find.byType(HiveSpinner));
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('renders without overflow at 800x700 with 1.5 text scale', (
+      tester,
+    ) async {
+      final repo = ScriptedWorkflowRepository()..items.add(_workflow());
+      tester.view.physicalSize = const Size(800, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [workflowRepositoryProvider.overrideWithValue(repo)],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(800, 700),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: _buildRouterHost(navigatedPaths: <String>[]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }

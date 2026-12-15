@@ -349,20 +349,22 @@ void main() {
 
     group('model and effort', () {
       test('accepts valid model and effort on claude_code', () {
-        final wf = _workflow(
-          nodes: [
-            _node(
-              'n1',
-              type: NodeTypeId.claudeCode,
-              config: const {
-                'additionalInstructions': 'x',
-                'model': 'opus',
-                'effort': 'max',
-              },
-            ),
-          ],
-        );
-        expect(validator.validate(wf).isValid, isTrue);
+        for (final effort in ['max', 'xhigh']) {
+          final wf = _workflow(
+            nodes: [
+              _node(
+                'n1',
+                type: NodeTypeId.claudeCode,
+                config: {
+                  'additionalInstructions': 'x',
+                  'model': 'opus',
+                  'effort': effort,
+                },
+              ),
+            ],
+          );
+          expect(validator.validate(wf).isValid, isTrue);
+        }
       });
 
       test('refuses effort on gemini_cli', () {
@@ -407,13 +409,13 @@ void main() {
         );
       });
 
-      test('refuses unknown effort on claude_code', () {
+      test('refuses effort starting with a dash on claude_code', () {
         final wf = _workflow(
           nodes: [
             _node(
               'n1',
               type: NodeTypeId.claudeCode,
-              config: const {'additionalInstructions': 'x', 'effort': 'turbo'},
+              config: const {'additionalInstructions': 'x', 'effort': '-bad'},
             ),
           ],
         );
