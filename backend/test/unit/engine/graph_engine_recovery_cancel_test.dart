@@ -604,5 +604,48 @@ void main() {
 
       expect(resume.failureOrNull, isA<ConflictFailure>());
     });
+
+    test(
+      'recovery interruption opens pausedSince and resume closes it',
+      () async {
+        final wf = buildWorkflow(
+          nodeIds: ['a', 'b'],
+          edges: [edge('a', NodeOutput.onSuccess, 'b')],
+        );
+        await h.createRun(wf);
+        await h.checkpoints.append(
+          id: 'cp-1',
+          runId: runId,
+          completedNodeId: 'a',
+          pendingNodeIds: const ['b'],
+          attemptsByEdge: const {},
+          circuitBreakerCount: 0,
+          nodeOutputs: const {},
+          createdAt: DateTime.utc(2026),
+        );
+
+        await h.recovery.recoverOrphanedRuns();
+        expect(h.run.status, RunStatus.interrupted);
+        expect(h.run.pausedSince, isNotNull);
+
+        final resumed = await h.engine.resume(runId);
+        expect(resumed.valueOrNull?.status, RunStatus.succeeded);
+        expect(h.run.pausedSince, isNull);
+        expect(h.run.pausedDurationMs, greaterThan(0));
+      },
+    );
+
+    test('cancel while interrupted closes pausedSince', () async {
+      final wf = buildWorkflow(nodeIds: ['a'], edges: const []);
+      await h.createRun(wf);
+      await h.recovery.recoverOrphanedRuns();
+      expect(h.run.status, RunStatus.interrupted);
+      expect(h.run.pausedSince, isNotNull);
+
+      final cancelled = await h.engine.cancel(runId);
+      expect(cancelled.valueOrNull?.status, RunStatus.cancelled);
+      expect(h.run.pausedSince, isNull);
+      expect(h.run.pausedDurationMs, greaterThan(0));
+    });
   });
 }

@@ -117,6 +117,7 @@ final class _FakeRunRepository implements RunRepository {
   Future<Result<Run>> updateStatus(
     String id, {
     required RunStatus status,
+    required DateTime changedAt,
     DateTime? finishedAt,
     String? errorMessage,
     bool clearFinishedAt = false,

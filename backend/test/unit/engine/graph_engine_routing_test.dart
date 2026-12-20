@@ -170,7 +170,11 @@ void main() {
     test('rejects starting a run that already has checkpoints', () async {
       final workflow = buildWorkflow(nodeIds: ['a'], edges: const []);
       await startRun(workflow);
-      await h.runs.updateStatus(runId, status: RunStatus.running);
+      await h.runs.updateStatus(
+        runId,
+        status: RunStatus.running,
+        changedAt: h.tick(),
+      );
 
       final again = await h.engine.start(runId);
 

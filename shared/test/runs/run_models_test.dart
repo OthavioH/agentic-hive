@@ -245,6 +245,33 @@ void main() {
       expect(json['status'], 'preparing');
       expect(Run.fromJson(json), run);
     });
+
+    test(
+      'round-trips pausedDurationMs and pausedSince and defaults missing',
+      () {
+        final run = Run(
+          id: 'run-paused',
+          workflowName: 'Test Workflow',
+          workflowDefinition: sampleWorkflow,
+          workspaceRoot: '/tmp/ws',
+          status: RunStatus.paused,
+          startedAt: DateTime.utc(2026, 11, 20, 12),
+          pausedDurationMs: 4500,
+          pausedSince: DateTime.utc(2026, 11, 20, 12, 1),
+        );
+
+        final json = run.toJson();
+        expect(json['pausedDurationMs'], 4500);
+        expect(Run.fromJson(json), run);
+
+        final minimalJson = Map<String, Object?>.from(json)
+          ..remove('pausedDurationMs')
+          ..remove('pausedSince');
+        final decoded = Run.fromJson(minimalJson);
+        expect(decoded.pausedDurationMs, 0);
+        expect(decoded.pausedSince, isNull);
+      },
+    );
   });
 
   group('RunSummary', () {
@@ -288,6 +315,32 @@ void main() {
       expect(rootJson.containsKey('parentRunId'), isFalse);
       expect(rootJson.containsKey('parentNodeId'), isFalse);
     });
+
+    test(
+      'round-trips pausedDurationMs and pausedSince and defaults missing',
+      () {
+        final summary = RunSummary(
+          id: 'run-paused',
+          workflowName: 'Test Workflow',
+          status: RunStatus.paused,
+          startedAt: DateTime.utc(2026, 11, 20, 12),
+          checkpointCount: 1,
+          pausedDurationMs: 1200,
+          pausedSince: DateTime.utc(2026, 11, 20, 12, 2),
+        );
+
+        final json = summary.toJson();
+        expect(json['pausedDurationMs'], 1200);
+        expect(RunSummary.fromJson(json), summary);
+
+        final minimalJson = Map<String, Object?>.from(json)
+          ..remove('pausedDurationMs')
+          ..remove('pausedSince');
+        final decoded = RunSummary.fromJson(minimalJson);
+        expect(decoded.pausedDurationMs, 0);
+        expect(decoded.pausedSince, isNull);
+      },
+    );
   });
 
   group('Checkpoint', () {

@@ -97,7 +97,7 @@ void main() {
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 23);
+    expect(db.schemaVersion, 24);
     final tables = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='pauses'",
@@ -229,6 +229,7 @@ void main() {
       await runs.updateStatus(
         'r2',
         status: RunStatus.cancelled,
+        changedAt: DateTime.utc(2026, 11, 21, 10, 8),
         finishedAt: DateTime.utc(2026, 11, 21, 10, 8),
       );
       expect((await runs.delete('r2')).isSuccess, isTrue);

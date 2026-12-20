@@ -1342,4 +1342,71 @@ void main() {
       expect(child.worktreeCleanup, WorktreeCleanupState.none);
     }
   });
+
+  test(
+    'child pause does not freeze parent pausedDurationMs or pausedSince',
+    () async {
+      final wf = _parentWorkflow();
+      h.script.on('seed', [
+        (_) async => const Success(
+          NodeOutcome(
+            outputLabel: NodeOutput.onSuccess,
+            data: {
+              'items': ['a'],
+            },
+          ),
+        ),
+      ]);
+      h.script.on('work', [
+        (ctx) async {
+          if (ctx.humanAnswer != null) {
+            return const Success(
+              NodeOutcome(outputLabel: NodeOutput.onSuccess),
+            );
+          }
+          final reply = await h.gateway.requestHumanAnswer(
+            runId: ctx.runId,
+            nodeId: ctx.nodeId,
+            attempt: ctx.attempt,
+            questions: [const Question(question: 'Child?')],
+          );
+          return reply.map(
+            (_) => const NodeOutcome(outputLabel: NodeOutput.onSuccess),
+          );
+        },
+      ]);
+
+      await h.runs.create(
+        Run(
+          id: 'run-1',
+          workflowId: 'parent-wf',
+          workflowName: 'Parent Flow',
+          workflowDefinition: wf,
+          workspaceRoot: '.',
+          workspaceId: 'ws-1',
+          status: RunStatus.running,
+          startedAt: DateTime.utc(2026),
+        ),
+      );
+      final startFuture = h.engine.start('run-1');
+      await h.settle();
+      while (h.gateway.allPending.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      // Child is paused, parent stays running with 0 paused time.
+      expect(h.run.status, RunStatus.running);
+      expect(h.run.pausedSince, isNull);
+      expect(h.run.pausedDurationMs, 0);
+
+      final pause = h.gateway.allPending.single;
+      h.gateway.submitAnswer(pauseId: pause.pauseId, answer: 'ok');
+      await startFuture;
+      await service.waitForActiveExecutions();
+
+      expect(h.run.status, RunStatus.succeeded);
+      expect(h.run.pausedDurationMs, 0);
+      expect(h.run.pausedSince, isNull);
+    },
+  );
 }

@@ -19,6 +19,10 @@ void main() {
       // table.
       await fresh.select(fresh.settings).get();
       await fresh.customStatement('DROP TABLE IF EXISTS model_catalogs');
+      await fresh.customStatement(
+        'ALTER TABLE runs DROP COLUMN paused_duration_ms',
+      );
+      await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
       await fresh.customStatement('PRAGMA user_version = 22');
       await fresh.close();
 
@@ -52,7 +56,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 23);
+      expect(await readUserVersion(dbFile), 24);
     },
   );
 }

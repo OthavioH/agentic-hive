@@ -895,4 +895,61 @@ void main() {
       await startFuture;
     });
   });
+
+  group('GraphEngine pause duration accounting', () {
+    test(
+      'humanApproval pause opens pausedSince and resume closes it',
+      () async {
+        await h.createRun(approvalFlow());
+
+        final paused = await h.engine.start(runId);
+        expect(paused.valueOrNull?.status, RunStatus.paused);
+        final pausedSince = h.run.pausedSince;
+        expect(pausedSince, isNotNull);
+        expect(h.run.pausedDurationMs, 0);
+
+        final resumed = await h.engine.resume(
+          runId,
+          input: const ApprovalDecisionInput(
+            decision: HumanApprovalDecision.approved,
+          ),
+        );
+        expect(resumed.valueOrNull?.status, RunStatus.succeeded);
+        expect(h.run.pausedSince, isNull);
+        expect(h.run.pausedDurationMs, greaterThan(0));
+      },
+    );
+
+    test(
+      'askHuman live pause opens pausedSince and answering closes it',
+      () async {
+        final wf = buildWorkflow(nodeIds: ['ask'], edges: const []);
+        h.script.on('ask', [askHuman(h, 'Continue?')]);
+        await h.createRun(wf);
+
+        final startFuture = h.engine.start(runId);
+        await h.settle();
+        expect(h.run.status, RunStatus.paused);
+        expect(h.run.pausedSince, isNotNull);
+
+        final pause = h.gateway.pendingForRun(runId).single;
+        h.gateway.submitAnswer(pauseId: pause.pauseId, answer: 'yes');
+        final finished = await startFuture;
+        expect(finished.valueOrNull?.status, RunStatus.succeeded);
+        expect(h.run.pausedSince, isNull);
+        expect(h.run.pausedDurationMs, greaterThan(0));
+      },
+    );
+
+    test('cancel while paused closes pausedSince', () async {
+      await h.createRun(approvalFlow());
+      await h.engine.start(runId);
+      expect(h.run.pausedSince, isNotNull);
+
+      final cancelled = await h.engine.cancel(runId);
+      expect(cancelled.valueOrNull?.status, RunStatus.cancelled);
+      expect(h.run.pausedSince, isNull);
+      expect(h.run.pausedDurationMs, greaterThan(0));
+    });
+  });
 }

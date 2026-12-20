@@ -174,5 +174,46 @@ void main() {
         );
       },
     );
+
+    test('ActiveRunSummary and ActiveNodeSummary round-trip pause fields and '
+        'default missing', () {
+      final activeRun = ActiveRunSummary(
+        runId: 'run-1',
+        workflowName: 'Deploy',
+        status: RunStatus.paused,
+        startedAt: DateTime.utc(2026, 11, 21, 10),
+        activeNodeCount: 1,
+        pausedDurationMs: 2500,
+        pausedSince: DateTime.utc(2026, 11, 21, 10, 2),
+      );
+      final runJson = activeRun.toJson();
+      expect(ActiveRunSummary.fromJson(runJson), activeRun);
+      final minimalRunJson = Map<String, Object?>.from(runJson)
+        ..remove('pausedDurationMs')
+        ..remove('pausedSince');
+      final decodedRun = ActiveRunSummary.fromJson(minimalRunJson);
+      expect(decodedRun.pausedDurationMs, 0);
+      expect(decodedRun.pausedSince, isNull);
+
+      final activeNode = ActiveNodeSummary(
+        runId: 'run-1',
+        workflowName: 'Deploy',
+        nodeId: 'n1',
+        nodeType: NodeTypeId.claudeCode,
+        nodeLabel: 'Coder',
+        status: ActiveNodeStatus.paused,
+        startedAt: DateTime.utc(2026, 11, 21, 10, 1),
+        pausedDurationMs: 1500,
+        pausedSince: DateTime.utc(2026, 11, 21, 10, 3),
+      );
+      final nodeJson = activeNode.toJson();
+      expect(ActiveNodeSummary.fromJson(nodeJson), activeNode);
+      final minimalNodeJson = Map<String, Object?>.from(nodeJson)
+        ..remove('pausedDurationMs')
+        ..remove('pausedSince');
+      final decodedNode = ActiveNodeSummary.fromJson(minimalNodeJson);
+      expect(decodedNode.pausedDurationMs, 0);
+      expect(decodedNode.pausedSince, isNull);
+    });
   });
 }

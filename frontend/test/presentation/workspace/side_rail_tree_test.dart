@@ -646,6 +646,148 @@ void main() {
       expect(item('tree_run_run-busy').highlighted, isFalse);
       expect(item('tree_workspace_ws-1').highlighted, isTrue);
     });
+
+    testWidgets('freezes paused run duration and ticks running', (
+      tester,
+    ) async {
+      final t0 = DateTime.utc(2026, 11, 22, 11, 50);
+      final currentNow = DateTime.utc(2026, 11, 22, 11, 50, 40);
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace(activeRunCount: 2)]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      runsRepo.runs = <RunSummary>[
+        RunSummary(
+          id: 'run-paused',
+          workspaceId: 'ws-1',
+          workflowName: 'Paused',
+          status: RunStatus.paused,
+          startedAt: t0,
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+          pausedDurationMs: 5000,
+          pausedSince: DateTime.utc(2026, 11, 22, 11, 50, 25),
+        ),
+        RunSummary(
+          id: 'run-running',
+          workspaceId: 'ws-1',
+          workflowName: 'Running',
+          status: RunStatus.running,
+          startedAt: t0,
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+        ),
+      ];
+      pauseRepo.pauses = <Pause>[_pendingPause('run-paused', currentNow)];
+
+      await tester.pumpWidget(
+        _buildRouterApp(
+          workspaceRepo: workspaceRepo,
+          selectionStore: selectionStore,
+          runsRepo: runsRepo,
+          pauseRepo: pauseRepo,
+          fixedNow: currentNow,
+          changes: changes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      HiveTreeItem item(String key) =>
+          tester.widget<HiveTreeItem>(find.byKey(Key(key)));
+      expect(item('tree_run_run-paused').subtitle, '20s');
+      expect(item('tree_run_run-running').subtitle, '40s');
+    });
+
+    testWidgets('shows Interrupted label for interrupted run', (tester) async {
+      final t0 = DateTime.utc(2026, 11, 22, 11, 50);
+      final currentNow = DateTime.utc(2026, 11, 22, 11, 50, 40);
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace(activeRunCount: 1)]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      runsRepo.runs = <RunSummary>[
+        RunSummary(
+          id: 'run-paused',
+          workspaceId: 'ws-1',
+          workflowName: 'Paused',
+          status: RunStatus.paused,
+          startedAt: t0,
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+        ),
+        RunSummary(
+          id: 'run-int',
+          workspaceId: 'ws-1',
+          workflowName: 'Interrupted',
+          status: RunStatus.interrupted,
+          startedAt: t0,
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        _buildRouterApp(
+          workspaceRepo: workspaceRepo,
+          selectionStore: selectionStore,
+          runsRepo: runsRepo,
+          pauseRepo: pauseRepo,
+          fixedNow: currentNow,
+          changes: changes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final item = tester.widget<HiveTreeItem>(
+        find.byKey(const Key('tree_run_run-int')),
+      );
+      expect(item.subtitle, 'Interrupted');
+    });
+
+    testWidgets('excludes pauses on finished runs', (tester) async {
+      final t0 = DateTime.utc(2026, 11, 22, 11, 50);
+      final currentNow = DateTime.utc(2026, 11, 22, 11, 52);
+      workspaceRepo
+        ..workspaces = <Workspace>[makeWorkspace(activeRunCount: 1)]
+        ..worktreesByWorkspaceId['ws-1'] = <Worktree>[makeWorktree()];
+      runsRepo.runs = <RunSummary>[
+        RunSummary(
+          id: 'run-paused',
+          workspaceId: 'ws-1',
+          workflowName: 'Paused',
+          status: RunStatus.paused,
+          startedAt: t0,
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+        ),
+        RunSummary(
+          id: 'run-done',
+          workspaceId: 'ws-1',
+          workflowName: 'Finished',
+          status: RunStatus.succeeded,
+          startedAt: t0,
+          finishedAt: DateTime.utc(2026, 11, 22, 11, 51, 30),
+          checkpointCount: 1,
+          worktreePath: '/tmp/ws-1',
+          pausedDurationMs: 30000,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        _buildRouterApp(
+          workspaceRepo: workspaceRepo,
+          selectionStore: selectionStore,
+          runsRepo: runsRepo,
+          pauseRepo: pauseRepo,
+          fixedNow: currentNow,
+          changes: changes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final item = tester.widget<HiveTreeItem>(
+        find.byKey(const Key('tree_run_run-done')),
+      );
+      expect(item.subtitle, '1m 0s');
+    });
   });
 
   group('live updates', () {
