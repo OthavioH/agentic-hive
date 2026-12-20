@@ -1347,5 +1347,103 @@ void addShellWireframeTests() {
 
       expectNoPagePanel(tester, find.byType(HiveIconButton).first);
     });
+
+    testWidgets('header duration excludes pausedDurationMs and active paused '
+        'run still shows In progress', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final t0 = DateTime.utc(2026, 11, 21, 4, 30);
+      final repo = _FakeRunRepository()
+        ..getRunOverride = Success(
+          Run(
+            id: 'run-1',
+            workflowName: 'Paused Finish Flow',
+            workflowDefinition: Workflow(
+              id: 'wf-1',
+              name: 'Paused Finish Flow',
+              nodes: const [
+                WorkflowNode(
+                  id: 'n1',
+                  type: NodeTypeId.command,
+                  label: 'Step 1',
+                  position: WorkflowPosition(x: 0, y: 0),
+                ),
+              ],
+              edges: const [],
+              entryNodeId: 'n1',
+              createdAt: t0,
+              updatedAt: t0,
+            ),
+            workspaceRoot: '/ws',
+            status: RunStatus.succeeded,
+            startedAt: t0,
+            finishedAt: DateTime.utc(2026, 11, 21, 4, 31, 15),
+            pausedDurationMs: 15000,
+          ),
+        );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [runRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('run_detail_metadata_section')));
+      await tester.pumpAndSettle();
+      expect(find.text('1m 0s'), findsOneWidget);
+    });
+
+    testWidgets('header duration shows In progress for active paused run', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final t0 = DateTime.utc(2026, 11, 21, 4, 30);
+      final repo = _FakeRunRepository()
+        ..getRunOverride = Success(
+          Run(
+            id: 'run-1',
+            workflowName: 'Paused Active Flow',
+            workflowDefinition: Workflow(
+              id: 'wf-1',
+              name: 'Paused Active Flow',
+              nodes: const [
+                WorkflowNode(
+                  id: 'n1',
+                  type: NodeTypeId.command,
+                  label: 'Step 1',
+                  position: WorkflowPosition(x: 0, y: 0),
+                ),
+              ],
+              edges: const [],
+              entryNodeId: 'n1',
+              createdAt: t0,
+              updatedAt: t0,
+            ),
+            workspaceRoot: '/ws',
+            status: RunStatus.paused,
+            startedAt: t0,
+            pausedDurationMs: 5000,
+            pausedSince: DateTime.utc(2026, 11, 21, 4, 30, 20),
+          ),
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [runRepositoryProvider.overrideWithValue(repo)],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('run_detail_metadata_section')));
+      await tester.pumpAndSettle();
+      expect(find.text('In progress'), findsOneWidget);
+    });
   });
 }

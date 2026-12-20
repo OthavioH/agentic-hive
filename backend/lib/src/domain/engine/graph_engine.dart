@@ -407,6 +407,7 @@ final class GraphEngine implements RunCanceller {
         final updated = await _runs.updateStatus(
           runId,
           status: RunStatus.running,
+          changedAt: _now(),
         );
         if (updated case FailureResult<Run>(:final failure)) {
           return FailureResult(failure);
@@ -484,6 +485,7 @@ final class GraphEngine implements RunCanceller {
       final updated = await _runs.updateStatus(
         runId,
         status: RunStatus.running,
+        changedAt: _now(),
       );
       if (updated case FailureResult<Run>(:final failure)) {
         _claimed.remove(runId);
@@ -1228,6 +1230,7 @@ final class GraphEngine implements RunCanceller {
       final updated = await _runs.updateStatus(
         x.run.id,
         status: RunStatus.paused,
+        changedAt: _now(),
       );
       if (updated case FailureResult<Run>(:final failure)) {
         x.failReason = 'Could not mark the run paused: ${failure.message}';
@@ -1251,6 +1254,7 @@ final class GraphEngine implements RunCanceller {
     final updated = await _runs.updateStatus(
       x.run.id,
       status: RunStatus.running,
+      changedAt: _now(),
     );
     if (updated case FailureResult<Run>(:final failure)) {
       x.failReason = 'Could not mark the run running: ${failure.message}';
@@ -1860,10 +1864,12 @@ final class GraphEngine implements RunCanceller {
     JsonMap payload = const <String, Object?>{},
     String? errorMessage,
   }) async {
+    final now = _now();
     final updated = await _runs.updateStatus(
       runId,
       status: status,
-      finishedAt: _now(),
+      changedAt: now,
+      finishedAt: now,
       errorMessage: errorMessage,
     );
     if (updated case FailureResult<Run>(:final failure)) {
@@ -1900,6 +1906,7 @@ final class GraphEngine implements RunCanceller {
     final updated = await _runs.updateStatus(
       x.run.id,
       status: RunStatus.paused,
+      changedAt: _now(),
     );
     if (updated case FailureResult<Run>()) return updated;
     x.statusPaused = true;
@@ -2064,6 +2071,7 @@ final class GraphEngine implements RunCanceller {
     final cancelling = await _runs.updateStatus(
       x.run.id,
       status: RunStatus.cancelling,
+      changedAt: _now(),
     );
     if (cancelling case FailureResult<Run>()) return cancelling;
     x.run = cancelling.valueOrNull!;
@@ -2112,6 +2120,7 @@ final class GraphEngine implements RunCanceller {
     final cancelling = await _runs.updateStatus(
       runId,
       status: RunStatus.cancelling,
+      changedAt: _now(),
       clearFinishedAt: true,
       clearErrorMessage: true,
     );

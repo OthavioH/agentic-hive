@@ -672,8 +672,16 @@ class RunDetailController extends _$RunDetailController {
     }
 
     final updatedStatus = _statusFromEvent(event.type, current.run.status);
+    final pauseState = applyRunStatusPause(
+      status: updatedStatus,
+      at: event.createdAt,
+      pausedDurationMs: current.run.pausedDurationMs,
+      pausedSince: current.run.pausedSince,
+    );
     final updatedRun = current.run.copyWith(
       status: updatedStatus,
+      pausedDurationMs: pauseState.pausedDurationMs,
+      pausedSince: pauseState.pausedSince,
       finishedAt: _isTerminalOrInterrupted(updatedStatus)
           ? (current.run.finishedAt ?? event.createdAt)
           : null,

@@ -198,7 +198,11 @@ void main() {
     expect(conflictResp.statusCode, 409);
 
     // Pause and restore -> 200.
-    await runs.updateStatus('run-1', status: RunStatus.paused);
+    await runs.updateStatus(
+      'run-1',
+      status: RunStatus.paused,
+      changedAt: DateTime.utc(2026, 11, 20, 12),
+    );
     final restoreResp = await send(
       'POST',
       '/api/v1/runs/run-1/snapshots/${snap.id}/restore',

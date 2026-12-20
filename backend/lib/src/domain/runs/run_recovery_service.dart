@@ -175,6 +175,7 @@ final class RunRecoveryService {
         final updated = await _runs.updateStatus(
           run.id,
           status: RunStatus.failed,
+          changedAt: now,
           finishedAt: now,
           errorMessage: preparationInterruptedMessage,
         );

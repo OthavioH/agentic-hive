@@ -115,7 +115,11 @@ class _ActiveRunCard extends StatelessWidget {
             ),
           ),
           HiveBadge(label: statusLabel, tone: RunL10n.badgeToneFor(run.status)),
-          _ActiveRunElapsedText(startedAt: run.startedAt),
+          _ActiveRunElapsedText(
+            startedAt: run.startedAt,
+            pausedDurationMs: run.pausedDurationMs,
+            pausedSince: run.pausedSince,
+          ),
         ],
       ),
     );
@@ -123,9 +127,15 @@ class _ActiveRunCard extends StatelessWidget {
 }
 
 class _ActiveRunElapsedText extends ConsumerWidget {
-  const new({required this.startedAt});
+  const new({
+    required this.startedAt,
+    required this.pausedDurationMs,
+    this.pausedSince,
+  });
 
   final DateTime startedAt;
+  final int pausedDurationMs;
+  final DateTime? pausedSince;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -133,7 +143,12 @@ class _ActiveRunElapsedText extends ConsumerWidget {
     final colors = context.hiveColors;
     final typography = context.hiveTypography;
     return Text(
-      OverviewL10n.formatElapsed(startedAt, now),
+      OverviewL10n.formatElapsed(
+        startedAt,
+        now,
+        pausedDurationMs: pausedDurationMs,
+        pausedSince: pausedSince,
+      ),
       style: typography.mono.copyWith(color: colors.onSurfaceMuted),
     );
   }

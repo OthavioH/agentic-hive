@@ -282,6 +282,95 @@ void main() {
       expect(updated.run.status, RunStatus.preparing);
     });
 
+    test('optimistically updates pausedDurationMs and pausedSince across '
+        'pause/resume/interrupted/failed events', () async {
+      final t0 = DateTime.utc(2026, 11, 21, 4, 30);
+      DateTime at(int seconds) => t0.add(Duration(seconds: seconds));
+      final repo = _FakeRunRepository();
+      final ws = _FakeWsSession();
+      addTearDown(ws.close);
+
+      final container = ProviderContainer(
+        overrides: [
+          runRepositoryProvider.overrideWithValue(repo),
+          backendWsMessagesProvider.overrideWith((ref) => ws.messages),
+        ],
+      );
+      final sub = container.listen(
+        runDetailControllerProvider('run-live'),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+
+      await container.read(runDetailControllerProvider('run-live').future);
+      await Future<void>.delayed(Duration.zero);
+
+      void emitEvent(String id, int seq, RunEventType type, DateTime time) {
+        ws.emit(
+          WsEnvelope(
+            id: 'ws-$id',
+            type: WsMessageType.runEvent,
+            payload: RunEventPayload(
+              event: RunEvent(
+                id: id,
+                runId: 'run-live',
+                sequence: seq,
+                type: type,
+                createdAt: time,
+              ),
+            ).toJson(),
+          ),
+        );
+      }
+
+      // 1. run.paused at +10s
+      emitEvent('e2', 2, RunEventType.runPaused, at(10));
+      await Future<void>.delayed(Duration.zero);
+      var state = container
+          .read(runDetailControllerProvider('run-live'))
+          .requireValue;
+      expect(state.run.status, RunStatus.paused);
+      expect(state.run.pausedSince, at(10));
+      expect(state.run.pausedDurationMs, 0);
+
+      // Node event while paused preserves pausedSince.
+      emitEvent('e3', 3, RunEventType.nodeCompleted, at(15));
+      await Future<void>.delayed(Duration.zero);
+      state = container
+          .read(runDetailControllerProvider('run-live'))
+          .requireValue;
+      expect(state.run.pausedSince, at(10));
+
+      // 2. run.resumed at +30s -> +20s
+      emitEvent('e4', 4, RunEventType.runResumed, at(30));
+      await Future<void>.delayed(Duration.zero);
+      state = container
+          .read(runDetailControllerProvider('run-live'))
+          .requireValue;
+      expect(state.run.status, RunStatus.running);
+      expect(state.run.pausedSince, isNull);
+      expect(state.run.pausedDurationMs, 20000);
+
+      // 3. run.interrupted at +50s
+      emitEvent('e5', 5, RunEventType.runInterrupted, at(50));
+      await Future<void>.delayed(Duration.zero);
+      state = container
+          .read(runDetailControllerProvider('run-live'))
+          .requireValue;
+      expect(state.run.status, RunStatus.interrupted);
+      expect(state.run.pausedSince, at(50));
+
+      // 4. run.failed at +65s -> +15s => 35s total
+      emitEvent('e6', 6, RunEventType.runFailed, at(65));
+      await Future<void>.delayed(Duration.zero);
+      state = container
+          .read(runDetailControllerProvider('run-live'))
+          .requireValue;
+      expect(state.run.status, RunStatus.failed);
+      expect(state.run.pausedSince, isNull);
+      expect(state.run.pausedDurationMs, 35000);
+    });
+
     test('subscribes via WS, handles live events/output, follow-active, '
         'attempt, cancel and resume', () async {
       final now = DateTime.utc(2026, 11, 21, 4, 30);

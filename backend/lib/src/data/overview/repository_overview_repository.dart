@@ -41,7 +41,7 @@ final class RepositoryOverviewRepository implements OverviewRepository {
     }
     activeRunRecords.sort(_compareActiveRuns);
 
-    final pendingPausesResult = await _loadAllPendingPauses();
+    final pendingPausesResult = await _loadPauses(status: PauseStatus.pending);
     if (pendingPausesResult case FailureResult<List<Pause>>(:final failure)) {
       return FailureResult(failure);
     }
@@ -55,11 +55,6 @@ final class RepositoryOverviewRepository implements OverviewRepository {
     final agentNamesById = <String, String>{
       for (final agent in agentsResult.valueOrNull!) agent.id: agent.name,
     };
-
-    final pendingPausesByRunId = <String, List<Pause>>{};
-    for (final pause in pendingPauseRecords) {
-      pendingPausesByRunId.putIfAbsent(pause.runId, () => <Pause>[]).add(pause);
-    }
 
     final activeRunIds = activeRunRecords
         .map((run) => run.id)
@@ -79,49 +74,84 @@ final class RepositoryOverviewRepository implements OverviewRepository {
     final activeNodeCountByRunId = <String, int>{};
 
     for (final run in activeRunRecords) {
+      final runPausesResult = await _loadPauses(runId: run.id);
+      if (runPausesResult case FailureResult<List<Pause>>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final allRunPauses = runPausesResult.valueOrNull!;
+      final pausesByNodeId = <String, List<Pause>>{};
+      final pendingByNodeId = <String, List<Pause>>{};
+      for (final pause in allRunPauses) {
+        pausesByNodeId.putIfAbsent(pause.nodeId, () => <Pause>[]).add(pause);
+        if (pause.status == PauseStatus.pending) {
+          pendingByNodeId.putIfAbsent(pause.nodeId, () => <Pause>[]).add(pause);
+        }
+      }
+
       final nodesById = <String, WorkflowNode>{
         for (final node in run.workflowDefinition.nodes) node.id: node,
       };
-      final seenNodeIds = <String>{};
-
-      final runPauses = pendingPausesByRunId[run.id] ?? const <Pause>[];
-      for (final pause in runPauses) {
-        final workflowNode = nodesById[pause.nodeId];
-        final agentId = _extractAgentId(workflowNode);
-        activeNodes.add(
-          ActiveNodeSummary(
-            runId: run.id,
-            workflowName: run.workflowName,
-            nodeId: pause.nodeId,
-            nodeType: workflowNode?.type ?? NodeTypeId.humanApproval,
-            nodeLabel: workflowNode?.label ?? pause.nodeLabel,
-            agentId: agentId,
-            agentName: agentId == null ? null : agentNamesById[agentId],
-            status: ActiveNodeStatus.paused,
-            startedAt: pause.createdAt,
-          ),
-        );
-        seenNodeIds.add(pause.nodeId);
-      }
-
       final executingNodes =
           executingByRunId[run.id] ?? const <String, DateTime>{};
-      for (final entry in executingNodes.entries) {
-        final nodeId = entry.key;
-        if (!seenNodeIds.add(nodeId)) continue;
+      final seenNodeIds = <String>{};
+
+      // Pending-pause nodes first (sorted by earliest pending pause), then
+      // remaining executing nodes.
+      final pendingNodeEntries = pendingByNodeId.entries.toList()
+        ..sort((a, b) {
+          final aMin = a.value
+              .map((p) => p.createdAt)
+              .reduce((x, y) => x.isBefore(y) ? x : y);
+          final bMin = b.value
+              .map((p) => p.createdAt)
+              .reduce((x, y) => x.isBefore(y) ? x : y);
+          return aMin.compareTo(bMin);
+        });
+
+      final orderedNodeIds = <String>[
+        for (final entry in pendingNodeEntries)
+          if (seenNodeIds.add(entry.key)) entry.key,
+        for (final nodeId in executingNodes.keys)
+          if (seenNodeIds.add(nodeId)) nodeId,
+      ];
+
+      for (final nodeId in orderedNodeIds) {
+        final nodePauses = pausesByNodeId[nodeId] ?? const <Pause>[];
+        final pendingNodePauses = pendingByNodeId[nodeId] ?? const <Pause>[];
+        final earliestPending = pendingNodePauses.isEmpty
+            ? null
+            : pendingNodePauses
+                  .map((p) => p.createdAt.toUtc())
+                  .reduce((x, y) => x.isBefore(y) ? x : y);
+        final startedAt = (executingNodes[nodeId] ?? earliestPending)!.toUtc();
+
+        final pauseAccounting = _mergePauseIntervals(
+          pauses: nodePauses,
+          startedAt: startedAt,
+        );
         final workflowNode = nodesById[nodeId];
         final agentId = _extractAgentId(workflowNode);
+        final isPaused = pauseAccounting.pausedSince != null;
+        final fallbackPause = pendingNodePauses.firstOrNull;
+
         activeNodes.add(
           ActiveNodeSummary(
             runId: run.id,
             workflowName: run.workflowName,
             nodeId: nodeId,
-            nodeType: workflowNode?.type ?? '',
-            nodeLabel: workflowNode?.label ?? nodeId,
+            nodeType:
+                workflowNode?.type ??
+                (fallbackPause != null ? NodeTypeId.humanApproval : ''),
+            nodeLabel:
+                workflowNode?.label ?? fallbackPause?.nodeLabel ?? nodeId,
             agentId: agentId,
             agentName: agentId == null ? null : agentNamesById[agentId],
-            status: ActiveNodeStatus.running,
-            startedAt: entry.value,
+            status: isPaused
+                ? ActiveNodeStatus.paused
+                : ActiveNodeStatus.running,
+            startedAt: startedAt,
+            pausedDurationMs: pauseAccounting.pausedDurationMs,
+            pausedSince: pauseAccounting.pausedSince,
           ),
         );
       }
@@ -140,6 +170,8 @@ final class RepositoryOverviewRepository implements OverviewRepository {
             status: run.status,
             startedAt: run.startedAt,
             activeNodeCount: activeNodeCountByRunId[run.id] ?? 0,
+            pausedDurationMs: run.pausedDurationMs,
+            pausedSince: run.pausedSince,
           ),
         )
         .toList(growable: false);
@@ -204,12 +236,16 @@ final class RepositoryOverviewRepository implements OverviewRepository {
     );
   }
 
-  Future<Result<List<Pause>>> _loadAllPendingPauses() async {
+  Future<Result<List<Pause>>> _loadPauses({
+    PauseStatus? status,
+    String? runId,
+  }) async {
     final all = <Pause>[];
     var offset = 0;
     while (true) {
       final pageResult = await _pauses.list(
-        status: PauseStatus.pending,
+        status: status,
+        runId: runId,
         limit: _pausePageSize,
         offset: offset,
       );
@@ -225,6 +261,69 @@ final class RepositoryOverviewRepository implements OverviewRepository {
       }
       offset += page.items.length;
     }
+  }
+
+  static ({int pausedDurationMs, DateTime? pausedSince}) _mergePauseIntervals({
+    required List<Pause> pauses,
+    required DateTime startedAt,
+  }) {
+    final intervals = <({DateTime start, DateTime? end})>[];
+    for (final pause in pauses) {
+      final createdUtc = pause.createdAt.toUtc();
+      if (pause.status == PauseStatus.pending) {
+        final clampedStart = createdUtc.isBefore(startedAt)
+            ? startedAt
+            : createdUtc;
+        intervals.add((start: clampedStart, end: null));
+      } else {
+        final answeredUtc = pause.answeredAt?.toUtc();
+        if (answeredUtc == null || createdUtc.isBefore(startedAt)) continue;
+        if (!answeredUtc.isBefore(createdUtc)) {
+          intervals.add((start: createdUtc, end: answeredUtc));
+        }
+      }
+    }
+    if (intervals.isEmpty) {
+      return (pausedDurationMs: 0, pausedSince: null);
+    }
+
+    intervals.sort((a, b) => a.start.compareTo(b.start));
+    final merged = <({DateTime start, DateTime? end})>[];
+    for (final interval in intervals) {
+      if (merged.isEmpty) {
+        merged.add(interval);
+        continue;
+      }
+      final last = merged.last;
+      final lastEnd = last.end;
+      if (lastEnd == null) {
+        // Open interval already extends to infinity.
+        continue;
+      }
+      if (!interval.start.isAfter(lastEnd)) {
+        final intervalEnd = interval.end;
+        merged[merged.length - 1] = (
+          start: last.start,
+          end: intervalEnd == null
+              ? null
+              : (intervalEnd.isAfter(lastEnd) ? intervalEnd : lastEnd),
+        );
+      } else {
+        merged.add(interval);
+      }
+    }
+
+    var pausedMs = 0;
+    DateTime? openStart;
+    for (final group in merged) {
+      final end = group.end;
+      if (end == null) {
+        openStart ??= group.start;
+      } else {
+        pausedMs += end.difference(group.start).inMilliseconds;
+      }
+    }
+    return (pausedDurationMs: pausedMs, pausedSince: openStart);
   }
 
   Future<Result<List<RunSummary>>> _loadRecentRuns({

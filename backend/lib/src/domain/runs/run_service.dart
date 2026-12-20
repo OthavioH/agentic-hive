@@ -392,10 +392,12 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
         undone = true;
         _snapshots?.configureRunExclusions(runId, const []);
         if (rowCreated) {
+          final now = _now().toUtc();
           await _runs.updateStatus(
             runId,
             status: RunStatus.failed,
-            finishedAt: _now().toUtc(),
+            changedAt: now,
+            finishedAt: now,
             errorMessage: 'Run preparation aborted before start.',
           );
           await _runs.delete(runId);
@@ -881,6 +883,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       final updated = await _runs.updateStatus(
         p.run.id,
         status: RunStatus.running,
+        changedAt: _now().toUtc(),
       );
       if (updated case FailureResult<Run>(:final failure)) {
         handOffFailure = failure.message;
@@ -979,6 +982,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     final toCancelling = await _runs.updateStatus(
       id,
       status: RunStatus.cancelling,
+      changedAt: cancellingAt,
       clearFinishedAt: retry,
       clearErrorMessage: retry,
     );
@@ -1031,6 +1035,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       final uncertain = await _runs.updateStatus(
         id,
         status: RunStatus.cancellationUncertain,
+        changedAt: now,
         finishedAt: now,
         errorMessage:
             'Could not confirm that all processes exited: $unconfirmedMessage',
@@ -1049,6 +1054,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     final cancelled = await _runs.updateStatus(
       id,
       status: RunStatus.cancelled,
+      changedAt: now,
       finishedAt: now,
     );
     if (cancelled case FailureResult<Run>(:final failure)) {
@@ -1088,6 +1094,7 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
       final updated = await _runs.updateStatus(
         runId,
         status: RunStatus.failed,
+        changedAt: now,
         finishedAt: now,
         errorMessage: message,
       );

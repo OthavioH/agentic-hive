@@ -52,7 +52,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 23);
+      expect(await readUserVersion(dbFile), 24);
     },
   );
 }
