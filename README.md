@@ -2,7 +2,7 @@
 
 A visual orchestrator for AI agents on the desktop. You build a workflow as a graph, and each node runs on the agent harnesses you already have installed and signed in: Claude Code, Codex, Gemini CLI, Antigravity CLI, or any other terminal CLI. Runs keep going in the background, even after you close the window.
 
-> **Status:** pre-release (0.x). Builds for Windows and Linux are published on the [Releases](https://github.com/OthavioH/agentic-hive/releases) page. They are not code-signed yet. Architecture decisions live in [`docs/adrs/`](docs/adrs/).
+> **Status:** pre-release (0.x). Builds for Windows and Linux are published on the [Releases](https://github.com/OthavioH/agentic-hive/releases) page. They are not code-signed yet; see [Code signing policy](#code-signing-policy). Architecture decisions live in [`docs/adrs/`](docs/adrs/).
 
 ## Why it exists
 
@@ -103,7 +103,40 @@ Adding an ACP harness means one `AcpHarnessNode` subclass plus registration (lau
 
 ## Install
 
-Download the archive for your OS from the [latest release](https://github.com/OthavioH/agentic-hive/releases), extract it and run `agentic_hive` (`agentic_hive.exe` on Windows) from the `agentic-hive-<version>/` folder. Keep the `backend/` folder next to it. Verify the download with `SHA256SUMS`. Builds are unsigned, so Windows SmartScreen may warn on first launch (**More info**, then **Run anyway**).
+Download the file for your OS from the [latest release](https://github.com/OthavioH/agentic-hive/releases) and check it against `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).
+
+### Windows
+
+Run `agentic-hive-<version>-windows-x64-setup.exe`. It needs no admin rights and installs for the current user:
+
+| What | Where |
+|---|---|
+| App | `%LOCALAPPDATA%\Programs\Agentic Hive` |
+| Shortcut | Start menu (desktop shortcut optional) |
+| Your data (database, settings, worktrees) | `%LOCALAPPDATA%\AgenticHive` |
+
+To upgrade, run the setup of the new version; it asks to close the running app first. To uninstall, use **Settings > Apps > Installed apps > Agentic Hive**. Uninstalling keeps your data folder; delete it by hand to remove everything.
+
+The installer is not code-signed yet (see [Code signing policy](#code-signing-policy)), so SmartScreen may show "Windows protected your PC": choose **More info**, then **Run anyway**.
+
+### Linux (Debian, Ubuntu and derivatives)
+
+```
+sudo apt install ./agentic-hive-<version>-linux-x64.deb
+```
+
+| What | Where |
+|---|---|
+| App | `/opt/agentic-hive` |
+| Command | `agentic-hive` (in `/usr/bin`) |
+| Menu entry | `/usr/share/applications/dev.othavioh.agentic-hive.desktop` |
+| Your data | `$XDG_DATA_HOME/agentic-hive` (usually `~/.local/share/agentic-hive`) |
+
+To upgrade, install the new `.deb` the same way. To uninstall, run `sudo apt remove agentic-hive`; your data folder stays.
+
+### Portable archive (any distribution, or Windows without installing)
+
+Extract `agentic-hive-<version>-<os>-x64.zip` (Windows) or `.tar.gz` (Linux) and run `agentic_hive` (`agentic_hive.exe` on Windows) from the `agentic-hive-<version>/` folder. Keep the `backend/` folder next to it. Each version extracts to its own folder, so after an upgrade the Harnesses page reports the `hive` MCP server as outdated; reinstall it there.
 
 ## Requirements
 
@@ -143,8 +176,33 @@ curl --unix-socket .dev-data/backend.sock http://localhost/health
 
 Quality gates (all must be clean): `dart analyze --fatal-infos`, `dart format --output=none --set-exit-if-changed .`, `dart fix --dry-run`, and the tests of each package (`very_good test` in `frontend/` and `design_system/`). See [`AGENTS.md`](AGENTS.md) and [`backend/AGENTS.md`](backend/AGENTS.md).
 
+## Code signing policy
+
+Releases are not code-signed yet. The project plans to apply to the [SignPath Foundation](https://signpath.org) open-source program; once it is accepted, Windows releases will carry "Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)".
+
+Every release binary is built from this repository by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners. Nothing is built or uploaded by hand.
+
+| Role | Members |
+|---|---|
+| Committers and reviewers | [OthavioH](https://github.com/OthavioH) |
+| Approvers | [OthavioH](https://github.com/OthavioH) |
+
+Changes from people who are not committers are reviewed by a committer before they are merged. Each release is approved by an approver before it is published.
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+Agentic Hive has no telemetry, no analytics and no update checks. The app and its backend talk to each other through a local socket only, and all data (workflows, runs, checkpoints, settings) stays on your machine in the data folder listed under [Install](#install).
+
+The agent CLIs that your workflows run (Claude Code, Codex, Gemini CLI, Antigravity or any other) are third-party programs that you install and sign in to yourself. When a run starts one of them, that CLI sends your prompts and files to its vendor under the vendor's own terms and privacy policy.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): general rules for anyone (human or agent) working on the code
 - [`GLOSSARY.md`](GLOSSARY.md): domain vocabulary
 - [`docs/adrs/`](docs/adrs/): architecture decisions and their reasons
+
+## License
+
+Agentic Hive is free software under the [GNU General Public License v3.0](LICENSE). You may use, study, change and share it. If you distribute it or a modified version, you must make the full source code available under the same license.

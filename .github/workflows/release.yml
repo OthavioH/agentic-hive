@@ -69,16 +69,19 @@ jobs:
             platform: windows
             flutter_output: frontend/build/windows/x64/runner/Release
             archive_ext: zip
+            installer_suffix: -setup.exe
           - os: ubuntu-latest
             platform: linux
             flutter_output: frontend/build/linux/x64/release/bundle
             archive_ext: tar.gz
+            installer_suffix: .deb
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
       BUNDLE_DIR: ${{ matrix.flutter_output }}
       ROOT_NAME: agentic-hive-${{ needs.version.outputs.version }}
       ARCHIVE_NAME: agentic-hive-${{ needs.version.outputs.version }}-${{ matrix.platform }}-x64.${{ matrix.archive_ext }}
+      INSTALLER_NAME: agentic-hive-${{ needs.version.outputs.version }}-${{ matrix.platform }}-x64${{ matrix.installer_suffix }}
     steps:
       - uses: actions/checkout@v7
 
@@ -129,9 +132,52 @@ jobs:
         if: runner.os == 'Linux'
         run: tar -czf "dist/$ARCHIVE_NAME" -C dist "$ROOT_NAME"
 
+      - name: Build the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $isccPattern = 'C:\Program Files*\Inno Setup*\ISCC.exe'
+          $iscc = Get-ChildItem $isccPattern -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Get-ChildItem $isccPattern -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup.' }
+          $bundle = (Resolve-Path "dist/$env:ROOT_NAME").Path
+          $output = (Resolve-Path dist).Path
+          $baseName = [IO.Path]::GetFileNameWithoutExtension($env:INSTALLER_NAME)
+          & $iscc.FullName "/DAppVersion=$env:VERSION" "/DBundleDir=$bundle" "/DOutputDir=$output" "/DOutputBaseFilename=$baseName" frontend/windows/packaging/agentic_hive.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
+
+      - name: Build the installer (Linux)
+        if: runner.os == 'Linux'
+        run: bash frontend/linux/packaging/build_deb.sh "dist/$ROOT_NAME" "$VERSION" "dist/$INSTALLER_NAME"
+
+      - name: Install and smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Start-Process "dist/$env:INSTALLER_NAME" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed with exit code $($setup.ExitCode)." }
+          dart run tool/smoke_bundle.dart "$env:LOCALAPPDATA\Programs\Agentic Hive"
+
+      - name: Install and smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y "./dist/$INSTALLER_NAME"
+          command -v agentic-hive
+          dart run tool/smoke_bundle.dart /opt/agentic-hive
+
       - uses: actions/upload-artifact@v7
         with:
           path: dist/${{ env.ARCHIVE_NAME }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ env.INSTALLER_NAME }}
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -158,11 +204,28 @@ jobs:
           path: release
           skip-decompress: true
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: agentic-hive-${{ needs.version.outputs.version }}-windows-x64-setup.exe
+          path: release
+          skip-decompress: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: agentic-hive-${{ needs.version.outputs.version }}-linux-x64.deb
+          path: release
+          skip-decompress: true
+
       - name: Write SHA256SUMS
         working-directory: release
         run: |
           ls -la
-          sha256sum "agentic-hive-$VERSION-windows-x64.zip" "agentic-hive-$VERSION-linux-x64.tar.gz" > SHA256SUMS
+          sha256sum \
+            "agentic-hive-$VERSION-windows-x64-setup.exe" \
+            "agentic-hive-$VERSION-windows-x64.zip" \
+            "agentic-hive-$VERSION-linux-x64.deb" \
+            "agentic-hive-$VERSION-linux-x64.tar.gz" \
+            > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create the GitHub pre-release
@@ -173,11 +236,17 @@ jobs:
           notes="$(cat <<'EOF'
           **Unsigned build.** These binaries are not code-signed. On Windows, SmartScreen may show "Windows protected your PC": choose **More info**, then **Run anyway**. Verify your download with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).
 
-          Extract the archive and run `agentic_hive` (`agentic_hive.exe` on Windows) from the `agentic-hive-<version>/` folder. Keep the `backend/` folder next to it.
+          **Windows:** run `agentic-hive-<version>-windows-x64-setup.exe`. It installs for the current user in `%LOCALAPPDATA%\Programs\Agentic Hive` without admin rights and adds a Start menu entry.
+
+          **Debian/Ubuntu:** `sudo apt install ./agentic-hive-<version>-linux-x64.deb`. It installs in `/opt/agentic-hive`, adds the `agentic-hive` command and a menu entry.
+
+          **Portable:** extract the `.zip` or `.tar.gz` and run `agentic_hive` (`agentic_hive.exe` on Windows) from the `agentic-hive-<version>/` folder. Keep the `backend/` folder next to it.
           EOF
           )"
           gh release create "$GITHUB_REF_NAME" \
+            "agentic-hive-$VERSION-windows-x64-setup.exe" \
             "agentic-hive-$VERSION-windows-x64.zip" \
+            "agentic-hive-$VERSION-linux-x64.deb" \
             "agentic-hive-$VERSION-linux-x64.tar.gz" \
             SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
