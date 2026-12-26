@@ -115,7 +115,7 @@ Run `agentic-hive-<version>-windows-x64-setup.exe`. It needs no admin rights and
 | Shortcut | Start menu (desktop shortcut optional) |
 | Your data (database, settings, worktrees) | `%LOCALAPPDATA%\AgenticHive` |
 
-To upgrade, run the setup of the new version; it asks to close the running app first. To uninstall, use **Settings > Apps > Installed apps > Agentic Hive**. Uninstalling keeps your data folder; delete it by hand to remove everything.
+When a new version is out, the app shows a notice with a link to the release (see [Privacy policy](#privacy-policy) to turn this off). To upgrade, run the setup of the new version; it asks to close the running app first. To uninstall, use **Settings > Apps > Installed apps > Agentic Hive**. Uninstalling keeps your data folder; delete it by hand to remove everything.
 
 The installer is not code-signed yet (see [Code signing policy](#code-signing-policy)), so SmartScreen may show "Windows protected your PC": choose **More info**, then **Run anyway**.
 
@@ -191,9 +191,9 @@ Changes from people who are not committers are reviewed by a committer before th
 
 ## Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Agentic Hive has no telemetry and no analytics. The app and its backend talk to each other through a local socket, and all data (workflows, runs, checkpoints, settings) stays on your machine in the data folder listed under [Install](#install).
 
-Agentic Hive has no telemetry, no analytics and no update checks. The app and its backend talk to each other through a local socket only, and all data (workflows, runs, checkpoints, settings) stays on your machine in the data folder listed under [Install](#install).
+The only request the app makes on its own is the **update check**. When the app starts, it asks the GitHub API (`api.github.com`) for the list of Agentic Hive releases, and shows a notice if a newer version exists. The request carries no data about you or your work, but GitHub sees your IP address, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Turn it off in **Settings > Updates > Check for updates**; with it off, the program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 The agent CLIs that your workflows run (Claude Code, Codex, Gemini CLI, Antigravity or any other) are third-party programs that you install and sign in to yourself. When a run starts one of them, that CLI sends your prompts and files to its vendor under the vendor's own terms and privacy policy.
 

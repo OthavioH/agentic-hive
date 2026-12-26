@@ -4680,6 +4680,46 @@
   "@usageLimitRefreshOfflineReason": {
     "description": "Disabled reason shown when the per-card usage refresh button is offline."
   },
+  "settingsSectionUpdates": "Updates",
+  "@settingsSectionUpdates": {
+    "description": "Section title for the update check toggle in Settings."
+  },
+  "settingsUpdateChecksLabel": "Check for updates",
+  "@settingsUpdateChecksLabel": {
+    "description": "Label of the toggle that turns the startup update check on or off."
+  },
+  "settingsUpdateChecksHelp": "When the app starts, ask GitHub for the latest release and show a notice if a newer version exists. GitHub sees your IP address; nothing else is sent.",
+  "@settingsUpdateChecksHelp": {
+    "description": "Helper text explaining the update check and what it sends."
+  },
+  "updateBannerTitle": "Agentic Hive {version} is available.",
+  "@updateBannerTitle": {
+    "description": "Banner title shown when a newer release exists on GitHub.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.7.0"
+      }
+    }
+  },
+  "updateBannerOpen": "View release",
+  "@updateBannerOpen": {
+    "description": "Button that opens the release page in the browser."
+  },
+  "updateBannerOpenError": "Could not open the browser. Download the release from {url}",
+  "@updateBannerOpenError": {
+    "description": "Toast shown when the release page cannot be opened in the browser.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://github.com/OthavioH/agentic-hive/releases/tag/v0.7.0"
+      }
+    }
+  },
+  "updateBannerDismiss": "Dismiss new version notice",
+  "@updateBannerDismiss": {
+    "description": "Semantic label of the button that hides the update banner."
+  },
   "settingsSectionNotifications": "Notifications",
   "@settingsSectionNotifications": {
     "description": "Section title for notification toggles in Settings."

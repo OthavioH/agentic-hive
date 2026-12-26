@@ -21,6 +21,7 @@ sealed class AppSettings with _$AppSettings {
     @Default(true) bool runFailedNotifications,
     @Default(true) bool humanAskedNotifications,
     @Default(true) bool permissionRequestedNotifications,
+    @Default(true) bool updateChecks,
   }) = _AppSettings;
 
   /// Decodes an [AppSettings] object; throws a [FormatException] on a bad

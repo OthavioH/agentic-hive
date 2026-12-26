@@ -73,6 +73,9 @@ final class DefaultSettingsService implements SettingsService {
   static const permissionRequestedNotificationsKey =
       'permissionRequestedNotifications';
 
+  /// SQLite key for the startup update check toggle.
+  static const updateChecksKey = 'updateChecks';
+
   static final _log = Logger('settings');
 
   final SettingsRepository _repository;
@@ -254,6 +257,7 @@ final class DefaultSettingsService implements SettingsService {
     final permissionRequestedNotifications =
         request.permissionRequestedNotifications ??
         current.permissionRequestedNotifications;
+    final updateChecks = request.updateChecks ?? current.updateChecks;
 
     final updated = AppSettings(
       agentsDir: customAgentsDir,
@@ -266,6 +270,7 @@ final class DefaultSettingsService implements SettingsService {
       runFailedNotifications: runFailedNotifications,
       humanAskedNotifications: humanAskedNotifications,
       permissionRequestedNotifications: permissionRequestedNotifications,
+      updateChecks: updateChecks,
     );
 
     final persistResult = await _repository.applyChanges(_changesFor(updated));
@@ -321,6 +326,7 @@ final class DefaultSettingsService implements SettingsService {
         : 'false',
     permissionRequestedNotificationsKey:
         settings.permissionRequestedNotifications ? 'true' : 'false',
+    updateChecksKey: settings.updateChecks ? 'true' : 'false',
   };
 
   @override
@@ -355,6 +361,7 @@ final class DefaultSettingsService implements SettingsService {
       humanAskedNotifications: stored[humanAskedNotificationsKey] != 'false',
       permissionRequestedNotifications:
           stored[permissionRequestedNotificationsKey] != 'false',
+      updateChecks: stored[updateChecksKey] != 'false',
     );
   }
 }

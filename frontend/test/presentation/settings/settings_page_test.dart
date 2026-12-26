@@ -634,7 +634,12 @@ void main() {
           expect(widget.label, label);
           expect(widget.helperText, help);
           expect(widget.value, isTrue);
-          final dy = tester.getTopLeft(finder).dy;
+          // Content-space position: ensureVisible may scroll every switch to
+          // the same screen offset.
+          final scrollOffset = Scrollable.of(tester.element(finder))
+              .position
+              .pixels;
+          final dy = tester.getTopLeft(finder).dy + scrollOffset;
           expect(dy, greaterThan(previousDy));
           previousDy = dy;
         }

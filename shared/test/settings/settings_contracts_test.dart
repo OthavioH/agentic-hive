@@ -37,6 +37,17 @@ void main() {
       expect(decoded.runFailedNotifications, isTrue);
       expect(decoded.humanAskedNotifications, isTrue);
       expect(decoded.permissionRequestedNotifications, isTrue);
+      expect(decoded.updateChecks, isTrue);
+    });
+
+    test('round-trips updateChecks false', () {
+      const settings = AppSettings(
+        effectiveAgentsDir: '/data/agents',
+        defaultAgentsDir: '/data/agents',
+        updateChecks: false,
+      );
+      final decoded = AppSettings.fromJson(_overTheWire(settings.toJson()));
+      expect(decoded.updateChecks, isFalse);
     });
 
     test('round-trips autoInstallSkills false', () {
