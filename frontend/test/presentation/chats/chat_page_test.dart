@@ -389,9 +389,19 @@ void main() {
           'main',
         );
         await tester.pump();
-        await tester.tap(
-          find.byKey(const ValueKey<String>('chat_question_submit_q1')),
+        final submit = find.byKey(
+          const ValueKey<String>('chat_question_submit_q1'),
         );
+        repo.answerQuestionResult = const FailureResult<void>(
+          NetworkFailure('Offline'),
+        );
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(find.text('Offline'), findsOneWidget);
+        expect(find.text('main'), findsOneWidget);
+
+        repo.answerQuestionResult = null;
+        await tester.tap(submit);
         repo.eventsController
           ..add(
             const ChatEventPayload.questionResolved(
@@ -427,7 +437,7 @@ void main() {
           );
         await tester.pumpAndSettle();
 
-        expect(repo.answerQuestionCalls.single.answers, <String>['main']);
+        expect(repo.answerQuestionCalls.last.answers, <String>['main']);
         expect(find.text('Question from agent'), findsNothing);
         expect(
           find.text('Turn interrupted by backend restart'),
