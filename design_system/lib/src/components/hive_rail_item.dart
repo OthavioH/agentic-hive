@@ -104,11 +104,14 @@ class HiveRailItem extends StatelessWidget {
           colors: colors,
         );
         final iconColor = selected ? colors.onAccent : colors.onSurfaceMuted;
+        // Expanded, the circle keeps a gap from the row's square corners.
+        final inset = expanded ? spacing.spaceHalf : 0.0;
         final circle = AnimatedContainer(
           duration: motion.resolve(context, motion.short),
           curve: motion.standardCurve,
-          width: diameter,
-          height: diameter,
+          margin: EdgeInsets.all(inset),
+          width: diameter - inset * 2,
+          height: diameter - inset * 2,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: circleColor, shape: BoxShape.circle),
           child: HiveIcon(icon, size: spacing.space3, color: iconColor),
@@ -202,7 +205,6 @@ class _RailBadge extends StatelessWidget {
           minHeight: spacing.space2 + ring * 2,
         ),
         padding: EdgeInsets.symmetric(horizontal: spacing.spaceHalf),
-        alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colors.warning,
           shape: RoundedRectangleBorder(
@@ -210,12 +212,19 @@ class _RailBadge extends StatelessWidget {
             side: BorderSide(color: colors.background, width: ring),
           ),
         ),
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          textAlign: TextAlign.center,
-          style: context.hiveTypography.label.copyWith(color: colors.onWarning),
+        // Factors of 1 keep the badge at text height inside a taller row.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: context.hiveTypography.label.copyWith(
+              color: colors.onWarning,
+            ),
+          ),
         ),
       ),
     );

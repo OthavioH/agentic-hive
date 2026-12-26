@@ -218,10 +218,7 @@ void main() {
       expect(defaultDecoration.color, HiveColors.dark.surface2);
       final shape = defaultDecoration.shape as RoundedRectangleBorder;
       expect(shape.side.color, HiveColors.dark.borderSubtle);
-      expect(
-        shape.borderRadius,
-        BorderRadius.circular(HiveRadii.standard.radiusCard),
-      );
+      expect(shape.borderRadius, HiveRadii.standard.control);
       final text = tester.widget<Text>(find.text('Token check'));
       expect(text.style?.color, HiveColors.dark.onSurface);
 

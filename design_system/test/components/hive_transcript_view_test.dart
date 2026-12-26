@@ -1098,10 +1098,10 @@ void main() {
       final container = tester.widget<Container>(bubbleFinder.first);
       final decoration = container.decoration! as BoxDecoration;
       final resolved = decoration.borderRadius!.resolve(TextDirection.ltr);
-      expect(resolved.topLeft, const Radius.circular(24));
-      expect(resolved.topRight, const Radius.circular(24));
-      expect(resolved.bottomLeft, const Radius.circular(24));
-      expect(resolved.bottomRight, const Radius.circular(8));
+      expect(resolved.topLeft, const Radius.circular(12));
+      expect(resolved.topRight, const Radius.circular(12));
+      expect(resolved.bottomLeft, const Radius.circular(12));
+      expect(resolved.bottomRight, const Radius.circular(4));
     });
 
     testWidgets('default mode omits Chat author and meta rows', (tester) async {
