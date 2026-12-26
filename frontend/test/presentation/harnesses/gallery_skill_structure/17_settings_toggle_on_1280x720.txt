@@ -281,11 +281,29 @@ SemanticsNode#
          │     use a tool."
          │
          ├─SemanticsNode#
+         │   label: "Updates"
+         │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: hasEnabledState, isEnabled, hasToggledState, isToggled
+         │   label: "Check for updates"
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
+         │   label: "When the app starts, ask GitHub for the latest release
+         │     and show a notice if a newer version exists. GitHub sees your
+         │     IP address; nothing else is sent."
+         │
+         ├─SemanticsNode#
+         │   flags: isHidden
+         │   HIDDEN
          │   label: "Permissions"
          │
          ├─SemanticsNode#
          │   actions: tap
-         │   flags: hasEnabledState, isEnabled, hasToggledState
+         │   flags: hasEnabledState, isEnabled, isHidden, hasToggledState
+         │   HIDDEN
          │   label: "Full permissions"
          │
          ├─SemanticsNode#
@@ -358,6 +376,9 @@ Human asked
 Notify me when a run asks a question (with sound) or waits for approval.
 Permission requested
 Notify me silently when a harness requests permission to use a tool.
+Updates
+Check for updates
+When the app starts, ask GitHub for the latest release and show a notice if a newer version exists. GitHub sees your IP address; nothing else is sent.
 Permissions
 Full permissions
 Agents use any tool their agent does not deny, without asking. When off, ACP harnesses ask you and headless harnesses only edit files and use allowed tools (stricter than before for worktree runs).

@@ -18,6 +18,7 @@ sealed class UpdateSettingsRequest with _$UpdateSettingsRequest {
     bool? runFailedNotifications,
     bool? humanAskedNotifications,
     bool? permissionRequestedNotifications,
+    bool? updateChecks,
   }) = _UpdateSettingsRequest;
 
   /// Decodes an [UpdateSettingsRequest]; throws a [FormatException] on a bad

@@ -95,6 +95,13 @@ class SettingsController extends _$SettingsController {
     state = AsyncData(current.copyWith(usageNotificationsDraft: value));
   }
 
+  /// Updates the draft startup update check toggle.
+  void setUpdateChecks(bool value) {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(updateChecksDraft: value));
+  }
+
   /// Updates the draft run succeeded notifications toggle.
   void setRunSucceededNotifications(bool value) {
     final current = state.value;
@@ -318,6 +325,10 @@ class SettingsController extends _$SettingsController {
               atSaveStart.permissionRequestedNotificationsDraft
           ? base.permissionRequestedNotificationsDraft
           : latest.permissionRequestedNotificationsDraft,
+      updateChecksDraft:
+          latest.updateChecksDraft == atSaveStart.updateChecksDraft
+          ? base.updateChecksDraft
+          : latest.updateChecksDraft,
       fullPermissionsDraft: latest.fullPermissionsDraft,
       removeTemporaryWorktreesDraft: latest.removeTemporaryWorktreesDraft,
       isSaving: latest.isSaving,

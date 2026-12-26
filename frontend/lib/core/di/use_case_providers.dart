@@ -15,6 +15,9 @@ import 'package:agentic_hive_frontend/data/settings/file_picker_repository_impl.
 import 'package:agentic_hive_frontend/data/settings/settings_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
+import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
+import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
 import 'package:agentic_hive_frontend/data/window/window_providers.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_deletion_providers.dart';
 import 'package:agentic_hive_frontend/data/workflows/workflow_providers.dart';
@@ -91,6 +94,9 @@ import 'package:agentic_hive_frontend/domain/skills/dismiss_skill_notice_use_cas
 import 'package:agentic_hive_frontend/domain/skills/get_acknowledged_outdated_version_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_pending_skill_notice_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/watch_skill_notices_use_case.dart';
+import 'package:agentic_hive_frontend/domain/updates/check_for_update_use_case.dart';
+import 'package:agentic_hive_frontend/domain/updates/get_upgrade_command_use_case.dart';
+import 'package:agentic_hive_frontend/domain/updates/open_external_link_use_case.dart';
 import 'package:agentic_hive_frontend/domain/window/get_window_chrome_use_case.dart';
 import 'package:agentic_hive_frontend/domain/window/hide_window_to_tray_use_case.dart';
 import 'package:agentic_hive_frontend/domain/window/minimize_window_use_case.dart';
@@ -632,3 +638,18 @@ WatchChatEvents watchChatEvents(Ref ref) =>
 @riverpod
 SetChatPresence setChatPresence(Ref ref) =>
     SetChatPresence(ref.watch(chatRepositoryProvider));
+
+/// Provides [CheckForUpdateUseCase].
+@Riverpod(keepAlive: true)
+CheckForUpdateUseCase checkForUpdateUseCase(Ref ref) =>
+    CheckForUpdateUseCase(ref.watch(releaseRepositoryProvider));
+
+/// Provides [GetUpgradeCommandUseCase].
+@Riverpod(keepAlive: true)
+GetUpgradeCommandUseCase getUpgradeCommandUseCase(Ref ref) =>
+    GetUpgradeCommandUseCase(ref.watch(installationProvider));
+
+/// Provides [OpenExternalLinkUseCase].
+@Riverpod(keepAlive: true)
+OpenExternalLinkUseCase openExternalLinkUseCase(Ref ref) =>
+    OpenExternalLinkUseCase(ref.watch(externalLinkOpenerProvider));

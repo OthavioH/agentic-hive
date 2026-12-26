@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Agentic Hive
+Comment=Visual orchestrator for AI agents
+Exec=agentic-hive
+Icon=dev.othavioh.agentic-hive
+Terminal=false
+Categories=Development;
+StartupWMClass=dev.othavioh.agentic-hive

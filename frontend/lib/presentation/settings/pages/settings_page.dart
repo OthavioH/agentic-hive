@@ -242,6 +242,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     controller.setPermissionRequestedNotifications,
               ),
               SizedBox(height: spacing.space3),
+              _UpdatesSection(
+                state: state,
+                onUpdateChecksChanged: controller.setUpdateChecks,
+              ),
+              SizedBox(height: spacing.space3),
               _PermissionsSection(
                 state: state,
                 onFullPermissionsChanged: controller.setFullPermissions,
@@ -619,6 +624,36 @@ class _SkillsSection extends StatelessWidget {
         helperText: l10n.settingsAutoInstallSkillsHelp,
         value: state.autoInstallSkillsDraft,
         onChanged: state.isSaving ? null : onAutoInstallSkillsChanged,
+      ),
+    );
+  }
+}
+
+class _UpdatesSection extends StatelessWidget {
+  const new({required this.state, required this.onUpdateChecksChanged});
+
+  final SettingsState state;
+  final ValueChanged<bool> onUpdateChecksChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+
+    return HiveCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _SectionHeader(title: l10n.settingsSectionUpdates),
+          SizedBox(height: spacing.space2),
+          HiveSwitch(
+            key: const ValueKey<String>('settings_update_checks_switch'),
+            label: l10n.settingsUpdateChecksLabel,
+            helperText: l10n.settingsUpdateChecksHelp,
+            value: state.updateChecksDraft,
+            onChanged: state.isSaving ? null : onUpdateChecksChanged,
+          ),
+        ],
       ),
     );
   }

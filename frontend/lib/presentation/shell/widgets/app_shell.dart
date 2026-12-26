@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/shell/widgets/run_notificatio
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_limits_lifecycle_host.dart';
 import 'package:agentic_hive_frontend/presentation/shell/widgets/usage_notification_host.dart';
 import 'package:agentic_hive_frontend/presentation/skills/widgets/skill_notice_host.dart';
+import 'package:agentic_hive_frontend/presentation/updates/widgets/update_banner.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/side_rail_tree_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
@@ -257,6 +258,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     const RunNotificationHost(),
                     const ChatNotificationHost(),
                     SkillNoticeHost(location: widget.location),
+                    const UpdateBanner(),
                     Expanded(child: widget.child),
                   ],
                 ),
