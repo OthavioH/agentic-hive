@@ -142,7 +142,8 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
 
   static const _outsideRunMessage =
       'Not running inside an Agentic Hive run (missing HIVE_SOCKET_PATH, '
-      'HIVE_RUN_ID, HIVE_NODE_ID, or HIVE_ATTEMPT).';
+      'HIVE_RUN_ID, HIVE_NODE_ID, or HIVE_ATTEMPT). If this session also has a '
+      '`hive_session` MCP server, call the same tool there.';
 
   Future<CallToolResult> _handleReportResult(CallToolRequest request) async {
     final activeClient = client;

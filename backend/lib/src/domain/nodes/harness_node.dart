@@ -463,6 +463,13 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
     ];
   }
 
+  /// CLI flags that give this harness the hive MCP server, started with
+  /// [command] and [arguments], without a limit on its calls (ADR 0049); empty
+  /// when this harness gets it another way. They come before every other
+  /// argument, so `extraArgs` stay last (ADR 0034).
+  List<String> buildHiveMcpArgs(String command, List<String> arguments) =>
+      const <String>[];
+
   /// Builds the CLI [ProcessInvocation] for this harness.
   ///
   /// Subclasses must deliver [prompt] via `stdinContent` (or a file), never
@@ -517,7 +524,10 @@ abstract base class HeadlessHarnessNode extends HarnessNode {
       ProcessInvocation(
         executable: invocation.executable,
         workingDirectory: invocation.workingDirectory,
-        arguments: invocation.arguments,
+        arguments: <String>[
+          if (mcpCommand != null) ...buildHiveMcpArgs(mcpCommand, mcpArguments),
+          ...invocation.arguments,
+        ],
         environment: invocation.environment,
         stdinContent: invocation.stdinContent,
         timeout: invocation.timeout,

@@ -142,7 +142,8 @@ final class HiveResultContract implements ResultContract {
     'runs',
     _safeSegment(runId),
     'mcp',
-    '${_safeSegment(nodeId)}-attempt-$attempt.json',
+    '${_safeSegment(nodeId)}-attempt-$attempt',
+    'hive.json',
   );
 
   @override
@@ -255,9 +256,10 @@ final class HiveResultContract implements ResultContract {
               nodeId: context.nodeId,
               attempt: context.attempt,
             );
-            if (mcpConfigFile.existsSync()) {
+            // The whole folder: a harness node may have added its own file.
+            if (mcpConfigFile.parent.existsSync()) {
               try {
-                await mcpConfigFile.delete();
+                await mcpConfigFile.parent.delete(recursive: true);
               } on FileSystemException {
                 // Best-effort cleanup of temporary MCP config.
               }

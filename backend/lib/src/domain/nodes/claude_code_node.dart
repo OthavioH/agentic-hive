@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
@@ -46,6 +48,18 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
     r'429\s+too\s+many\s+requests)\b)',
     caseSensitive: false,
   );
+
+  /// Keeps an unanswered `ask_human` open (ADR 0049). These apply to every MCP
+  /// server of the process.
+  static const Map<String, String> _noMcpToolLimit = <String, String>{
+    // Default: 30 minutes without a response.
+    'CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT': '0',
+    // Default: about 28 hours in total. There is no "never", and a Node timer
+    // overflows just above 2147483647 ms, so this is about 23 days.
+    'MCP_TOOL_TIMEOUT': '2000000000',
+    // Only matters to a user who sets CLAUDE_AUTO_BACKGROUND_TASKS.
+    'CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS': '0',
+  };
 
   static const List<String> _hiveMcpTools = <String>[
     'mcp__hive__report_result',
@@ -196,7 +210,7 @@ final class ClaudeCodeNode extends HeadlessHarnessNode {
       ...config.extraArgs,
     ],
     workingDirectory: workingDirectory,
-    environment: environment,
+    environment: <String, String>{...environment, ..._noMcpToolLimit},
     stdinContent: prompt,
     timeout: config.timeoutSeconds != null
         ? Duration(seconds: config.timeoutSeconds!)
@@ -302,6 +316,16 @@ final class ClaudeCodeAcpNode extends AcpHarnessNode {
     String? resultsDir,
     String? attachmentsDir,
   }) => const <String>[];
+
+  @override
+  Future<HiveMcpLaunch> prepareHiveMcp(
+    AcpStdioMcpServer server, {
+    required String configDir,
+  }) async => (
+    arguments: const <String>[],
+    environment: ClaudeCodeNode._noMcpToolLimit,
+    sessionServers: <AcpStdioMcpServer>[server],
+  );
 
   // The adapter has no `--add-dir` flag.
   @override
