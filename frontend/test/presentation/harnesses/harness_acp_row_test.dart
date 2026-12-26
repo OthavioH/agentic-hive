@@ -46,6 +46,32 @@ HarnessInfo _harness({
 );
 
 void main() {
+  for (final (id, status, shown) in [
+    (HarnessId.geminiCli, HarnessStatus.ready, true),
+    (HarnessId.geminiCli, HarnessStatus.notInstalled, false),
+    (HarnessId.antigravity, HarnessStatus.ready, false),
+  ]) {
+    testWidgets('${id.name} ${status.name}: the question limit notice is '
+        '${shown ? 'shown' : 'hidden'}', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          HarnessCard(
+            harness: _harness(id: id, displayName: 'CLI', status: status),
+            isRefreshing: false,
+            isGlobalRefreshing: false,
+            onRecheck: () {},
+            onCopyPath: (_) {},
+          ),
+        ),
+      );
+
+      expect(
+        find.textContaining('CLI stops waiting for your answer'),
+        shown ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   group('HarnessCard ACP section', () {
     testWidgets('ACP in use renders success badge without code block', (
       tester,
