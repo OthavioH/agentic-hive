@@ -9,8 +9,12 @@ A `.md` file with frontmatter and a prompt that describes a role (for example, "
 _Avoid_: bot, persona, assistant
 
 **Skill**:
-A folder with a `SKILL.md` that teaches a harness how to do something. Agentic Hive ships one skill that teaches a harness how to manage workflows through the `hive` MCP tools. It is not an Agent: an agent describes a role, a skill teaches a capability.
+A folder with a `SKILL.md` that teaches a harness how to do something, kept globally or in one workspace. Agentic Hive ships one skill of its own, which teaches how to manage workflows. It is not an Agent: an agent describes a role, a skill teaches a capability.
 _Avoid_: plugin, extension
+
+**MCP server**:
+A program or service that gives a harness extra tools. Each harness owns its own list of MCP servers; Agentic Hive shows and changes that list but keeps none of its own.
+_Avoid_: MCP (alone, when naming one server), connector, integration
 
 **Harness**:
 An agent CLI installed by the user that does an agent's work, such as Claude Code or Antigravity CLI.
@@ -202,6 +206,22 @@ _Avoid_: conversation, thread, session (in user-facing copy)
 
 **Turn**:
 One user message and the agent's reply within a chat.
+
+**Steer**:
+To send a message that joins the turn in progress and can change its course, on harnesses that support it.
+_Avoid_: interrupt, inject
+
+**Queued message**:
+A message written during a turn that waits to start the next one.
+_Avoid_: pending prompt, scheduled message
+
+**Review panel**:
+The panel beside a chat that shows changed files and their diffs, either every uncommitted git change in the chat's folder or only the changes made in that chat.
+_Avoid_: diff viewer, changes tab
+
+**Review comment**:
+A note the user leaves on a line or file in the review panel, sent to the agent with the next message.
+_Avoid_: annotation, code comment
 
 **Chat attachment**:
 A file attached to a chat message.

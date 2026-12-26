@@ -1,5 +1,5 @@
 ---
-status: superseded in part by ADR 0036 (Model and Effort) and ADR 0042 (Antigravity concurrency)
+status: superseded in part by ADR 0036 (Model and Effort), ADR 0042 (Antigravity concurrency) and ADR 0048 (native questions in chats)
 ---
 
 # Run Antigravity, Claude Code and Codex through ACP
