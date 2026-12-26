@@ -491,6 +491,13 @@ void main() {
             withValue: (s, v) =>
                 s.copyWith(permissionRequestedNotifications: v),
           ),
+          (
+            name: 'updateChecksDraft',
+            readDraft: (s) => s.updateChecksDraft,
+            readRequest: (r) => r.updateChecks,
+            setDraft: (c, v) => c.setUpdateChecks(v),
+            withValue: (s, v) => s.copyWith(updateChecks: v),
+          ),
         ];
 
     for (final c in notificationCases) {

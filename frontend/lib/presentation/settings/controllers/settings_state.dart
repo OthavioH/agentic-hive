@@ -17,6 +17,7 @@ sealed class SettingsState with _$SettingsState {
     required bool runFailedNotificationsDraft,
     required bool humanAskedNotificationsDraft,
     required bool permissionRequestedNotificationsDraft,
+    required bool updateChecksDraft,
     required ExecutionSettings savedExecution,
     required bool fullPermissionsDraft,
     required bool removeTemporaryWorktreesDraft,
@@ -42,6 +43,7 @@ sealed class SettingsState with _$SettingsState {
         humanAskedNotificationsDraft: settings.humanAskedNotifications,
         permissionRequestedNotificationsDraft:
             settings.permissionRequestedNotifications,
+        updateChecksDraft: settings.updateChecks,
         savedExecution: execution,
         fullPermissionsDraft: execution.fullPermissions ?? false,
         removeTemporaryWorktreesDraft:
@@ -77,6 +79,7 @@ sealed class SettingsState with _$SettingsState {
         saved.permissionRequestedNotifications) {
       return true;
     }
+    if (updateChecksDraft != saved.updateChecks) return true;
     return !_mapsEqual(normalizedHarnessOverrides, saved.harnessOverrides);
   }
 
@@ -102,6 +105,7 @@ sealed class SettingsState with _$SettingsState {
       runFailedNotifications: runFailedNotificationsDraft,
       humanAskedNotifications: humanAskedNotificationsDraft,
       permissionRequestedNotifications: permissionRequestedNotificationsDraft,
+      updateChecks: updateChecksDraft,
     );
   }
 

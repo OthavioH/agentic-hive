@@ -529,6 +529,12 @@ void main() {
             buildRequest: (v) =>
                 UpdateSettingsRequest(permissionRequestedNotifications: v),
           ),
+          (
+            name: 'updateChecks',
+            key: DefaultSettingsService.updateChecksKey,
+            read: (s) => s.updateChecks,
+            buildRequest: (v) => UpdateSettingsRequest(updateChecks: v),
+          ),
         ];
 
     for (final c in cases) {
