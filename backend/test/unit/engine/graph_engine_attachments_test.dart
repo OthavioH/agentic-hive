@@ -76,7 +76,11 @@ void main() {
           approvals: {'approve'},
         );
         await h.createRun(wf);
-        await h.runs.updateStatus(runId, status: RunStatus.interrupted);
+        await h.runs.updateStatus(
+          runId,
+          status: RunStatus.interrupted,
+          changedAt: h.tick(),
+        );
         h.attachments.folders.add(runId);
         h.script
           ..on('a', [outcome('onSuccess')])
@@ -104,7 +108,11 @@ void main() {
       final h = EngineHarness();
       final wf = buildWorkflow(nodeIds: ['a'], edges: []);
       await h.createRun(wf);
-      await h.runs.updateStatus(runId, status: RunStatus.cancelling);
+      await h.runs.updateStatus(
+        runId,
+        status: RunStatus.cancelling,
+        changedAt: h.tick(),
+      );
       h.attachments.folders.add(runId);
 
       final recovered = await h.recovery.recoverOrphanedRuns();

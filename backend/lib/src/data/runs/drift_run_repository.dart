@@ -60,6 +60,8 @@ final class DriftRunRepository implements RunRepository {
               removeWorktreeOnFinish: Value(run.removeWorktreeOnFinish),
               worktreeTemporary: Value(run.worktreeTemporary),
               worktreeCleanup: Value(run.worktreeCleanup.name),
+              pausedDurationMs: Value(run.pausedDurationMs),
+              pausedSince: Value(run.pausedSince?.toUtc().toIso8601String()),
             ),
           );
       return Success(run);
@@ -212,6 +214,10 @@ final class DriftRunRepository implements RunRepository {
               worktreeBranch: row.worktreeBranch,
               parentRunId: row.parentRunId,
               parentNodeId: row.parentNodeId,
+              pausedDurationMs: row.pausedDurationMs,
+              pausedSince: row.pausedSince == null
+                  ? null
+                  : DateTime.parse(row.pausedSince!).toUtc(),
             ),
           )
           .toList();
@@ -309,6 +315,7 @@ final class DriftRunRepository implements RunRepository {
   Future<Result<Run>> updateStatus(
     String id, {
     required RunStatus status,
+    required DateTime changedAt,
     DateTime? finishedAt,
     String? errorMessage,
     bool clearFinishedAt = false,
@@ -316,27 +323,37 @@ final class DriftRunRepository implements RunRepository {
   }) async {
     try {
       return await _db.transaction(() async {
-        final updated =
-            await (_db.update(
-              _db.runs,
-            )..where((row) => row.id.equals(id))).write(
-              RunsCompanion(
-                status: Value(status.name),
-                finishedAt: clearFinishedAt
-                    ? const Value(null)
-                    : (finishedAt == null
-                          ? const Value.absent()
-                          : Value(finishedAt.toUtc().toIso8601String())),
-                errorMessage: clearErrorMessage
-                    ? const Value(null)
-                    : (errorMessage == null
-                          ? const Value.absent()
-                          : Value(errorMessage)),
-              ),
-            );
-        if (updated == 0) {
+        final existing = await (_db.select(
+          _db.runs,
+        )..where((row) => row.id.equals(id))).getSingleOrNull();
+        if (existing == null) {
           return FailureResult(NotFoundFailure('Run "$id" not found.'));
         }
+        final pauseState = applyRunStatusPause(
+          status: status,
+          at: changedAt,
+          pausedDurationMs: existing.pausedDurationMs,
+          pausedSince: existing.pausedSince == null
+              ? null
+              : DateTime.parse(existing.pausedSince!).toUtc(),
+        );
+        await (_db.update(_db.runs)..where((row) => row.id.equals(id))).write(
+          RunsCompanion(
+            status: Value(status.name),
+            pausedDurationMs: Value(pauseState.pausedDurationMs),
+            pausedSince: Value(pauseState.pausedSince?.toIso8601String()),
+            finishedAt: clearFinishedAt
+                ? const Value(null)
+                : (finishedAt == null
+                      ? const Value.absent()
+                      : Value(finishedAt.toUtc().toIso8601String())),
+            errorMessage: clearErrorMessage
+                ? const Value(null)
+                : (errorMessage == null
+                      ? const Value.absent()
+                      : Value(errorMessage)),
+          ),
+        );
         final row = await (_db.select(
           _db.runs,
         )..where((r) => r.id.equals(id))).getSingle();
@@ -392,12 +409,41 @@ final class DriftRunRepository implements RunRepository {
   }) async {
     try {
       return await _db.transaction(() async {
+        final existing =
+            await (_db.select(_db.runs)..where(
+                  (row) =>
+                      row.id.equals(runId) & row.status.equals(fromStatus.name),
+                ))
+                .getSingleOrNull();
+        if (existing == null) {
+          return FailureResult(
+            NotFoundFailure(
+              'Run "$runId" with status "${fromStatus.name}" not found.',
+            ),
+          );
+        }
+        final pauseState = applyRunStatusPause(
+          status: toStatus,
+          at: createdAt,
+          pausedDurationMs: existing.pausedDurationMs,
+          pausedSince: existing.pausedSince == null
+              ? null
+              : DateTime.parse(existing.pausedSince!).toUtc(),
+        );
         final updated =
             await (_db.update(_db.runs)..where(
                   (row) =>
                       row.id.equals(runId) & row.status.equals(fromStatus.name),
                 ))
-                .write(RunsCompanion(status: Value(toStatus.name)));
+                .write(
+                  RunsCompanion(
+                    status: Value(toStatus.name),
+                    pausedDurationMs: Value(pauseState.pausedDurationMs),
+                    pausedSince: Value(
+                      pauseState.pausedSince?.toIso8601String(),
+                    ),
+                  ),
+                );
         if (updated == 0) {
           return FailureResult(
             NotFoundFailure(
@@ -619,6 +665,10 @@ final class DriftRunRepository implements RunRepository {
       parentNodeId: row.parentNodeId,
       childIndex: row.childIndex,
       childName: row.childName,
+      pausedDurationMs: row.pausedDurationMs,
+      pausedSince: row.pausedSince == null
+          ? null
+          : DateTime.parse(row.pausedSince!).toUtc(),
     );
   }
 

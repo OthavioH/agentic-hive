@@ -123,7 +123,7 @@ void main() {
         await db.close();
       }
 
-      expect(await readUserVersion(dbFile), 23);
+      expect(await readUserVersion(dbFile), 24);
       final metadata = await readMetadataRows(dbFile);
       expect(metadata['installed_at'], '2026-11-20T00:00:00.000Z');
       final indexes = await selectFromFile(
@@ -388,6 +388,7 @@ void main() {
     final updated = (await runsRepo.updateStatus(
       'r-failed',
       status: RunStatus.interrupted,
+      changedAt: DateTime.utc(2026, 11, 20, 12, 1),
     )).valueOrNull!;
     expect(updated.status, RunStatus.interrupted);
     expect(updated.finishedAt, finishedAt);
@@ -564,7 +565,7 @@ void main() {
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 23);
+    expect(db.schemaVersion, 24);
     final runsRepo = DriftRunRepository(db);
     final legacy = (await runsRepo.getById('legacy-r1')).valueOrNull!;
     expect(legacy.input, isNull);
@@ -785,6 +786,71 @@ void main() {
       expect(loadedEvents.items.single.type, RunEventType.runPreparing);
     },
   );
+
+  test('tracks pausedDurationMs and pausedSince across status transitions and '
+      'markInterruptedWithEvent', () async {
+    final db = AppDatabase.open(dbFile);
+    addTearDown(db.close);
+    final runsRepo = DriftRunRepository(db);
+    final t0 = DateTime.utc(2026, 11, 20, 15);
+    DateTime at(int seconds) => t0.add(Duration(seconds: seconds));
+
+    await runsRepo.create(
+      makeRun(id: 'r-pause', status: RunStatus.running, startedAt: t0),
+    );
+
+    // running -> paused opens pausedSince
+    final p1 = (await runsRepo.updateStatus(
+      'r-pause',
+      status: RunStatus.paused,
+      changedAt: at(10),
+    )).valueOrNull!;
+    expect(p1.pausedDurationMs, 0);
+    expect(p1.pausedSince, at(10));
+
+    // paused -> paused keeps original pausedSince
+    final p2 = (await runsRepo.updateStatus(
+      'r-pause',
+      status: RunStatus.paused,
+      changedAt: at(25),
+    )).valueOrNull!;
+    expect(p2.pausedDurationMs, 0);
+    expect(p2.pausedSince, at(10));
+
+    // paused -> running closes interval
+    final resumed = (await runsRepo.updateStatus(
+      'r-pause',
+      status: RunStatus.running,
+      changedAt: at(40),
+    )).valueOrNull!;
+    expect(resumed.pausedDurationMs, 30000);
+    expect(resumed.pausedSince, isNull);
+
+    // markInterruptedWithEvent opens pausedSince at createdAt
+    final interrupted = (await runsRepo.markInterruptedWithEvent(
+      'r-pause',
+      eventId: 'ev-int-1',
+      createdAt: at(60),
+    )).valueOrNull!;
+    expect(interrupted.pausedDurationMs, 30000);
+    expect(interrupted.pausedSince, at(60));
+
+    // interrupted -> failed closes interval
+    final failed = (await runsRepo.updateStatus(
+      'r-pause',
+      status: RunStatus.failed,
+      changedAt: at(75),
+      finishedAt: at(75),
+    )).valueOrNull!;
+    expect(failed.pausedDurationMs, 45000);
+    expect(failed.pausedSince, isNull);
+
+    // list() RunSummary carries pausedDurationMs
+    final listed = (await runsRepo.list()).valueOrNull!;
+    final summary = listed.items.firstWhere((r) => r.id == 'r-pause');
+    expect(summary.pausedDurationMs, 45000);
+    expect(summary.pausedSince, isNull);
+  });
 }
 
 final class _V2SeedUser implements QueryExecutorUser {

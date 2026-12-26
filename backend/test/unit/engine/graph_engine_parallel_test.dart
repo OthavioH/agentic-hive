@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/engine/resume_input.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_outcome.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
 
@@ -352,5 +354,64 @@ void main() {
             'failure',
       );
     });
+  });
+
+  group('GraphEngine parallel pause duration accounting', () {
+    test(
+      'keeps counting while one branch runs and freezes only when both pause',
+      () async {
+        final h = EngineHarness();
+        final branchBGate = Completer<void>();
+        h.script.on('branchB', [
+          outcomeAfter(branchBGate.future, NodeOutput.onSuccess),
+        ]);
+
+        final wf = buildWorkflow(
+          nodeIds: ['a', 'gateA', 'branchB', 'gateB'],
+          approvals: {'gateA', 'gateB'},
+          edges: [
+            edge('a', NodeOutput.onSuccess, 'gateA'),
+            edge('a', NodeOutput.onSuccess, 'branchB'),
+            edge('branchB', NodeOutput.onSuccess, 'gateB'),
+          ],
+        );
+        await h.createRun(wf);
+        final startFuture = h.engine.start(runId);
+        await h.settle();
+
+        // Only gateA is paused; branchB is still running.
+        expect(h.run.status, RunStatus.running);
+        expect(h.run.pausedSince, isNull);
+        expect(h.run.pausedDurationMs, 0);
+
+        // Now branchB finishes and gateB also pauses -> run freezes.
+        branchBGate.complete();
+        final paused = await startFuture;
+        expect(paused.valueOrNull?.status, RunStatus.paused);
+        expect(h.run.pausedSince, isNotNull);
+
+        final first = await h.engine.beginPausedResume(
+          runId,
+          input: const ApprovalDecisionInput(
+            nodeId: 'gateA',
+            decision: HumanApprovalDecision.approved,
+          ),
+        );
+        expect(first.isSuccess, isTrue, reason: first.failureOrNull?.message);
+        await first.valueOrNull!.done;
+        final second = await h.engine.beginPausedResume(
+          runId,
+          input: const ApprovalDecisionInput(
+            nodeId: 'gateB',
+            decision: HumanApprovalDecision.approved,
+          ),
+        );
+        expect(second.isSuccess, isTrue, reason: second.failureOrNull?.message);
+        final finished = await second.valueOrNull!.done;
+        expect(finished.valueOrNull?.status, RunStatus.succeeded);
+        expect(h.run.pausedSince, isNull);
+        expect(h.run.pausedDurationMs, greaterThan(0));
+      },
+    );
   });
 }

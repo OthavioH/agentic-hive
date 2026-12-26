@@ -19,6 +19,13 @@ sealed class ActiveNodeSummary with _$ActiveNodeSummary {
     required DateTime startedAt,
     String? agentId,
     String? agentName,
+
+    /// Total accumulated paused time for this node attempt in milliseconds.
+    @Default(0) int pausedDurationMs,
+
+    /// UTC timestamp when the node's current pause began, or `null` when
+    /// running.
+    DateTime? pausedSince,
   }) = _ActiveNodeSummary;
 
   /// Decodes an active node summary; throws a [FormatException] on a bad

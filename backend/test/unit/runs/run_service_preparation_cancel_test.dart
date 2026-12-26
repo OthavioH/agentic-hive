@@ -149,6 +149,7 @@ final class _HookedRunRepository implements RunRepository {
   Future<Result<Run>> updateStatus(
     String id, {
     required RunStatus status,
+    required DateTime changedAt,
     DateTime? finishedAt,
     String? errorMessage,
     bool clearFinishedAt = false,
@@ -166,6 +167,7 @@ final class _HookedRunRepository implements RunRepository {
     return await inner.updateStatus(
       id,
       status: status,
+      changedAt: changedAt,
       finishedAt: finishedAt,
       errorMessage: errorMessage,
       clearFinishedAt: clearFinishedAt,

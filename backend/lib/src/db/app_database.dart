@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_backend/src/util/ids.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
@@ -168,6 +169,13 @@ class Runs extends Table {
   /// Outcome of automatic temporary worktree cleanup (ADR 0037).
   TextColumn get worktreeCleanup =>
       text().withDefault(const Constant('none'))();
+
+  /// Total accumulated paused and interrupted time in milliseconds.
+  IntColumn get pausedDurationMs => integer().withDefault(const Constant(0))();
+
+  /// UTC ISO-8601 timestamp when the current pause or interruption began, or
+  /// `null` when the run is not paused or interrupted.
+  TextColumn get pausedSince => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -693,7 +701,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -837,6 +845,13 @@ class AppDatabase extends _$AppDatabase {
       if (from < 23) {
         await m.createTable(modelCatalogs);
       }
+      if (from < 24) {
+        if (from >= 3) {
+          await m.addColumn(runs, runs.pausedDurationMs);
+          await m.addColumn(runs, runs.pausedSince);
+          await _backfillRunPausedDurations();
+        }
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -913,6 +928,105 @@ class AppDatabase extends _$AppDatabase {
         ],
         updates: {pauses},
       );
+    }
+  }
+
+  /// Migration 23 to 24: replays run lifecycle events to backfill
+  /// `paused_duration_ms` and `paused_since` for existing runs.
+  Future<void> _backfillRunPausedDurations() async {
+    final runRows = await customSelect(
+      'SELECT id, status, finished_at FROM runs',
+    ).get();
+    if (runRows.isEmpty) return;
+
+    final eventRows = await customSelect(
+      'SELECT run_id, type, created_at FROM run_events '
+      "WHERE type IN ('run.paused','run.interrupted','run.resumed', "
+      "'run.cancelling','run.cancelled','run.failed','run.succeeded', "
+      "'run.cancellation_uncertain') "
+      'ORDER BY run_id, sequence',
+    ).get();
+
+    final eventsByRunId = <String, List<({String type, DateTime at})>>{};
+    for (final row in eventRows) {
+      final runId = row.read<String>('run_id');
+      final type = row.read<String>('type');
+      final at = DateTime.parse(row.read<String>('created_at')).toUtc();
+      eventsByRunId.putIfAbsent(runId, () => []).add((type: type, at: at));
+    }
+
+    for (final runRow in runRows) {
+      final id = runRow.read<String>('id');
+      final events = eventsByRunId[id];
+      if (events == null || events.isEmpty) continue;
+
+      var accumulatedMs = 0;
+      DateTime? openSince;
+      for (final event in events) {
+        final target = switch (event.type) {
+          'run.paused' => RunStatus.paused,
+          'run.interrupted' => RunStatus.interrupted,
+          'run.resumed' => RunStatus.running,
+          'run.cancelling' => RunStatus.cancelling,
+          'run.cancelled' => RunStatus.cancelled,
+          'run.failed' => RunStatus.failed,
+          'run.succeeded' => RunStatus.succeeded,
+          'run.cancellation_uncertain' => RunStatus.cancellationUncertain,
+          _ => null,
+        };
+        if (target == null) continue;
+        final next = applyRunStatusPause(
+          status: target,
+          at: event.at,
+          pausedDurationMs: accumulatedMs,
+          pausedSince: openSince,
+        );
+        accumulatedMs = next.pausedDurationMs;
+        openSince = next.pausedSince;
+      }
+
+      final status = RunStatus.fromName(runRow.read<String>('status'));
+      final isPausedOrInterrupted =
+          status == RunStatus.paused || status == RunStatus.interrupted;
+      DateTime? finalPausedSince;
+      if (isPausedOrInterrupted) {
+        finalPausedSince = openSince;
+      } else {
+        final finishedAtStr = runRow.readNullable<String>('finished_at');
+        if (openSince != null && finishedAtStr != null) {
+          final finishedAt = DateTime.parse(finishedAtStr).toUtc();
+          final closed = applyRunStatusPause(
+            status: status,
+            at: finishedAt,
+            pausedDurationMs: accumulatedMs,
+            pausedSince: openSince,
+          );
+          accumulatedMs = closed.pausedDurationMs;
+        }
+        finalPausedSince = null;
+      }
+
+      if (accumulatedMs == 0 && finalPausedSince == null) continue;
+
+      if (finalPausedSince == null) {
+        await customUpdate(
+          'UPDATE runs SET paused_duration_ms = ?, paused_since = NULL '
+          'WHERE id = ?',
+          variables: [Variable<int>(accumulatedMs), Variable<String>(id)],
+          updates: {runs},
+        );
+      } else {
+        await customUpdate(
+          'UPDATE runs SET paused_duration_ms = ?, paused_since = ? '
+          'WHERE id = ?',
+          variables: [
+            Variable<int>(accumulatedMs),
+            Variable<String>(finalPausedSince.toIso8601String()),
+            Variable<String>(id),
+          ],
+          updates: {runs},
+        );
+      }
     }
   }
 }

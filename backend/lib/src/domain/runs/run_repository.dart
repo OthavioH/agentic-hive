@@ -48,12 +48,16 @@ abstract interface class RunRepository {
   /// Updates the [status] (and optional [finishedAt] and [errorMessage]) of
   /// run [id].
   ///
+  /// [changedAt] is the transition timestamp used for pause/interruption
+  /// duration accounting.
+  ///
   /// Set [clearFinishedAt] or [clearErrorMessage] to `true` to reset those
   /// columns to `null` (for example when retrying cancellation on a
   /// `cancellationUncertain` run).
   Future<Result<Run>> updateStatus(
     String id, {
     required RunStatus status,
+    required DateTime changedAt,
     DateTime? finishedAt,
     String? errorMessage,
     bool clearFinishedAt = false,

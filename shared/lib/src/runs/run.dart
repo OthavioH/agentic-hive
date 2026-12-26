@@ -52,6 +52,13 @@ sealed class Run with _$Run {
 
     /// Outcome of automatic temporary worktree cleanup (ADR 0037).
     @Default(WorktreeCleanupState.none) WorktreeCleanupState worktreeCleanup,
+
+    /// Total accumulated paused and interrupted time in milliseconds.
+    @Default(0) int pausedDurationMs,
+
+    /// UTC timestamp when the current pause or interruption began, or `null`
+    /// when the run is not currently paused or interrupted.
+    DateTime? pausedSince,
   }) = _Run;
 
   /// Decodes a run; throws a [FormatException] on a bad shape.

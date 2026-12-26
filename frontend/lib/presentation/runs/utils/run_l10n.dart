@@ -136,21 +136,36 @@ abstract final class RunL10n {
   static String formatTimestamp(DateTime timestamp) =>
       _timestampFormat.format(timestamp.toLocal());
 
-  /// Formats the elapsed duration between [startedAt] and [finishedAt] for a
-  /// run in [status].
+  /// Formats the active elapsed duration between [startedAt] and [finishedAt]
+  /// (or [now] when active) for a run in [status], excluding paused time.
   static String formatDuration(
     AppLocalizations l10n,
     RunStatus status,
     DateTime startedAt,
-    DateTime? finishedAt,
-  ) {
-    if (finishedAt == null) {
+    DateTime? finishedAt, {
+    int pausedDurationMs = 0,
+    DateTime? pausedSince,
+    DateTime? now,
+  }) {
+    final Duration duration;
+    if (finishedAt != null) {
+      duration = computeActiveDuration(
+        startedAt: startedAt,
+        finishedAt: finishedAt,
+        pausedDurationMs: pausedDurationMs,
+      );
+    } else if (now != null && status.isActive) {
+      duration = computeActiveDuration(
+        startedAt: startedAt,
+        pausedDurationMs: pausedDurationMs,
+        pausedSince: pausedSince,
+        now: now,
+      );
+    } else {
       if (status.isActive) return l10n.runsDurationInProgress;
       if (status == RunStatus.interrupted) return l10n.runsStatusInterrupted;
       return l10n.runsDurationUnavailable;
     }
-    final duration = finishedAt.difference(startedAt);
-    if (duration.isNegative) return '0s';
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
     final seconds = duration.inSeconds.remainder(60);

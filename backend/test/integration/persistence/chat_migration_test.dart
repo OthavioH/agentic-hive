@@ -26,11 +26,15 @@ void main() {
           ),
         );
 
-    // Downgrade to v19 by removing the v20 tables.
+    // Downgrade to v19 by removing the v20 tables and v24 columns.
     await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
     await fresh.customStatement('DROP TABLE IF EXISTS chats');
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN paused_duration_ms',
+    );
+    await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
     await fresh.customStatement('PRAGMA user_version = 19');
     await fresh.close();
 
@@ -96,7 +100,7 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 23);
+    expect(await readUserVersion(dbFile), 24);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -139,6 +143,10 @@ void main() {
     await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN model');
     await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN effort');
     await fresh.customStatement('ALTER TABLE chat_turns DROP COLUMN agent_id');
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN paused_duration_ms',
+    );
+    await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
     await fresh.customStatement('PRAGMA user_version = 20');
     await fresh.close();
 
@@ -178,6 +186,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 23);
+    expect(await readUserVersion(dbFile), 24);
   });
 }

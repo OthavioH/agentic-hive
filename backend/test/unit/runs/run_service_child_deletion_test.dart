@@ -33,6 +33,7 @@ final class _FakeRunCanceller implements RunCanceller {
     return runs.updateStatus(
       runId,
       status: RunStatus.cancelled,
+      changedAt: DateTime.utc(2026, 11, 20, 10, 5),
       finishedAt: DateTime.utc(2026, 11, 20, 10, 5),
     );
   }

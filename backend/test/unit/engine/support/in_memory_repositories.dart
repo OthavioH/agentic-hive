@@ -114,6 +114,7 @@ final class InMemoryRunRepository implements RunRepository {
   Future<Result<Run>> updateStatus(
     String id, {
     required RunStatus status,
+    required DateTime changedAt,
     DateTime? finishedAt,
     String? errorMessage,
     bool clearFinishedAt = false,
@@ -125,9 +126,17 @@ final class InMemoryRunRepository implements RunRepository {
       return const FailureResult(PersistenceFailure('disk full'));
     }
     statusHistory.add(status);
+    final pauseState = applyRunStatusPause(
+      status: status,
+      at: changedAt,
+      pausedDurationMs: run.pausedDurationMs,
+      pausedSince: run.pausedSince,
+    );
     return Success(
       runs[id] = run.copyWith(
         status: status,
+        pausedDurationMs: pauseState.pausedDurationMs,
+        pausedSince: pauseState.pausedSince,
         finishedAt: clearFinishedAt ? null : (finishedAt ?? run.finishedAt),
         errorMessage: clearErrorMessage
             ? null
@@ -142,7 +151,8 @@ final class InMemoryRunRepository implements RunRepository {
     required String eventId,
     required DateTime createdAt,
     JsonMap payload = const {},
-  }) => updateStatus(runId, status: RunStatus.interrupted);
+  }) =>
+      updateStatus(runId, status: RunStatus.interrupted, changedAt: createdAt);
 
   @override
   Future<Result<Run>> markCancellationUncertainWithEvent(
@@ -150,7 +160,11 @@ final class InMemoryRunRepository implements RunRepository {
     required String eventId,
     required DateTime createdAt,
     JsonMap payload = const {},
-  }) => updateStatus(runId, status: RunStatus.cancellationUncertain);
+  }) => updateStatus(
+    runId,
+    status: RunStatus.cancellationUncertain,
+    changedAt: createdAt,
+  );
 
   @override
   Future<Result<void>> updateWorktreeCleanup(

@@ -288,7 +288,11 @@ void main() {
     );
     final run = res.valueOrNull!;
     await service.waitForActiveExecutions();
-    await runsRepo.updateStatus(run.id, status: RunStatus.succeeded);
+    await runsRepo.updateStatus(
+      run.id,
+      status: RunStatus.succeeded,
+      changedAt: DateTime.utc(2026, 11, 20, 12, 1),
+    );
     expect(
       Directory(attachmentStore.attachmentsDir(run.id)).existsSync(),
       isTrue,
@@ -319,7 +323,11 @@ void main() {
     );
     final run = res.valueOrNull!;
     await service.waitForActiveExecutions();
-    await runsRepo.updateStatus(run.id, status: RunStatus.succeeded);
+    await runsRepo.updateStatus(
+      run.id,
+      status: RunStatus.succeeded,
+      changedAt: DateTime.utc(2026, 11, 20, 12, 1),
+    );
     expect(
       Directory(attachmentStore.attachmentsDir(run.id)).existsSync(),
       isTrue,

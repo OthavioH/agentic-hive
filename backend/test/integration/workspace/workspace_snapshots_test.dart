@@ -384,7 +384,11 @@ void main() {
       );
 
       // While preparing, restore must also be rejected with ConflictFailure.
-      await runs.updateStatus('run-restore', status: RunStatus.preparing);
+      await runs.updateStatus(
+        'run-restore',
+        status: RunStatus.preparing,
+        changedAt: DateTime.utc(2026, 11, 20, 12),
+      );
       final preparingConflict = await snapshotService.restoreSnapshot(
         'run-restore',
         snap1.id,
@@ -396,7 +400,11 @@ void main() {
       );
 
       // Pause run and restore.
-      await runs.updateStatus('run-restore', status: RunStatus.paused);
+      await runs.updateStatus(
+        'run-restore',
+        status: RunStatus.paused,
+        changedAt: DateTime.utc(2026, 11, 20, 12, 1),
+      );
       final restoreRes = (await snapshotService.restoreSnapshot(
         'run-restore',
         snap1.id,

@@ -502,7 +502,10 @@ class _SideRailTreeContent extends ConsumerWidget {
       l10n,
       run.status,
       run.startedAt,
-      run.finishedAt ?? (run.status.isActive ? now : null),
+      run.finishedAt,
+      pausedDurationMs: run.pausedDurationMs,
+      pausedSince: run.pausedSince,
+      now: now,
     );
     return HiveTreeItem(
       key: Key('tree_run_${run.id}'),

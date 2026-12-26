@@ -107,6 +107,8 @@ class RunListCard extends StatelessWidget {
                           run.status,
                           run.startedAt,
                           run.finishedAt,
+                          pausedDurationMs: run.pausedDurationMs,
+                          pausedSince: run.pausedSince,
                         ),
                         style: typography.mono.copyWith(
                           color: colors.onSurfaceMuted,

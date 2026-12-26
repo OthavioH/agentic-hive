@@ -5,10 +5,20 @@ import 'package:design_system/design_system.dart';
 
 /// Localization, status mapping, and elapsed-duration helpers for Overview UI.
 abstract final class OverviewL10n {
-  /// Formats a live elapsed duration from [startedAt] up to [now].
-  static String formatElapsed(DateTime startedAt, DateTime now) {
-    final elapsed = now.toUtc().difference(startedAt.toUtc());
-    if (elapsed.isNegative) return '0s';
+  /// Formats a live active elapsed duration from [startedAt] up to [now],
+  /// excluding paused and interrupted time.
+  static String formatElapsed(
+    DateTime startedAt,
+    DateTime now, {
+    int pausedDurationMs = 0,
+    DateTime? pausedSince,
+  }) {
+    final elapsed = computeActiveDuration(
+      startedAt: startedAt,
+      pausedDurationMs: pausedDurationMs,
+      pausedSince: pausedSince,
+      now: now,
+    );
     final hours = elapsed.inHours;
     final minutes = elapsed.inMinutes.remainder(60);
     final seconds = elapsed.inSeconds.remainder(60);

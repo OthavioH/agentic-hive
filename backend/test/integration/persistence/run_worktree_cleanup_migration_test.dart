@@ -83,6 +83,10 @@ void main() {
     await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
     await fresh.customStatement('DROP TABLE IF EXISTS chats');
+    await fresh.customStatement(
+      'ALTER TABLE runs DROP COLUMN paused_duration_ms',
+    );
+    await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
     await fresh.customStatement('PRAGMA user_version = 17');
     await fresh.close();
 
@@ -108,6 +112,6 @@ void main() {
     expect(v18.worktreeCleanup, WorktreeCleanupState.removed);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 23);
+    expect(await readUserVersion(dbFile), 24);
   });
 }
