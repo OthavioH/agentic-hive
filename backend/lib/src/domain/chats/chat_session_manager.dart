@@ -1,26 +1,31 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_live_session.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_permission_requests.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_prompt_builder.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
-import 'package:agentic_hive_backend/src/domain/chats/chat_transcript_replay.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_session_opener.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_timeline.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/message_chunk_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/plan_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/thought_chunk_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/tool_call_handler.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
-import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart'
-    as policy;
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
-import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
-import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
-import 'package:path/path.dart' as p;
 
 /// Manages long-lived ACP agent processes and turn execution for chats.
 final class ChatSessionManager {
@@ -39,8 +44,6 @@ final class ChatSessionManager {
        _generateId = generateId ?? randomId,
        _now = now ?? _utcNow;
 
-  static const Duration _drainTimeout = Duration(seconds: 2);
-  static const int _maxStderrLength = 64 * 1024;
   static final Logger _log = Logger('chats');
 
   static DateTime _utcNow() => DateTime.now().toUtc();
@@ -54,16 +57,37 @@ final class ChatSessionManager {
   final String Function() _generateId;
   final DateTime Function() _now;
 
-  final StreamController<ChatEventPayload> _events =
-      StreamController<ChatEventPayload>.broadcast();
-  final Map<String, _LiveSession> _sessions = <String, _LiveSession>{};
-  final Map<String, _ActiveTurn> _activeTurns = <String, _ActiveTurn>{};
+  late final ChatTimeline _timeline = ChatTimeline(
+    chats: _chats,
+    generateId: _generateId,
+    now: _now,
+  );
+  late final ChatSessionOpener _opener = ChatSessionOpener(
+    _timeline,
+    _folders,
+    _hiveMcpServer,
+  );
+  late final ChatPermissionRequests _permissions = ChatPermissionRequests(
+    _timeline,
+  );
+  late final ChatQuestionRequests _questions = ChatQuestionRequests(_timeline);
+
+  /// One handler per kind of session update; other kinds are ignored.
+  late final List<ChatUpdateHandler> _updateHandlers = <ChatUpdateHandler>[
+    MessageChunkHandler(_timeline),
+    ThoughtChunkHandler(_timeline),
+    ToolCallHandler(_timeline),
+    PlanHandler(_timeline),
+  ];
+
+  final Map<String, ChatLiveSession> _sessions = <String, ChatLiveSession>{};
+  final Map<String, ChatActiveTurn> _activeTurns = <String, ChatActiveTurn>{};
   final Map<String, Set<String>> _viewers = <String, Set<String>>{};
   final Set<String> _closing = <String>{};
   bool _disposed = false;
 
   /// Broadcast stream of chat turn and block events.
-  Stream<ChatEventPayload> get events => _events.stream;
+  Stream<ChatEventPayload> get events => _timeline.events;
 
   /// Whether [chatId] currently has a live ACP process.
   bool isLive(String chatId) {
@@ -97,64 +121,18 @@ final class ChatSessionManager {
     String requestId,
     String optionId,
   ) {
-    final turn = _activeTurns[chatId];
-    final pending = turn?.permissions[requestId];
-    if (pending == null) {
-      return FailureResult(
-        NotFoundFailure('Permission request "$requestId" is not pending.'),
-      );
-    }
-    final validOption = pending.event.options.any(
-      (o) => o.optionId == optionId,
+    return _permissions.answer(
+      chatId,
+      _activeTurns[chatId],
+      requestId,
+      optionId,
     );
-    if (!validOption) {
-      return FailureResult(
-        ValidationFailure(
-          'Option "$optionId" is not offered for permission request '
-          '"$requestId".',
-        ),
-      );
-    }
-    turn!.permissions.remove(requestId);
-    if (!pending.reply.isCompleted) {
-      pending.reply.complete(AcpPermissionRequest.selected(optionId));
-    }
-    _emit(
-      ChatEventPayload.permissionResolved(
-        chatId: chatId,
-        requestId: requestId,
-        optionId: optionId,
-      ),
-    );
-    return const Success<void>(null);
   }
 
   /// Asks the human [questions] inside the active turn of [chatId] and blocks
   /// until answered or the turn ends.
   Future<Result<String>> askHuman(String chatId, List<Question> questions) {
-    final turn = _activeTurns[chatId];
-    if (turn == null || turn.stopRequested) {
-      return Future<Result<String>>.value(
-        const FailureResult(
-          ConflictFailure('No turn is running in this chat.'),
-        ),
-      );
-    }
-    final questionId = _generateId();
-    final event = ChatEventQuestionRequested(
-      chatId: chatId,
-      turnId: turn.turn.id,
-      questionId: questionId,
-      questions: questions,
-    );
-    final completer = Completer<Result<String>>();
-    turn.questions[questionId] = (
-      event: event,
-      questions: questions,
-      answer: completer,
-    );
-    _emit(event);
-    return completer.future;
+    return _questions.ask(chatId, _activeTurns[chatId], questions);
   }
 
   /// Answers a pending [questionId] in [chatId] with [answers].
@@ -163,38 +141,7 @@ final class ChatSessionManager {
     String questionId,
     List<String> answers,
   ) {
-    final turn = _activeTurns[chatId];
-    final pending = turn?.questions[questionId];
-    if (pending == null) {
-      return FailureResult(
-        NotFoundFailure('Question "$questionId" is not pending.'),
-      );
-    }
-    if (answers.length != pending.questions.length) {
-      return FailureResult(
-        ValidationFailure(
-          'Expected ${pending.questions.length} answer(s) '
-          '(got ${answers.length}).',
-        ),
-      );
-    }
-    if (!answers.any((a) => a.trim().isNotEmpty)) {
-      return const FailureResult(
-        ValidationFailure('At least one answer must be non-blank.'),
-      );
-    }
-    turn!.questions.remove(questionId);
-    if (!pending.answer.isCompleted) {
-      pending.answer.complete(
-        Success(
-          formatHumanAnswer(questions: pending.questions, answers: answers),
-        ),
-      );
-    }
-    _emit(
-      ChatEventPayload.questionResolved(chatId: chatId, questionId: questionId),
-    );
-    return const Success<void>(null);
+    return _questions.answer(chatId, _activeTurns[chatId], questionId, answers);
   }
 
   /// Ends any live ACP process for [chatId] without clearing viewer presence.
@@ -394,7 +341,7 @@ final class ChatSessionManager {
       return FailureResult(failure);
     }
 
-    final activeTurn = _ActiveTurn(
+    final activeTurn = ChatActiveTurn(
       turn: turn,
       nextBlockSeq: () => nextBlockSeq++,
     );
@@ -535,13 +482,13 @@ final class ChatSessionManager {
     for (final entry in entries) {
       await _killAndDrop(entry.key, entry.value);
     }
-    await _events.close();
+    await _timeline.close();
   }
 
   Future<void> _runTurn({
     required Chat chat,
     required AcpHarnessProfile profile,
-    required _ActiveTurn activeTurn,
+    required ChatActiveTurn activeTurn,
     required String text,
     required String? agentPrompt,
     required ({List<String> allowed, List<String> denied}) tools,
@@ -566,7 +513,19 @@ final class ChatSessionManager {
     try {
       if (session == null) {
         isFreshSession = true;
-        session = await _spawnSession(chat, profile, tools: tools);
+        session = await _opener.spawn(
+          chat,
+          profile,
+          tools: tools,
+          onUpdate: (update) => _handleUpdate(chat.id, update),
+          onPermissionRequest: (request) => _permissions.request(
+            chat.id,
+            _activeTurns[chat.id],
+            chat.harnessId,
+            request,
+          ),
+        );
+        _sessions[chat.id] = session;
         if (activeTurn.stopRequested) {
           status = ChatTurnStatus.cancelled;
           killSession = true;
@@ -577,121 +536,14 @@ final class ChatSessionManager {
         final sessionId = session.sessionId;
         String? replay;
         if (sessionId == null) {
-          final init = await session.client.initialize(
-            clientName: 'agentic-hive',
-            clientVersion: backendVersion,
+          replay = await _opener.open(
+            chat,
+            profile,
+            session,
+            activeTurn,
+            priorBlocks: priorBlocks,
+            restoreSeq: restoreSeq,
           );
-          session.capabilities = init.capabilities;
-          // Granted for every session: a live session cannot gain a folder
-          // when a later turn first attaches files.
-          final additionalDirs = profile.buildAdditionalDirectories(
-            attachmentsDir: _folders.attachmentsDir(chat.id),
-          );
-          final mcpServers = _resolveMcpServers(chat.id);
-          session.hasHiveMcp = mcpServers.isNotEmpty;
-          final storedId = (await _chats.getExternalSessionId(chat.id))
-              .valueOrNull;
-          var usedNew = false;
-          AcpNewSessionResult? reopened;
-          final caps = init.capabilities;
-          if (storedId != null && caps.resumeSession) {
-            try {
-              reopened = await session.client.resumeSession(
-                sessionId: storedId,
-                cwd: chat.targetPath,
-                mcpServers: mcpServers,
-                additionalDirectories: additionalDirs,
-              );
-            } on AcpRpcError {
-              reopened = null;
-            }
-          }
-          if (reopened == null && storedId != null && caps.loadSession) {
-            session.discardUpdates = true;
-            try {
-              reopened = await session.client.loadSession(
-                sessionId: storedId,
-                cwd: chat.targetPath,
-                mcpServers: mcpServers,
-                additionalDirectories: additionalDirs,
-              );
-            } on AcpRpcError {
-              reopened = null;
-            } finally {
-              // Flush queued session/update events before re-enabling.
-              await Future<void>.delayed(Duration.zero);
-              session.discardUpdates = false;
-            }
-          }
-          if (reopened == null) {
-            usedNew = true;
-            reopened = await session.client.newSession(
-              cwd: chat.targetPath,
-              mcpServers: mcpServers,
-              additionalDirectories: additionalDirs,
-            );
-          }
-          if (usedNew) profile.reportSessionCatalog(reopened.configOptions);
-          session.sessionId = reopened.sessionId;
-          final setExtResult = await _chats.setExternalSessionId(
-            chat.id,
-            reopened.sessionId,
-          );
-          if (setExtResult case FailureResult<void>(:final failure)) {
-            _log.warning(
-              LogEvent(
-                'chat.session.warning',
-                fields: {'chatId': chat.id, 'message': failure.message},
-              ),
-            );
-          }
-          final useBypass = session.fullPermissions;
-          session.bypass = useBypass;
-          session.configOptions = await profile.configureSession(
-            session.client,
-            reopened,
-            model: chat.model,
-            effort: chat.effort,
-            fullPermissions: useBypass,
-            warn: (message) => _log.warning(
-              LogEvent(
-                'chat.session.warning',
-                fields: {'chatId': chat.id, 'message': message},
-              ),
-            ),
-          );
-          if (usedNew && priorBlocks.any((b) => b.turnId != null)) {
-            final attResult = await _chats.listAttachmentFiles(chat.id);
-            final attMap = <String, ({String path, String fileName})>{
-              if (attResult case Success(:final value))
-                for (final (att, storedName) in value)
-                  att.id: (
-                    path: p.join(_folders.attachmentsDir(chat.id), storedName),
-                    fileName: att.fileName,
-                  ),
-            };
-            replay = buildChatTranscriptReplay(
-              priorBlocks,
-              attachments: attMap,
-            );
-            if (priorBlocks.lastOrNull is! ChatBlockDivider) {
-              final divider = ChatBlock.divider(
-                id: _generateId(),
-                sequence: restoreSeq ?? activeTurn.nextBlockSeq(),
-                createdAt: _now(),
-                kind: ChatDividerKind.sessionRestored,
-              );
-              await activeTurn.enqueue(() async {
-                await _chats.upsertBlock(chat.id, divider, now: _now());
-                _emit(
-                  ChatEventPayload.blockUpserted(
-                    chatId: chat.id,
-                    block: divider,
-                  ),
-                );
-              });
-            }
-          }
         }
 
         if (activeTurn.stopRequested) {
@@ -704,7 +556,7 @@ final class ChatSessionManager {
                           : acpAskHumanNote)
                     : agentPrompt)
               : null;
-          final prompt = await _buildPrompt(
+          final prompt = await buildChatPrompt(
             text: text,
             agentPrompt: freshAgentPrompt,
             replay: replay,
@@ -721,7 +573,7 @@ final class ChatSessionManager {
               : ChatTurnStatus.completed;
         }
       }
-    } on _SpawnFailed catch (e) {
+    } on ChatSpawnFailed catch (e) {
       status = activeTurn.stopRequested
           ? ChatTurnStatus.cancelled
           : ChatTurnStatus.failed;
@@ -752,11 +604,11 @@ final class ChatSessionManager {
       } else {
         status = ChatTurnStatus.failed;
         final exitCode = await session?.process.exitCode.timeout(
-          _drainTimeout,
+          ChatLiveSession.drainTimeout,
           onTimeout: () => 1,
         );
         await session?.stderrDone.future.timeout(
-          _drainTimeout,
+          ChatLiveSession.drainTimeout,
           onTimeout: () {},
         );
         errorMessage =
@@ -786,10 +638,7 @@ final class ChatSessionManager {
           createdAt: _now(),
           paths: activeTurn.editedFilePaths.toList(),
         );
-        await _chats.upsertBlock(chat.id, editedBlock, now: _now());
-        _emit(
-          ChatEventPayload.blockUpserted(chatId: chat.id, block: editedBlock),
-        );
+        await _timeline.saveBlock(chat.id, editedBlock);
       }
 
       final finishedAt = _now();
@@ -841,312 +690,18 @@ final class ChatSessionManager {
     }
   }
 
-  Future<({String? text, List<AcpContentBlock> content})> _buildPrompt({
-    required String text,
-    required String? agentPrompt,
-    required List<(ChatAttachment attachment, String path)> attachments,
-    required AcpAgentCapabilities? capabilities,
-    String? replay,
-  }) async {
-    final content = <AcpContentBlock>[];
-    final fallback = <(ChatAttachment attachment, String path)>[];
-    final canImage = capabilities?.promptImage ?? false;
-    final canEmbedded = capabilities?.promptEmbeddedContext ?? false;
-
-    for (final (att, path) in attachments) {
-      final uri = Uri.file(path).toString();
-      if (att.kind == ChatAttachmentKind.image && canImage) {
-        final bytes = await File(path).readAsBytes();
-        content.add(
-          AcpImageBlock(
-            data: base64Encode(bytes),
-            mimeType: att.mimeType,
-            uri: uri,
-          ),
-        );
-      } else if (att.mimeType == ChatAttachmentLimits.pdfMimeType &&
-          canEmbedded) {
-        final bytes = await File(path).readAsBytes();
-        content.add(
-          AcpBlobResourceBlock(
-            uri: uri,
-            blob: base64Encode(bytes),
-            mimeType: att.mimeType,
-          ),
-        );
-      } else if (att.mimeType == ChatAttachmentLimits.textMimeType &&
-          canEmbedded) {
-        final fileText = await File(path).readAsString();
-        content.add(
-          AcpTextResourceBlock(
-            uri: uri,
-            text: fileText,
-            mimeType: att.mimeType,
-          ),
-        );
-      } else {
-        fallback.add((att, path));
+  void _handleUpdate(String chatId, AcpSessionUpdate update) {
+    final activeTurn = _activeTurns[chatId];
+    if (activeTurn != null) {
+      for (final handler in _updateHandlers) {
+        if (handler.accepts(update)) {
+          handler.handle(chatId, activeTurn, update);
+        }
       }
     }
-
-    final fallbackLines = [
-      for (final (att, path) in fallback) '- $path (${att.fileName})',
-    ].join('\n');
-    final fallbackSection =
-        '## Chat attachments\n'
-        'Open these files with your file-reading tool:\n'
-        '$fallbackLines';
-    final parts = <String>[
-      if (agentPrompt != null && agentPrompt.isNotEmpty) agentPrompt,
-      if (replay != null && replay.isNotEmpty) replay,
-      if (text.isNotEmpty) text,
-      if (fallback.isNotEmpty) fallbackSection,
-    ];
-    final joined = parts.join('\n\n');
-    return (text: joined.isEmpty ? null : joined, content: content);
   }
 
-  Future<_LiveSession> _spawnSession(
-    Chat chat,
-    AcpHarnessProfile profile, {
-    required ({List<String> allowed, List<String> denied}) tools,
-  }) async {
-    // Granted for every session: a live session cannot gain a folder when a
-    // later turn first attaches files.
-    final attDirResult = await _folders.createAttachmentsDir(chat.id);
-    if (attDirResult case FailureResult<String>(:final failure)) {
-      throw _SpawnFailed(failure.message);
-    }
-    final started = await profile.processLauncher.start(
-      ProcessInvocation(
-        executable: profile.executable,
-        arguments: profile.buildLaunchArguments(
-          attachmentsDir: attDirResult.valueOrNull,
-        ),
-        workingDirectory: chat.targetPath,
-        runId: 'chat:${chat.id}',
-        nodeId: 'chat',
-      ),
-    );
-    if (started case FailureResult<DuplexProcess>(:final failure)) {
-      throw _SpawnFailed(failure.message);
-    }
-    final process = started.valueOrNull!;
-    late final _LiveSession live;
-
-    final client = AcpClient(
-      input: process.stdout,
-      output: process.stdin,
-      onAgentRequest: (request) => switch (request) {
-        AcpPermissionRequest() =>
-          policy.answerPermission(
-                request,
-                fullPermissions: live.fullPermissions,
-                allowedTools: live.tools.allowed,
-                deniedTools: live.tools.denied,
-              ) ??
-              _requestPermission(chat.id, chat.harnessId, request),
-        AcpQuestionRequest() => AcpQuestionRequest.declined(),
-        AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
-      },
-    );
-
-    final stderrDone = Completer<void>();
-    var stderrLength = 0;
-
-    live =
-        _LiveSession(
-            process: process,
-            client: client,
-            stderrDone: stderrDone,
-            fullPermissions: chat.fullPermissions,
-            tools: tools,
-          )
-          ..updatesSub = client.updates.listen((update) {
-            if (live.discardUpdates) return;
-            final activeTurn = _activeTurns[chat.id];
-            if (activeTurn != null) {
-              _handleUpdate(chat.id, activeTurn, update);
-            }
-          })
-          ..stderrSub = const Utf8Decoder(allowMalformed: true)
-              .bind(process.stderr)
-              .transform(const LineSplitter())
-              .listen(
-                (line) {
-                  final trimmed = line.trim();
-                  if (trimmed.isNotEmpty && stderrLength < _maxStderrLength) {
-                    live.lastStderrLine = trimmed;
-                    stderrLength += line.length;
-                  }
-                },
-                onError: (Object _) {},
-                onDone: () {
-                  if (!stderrDone.isCompleted) stderrDone.complete();
-                },
-              );
-    _sessions[chat.id] = live;
-
-    unawaited(
-      process.exitCode.then((_) async {
-        await client.done.timeout(_drainTimeout, onTimeout: () {});
-        await client.close();
-      }),
-    );
-
-    return live;
-  }
-
-  void _handleUpdate(String chatId, _ActiveTurn turn, AcpSessionUpdate update) {
-    switch (update) {
-      case AcpMessageChunk(:final text):
-        if (text.isEmpty) return;
-        unawaited(
-          turn.enqueue(() async {
-            final open = turn.openTextBlock;
-            if (open is ChatBlockAgentMessage) {
-              final updated = open.copyWith(markdown: '${open.markdown}$text');
-              turn.openTextBlock = updated;
-              await _chats.upsertBlock(chatId, updated, now: _now());
-              _emit(
-                ChatEventPayload.markdownDelta(
-                  chatId: chatId,
-                  turnId: turn.turn.id,
-                  blockId: updated.id,
-                  text: text,
-                ),
-              );
-            } else {
-              final block = ChatBlockAgentMessage(
-                id: _generateId(),
-                sequence: turn.nextBlockSeq(),
-                turnId: turn.turn.id,
-                createdAt: _now(),
-                markdown: text,
-              );
-              turn.openTextBlock = block;
-              await _chats.upsertBlock(chatId, block, now: _now());
-              _emit(
-                ChatEventPayload.blockUpserted(chatId: chatId, block: block),
-              );
-            }
-          }),
-        );
-      case AcpThoughtChunk(:final text):
-        if (text.isEmpty) return;
-        unawaited(
-          turn.enqueue(() async {
-            final open = turn.openTextBlock;
-            if (open is ChatBlockThought) {
-              final updated = open.copyWith(text: '${open.text}$text');
-              turn.openTextBlock = updated;
-              await _chats.upsertBlock(chatId, updated, now: _now());
-              _emit(
-                ChatEventPayload.thinkingDelta(
-                  chatId: chatId,
-                  turnId: turn.turn.id,
-                  blockId: updated.id,
-                  text: text,
-                ),
-              );
-            } else {
-              final block = ChatBlockThought(
-                id: _generateId(),
-                sequence: turn.nextBlockSeq(),
-                turnId: turn.turn.id,
-                createdAt: _now(),
-                text: text,
-              );
-              turn.openTextBlock = block;
-              await _chats.upsertBlock(chatId, block, now: _now());
-              _emit(
-                ChatEventPayload.blockUpserted(chatId: chatId, block: block),
-              );
-            }
-          }),
-        );
-      case AcpToolCallUpdate():
-        unawaited(
-          turn.enqueue(() async {
-            turn.openTextBlock = null;
-            final prev = turn.toolCalls[update.toolCallId];
-            final locationPaths = update.locations != null
-                ? [for (final loc in update.locations!) loc.path]
-                : (prev?.locationPaths ?? const <String>[]);
-            final diffs = update.content != null
-                ? [
-                    for (final item in update.content!)
-                      if (item is AcpToolCallDiff)
-                        ChatFileDiff(
-                          path: item.path,
-                          oldText: item.oldText,
-                          newText: item.newText,
-                        ),
-                  ]
-                : (prev?.block.diffs ?? const <ChatFileDiff>[]);
-            for (final diff in diffs) {
-              turn.editedFilePaths.add(diff.path);
-            }
-            final paths = <String>{
-              ...locationPaths,
-              for (final diff in diffs) diff.path,
-            }.toList();
-
-            final block = ChatBlockToolCall(
-              id: prev?.block.id ?? _generateId(),
-              sequence: prev?.block.sequence ?? turn.nextBlockSeq(),
-              turnId: turn.turn.id,
-              createdAt: prev?.block.createdAt ?? _now(),
-              toolCallId: update.toolCallId,
-              title: update.title ?? prev?.block.title ?? '',
-              kind: update.kind ?? prev?.block.kind ?? '',
-              status: update.status ?? prev?.block.status ?? 'pending',
-              paths: paths,
-              diffs: diffs,
-            );
-            turn.toolCalls[update.toolCallId] = (
-              block: block,
-              locationPaths: locationPaths,
-            );
-            await _chats.upsertBlock(chatId, block, now: _now());
-            _emit(ChatEventPayload.blockUpserted(chatId: chatId, block: block));
-          }),
-        );
-      case AcpPlanUpdate(:final entries):
-        unawaited(
-          turn.enqueue(() async {
-            turn.openTextBlock = null;
-            final prev = turn.planBlock;
-            final block = ChatBlockPlan(
-              id: prev?.id ?? _generateId(),
-              sequence: prev?.sequence ?? turn.nextBlockSeq(),
-              turnId: turn.turn.id,
-              createdAt: prev?.createdAt ?? _now(),
-              items: [
-                for (final entry in entries)
-                  ChatPlanItem(
-                    content: entry.content,
-                    status: switch (entry.status) {
-                      'in_progress' => ChatPlanItemStatus.inProgress,
-                      'completed' => ChatPlanItemStatus.completed,
-                      _ => ChatPlanItemStatus.pending,
-                    },
-                  ),
-              ],
-            );
-            turn.planBlock = block;
-            await _chats.upsertBlock(chatId, block, now: _now());
-            _emit(ChatEventPayload.blockUpserted(chatId: chatId, block: block));
-          }),
-        );
-      case AcpUsageUpdate() ||
-          AcpAvailableCommandsUpdate() ||
-          AcpUnknownUpdate():
-        break;
-    }
-  }
-
-  void _scheduleOrEndIdle(String chatId, _LiveSession session) {
+  void _scheduleOrEndIdle(String chatId, ChatLiveSession session) {
     if (_sessions[chatId] != session) return;
     final hasViewers = _viewers[chatId]?.isNotEmpty ?? false;
     if (!hasViewers) {
@@ -1168,7 +723,7 @@ final class ChatSessionManager {
     unawaited(_killAndDrop(chatId, session));
   }
 
-  Future<Result<void>> _killAndDrop(String chatId, _LiveSession session) {
+  Future<Result<void>> _killAndDrop(String chatId, ChatLiveSession session) {
     final existing = session.killing;
     if (existing != null) return existing;
     session.idleTimer?.cancel();
@@ -1180,7 +735,7 @@ final class ChatSessionManager {
 
   Future<Result<void>> _performKillAndDrop(
     String chatId,
-    _LiveSession session,
+    ChatLiveSession session,
   ) async {
     final killed = await session.process.killTree();
     if (killed.isSuccess) {
@@ -1195,175 +750,12 @@ final class ChatSessionManager {
     return killed;
   }
 
-  List<AcpStdioMcpServer> _resolveMcpServers(String chatId) {
-    final factory = _hiveMcpServer;
-    if (factory == null) return const <AcpStdioMcpServer>[];
-    final server = factory(chatId);
-    if (server == null) {
-      _log.warning(
-        LogEvent(
-          'chat.session.warning',
-          fields: {
-            'chatId': chatId,
-            'message':
-                'Could not resolve hive-mcp; starting chat session without '
-                'Hive MCP tools.',
-          },
-        ),
-      );
-      return const <AcpStdioMcpServer>[];
-    }
-    return <AcpStdioMcpServer>[server];
-  }
-
-  Future<Map<String, Object?>> _requestPermission(
-    String chatId,
-    HarnessId harness,
-    AcpPermissionRequest request,
-  ) {
-    final activeTurn = _activeTurns[chatId];
-    if (activeTurn == null || activeTurn.stopRequested) {
-      return Future<Map<String, Object?>>.value(
-        AcpPermissionRequest.cancelled(),
-      );
-    }
-    final perm = policy.toPermissionRequest(request, harness: harness);
-    final requestId = _generateId();
-    final event = ChatEventPermissionRequested(
-      chatId: chatId,
-      turnId: activeTurn.turn.id,
-      requestId: requestId,
-      toolTitle: perm.toolTitle,
-      toolKind: perm.toolKind,
-      details: perm.details,
-      options: [
-        for (final o in perm.options)
-          ChatPermissionOption(optionId: o.id, name: o.label, kind: o.kind),
-      ],
-    );
-    final completer = Completer<Map<String, Object?>>();
-    activeTurn.permissions[requestId] = (event: event, reply: completer);
-    _emit(event);
-    return completer.future;
-  }
-
-  void _resolvePending(String chatId, _ActiveTurn activeTurn) {
-    if (activeTurn.permissions.isNotEmpty) {
-      final entries = activeTurn.permissions.entries.toList();
-      activeTurn.permissions.clear();
-      for (final entry in entries) {
-        if (!entry.value.reply.isCompleted) {
-          entry.value.reply.complete(AcpPermissionRequest.cancelled());
-        }
-        _emit(
-          ChatEventPayload.permissionResolved(
-            chatId: chatId,
-            requestId: entry.key,
-          ),
-        );
-      }
-    }
-    if (activeTurn.questions.isNotEmpty) {
-      final entries = activeTurn.questions.entries.toList();
-      activeTurn.questions.clear();
-      for (final entry in entries) {
-        if (!entry.value.answer.isCompleted) {
-          entry.value.answer.complete(
-            const FailureResult(
-              ConflictFailure(
-                'The chat turn ended before the question was answered.',
-              ),
-            ),
-          );
-        }
-        _emit(
-          ChatEventPayload.questionResolved(
-            chatId: chatId,
-            questionId: entry.key,
-          ),
-        );
-      }
-    }
+  void _resolvePending(String chatId, ChatActiveTurn activeTurn) {
+    _permissions.cancelPending(chatId, activeTurn);
+    _questions.cancelPending(chatId, activeTurn);
   }
 
   void _emit(ChatEventPayload payload) {
-    if (!_events.isClosed) {
-      _events.add(payload);
-    }
+    _timeline.emit(payload);
   }
-}
-
-final class _SpawnFailed implements Exception {
-  const new(this.message);
-
-  final String message;
-}
-
-final class _LiveSession {
-  new({
-    required this.process,
-    required this.client,
-    required this.stderrDone,
-    required this.fullPermissions,
-    required this.tools,
-  });
-
-  final DuplexProcess process;
-  final AcpClient client;
-  final Completer<void> stderrDone;
-  bool fullPermissions;
-  bool bypass = false;
-  bool hasHiveMcp = false;
-  ({List<String> allowed, List<String> denied}) tools;
-  StreamSubscription<AcpSessionUpdate>? updatesSub;
-  StreamSubscription<String>? stderrSub;
-  String? sessionId;
-  AcpAgentCapabilities? capabilities;
-  List<AcpConfigOption> configOptions = const [];
-  bool discardUpdates = false;
-  String? lastStderrLine;
-  Timer? idleTimer;
-  Future<Result<void>>? killing;
-
-  Future<void> close() async {
-    await updatesSub?.cancel();
-    await stderrSub?.cancel();
-  }
-}
-
-final class _ActiveTurn {
-  new({required this.turn, required this.nextBlockSeq});
-
-  final ChatTurn turn;
-  final int Function() nextBlockSeq;
-  final Completer<ChatTurn> done = Completer<ChatTurn>();
-  final Map<String, ({ChatBlockToolCall block, List<String> locationPaths})>
-  toolCalls = {};
-  final Set<String> editedFilePaths = <String>{};
-  ChatBlock? openTextBlock;
-  ChatBlockPlan? planBlock;
-  final Map<
-    String,
-    ({
-      ChatEventPermissionRequested event,
-      Completer<Map<String, Object?>> reply,
-    })
-  >
-  permissions = {};
-  final Map<
-    String,
-    ({
-      ChatEventQuestionRequested event,
-      List<Question> questions,
-      Completer<Result<String>> answer,
-    })
-  >
-  questions = {};
-  bool stopRequested = false;
-  Future<void> _queue = Future<void>.value();
-
-  Future<void> enqueue(Future<void> Function() action) => _queue = _queue.then(
-    (_) => action(),
-    onError: (Object _, StackTrace _) {},
-  );
 }

@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Transcript of an open chat with its notices and the composer below.
+class ActiveChatConversation extends ConsumerWidget {
+  /// Creates an [ActiveChatConversation].
+  const new({
+    required this.state,
+    required this.workspace,
+    required this.offline,
+    required this.constraints,
+    super.key,
+  });
+
+  /// State of the open chat.
+  final ActiveChatState state;
+
+  /// The chat's workspace, or null when it has none.
+  final Workspace? workspace;
+
+  /// Whether the backend WebSocket is disconnected.
+  final bool offline;
+
+  /// Size available to the whole chat, which limits the composer's height.
+  final BoxConstraints constraints;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+    final notifier = ref.read(
+      activeChatControllerProvider(state.detail.chat.id).notifier,
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: spacing.space8 * 12 + spacing.space4,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: ChatTranscript(
+                detail: state.detail,
+                pendingPermissions: state.pendingPermissions,
+                pendingQuestions: state.pendingQuestions,
+                answeringIds: state.answeringIds,
+                onAnswerPermission: (requestId, optionId) =>
+                    unawaited(notifier.answerPermission(requestId, optionId)),
+                onAnswerQuestion: (questionId, answers) =>
+                    unawaited(notifier.answerQuestion(questionId, answers)),
+                isRetrying: state.isSending,
+                onRetry: () => unawaited(notifier.retry()),
+              ),
+            ),
+            if (state.selectorsLocked) ...<Widget>[
+              SizedBox(height: spacing.space1),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  l10n.chatRunning,
+                  style: context.hiveTypography.bodySmall.copyWith(
+                    color: context.hiveColors.onSurfaceMuted,
+                  ),
+                ),
+              ),
+            ],
+            if (state.readOnly) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              HiveBanner(
+                key: const Key('chat_folder_missing_banner'),
+                tone: HiveFeedbackTone.warning,
+                title: l10n.chatFolderMissing,
+              ),
+            ],
+            if (state.sendError case final failure?) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              HiveBanner(
+                key: const Key('chat_send_error_banner'),
+                tone: HiveFeedbackTone.danger,
+                density: HiveBannerDensity.compact,
+                title: failure.message,
+              ),
+            ],
+            SizedBox(height: spacing.space2),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight:
+                    constraints.maxHeight *
+                    (constraints.maxHeight < spacing.space8 * 8 ||
+                            constraints.maxWidth < spacing.space8 * 8
+                        ? 0.30
+                        : 0.55),
+              ),
+              child: SingleChildScrollView(
+                reverse: true,
+                child: ActiveChatComposer(
+                  state: state,
+                  workspace: workspace,
+                  offline: offline,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
