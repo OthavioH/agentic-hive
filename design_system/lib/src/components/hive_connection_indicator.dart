@@ -51,7 +51,7 @@ Widget _diamond(Color color, double size) =>
 Widget _spinner(Color color, double size) =>
     HiveSpinner(size: size, color: color);
 
-/// A pill showing the backend connection state and a short label.
+/// A badge showing the backend connection state and a short label.
 ///
 /// Announced as a live region, so screen readers hear state changes.
 class HiveConnectionIndicator extends StatelessWidget {
@@ -75,7 +75,7 @@ class HiveConnectionIndicator extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surface2,
-            borderRadius: context.hiveRadii.pill,
+            borderRadius: context.hiveRadii.control,
             border: Border.all(
               color: colors.borderSubtle,
               width: context.hiveElevation.hairline,

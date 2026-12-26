@@ -127,6 +127,7 @@ class _RunGraphViewState extends State<RunGraphView> {
                             warningEdgeIds: const <String>{},
                             colors: colors,
                             typography: typography,
+                            labelRadius: context.hiveRadii.radiusControl,
                             flowPhase: 0,
                           ),
                         ),
@@ -157,7 +158,7 @@ class _RunGraphViewState extends State<RunGraphView> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.surface2,
-                    borderRadius: context.hiveRadii.pill,
+                    borderRadius: context.hiveRadii.control,
                     border: Border.all(
                       color: colors.borderSubtle,
                       width: elevation.hairline,
@@ -183,7 +184,7 @@ class _RunGraphViewState extends State<RunGraphView> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.surface2,
-                    borderRadius: context.hiveRadii.pill,
+                    borderRadius: context.hiveRadii.control,
                     border: Border.all(
                       color: colors.borderSubtle,
                       width: elevation.hairline,

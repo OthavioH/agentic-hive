@@ -6,11 +6,12 @@ import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A compact 32px pill chip for composer toolbar actions and read-only context.
+/// A compact 32px `radiusControl` chip for composer toolbar actions and
+/// read-only context.
 ///
 /// Interactive when [onPressed] is non-null (hover layer, focus ring, optional
 /// chevron, expanded semantics). When [onPressed] is null, it renders as a
-/// non-focusable read-only pill with no chevron.
+/// non-focusable read-only chip with no chevron.
 ///
 /// Labels are capped at 200px (`spacing.space8 * 3 + spacing.space1`) with
 /// single-line ellipsis; when [tooltip] is omitted, a [HiveTooltip] with the
@@ -89,7 +90,7 @@ class HiveToolChip extends StatelessWidget {
 
       return HiveFocusRing(
         focused: interactive && states.contains(WidgetState.focused),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
         child: SizedBox(
           height: spacing.space4,
           child: AnimatedContainer(
@@ -98,7 +99,8 @@ class HiveToolChip extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: spacing.space1),
             decoration: ShapeDecoration(
               color: background,
-              shape: StadiumBorder(
+              shape: RoundedRectangleBorder(
+                borderRadius: context.hiveRadii.control,
                 side: BorderSide(color: borderColor, width: elevation.hairline),
               ),
             ),

@@ -153,7 +153,7 @@ class HiveRailWorkspaceSelector {
   final HiveRailSectionController? controller;
 }
 
-/// The app's floating pill-shaped navigation rail.
+/// The app's floating navigation rail.
 ///
 /// Collapsed by default (icons only) and expandable to show labels. The top
 /// header holds the Hive hexagon mark and the expand/collapse toggle; the
@@ -1020,9 +1020,15 @@ class _HiveSideRailState extends State<HiveSideRail> {
                       ],
                     );
 
+              final rowShape = expanded
+                  ? RoundedRectangleBorder(
+                      borderRadius: context.hiveRadii.control,
+                    )
+                  : const CircleBorder();
+
               return HiveFocusRing(
                 focused: states.contains(WidgetState.focused),
-                shape: expanded ? const StadiumBorder() : const CircleBorder(),
+                shape: rowShape,
                 child: SizedBox(
                   width: expanded ? null : diameter,
                   child: AnimatedContainer(
@@ -1031,7 +1037,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                     height: diameter,
                     decoration: ShapeDecoration(
                       color: pillColor,
-                      shape: const StadiumBorder(),
+                      shape: rowShape,
                     ),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
@@ -1114,7 +1120,8 @@ class _SectionBadge extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colors.warning,
-          shape: StadiumBorder(
+          shape: RoundedRectangleBorder(
+            borderRadius: context.hiveRadii.control,
             side: BorderSide(color: colors.background, width: ring),
           ),
         ),

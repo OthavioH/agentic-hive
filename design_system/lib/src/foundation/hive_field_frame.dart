@@ -13,7 +13,6 @@ class HiveFieldFrame extends StatelessWidget {
   /// Creates a field frame around [child].
   const new({
     required this.states,
-    required this.shape,
     required this.padding,
     required this.child,
     this.label,
@@ -35,9 +34,6 @@ class HiveFieldFrame extends StatelessWidget {
 
   /// Current interaction states (hovered, focused, disabled).
   final Set<WidgetState> states;
-
-  /// Outline of the well: a pill or a card.
-  final OutlinedBorder shape;
 
   /// Padding inside the well.
   final EdgeInsetsGeometry padding;
@@ -70,6 +66,9 @@ class HiveFieldFrame extends StatelessWidget {
     final error = errorText;
     final helper = error ?? helperText;
     final hasError = error != null;
+    final shape = RoundedRectangleBorder(
+      borderRadius: context.hiveRadii.control,
+    );
 
     final well = HiveFocusRing(
       focused: states.contains(WidgetState.focused),

@@ -396,7 +396,7 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
                         decoration: ShapeDecoration(
                           color: colors.surface3,
                           shape: RoundedRectangleBorder(
-                            borderRadius: context.hiveRadii.card,
+                            borderRadius: context.hiveRadii.control,
                             side: BorderSide(
                               color: colors.borderSubtle,
                               width: elevation.hairline,

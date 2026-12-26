@@ -6,12 +6,12 @@ import 'package:material_ui/material_ui.dart';
 /// One destination in a `HiveSideRail`.
 ///
 /// Collapsed, it is a circle with the icon; the active item is a filled
-/// `accent` circle. Expanded, it becomes a pill with the label next to the
-/// circle.
+/// `accent` circle. Expanded, it becomes a `radiusControl` row
+/// with the label next to the circle.
 ///
-/// A positive [badgeCount] adds a `warning` count pill: on the circle's
-/// top-right edge while collapsed, at the end of the pill while expanded.
-/// Counts above [maxBadgeCount] show as `99+`. The pill is not announced on
+/// A positive [badgeCount] adds a `warning` count badge: on the circle's
+/// top-right edge while collapsed, at the end of the row while expanded.
+/// Counts above [maxBadgeCount] show as `99+`. The badge is not announced on
 /// its own; pass a [semanticLabel] such as `Pauses, 3 pending` so screen
 /// readers hear the count.
 class HiveRailItem extends StatelessWidget {
@@ -58,11 +58,11 @@ class HiveRailItem extends StatelessWidget {
   /// Optional focus node.
   final FocusNode? focusNode;
 
-  /// Pending count shown in a `warning` pill; null or not positive hides it.
+  /// Pending count shown in a `warning` badge; null or not positive hides it.
   final int? badgeCount;
 
   /// Accessibility label; defaults to [label]. Include the badge count here
-  /// (for example `Pauses, 3 pending`), since the pill itself is silent.
+  /// (for example `Pauses, 3 pending`), since the badge itself is silent.
   final String? semanticLabel;
 
   @override
@@ -75,6 +75,10 @@ class HiveRailItem extends StatelessWidget {
     final badge = count != null && count > 0
         ? _RailBadge(text: badgeText(count))
         : null;
+
+    final rowShape = expanded
+        ? RoundedRectangleBorder(borderRadius: context.hiveRadii.control)
+        : const CircleBorder();
 
     return HiveInteraction(
       semanticLabel: semanticLabel ?? label,
@@ -109,7 +113,7 @@ class HiveRailItem extends StatelessWidget {
           decoration: BoxDecoration(color: circleColor, shape: BoxShape.circle),
           child: HiveIcon(icon, size: spacing.space3, color: iconColor),
         );
-        // Collapsed, the pill sits inside the circle's top-right corner: the
+        // Collapsed, the badge sits inside the circle's top-right corner: the
         // rail's scroll view clips anything past the item's bounds.
         final collapsedCircle = badge == null || expanded
             ? circle
@@ -126,7 +130,7 @@ class HiveRailItem extends StatelessWidget {
               : 1,
           child: HiveFocusRing(
             focused: states.contains(WidgetState.focused),
-            shape: expanded ? const StadiumBorder() : const CircleBorder(),
+            shape: rowShape,
             // Width is not animated: the rail animates its own width, and an
             // expanded item fills it (it needs a bounded width).
             child: SizedBox(
@@ -135,10 +139,7 @@ class HiveRailItem extends StatelessWidget {
                 duration: motion.resolve(context, motion.short),
                 curve: motion.standardCurve,
                 height: diameter,
-                decoration: ShapeDecoration(
-                  color: pillColor,
-                  shape: const StadiumBorder(),
-                ),
+                decoration: ShapeDecoration(color: pillColor, shape: rowShape),
                 child: expanded
                     ? Row(
                         children: <Widget>[
@@ -182,7 +183,7 @@ class HiveRailItem extends StatelessWidget {
   }
 }
 
-/// The count pill of a [HiveRailItem]: `onWarning` text on `warning`, ringed
+/// The count badge of a [HiveRailItem]: `onWarning` text on `warning`, ringed
 /// in `background` so it stays distinct over the active `accent` circle.
 class _RailBadge extends StatelessWidget {
   const new({required this.text});
@@ -204,7 +205,8 @@ class _RailBadge extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colors.warning,
-          shape: StadiumBorder(
+          shape: RoundedRectangleBorder(
+            borderRadius: context.hiveRadii.control,
             side: BorderSide(color: colors.background, width: ring),
           ),
         ),

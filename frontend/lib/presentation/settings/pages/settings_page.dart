@@ -470,7 +470,7 @@ class _HarnessesSection extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: colors.surface2,
-                      borderRadius: context.hiveRadii.card,
+                      borderRadius: context.hiveRadii.pill,
                       border: Border.all(
                         color: colors.borderSubtle,
                         width: context.hiveElevation.hairline,
