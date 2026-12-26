@@ -1,0 +1,158 @@
+part of '../hive_transcript_view.dart';
+
+class _Disclosure extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.expanded,
+    required this.onToggle,
+    required this.body,
+    this.icon,
+    this.subtitle,
+    this.dense = false,
+  });
+
+  final HiveIconData? icon;
+  final String title;
+  final String? subtitle;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final Widget body;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final motion = context.hiveMotion;
+    final radius = context.hiveRadii.card;
+    final leading = icon;
+    final preview = subtitle;
+
+    final titleWidget = HiveTooltip(
+      message: title,
+      child: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: (dense ? typography.label : typography.labelLarge).copyWith(
+          color: colors.onSurface,
+        ),
+      ),
+    );
+    final previewWidget = preview == null
+        ? null
+        : HiveTooltip(
+            message: preview,
+            child: Text(
+              preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+          );
+
+    final header = HiveInteraction(
+      semanticLabel: title,
+      semanticValue: preview,
+      expanded: expanded,
+      onPressed: onToggle,
+      builder: (context, states) => HiveFocusRing(
+        focused: states.contains(WidgetState.focused),
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        child: AnimatedContainer(
+          duration: motion.resolve(context, motion.short),
+          curve: motion.standardCurve,
+          padding: dense
+              ? EdgeInsets.symmetric(
+                  horizontal: spacing.space2,
+                  vertical: spacing.space1,
+                )
+              : EdgeInsets.all(spacing.space2),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: hiveStateLayer(
+              base: colors.surface1.withValues(alpha: 0),
+              foreground: colors.onSurface,
+              states: states,
+              colors: colors,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              if (leading != null) ...<Widget>[
+                HiveIcon(
+                  leading,
+                  size: spacing.space2,
+                  color: colors.onSurfaceMuted,
+                ),
+                SizedBox(width: spacing.space1),
+              ],
+              if (dense) ...<Widget>[
+                if (previewWidget != null) ...<Widget>[
+                  Expanded(
+                    child: Row(
+                      children: <Widget>[
+                        Flexible(child: titleWidget),
+                        SizedBox(width: spacing.space1),
+                        Flexible(child: previewWidget),
+                      ],
+                    ),
+                  ),
+                ] else
+                  Expanded(child: titleWidget),
+              ] else
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[titleWidget, ?previewWidget],
+                  ),
+                ),
+              SizedBox(width: spacing.space1),
+              AnimatedRotation(
+                turns: expanded ? 0.5 : 0,
+                duration: motion.resolve(context, motion.medium),
+                curve: motion.standardCurve,
+                child: HiveIcon(
+                  HiveIcons.chevronDown,
+                  size: spacing.space2,
+                  color: colors.onSurfaceMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(
+          color: colors.borderSubtle,
+          width: context.hiveElevation.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          header,
+          if (expanded)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                spacing.space2,
+                0,
+                spacing.space2,
+                spacing.space2,
+              ),
+              child: body,
+            ),
+        ],
+      ),
+    );
+  }
+}

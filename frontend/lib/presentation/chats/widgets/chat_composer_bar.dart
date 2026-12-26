@@ -1,11 +1,14 @@
 import 'dart:async';
 
-import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
-import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attach_button.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_chips.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_error_banner.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_input.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_composer_action.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -113,28 +116,19 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   ConsumerState<ChatComposerBar> createState() => _ChatComposerBarState();
 }
 
-class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
+class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
+    with ChatAttachmentInput {
   final TextEditingController _textController = TextEditingController();
-  late final FocusNode _inputFocusNode = FocusNode(
-    onKeyEvent: _handleInputKeyEvent,
-  );
-  StreamSubscription<AttachmentDropEvent>? _dropSub;
-  int _pastedCount = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _dropSub = ref
-        .read(attachmentInputSourceProvider)
-        .drops
-        .listen(_onDropEvent);
-  }
+  late final FocusNode inputFocusNode = FocusNode(
+    onKeyEvent: _handleInputKeyEvent,
+  );
 
   @override
   void dispose() {
-    unawaited(_dropSub?.cancel());
     _textController.dispose();
-    _inputFocusNode.dispose();
+    inputFocusNode.dispose();
     super.dispose();
   }
 
@@ -146,7 +140,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed);
     if (isPaste) {
-      unawaited(_paste());
+      unawaited(paste());
       return KeyEventResult.handled;
     }
 
@@ -169,70 +163,6 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
     return KeyEventResult.handled;
   }
 
-  void _onDropEvent(AttachmentDropEvent event) {
-    if (!mounted || widget.readOnly || !widget.enabled) return;
-    if (ModalRoute.of(context)?.isCurrent == false) return;
-    final notifier = ref.read(
-      chatComposerControllerProvider(widget.chatKey).notifier,
-    );
-    switch (event) {
-      case AttachmentDragEntered():
-        notifier.setDropActive(true);
-      case AttachmentDragExited():
-        notifier.setDropActive(false);
-      case AttachmentFilesDropped(:final files):
-        notifier
-          ..setDropActive(false)
-          ..addCandidates(files);
-    }
-  }
-
-  Future<void> _pickFiles() async {
-    if (!widget.enabled ||
-        widget.readOnly ||
-        widget.offline ||
-        widget.isSending) {
-      return;
-    }
-    final files = await ref.read(attachmentInputSourceProvider).pickFiles();
-    if (!mounted || files.isEmpty) return;
-    ref
-        .read(chatComposerControllerProvider(widget.chatKey).notifier)
-        .addCandidates(files);
-  }
-
-  Future<void> _paste() async {
-    if (!widget.enabled || widget.readOnly) return;
-    final bytes = await ref
-        .read(attachmentInputSourceProvider)
-        .readClipboardImage();
-    if (!mounted) return;
-    if (bytes == null) {
-      final focusContext = _inputFocusNode.context;
-      if (focusContext != null && focusContext.mounted) {
-        Actions.maybeInvoke<PasteTextIntent>(
-          focusContext,
-          const PasteTextIntent(SelectionChangedCause.keyboard),
-        );
-      }
-      return;
-    }
-
-    final l10n = AppLocalizations.of(context)!;
-    final mime = sniffImageMimeType(bytes);
-    final ext = mime == null ? 'png' : extensionForMime(mime);
-    final fileName = l10n.startRunPastedImageName(++_pastedCount, ext);
-    ref
-        .read(chatComposerControllerProvider(widget.chatKey).notifier)
-        .addCandidates(<RunAttachmentCandidate>[
-          RunAttachmentCandidate(
-            fileName: fileName,
-            sizeBytes: bytes.length,
-            bytes: bytes,
-          ),
-        ]);
-  }
-
   void _submitIfReady(
     ChatComposerState composer,
     ChatComposerController composerNotifier,
@@ -252,15 +182,6 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
     widget.onSend(text, attachments);
   }
 
-  String _errorMessage(
-    AppLocalizations l10n,
-    ChatAttachmentRejection rejection,
-  ) => switch (rejection) {
-    ChatAttachmentRejection.tooLarge => l10n.chatAttachmentTooLarge,
-    ChatAttachmentRejection.unsupported => l10n.chatAttachmentUnsupported,
-    ChatAttachmentRejection.limits => l10n.chatAttachmentLimits,
-  };
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -272,19 +193,14 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
 
     final toolbar = <Widget>[
       for (final chip in <Widget>[
-        HiveToolChip(
-          key: const Key('chat_attach_button'),
-          icon: HiveIcons.add,
-          label: l10n.chatAttach,
-          semanticLabel: l10n.chatAttachFiles,
-          showChevron: false,
+        ChatAttachButton(
           onPressed:
               !widget.enabled ||
                   widget.readOnly ||
                   widget.offline ||
                   widget.isSending
               ? null
-              : () => unawaited(_pickFiles()),
+              : () => unawaited(pickFiles()),
         ),
         ChatModelSettingsMenu(
           workspaceId: widget.workspaceId,
@@ -305,77 +221,45 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar> {
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: chip),
     ];
 
-    final attachmentChips = <Widget>[
-      for (var i = 0; i < composer.attachments.length; i++)
-        HiveChip.removable(
-          key: ValueKey<String>(
-            'chat_attachment_${composer.attachments[i].fileName}_$i',
-          ),
-          label: composer.attachments[i].fileName,
-          removeSemanticLabel: l10n.chatRemoveAttachment(
-            composer.attachments[i].fileName,
-          ),
-          onRemoved: () => composerNotifier.removeAttachmentAt(i),
-        ),
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (composer.attachmentError case final error?) ...<Widget>[
-          HiveBanner(
-            key: const Key('chat_attachment_error_banner'),
-            tone: HiveFeedbackTone.danger,
-            density: HiveBannerDensity.compact,
-            title: _errorMessage(l10n, error),
-          ),
+          ChatAttachmentErrorBanner(error),
           SizedBox(height: spacing.space1),
         ],
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _textController,
           builder: (context, value, _) {
-            final HiveChatComposerAction action;
-            if (widget.isTurnActive) {
-              action = HiveChatComposerStop(
-                semanticLabel: l10n.chatStop,
-                tooltip: l10n.chatStop,
-                busy: widget.isStopping,
-                onPressed: widget.isStopping ? null : widget.onStop,
-              );
-            } else {
-              final hasContent =
-                  value.text.trim().isNotEmpty ||
-                  composer.attachments.isNotEmpty;
-              final canSend =
+            final action = chatComposerAction(
+              l10n,
+              isTurnActive: widget.isTurnActive,
+              isSending: widget.isSending,
+              isStopping: widget.isStopping,
+              offline: widget.offline,
+              readOnly: widget.readOnly,
+              canSend:
                   widget.enabled &&
-                  hasContent &&
-                  !widget.isSending &&
-                  !widget.offline &&
-                  !widget.readOnly;
-              final disabledReason = widget.offline
-                  ? l10n.chatOffline
-                  : (widget.readOnly ? l10n.chatFolderMissing : null);
-              action = HiveChatComposerSend(
-                semanticLabel: l10n.chatSend,
-                tooltip: l10n.chatSend,
-                busy: widget.isSending,
-                disabledReason: disabledReason,
-                onPressed: canSend
-                    ? () => _submitIfReady(composer, composerNotifier)
-                    : null,
-              );
-            }
+                  (value.text.trim().isNotEmpty ||
+                      composer.attachments.isNotEmpty),
+              onSend: () => _submitIfReady(composer, composerNotifier),
+              onStop: widget.onStop,
+            );
 
             return KeyedSubtree(
               key: const Key('chat_composer_input'),
               child: HiveChatComposer(
                 controller: _textController,
-                focusNode: _inputFocusNode,
+                focusNode: inputFocusNode,
                 semanticLabel: widget.hintText,
                 hintText: widget.hintText,
                 enabled: widget.enabled && !widget.readOnly,
-                attachments: attachmentChips,
+                attachments: chatAttachmentChips(
+                  l10n,
+                  composer.attachments,
+                  onRemoveAt: composerNotifier.removeAttachmentAt,
+                ),
                 toolbar: toolbar,
                 action: action,
               ),

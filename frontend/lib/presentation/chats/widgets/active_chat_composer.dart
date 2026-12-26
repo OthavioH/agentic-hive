@@ -1,0 +1,104 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Composer of an open chat, bound to its settings and turn state.
+class ActiveChatComposer extends ConsumerWidget {
+  /// Creates an [ActiveChatComposer].
+  const new({
+    required this.state,
+    required this.workspace,
+    required this.offline,
+    super.key,
+  });
+
+  /// State of the open chat.
+  final ActiveChatState state;
+
+  /// The chat's workspace, or null when it has none.
+  final Workspace? workspace;
+
+  /// Whether the backend WebSocket is disconnected.
+  final bool offline;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final chat = state.detail.chat;
+    final notifier = ref.read(activeChatControllerProvider(chat.id).notifier);
+    return ChatComposerBar(
+      chatKey: chat.id,
+      workspaceId: chat.workspaceId,
+      workspaceChip: ChatWorkspaceMenu.readOnly(
+        workspaceName: workspace?.name,
+        rootPath: workspace?.rootPath,
+      ),
+      harnessId: chat.harnessId,
+      model: chat.model,
+      effort: chat.effort,
+      agentId: chat.agentId,
+      fullPermissions: chat.fullPermissions,
+      locked: state.selectorsLocked || state.isSending,
+      isTurnActive: state.activeTurn != null,
+      isSending: state.isSending,
+      isStopping: state.isStopping,
+      offline: offline,
+      readOnly: state.readOnly,
+      hintText: l10n.chatComposerHint,
+      onHarnessChanged: (harness) {
+        if (harness == null) return;
+        unawaited(
+          notifier.updateSettings(
+            UpdateChatSettingsRequest(
+              harnessId: harness,
+              agentId: chat.agentId,
+              fullPermissions: chat.fullPermissions,
+            ),
+          ),
+        );
+      },
+      onModelEffortChanged: (model, effort) => unawaited(
+        notifier.updateSettings(
+          UpdateChatSettingsRequest(
+            harnessId: chat.harnessId,
+            model: model,
+            effort: effort,
+            agentId: chat.agentId,
+            fullPermissions: chat.fullPermissions,
+          ),
+        ),
+      ),
+      onAgentChanged: (agentId) => unawaited(
+        notifier.updateSettings(
+          UpdateChatSettingsRequest(
+            harnessId: chat.harnessId,
+            model: chat.model,
+            effort: chat.effort,
+            agentId: agentId,
+            fullPermissions: chat.fullPermissions,
+          ),
+        ),
+      ),
+      onFullPermissionsChanged: (value) => unawaited(
+        notifier.updateSettings(
+          UpdateChatSettingsRequest(
+            harnessId: chat.harnessId,
+            model: chat.model,
+            effort: chat.effort,
+            agentId: chat.agentId,
+            fullPermissions: value,
+          ),
+        ),
+      ),
+      onSend: (text, attachments) =>
+          unawaited(notifier.send(text, attachments: attachments)),
+      onStop: () => unawaited(notifier.stop()),
+    );
+  }
+}
