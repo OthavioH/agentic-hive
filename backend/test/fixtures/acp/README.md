@@ -1,6 +1,30 @@
 # ACP fixtures
 
-**SYNTHETIC. Not captured from a real run.** These files were built on 2026-11-29
+## Real captures
+
+`captures/*.jsonl` are sanitized captures of real turns on Windows, 2026-12-26
+(ticket #586), with `claude-agent-acp` 0.117.1, `codex-acp` 2.16.0 and
+`agy acp` 1.6.4. The file name says the harness and the scenario;
+`docs/research/acp-harness-findings.md` explains the shapes.
+
+They are new files, not replacements: the three synthetic files below must also
+cover a `plan` update and the Hive `report_result`, which these turns did not
+produce.
+
+They follow [Sanitizing](#sanitizing), with these differences:
+
+- `_meta` is kept, because the extensions live there, but only for a fixed list
+  of keys. Account, quota and rate limit data is dropped.
+- Each file starts at the first `session/prompt`. Setup, configuration and
+  status messages are left out, so response ids may start above 1.
+- Session, message, tool call and task ids are replaced (`sess-1`, `call-1`),
+  and the temporary folder is `<tmp>`.
+- The MCP server is a stub named `probe`.
+
+## Synthetic files
+
+**SYNTHETIC. Not captured from a real run.** `antigravity.jsonl`,
+`claude_code.jsonl` and `codex.jsonl` were built on 2026-11-29
 from the Agent Client Protocol specification and the generic message shapes
 that `packages/acp_client` already parses. No harness was started to produce
 them. Adapter-specific names (agent names, tool titles such as
