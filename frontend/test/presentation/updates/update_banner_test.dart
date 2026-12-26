@@ -2,11 +2,13 @@ import 'package:agentic_hive_frontend/core/backend/app_version_provider.dart';
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
+import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
 import 'package:agentic_hive_frontend/domain/settings/get_settings.dart';
 import 'package:agentic_hive_frontend/domain/settings/settings_repository.dart';
 import 'package:agentic_hive_frontend/domain/updates/app_release.dart';
 import 'package:agentic_hive_frontend/domain/updates/external_link_opener.dart';
+import 'package:agentic_hive_frontend/domain/updates/installation.dart';
 import 'package:agentic_hive_frontend/domain/updates/release_repository.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/updates/controllers/update_controller.dart';
@@ -25,6 +27,12 @@ final _release = AppRelease(
   url: Uri.parse(
     'https://github.com/OthavioH/agentic-hive/releases/tag/v0.7.0',
   ),
+  assets: <String, Uri>{
+    'agentic-hive-0.7.0-linux-x64.deb': Uri.parse(
+      'https://github.com/OthavioH/agentic-hive/releases/download/v0.7.0/'
+      'agentic-hive-0.7.0-linux-x64.deb',
+    ),
+  },
 );
 
 final class _FakeSettingsRepository implements SettingsRepository {
@@ -71,11 +79,17 @@ final class _FakeLinkOpener implements ExternalLinkOpener {
 Future<void> _pumpBanner(
   WidgetTester tester, {
   required _FakeLinkOpener opener,
+  String? upgradeCommand,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        availableUpdateProvider.overrideWith((ref) async => _release),
+        availableUpdateProvider.overrideWith(
+          (ref) async => AvailableUpdate(
+            release: _release,
+            upgradeCommand: upgradeCommand,
+          ),
+        ),
         externalLinkOpenerProvider.overrideWithValue(opener),
       ],
       child: MaterialApp(
@@ -110,7 +124,25 @@ void main() {
 
       final update = await container.read(availableUpdateProvider.future);
 
-      expect(update?.version, '0.7.0');
+      expect(update?.release.version, '0.7.0');
+      expect(update?.upgradeCommand, isNull);
+    });
+
+    test('adds the apt command for a .deb installation', () async {
+      final container = ProviderContainer.test(
+        overrides: [
+          appVersionProvider.overrideWithValue('0.6.0'),
+          getSettingsProvider.overrideWithValue(
+            GetSettings(_FakeSettingsRepository(updateChecks: true)),
+          ),
+          releaseRepositoryProvider.overrideWithValue(_FakeReleaseRepository()),
+          installationProvider.overrideWithValue(const DebInstallation()),
+        ],
+      );
+
+      final update = await container.read(availableUpdateProvider.future);
+
+      expect(update?.upgradeCommand, contains('sudo apt install'));
     });
 
     test('never contacts GitHub when update checks are off', () async {
@@ -155,6 +187,39 @@ void main() {
       expect(find.textContaining(_release.url.toString()), findsOneWidget);
       await tester.pumpAndSettle(
         const Duration(seconds: _toastLifetimeSeconds),
+      );
+    });
+
+    testWidgets('shows no command for a manual installation', (tester) async {
+      await _pumpBanner(tester, opener: _FakeLinkOpener(succeeds: true));
+
+      expect(
+        find.byKey(const ValueKey<String>('update_banner_command')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('shows the apt command and the release link for a .deb', (
+      tester,
+    ) async {
+      const command = 'wget -O a.deb https://x && sudo apt install ./a.deb';
+      await _pumpBanner(
+        tester,
+        opener: _FakeLinkOpener(succeeds: true),
+        upgradeCommand: command,
+      );
+
+      expect(
+        find.text('To upgrade, run this command in a terminal:'),
+        findsOneWidget,
+      );
+      final block = tester.widget<HiveCodeBlock>(
+        find.byKey(const ValueKey<String>('update_banner_command')),
+      );
+      expect(block.code, command);
+      expect(
+        find.byKey(const ValueKey<String>('update_banner_open')),
+        findsOneWidget,
       );
     });
 

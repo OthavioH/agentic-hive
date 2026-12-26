@@ -58,6 +58,35 @@ void main() {
       expect(releases, isEmpty);
     });
 
+    test('keeps only assets that download from GitHub', () {
+      final releases = parseGitHubReleases(
+        jsonEncode(<Object?>[
+          <String, Object?>{
+            'tag_name': 'v0.7.0',
+            'html_url': 'https://github.com/o/r/releases/tag/v0.7.0',
+            'draft': false,
+            'assets': <Object?>[
+              <String, Object?>{
+                'name': 'agentic-hive-0.7.0-linux-x64.deb',
+                'browser_download_url':
+                    'https://github.com/o/r/releases/download/v0.7.0/'
+                    'agentic-hive-0.7.0-linux-x64.deb',
+              },
+              <String, Object?>{
+                'name': 'evil.deb',
+                'browser_download_url': 'https://evil.example/evil.deb',
+              },
+              <String, Object?>{'name': 'no-url.deb'},
+            ],
+          },
+        ]),
+      );
+
+      expect(releases.single.assets.keys, <String>[
+        'agentic-hive-0.7.0-linux-x64.deb',
+      ]);
+    });
+
     test('throws FormatException when the body is not a list', () {
       expect(
         () => parseGitHubReleases('{"message": "rate limited"}'),

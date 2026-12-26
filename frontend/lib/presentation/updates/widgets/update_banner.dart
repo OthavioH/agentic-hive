@@ -15,12 +15,14 @@ class UpdateBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final release = ref.watch(availableUpdateProvider).asData?.value;
+    final update = ref.watch(availableUpdateProvider).asData?.value;
     final dismissed = ref.watch(dismissedUpdateVersionProvider);
-    if (release == null || dismissed == release.version) {
+    if (update == null || dismissed == update.release.version) {
       return const SizedBox.shrink();
     }
 
+    final release = update.release;
+    final command = update.upgradeCommand;
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: EdgeInsets.only(bottom: context.hiveSpacing.space2),
@@ -30,6 +32,19 @@ class UpdateBanner extends ConsumerWidget {
           tone: HiveFeedbackTone.info,
           liveRegion: true,
           title: l10n.updateBannerTitle(release.version),
+          message: command == null ? null : l10n.updateBannerAptMessage,
+          detail: command == null
+              ? null
+              : HiveCodeBlock(
+                  key: const ValueKey<String>('update_banner_command'),
+                  code: command,
+                  copyLabel: l10n.updateBannerCopyCommand,
+                  onCopied: () => HiveToast.show(
+                    context,
+                    message: l10n.updateBannerCommandCopied,
+                    tone: HiveToastTone.success,
+                  ),
+                ),
           actions: <Widget>[
             HiveButton(
               key: const ValueKey<String>('update_banner_open'),

@@ -4702,6 +4702,18 @@
       }
     }
   },
+  "updateBannerAptMessage": "To upgrade, run this command in a terminal:",
+  "@updateBannerAptMessage": {
+    "description": "Banner message above the apt upgrade command, shown when the app was installed from the .deb package."
+  },
+  "updateBannerCopyCommand": "Copy command",
+  "@updateBannerCopyCommand": {
+    "description": "Button that copies the upgrade command to the clipboard."
+  },
+  "updateBannerCommandCopied": "Upgrade command copied.",
+  "@updateBannerCommandCopied": {
+    "description": "Toast shown after the upgrade command was copied."
+  },
   "updateBannerOpen": "View release",
   "@updateBannerOpen": {
     "description": "Button that opens the release page in the browser."

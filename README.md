@@ -132,7 +132,7 @@ sudo apt install ./agentic-hive-<version>-linux-x64.deb
 | Menu entry | `/usr/share/applications/dev.othavioh.agentic-hive.desktop` |
 | Your data | `$XDG_DATA_HOME/agentic-hive` (usually `~/.local/share/agentic-hive`) |
 
-To upgrade, install the new `.deb` the same way. To uninstall, run `sudo apt remove agentic-hive`; your data folder stays.
+When a new version is out, the app shows a notice with the release link and the exact command to upgrade (download the new `.deb` and `sudo apt install` it); copy it into a terminal. You can also install the new `.deb` by hand the same way. To uninstall, run `sudo apt remove agentic-hive`; your data folder stays.
 
 ### Portable archive (any distribution, or Windows without installing)
 

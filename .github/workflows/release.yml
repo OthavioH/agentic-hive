@@ -166,6 +166,7 @@ jobs:
         run: |
           sudo apt-get install -y "./dist/$INSTALLER_NAME"
           command -v agentic-hive
+          test "$(cat /opt/agentic-hive/install_source)" = deb
           dart run tool/smoke_bundle.dart /opt/agentic-hive
 
       - uses: actions/upload-artifact@v7

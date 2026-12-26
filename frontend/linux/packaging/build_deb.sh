@@ -31,6 +31,9 @@ chmod 0755 "$root"
 install -d "$root/DEBIAN" "$root/opt/agentic-hive" "$root/usr/bin" \
   "$root/usr/share/applications" "$root/usr/share/icons/hicolor/256x256/apps"
 cp -R "$bundle_dir/." "$root/opt/agentic-hive/"
+# Tells the app it was installed from the .deb, so the update notice shows
+# the apt command (frontend/lib/data/updates/installation_providers.dart).
+echo deb > "$root/opt/agentic-hive/install_source"
 ln -s /opt/agentic-hive/agentic_hive "$root/usr/bin/agentic-hive"
 install -m 0644 "$here/$app_id.desktop" "$root/usr/share/applications/"
 install -m 0644 "$here/../runner/resources/app_icon.png" \

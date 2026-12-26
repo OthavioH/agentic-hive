@@ -59,7 +59,8 @@ final class GitHubReleaseRepository implements ReleaseRepository {
 }
 
 /// Parses a GitHub releases list [body], skipping drafts and entries whose
-/// page is not an `https://github.com/` URL.
+/// page is not an `https://github.com/` URL, and keeping only assets that
+/// download from `https://github.com/`.
 ///
 /// Throws a [FormatException] when [body] is not a JSON list.
 List<AppRelease> parseGitHubReleases(String body) {
@@ -74,16 +75,28 @@ List<AppRelease> parseGitHubReleases(String body) {
         'html_url': final String page,
         'draft': false,
       })
-        if (_releasePage(page) case final Uri url)
+        if (_githubUrl(page) case final Uri url)
           AppRelease(
             version: tag.startsWith('v') ? tag.substring(1) : tag,
             url: url,
+            assets: _assets(entry['assets']),
           ),
   ];
 }
 
-// The page is opened in the browser, so only GitHub https links are trusted.
-Uri? _releasePage(String raw) {
+Map<String, Uri> _assets(Object? raw) => <String, Uri>{
+  if (raw is List<Object?>)
+    for (final asset in raw)
+      if (asset case <String, Object?>{
+        'name': final String name,
+        'browser_download_url': final String download,
+      })
+        if (_githubUrl(download) case final Uri url) name: url,
+};
+
+// Pages are opened in the browser and downloads go into a shell command, so
+// only GitHub https links are trusted.
+Uri? _githubUrl(String raw) {
   final url = Uri.tryParse(raw);
   if (url == null || url.scheme != 'https' || url.host != 'github.com') {
     return null;
