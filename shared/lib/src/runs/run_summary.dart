@@ -25,6 +25,13 @@ sealed class RunSummary with _$RunSummary {
     DateTime? finishedAt,
     String? parentRunId,
     String? parentNodeId,
+
+    /// Total accumulated paused and interrupted time in milliseconds.
+    @Default(0) int pausedDurationMs,
+
+    /// UTC timestamp when the current pause or interruption began, or `null`
+    /// when the run is not currently paused or interrupted.
+    DateTime? pausedSince,
   }) = _RunSummary;
 
   /// Decodes a run summary; throws a [FormatException] on a bad shape.

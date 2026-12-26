@@ -77,6 +77,18 @@ void main() {
         )
       ''');
     await v10.runCustom('''
+        CREATE TABLE run_events (
+          id TEXT NOT NULL PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+          sequence INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          node_id TEXT,
+          edge_id TEXT,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+    await v10.runCustom('''
         CREATE TABLE pauses (
           id TEXT NOT NULL PRIMARY KEY,
           run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -116,7 +128,7 @@ void main() {
     addTearDown(db.close);
 
     final tableInfo = await db.customSelect('PRAGMA table_info(pauses)').get();
-    expect(await readUserVersion(dbFile), 23);
+    expect(await readUserVersion(dbFile), 24);
     final columnNames = tableInfo
         .map((row) => row.read<String>('name'))
         .toSet();

@@ -400,6 +400,8 @@ class _RunDetailBodyState extends ConsumerState<_RunDetailBody> {
                         run.status,
                         run.startedAt,
                         run.finishedAt,
+                        pausedDurationMs: run.pausedDurationMs,
+                        pausedSince: run.pausedSince,
                       ),
                       mono: true,
                     ),

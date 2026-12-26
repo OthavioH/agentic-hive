@@ -662,5 +662,56 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('cards exclude pausedDurationMs for finished runs and show '
+        'In progress for paused runs', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final t0 = DateTime.utc(2026, 11, 21, 4, 30);
+      final repo = _FakeRunRepository();
+      repo.items.addAll([
+        RunSummary(
+          id: 'run-paused',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-1',
+          workflowName: 'Paused Flow',
+          status: RunStatus.paused,
+          startedAt: t0,
+          checkpointCount: 1,
+          pausedDurationMs: 5000,
+          pausedSince: DateTime.utc(2026, 11, 21, 4, 30, 20),
+        ),
+        RunSummary(
+          id: 'run-done',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-2',
+          workflowName: 'Finished Flow',
+          status: RunStatus.succeeded,
+          startedAt: t0,
+          finishedAt: DateTime.utc(2026, 11, 21, 4, 31, 15),
+          checkpointCount: 2,
+          pausedDurationMs: 15000,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            runRepositoryProvider.overrideWithValue(repo),
+            workflowRepositoryProvider.overrideWithValue(
+              _FakeWorkflowRepository(),
+            ),
+            ..._workspaceOverrides(),
+          ],
+          child: _buildRouterHost(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1m 0s'), findsOneWidget);
+      expect(find.text('In progress'), findsOneWidget);
+    });
   });
 }

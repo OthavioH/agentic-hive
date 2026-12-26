@@ -52,7 +52,13 @@ final class _FakeRunCanceller implements RunCanceller {
     if (gate case final g?) await g;
     if (throwing.contains(runId)) throw StateError('boom');
     final status = outcomes[runId];
-    if (status != null) await runs.updateStatus(runId, status: status);
+    if (status != null) {
+      await runs.updateStatus(
+        runId,
+        status: status,
+        changedAt: DateTime.utc(2026, 11, 20, 10, 5),
+      );
+    }
     if (failures[runId] case final f?) return FailureResult(f);
     return await runs.getById(runId);
   }

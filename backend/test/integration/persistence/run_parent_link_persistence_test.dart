@@ -47,6 +47,18 @@ void main() {
         )
       ''');
       await v9.runCustom('''
+        CREATE TABLE run_events (
+          id TEXT NOT NULL PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+          sequence INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          node_id TEXT,
+          edge_id TEXT,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await v9.runCustom('''
         CREATE TABLE pauses (
           id TEXT NOT NULL PRIMARY KEY,
           run_id TEXT NOT NULL,
@@ -93,7 +105,7 @@ void main() {
 
       final repo = DriftRunRepository(db);
       final oldRun = (await repo.getById('r-old')).valueOrNull!;
-      expect(await readUserVersion(dbFile), 23);
+      expect(await readUserVersion(dbFile), 24);
       expect(oldRun.parentRunId, isNull);
       expect(oldRun.parentNodeId, isNull);
       expect(oldRun.childIndex, isNull);

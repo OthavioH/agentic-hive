@@ -130,7 +130,11 @@ class _ActiveNodeCard extends StatelessWidget {
             label: statusLabel,
             tone: OverviewL10n.nodeBadgeToneFor(node.status),
           ),
-          _ActiveNodeElapsedText(startedAt: node.startedAt),
+          _ActiveNodeElapsedText(
+            startedAt: node.startedAt,
+            pausedDurationMs: node.pausedDurationMs,
+            pausedSince: node.pausedSince,
+          ),
         ],
       ),
     );
@@ -138,9 +142,15 @@ class _ActiveNodeCard extends StatelessWidget {
 }
 
 class _ActiveNodeElapsedText extends ConsumerWidget {
-  const new({required this.startedAt});
+  const new({
+    required this.startedAt,
+    required this.pausedDurationMs,
+    this.pausedSince,
+  });
 
   final DateTime startedAt;
+  final int pausedDurationMs;
+  final DateTime? pausedSince;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -148,7 +158,12 @@ class _ActiveNodeElapsedText extends ConsumerWidget {
     final colors = context.hiveColors;
     final typography = context.hiveTypography;
     return Text(
-      OverviewL10n.formatElapsed(startedAt, now),
+      OverviewL10n.formatElapsed(
+        startedAt,
+        now,
+        pausedDurationMs: pausedDurationMs,
+        pausedSince: pausedSince,
+      ),
       style: typography.mono.copyWith(color: colors.onSurfaceMuted),
     );
   }

@@ -1537,6 +1537,134 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('freezes paused run and node durations while running ticks and '
+      'recent run excludes pauses', (tester) async {
+    configureSize(tester, const Size(1440, 900));
+    final t0 = DateTime.utc(2026, 11, 21, 10);
+    var currentTime = DateTime.utc(2026, 11, 21, 10, 0, 40);
+    final periodicTimers = <_FakePeriodicTimer>[];
+
+    final overviewRepo = FakeOverviewRepository(
+      initialResult: Success(
+        OverviewSnapshot(
+          metrics: const OverviewMetrics(
+            activeRunsCount: 2,
+            activeNodesCount: 2,
+            pendingPausesCount: 1,
+            succeededLast24hCount: 1,
+            failedLast24hCount: 0,
+          ),
+          activeRuns: [
+            ActiveRunSummary(
+              runId: 'run-paused',
+              workflowName: 'Paused Flow',
+              status: RunStatus.paused,
+              startedAt: t0,
+              activeNodeCount: 1,
+              pausedDurationMs: 5000,
+              pausedSince: DateTime.utc(2026, 11, 21, 10, 0, 25),
+            ),
+            ActiveRunSummary(
+              runId: 'run-running',
+              workflowName: 'Running Flow',
+              status: RunStatus.running,
+              startedAt: t0,
+              activeNodeCount: 0,
+            ),
+          ],
+          activeNodes: [
+            ActiveNodeSummary(
+              runId: 'run-paused',
+              workflowName: 'Paused Flow',
+              nodeId: 'ask',
+              nodeType: NodeTypeId.claudeCode,
+              nodeLabel: 'Ask Node',
+              status: ActiveNodeStatus.paused,
+              startedAt: t0,
+              pausedDurationMs: 10000,
+              pausedSince: DateTime.utc(2026, 11, 21, 10, 0, 30),
+            ),
+            ActiveNodeSummary(
+              runId: 'run-paused',
+              workflowName: 'Paused Flow',
+              nodeId: 'gate',
+              nodeType: NodeTypeId.humanApproval,
+              nodeLabel: 'Approval Gate',
+              status: ActiveNodeStatus.paused,
+              startedAt: DateTime.utc(2026, 11, 21, 10, 0, 15),
+              pausedSince: DateTime.utc(2026, 11, 21, 10, 0, 15),
+            ),
+          ],
+          pendingPauses: const [],
+          recentRuns: [
+            RunSummary(
+              id: 'run-done',
+              workflowName: 'Recent Flow',
+              status: RunStatus.succeeded,
+              startedAt: t0,
+              finishedAt: DateTime.utc(2026, 11, 21, 10, 1, 30),
+              checkpointCount: 2,
+              pausedDurationMs: 30000,
+            ),
+          ],
+        ),
+      ),
+    );
+    final pauseRepo = FakePauseRepository();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          overviewRepositoryProvider.overrideWithValue(overviewRepo),
+          pauseRepositoryProvider.overrideWithValue(pauseRepo),
+          usageLimitsRepositoryProvider.overrideWithValue(
+            FakeUsageLimitsRepository(),
+          ),
+          overviewClockConfigProvider.overrideWithValue(
+            OverviewClockConfig(
+              now: () => currentTime,
+              createPeriodicTimer: (_, callback) {
+                final timer = _FakePeriodicTimer(callback);
+                periodicTimers.add(timer);
+                return timer;
+              },
+            ),
+          ),
+        ],
+        child: NodeVisualScope(
+          registry: createNodeVisualRegistry(),
+          child: MaterialApp(
+            theme: HiveTheme.dark(),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: OverviewPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('20s'), findsNWidgets(2));
+    expect(find.text('40s'), findsOneWidget);
+    expect(find.text('0s'), findsOneWidget);
+    expect(find.text('1m 0s'), findsOneWidget);
+
+    currentTime = DateTime.utc(2026, 11, 21, 10, 0, 50);
+    periodicTimers.single.fire();
+    await tester.pump();
+
+    expect(find.text('20s'), findsNWidgets(2));
+    expect(find.text('50s'), findsOneWidget);
+    expect(find.text('40s'), findsNothing);
+    expect(find.text('0s'), findsOneWidget);
+    expect(find.text('1m 0s'), findsOneWidget);
+  });
 }
 
 final class _FakePeriodicTimer implements Timer {
