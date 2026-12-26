@@ -136,7 +136,7 @@ final class ChatSessionManager {
   }
 
   /// Answers a pending [questionId] in [chatId] with [answers].
-  Result<void> answerQuestion(
+  Future<Result<void>> answerQuestion(
     String chatId,
     String questionId,
     List<String> answers,
@@ -248,6 +248,9 @@ final class ChatSessionManager {
 
   /// Starts a new turn in [chat] with [text], lazily spawning an ACP session
   /// if none is live. Returns once the turn and user message are persisted.
+  ///
+  /// The turn replaces a question left by a restart; [answeredQuestionId] is
+  /// that question when [text] answers it.
   Future<Result<ChatTurn>> send(
     Chat chat,
     String text, {
@@ -255,6 +258,7 @@ final class ChatSessionManager {
     List<(ChatAttachment attachment, String path)> attachments = const [],
     List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
         const [],
+    String? answeredQuestionId,
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
       return const FailureResult(ConflictFailure('Chat session is closing.'));
@@ -336,6 +340,7 @@ final class ChatSessionManager {
         for (final (att, storedFileName) in newAttachmentRows)
           (att.copyWith(blockId: userMessage.id), storedFileName),
       ],
+      answeredQuestionId: answeredQuestionId,
     );
     if (started case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
@@ -357,6 +362,14 @@ final class ChatSessionManager {
       ),
     );
 
+    if (restoredChatQuestion(detail) case final question?) {
+      _emit(
+        ChatEventPayload.questionResolved(
+          chatId: chat.id,
+          questionId: question.questionId,
+        ),
+      );
+    }
     _emit(ChatEventPayload.turnStarted(chatId: chat.id, turn: turn));
     _emit(
       ChatEventPayload.blockUpserted(
@@ -403,6 +416,7 @@ final class ChatSessionManager {
       session.client.cancel(sessionId);
     }
     _resolvePending(chatId, activeTurn);
+    await _chats.deletePendingQuestions(chatId);
 
     try {
       final finished = await activeTurn.done.future.timeout(_cancelGrace);
@@ -628,7 +642,12 @@ final class ChatSessionManager {
     // Let any microtasks from client.updates enqueue before finishing the turn.
     await Future<void>.delayed(Duration.zero);
 
+    // A turn cut by the shutdown stays active in the database, so the next
+    // start marks it interrupted and offers its question again.
+    final cutByShutdown = _disposed && status == ChatTurnStatus.failed;
+
     await activeTurn.enqueue(() async {
+      if (cutByShutdown) return;
       _resolvePending(chat.id, activeTurn);
       if (activeTurn.editedFilePaths.isNotEmpty) {
         final editedBlock = ChatBlockEditedFiles(

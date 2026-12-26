@@ -56,13 +56,11 @@ void main() {
   late WsGateway gateway;
   late SocketHttpClient http;
   late String socketPath;
+  late Future<void> Function() stopBackend;
   final now = DateTime.utc(2026, 12, 6, 12);
 
-  Future<ChatSessionManager> startWithScenario(
-    Map<String, Object?> scenario,
-  ) async {
-    dataDir = (await createShortTempDir()).path;
-    scenarioDir = Directory(p.join(dataDir, 'scenario'))..createSync();
+  // Starts on the current data folder, the way the kernel does.
+  Future<void> startBackendWith(Map<String, Object?> scenario) async {
     final config = configFor(dataDir);
     socketPath = config.socketPath;
     final paths = currentPlatformPaths();
@@ -162,16 +160,26 @@ void main() {
       connections: registry,
       version: backendVersion,
     );
+    await chatService.markInterruptedTurns();
     await server.start(startedAt: now);
-    addTearDown(() async {
-      await manager.dispose();
-      await gateway.close();
+    // Same order as the dependency container.
+    stopBackend = () async {
       await server.stop();
+      await gateway.close();
+      await manager.dispose();
       await db.close();
+    };
+    http = openClient(config.socketPath);
+  }
+
+  Future<void> startWithScenario(Map<String, Object?> scenario) async {
+    dataDir = (await createShortTempDir()).path;
+    scenarioDir = Directory(p.join(dataDir, 'scenario'))..createSync();
+    await startBackendWith(scenario);
+    addTearDown(() async {
+      await stopBackend();
       await deleteFolder(Directory(dataDir));
     });
-    http = openClient(config.socketPath);
-    return manager;
   }
 
   Future<Chat> createChat() async {
@@ -429,6 +437,185 @@ void main() {
     expect(askRes.json['answer'], contains('B'));
 
     await http.post('/api/v1/chats/${chat.id}/stop');
+  });
+
+  group('a question pending when the backend restarts', () {
+    const hanging = {
+      'agentCapabilities': {
+        'sessionCapabilities': {'resume': <String, Object?>{}},
+      },
+      'steps': [
+        {'hangUntilCancel': true},
+      ],
+    };
+
+    Future<ChatDetail> detailOf(Chat chat) async =>
+        ChatDetail.fromJson((await http.get('/api/v1/chats/${chat.id}')).json);
+
+    Future<SocketResponse> send(Chat chat, String text) => http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(SendChatMessageRequest(text: text).toJson()),
+    );
+
+    Future<SocketResponse> answer(
+      Chat chat,
+      ChatEventQuestionRequested question,
+      List<String> answers,
+    ) => http.post(
+      '/api/v1/chats/${chat.id}/questions/${question.questionId}/answer',
+      body: jsonEncode(AnswerChatQuestionRequest(answers: answers).toJson()),
+    );
+
+    // Asks inside the running turn and returns once the question is pending.
+    Future<ChatEventQuestionRequested> ask(Chat chat, String question) async {
+      final before = (await detailOf(chat)).pendingRequests.length;
+      // The restart drops the request, as it drops hive-mcp.
+      http
+          .post(
+            '/api/v1/internal/chats/${chat.id}/ask-human',
+            body: jsonEncode({
+              'questions': [
+                {'question': question},
+              ],
+            }),
+          )
+          .ignore();
+      while (true) {
+        final pending = (await detailOf(chat)).pendingRequests;
+        if (pending.length > before) {
+          return pending.last as ChatEventQuestionRequested;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    // Waits for the session, so the restart has one to resume.
+    Future<Chat> startAsking() async {
+      await startWithScenario(hanging);
+      final chat = await createChat();
+      await send(chat, 'Paint it');
+      while (!File(p.join(chat.targetPath, 'prompt.json')).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      return chat;
+    }
+
+    Future<void> restart() async {
+      await stopBackend();
+      await startBackendWith(hanging);
+    }
+
+    test('is offered again and its answer starts one turn in the resumed '
+        'session', () async {
+      final chat = await startAsking();
+      final question = await ask(chat, 'Color?');
+
+      await restart();
+      final restored = await detailOf(chat);
+      expect(restored.turns.single.status, ChatTurnStatus.interrupted);
+      expect(restored.pendingRequests, [question]);
+      expect((await answer(chat, question, [' '])).statusCode, 400);
+      expect((await answer(chat, question, ['a', 'b'])).statusCode, 400);
+
+      final ws = await WsTestClient.connect(socketPath);
+      addTearDown(ws.close);
+      final codes = [
+        for (final res in await Future.wait([
+          answer(chat, question, ['Blue']),
+          answer(chat, question, ['Red']),
+        ]))
+          res.statusCode,
+      ];
+      expect(codes.where((code) => code == 200), hasLength(1));
+
+      final events = <ChatEventPayload>[];
+      while (events.whereType<ChatEventBlockUpserted>().isEmpty) {
+        final env = await ws.next();
+        if (env.type == WsMessageType.chatEvent) {
+          events.add(ChatEventPayload.fromJson(env.payload));
+        }
+      }
+      expect(events.first, isA<ChatEventQuestionResolved>());
+      expect(events[1], isA<ChatEventTurnStarted>());
+
+      final answered = await detailOf(chat);
+      expect(answered.turns, hasLength(2));
+      expect(answered.pendingRequests, isEmpty);
+      final message = answered.blocks.whereType<ChatBlockUserMessage>().last;
+      expect(
+        message.text,
+        anyOf('**Q1. Color?**\nBlue', '**Q1. Color?**\nRed'),
+      );
+      final prompts = File(p.join(chat.targetPath, 'prompts.jsonl'));
+      while (prompts.readAsLinesSync().length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(prompts.readAsLinesSync().last, contains('**Q1. Color?**'));
+      expect(
+        File(p.join(chat.targetPath, 'session_resume.jsonl')).existsSync(),
+        isTrue,
+      );
+      expect((await answer(chat, question, ['Blue'])).statusCode, 404);
+    });
+
+    test('keeps every parallel question, survives a failed answer and a '
+        'second restart', () async {
+      final chat = await startAsking();
+      final first = await ask(chat, 'Color?');
+      await ask(chat, 'Size?');
+
+      await restart();
+      final folder = Directory(chat.targetPath);
+      final moved = folder.renameSync('${chat.targetPath}-moved');
+      expect((await answer(chat, first, ['Blue', ''])).statusCode, 409);
+      moved.renameSync(chat.targetPath);
+
+      await restart();
+      final pending = (await detailOf(chat)).pendingRequests.single;
+      expect((pending as ChatEventQuestionRequested).questions, const [
+        Question(question: 'Color?'),
+        Question(question: 'Size?'),
+      ]);
+      expect((await answer(chat, first, ['Blue', ''])).statusCode, 200);
+      final message = (await detailOf(chat)).blocks
+          .whereType<ChatBlockUserMessage>()
+          .last;
+      expect(
+        message.text,
+        '**Q1. Color?**\nBlue\n\n**Q2. Size?**\n_(skipped)_',
+      );
+    });
+
+    test('is dismissed when the user sends another message', () async {
+      final chat = await startAsking();
+      final question = await ask(chat, 'Color?');
+
+      await restart();
+      expect((await send(chat, 'Never mind')).statusCode, 202);
+      expect((await detailOf(chat)).pendingRequests, isEmpty);
+      expect((await answer(chat, question, ['Blue'])).statusCode, 404);
+
+      await restart();
+      expect((await detailOf(chat)).pendingRequests, isEmpty);
+    });
+
+    test('is not offered when it was answered or its turn stopped', () async {
+      final chat = await startAsking();
+      final question = await ask(chat, 'Color?');
+      expect((await answer(chat, question, ['Blue'])).statusCode, 200);
+
+      await restart();
+      expect((await detailOf(chat)).pendingRequests, isEmpty);
+
+      await send(chat, 'Again');
+      await ask(chat, 'Size?');
+      await http.post('/api/v1/chats/${chat.id}/stop');
+
+      await restart();
+      final detail = await detailOf(chat);
+      expect(detail.turns.last.status, ChatTurnStatus.cancelled);
+      expect(detail.pendingRequests, isEmpty);
+    });
   });
 }
 

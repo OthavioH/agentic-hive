@@ -1965,7 +1965,9 @@ void main() {
         final qEvent = await qRequested.future;
         expect(mgr.pendingRequests(chat.id), [qEvent]);
 
-        final ansRes = mgr.answerQuestion(chat.id, qEvent.questionId, ['Blue']);
+        final ansRes = await mgr.answerQuestion(chat.id, qEvent.questionId, [
+          'Blue',
+        ]);
         expect(ansRes.isSuccess, isTrue);
         final askResult = await askFuture;
         expect(askResult.valueOrNull, contains('Blue'));

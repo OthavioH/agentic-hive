@@ -8,10 +8,12 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
@@ -69,7 +71,10 @@ final class ChatService {
     return res.map(
       (detail) => detail.copyWith(
         chat: _withFolderStatus(detail.chat),
-        pendingRequests: _sessions.pendingRequests(id),
+        pendingRequests: [
+          ..._sessions.pendingRequests(id),
+          ?restoredChatQuestion(detail),
+        ],
       ),
     );
   }
@@ -418,10 +423,14 @@ final class ChatService {
   }
 
   /// Sends a user message to chat [id], starting a new turn.
+  ///
+  /// [answeredQuestionId] is the question left by a restart that the message
+  /// answers.
   Future<Result<ChatTurn>> sendMessage(
     String id,
-    SendChatMessageRequest request,
-  ) async {
+    SendChatMessageRequest request, {
+    String? answeredQuestionId,
+  }) async {
     if (request.text.trim().isEmpty && request.attachments.isEmpty) {
       return const FailureResult(
         ValidationFailure('A message needs text or at least one attachment.'),
@@ -500,6 +509,7 @@ final class ChatService {
       agent: agentResult.valueOrNull,
       attachments: attachments,
       newAttachmentRows: rows,
+      answeredQuestionId: answeredQuestionId,
     );
     if (sent.isFailure && storedNames.isNotEmpty) {
       await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
@@ -597,16 +607,35 @@ final class ChatService {
   }
 
   /// Answers a pending question [questionId] in chat [id].
+  ///
+  /// The agent that asked a question left by a restart is gone, so that answer
+  /// starts a new turn with the question and the answer.
   Future<Result<void>> answerQuestion(
     String id,
     String questionId,
     AnswerChatQuestionRequest request,
   ) async {
-    final existing = await _chats.getById(id);
-    if (existing case FailureResult<Chat>(:final failure)) {
+    final detailResult = await _chats.getDetail(id);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
       return FailureResult(failure);
     }
-    return _sessions.answerQuestion(id, questionId, request.answers);
+    final restored = restoredChatQuestion(detailResult.valueOrNull!);
+    if (restored == null || restored.questionId != questionId) {
+      return await _sessions.answerQuestion(id, questionId, request.answers);
+    }
+    final valid = validateChatAnswers(restored.questions, request.answers);
+    if (valid.isFailure) return valid;
+    final sent = await sendMessage(
+      id,
+      SendChatMessageRequest(
+        text: formatHumanAnswer(
+          questions: restored.questions,
+          answers: request.answers,
+        ),
+      ),
+      answeredQuestionId: questionId,
+    );
+    return sent.map((_) {});
   }
 
   /// Handles `ask_human` from chat-scoped `hive-mcp` for chat [id].

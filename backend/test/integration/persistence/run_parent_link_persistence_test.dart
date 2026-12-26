@@ -105,7 +105,7 @@ void main() {
 
       final repo = DriftRunRepository(db);
       final oldRun = (await repo.getById('r-old')).valueOrNull!;
-      expect(await readUserVersion(dbFile), 24);
+      expect(await readUserVersion(dbFile), 25);
       expect(oldRun.parentRunId, isNull);
       expect(oldRun.parentNodeId, isNull);
       expect(oldRun.childIndex, isNull);

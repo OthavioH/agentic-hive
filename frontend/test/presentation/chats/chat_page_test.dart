@@ -343,6 +343,104 @@ void main() {
     );
 
     testWidgets(
+      'question left by a backend restart keeps its card, and its answer '
+      'reads as plain text',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1':
+                makeDetail(
+                  turns: <ChatTurn>[
+                    ChatTurn(
+                      id: 't1',
+                      chatId: 'c1',
+                      sequence: 1,
+                      status: ChatTurnStatus.interrupted,
+                      startedAt: now,
+                      finishedAt: now,
+                    ),
+                  ],
+                ).copyWith(
+                  pendingRequests: const <ChatEventPayload>[
+                    ChatEventPayload.questionRequested(
+                      chatId: 'c1',
+                      turnId: 't1',
+                      questionId: 'q1',
+                      questions: <Question>[
+                        Question(question: 'Which branch?'),
+                      ],
+                    ),
+                  ],
+                ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        expect(find.text('Question from agent'), findsOneWidget);
+        expect(find.textContaining('Answer below to continue'), findsOneWidget);
+        expect(find.text('Turn interrupted by backend restart'), findsNothing);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('chat_question_card_q1')),
+            matching: find.byType(TextField),
+          ),
+          'main',
+        );
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('chat_question_submit_q1')),
+        );
+        repo.eventsController
+          ..add(
+            const ChatEventPayload.questionResolved(
+              chatId: 'c1',
+              questionId: 'q1',
+            ),
+          )
+          ..add(
+            ChatEventPayload.turnStarted(
+              chatId: 'c1',
+              turn: ChatTurn(
+                id: 't2',
+                chatId: 'c1',
+                sequence: 2,
+                status: ChatTurnStatus.completed,
+                startedAt: now,
+              ),
+            ),
+          )
+          ..add(
+            ChatEventPayload.blockUpserted(
+              chatId: 'c1',
+              block: ChatBlock.userMessage(
+                id: 'b2',
+                sequence: 2,
+                createdAt: now,
+                turnId: 't2',
+                text:
+                    '**Q1. Which branch?**\nmain\n\n'
+                    '**Q2. Tag?**\n_(skipped)_',
+              ),
+            ),
+          );
+        await tester.pumpAndSettle();
+
+        expect(repo.answerQuestionCalls.single.answers, <String>['main']);
+        expect(find.text('Question from agent'), findsNothing);
+        expect(
+          find.text('Turn interrupted by backend restart'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Q1. Which branch?\nmain\n\nQ2. Tag?\n(skipped)'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
       'renders attachment chips, error banner, and drop zone active',
       (tester) async {
         final repo = FakeChatRepository(
