@@ -649,6 +649,9 @@ final class ChatSessionManager {
     await activeTurn.enqueue(() async {
       if (cutByShutdown) return;
       _resolvePending(chat.id, activeTurn);
+      for (final handler in _updateHandlers) {
+        await handler.endTurn(chat.id, activeTurn);
+      }
       if (activeTurn.editedFilePaths.isNotEmpty) {
         final editedBlock = ChatBlockEditedFiles(
           id: _generateId(),

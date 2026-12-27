@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// State of the turn running in a chat.
@@ -18,7 +19,15 @@ final class ChatActiveTurn {
   final Completer<ChatTurn> done = Completer<ChatTurn>();
 
   /// Tool calls of this turn by ACP tool call id.
-  final Map<String, ({ChatBlockToolCall block, List<String> locationPaths})>
+  final Map<
+    String,
+    ({
+      ChatBlockToolCall block,
+      List<String> locationPaths,
+      ToolOutput terminal,
+      ToolOutput result,
+    })
+  >
   toolCalls = {};
 
   /// Paths of the files edited in this turn.
