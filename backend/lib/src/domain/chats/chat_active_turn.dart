@@ -24,6 +24,7 @@ final class ChatActiveTurn {
     ({
       ChatBlockToolCall block,
       List<String> locationPaths,
+      Map<String, Object?>? arguments,
       ToolOutput terminal,
       ToolOutput result,
     })

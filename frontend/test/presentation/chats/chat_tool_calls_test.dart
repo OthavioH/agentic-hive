@@ -23,6 +23,8 @@ ChatBlockToolCall _call(
   String? mcpTool,
   String? parent,
   int? exitCode,
+  String? input,
+  bool inputTruncated = false,
   String? output = '',
   bool truncated = false,
   List<String> paths = const <String>[],
@@ -43,6 +45,8 @@ ChatBlockToolCall _call(
     mcpTool: mcpTool,
     parentToolCallId: parent,
     exitCode: exitCode,
+    input: input,
+    inputTruncated: inputTruncated,
     output: output,
     outputTruncated: truncated,
     paths: paths,
@@ -230,6 +234,43 @@ void main() {
     expect(find.text('Failed'), findsOneWidget);
   });
 
+  testWidgets('an open row shows its input above the result', (tester) async {
+    await pump(tester, <ChatBlock>[
+      _call(
+        'probe: echo',
+        mcpServer: 'probe',
+        mcpTool: 'echo',
+        input: 'text: hi',
+        output: 'echo:hi',
+      ),
+      _call(
+        'Look around',
+        kind: 'think',
+        toolName: 'Agent',
+        input: 'prompt: Find',
+        inputTruncated: true,
+      ),
+      _call('npm test', output: '12 passing'),
+    ]);
+    await open(tester, 'Ran 1 command · Called 1 MCP tool · Used 1 other tool');
+
+    await open(tester, 'npm test');
+    expect(find.text('12 passing'), findsOneWidget);
+    expect(find.textContaining('Input'), findsNothing);
+
+    await open(tester, 'probe · echo');
+    final label = tester.getTopLeft(find.text('Input')).dy;
+    final input = tester.getTopLeft(find.text('text: hi')).dy;
+    expect(input, greaterThan(label));
+    expect(tester.getTopLeft(find.text('echo:hi')).dy, greaterThan(input));
+
+    await open(tester, 'Look around');
+    expect(
+      find.text('Input · too long to keep whole, this is the start of it'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('says when the result is missing, empty or cut', (tester) async {
     await pump(tester, <ChatBlock>[
       _call('old', output: null),
@@ -335,7 +376,13 @@ void main() {
     final handle = tester.ensureSemantics();
     await pump(tester, <ChatBlock>[
       _call('npm ci'),
-      _call('npm test', status: 'failed', exitCode: 1, output: '1 failing'),
+      _call(
+        'npm test',
+        parent: 'tc1',
+        status: 'failed',
+        exitCode: 1,
+        output: '1 failing',
+      ),
     ]);
 
     Finder node(String label) => find.byWidgetPredicate(
@@ -365,7 +412,7 @@ void main() {
     expect(group.flagsCollection.isExpanded, Tristate.isTrue);
     expect(
       tester.getSemantics(node('Run').last).value,
-      'npm test, Failed · exit code 1',
+      'Called by a subagent, npm test, Failed · exit code 1',
     );
 
     await tabTo('npm test');

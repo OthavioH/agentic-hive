@@ -1913,6 +1913,7 @@ void main() {
           statusLabel: 'Failed',
           result: '1 failing',
           depth: 1,
+          nestedLabel: 'Called by a subagent',
         ),
       ],
     );

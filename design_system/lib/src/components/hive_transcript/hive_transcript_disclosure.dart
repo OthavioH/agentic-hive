@@ -9,6 +9,7 @@ class _Disclosure extends StatelessWidget {
     this.icon,
     this.subtitle,
     this.subtitleStyle,
+    this.semanticNote,
     this.status,
     this.dense = false,
     this.busy = false,
@@ -19,6 +20,9 @@ class _Disclosure extends StatelessWidget {
   final String? subtitle;
   final TextStyle? subtitleStyle;
   final _ToolStatus? status;
+
+  /// Said by a screen reader before [subtitle], for what only the layout shows.
+  final String? semanticNote;
   final bool expanded;
   final VoidCallback onToggle;
   final Widget? body;
@@ -65,9 +69,9 @@ class _Disclosure extends StatelessWidget {
 
     final header = HiveInteraction(
       semanticLabel: title,
-      semanticValue: status == null
+      semanticValue: status == null && semanticNote == null
           ? preview
-          : <String>[?preview, status.label].join(', '),
+          : <String>[?semanticNote, ?preview, ?status?.label].join(', '),
       expanded: expanded,
       onPressed: onToggle,
       builder: (context, states) => HiveFocusRing(

@@ -182,6 +182,8 @@ void main() {
           exitCode: 1,
           output: 'last lines',
           outputTruncated: true,
+          input: 'text: hi',
+          inputTruncated: true,
           paths: const ['a.dart'],
           diffs: const [
             ChatFileDiff(path: 'a.dart', oldText: 'old', newText: 'new'),
@@ -249,6 +251,7 @@ void main() {
 
       expect(block.output, isNull);
       expect(block.outputTruncated, isFalse);
+      expect((block.input, block.inputTruncated), (null, false));
       expect(block.exitCode, isNull);
     });
 

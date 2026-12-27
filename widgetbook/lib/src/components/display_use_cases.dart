@@ -1060,6 +1060,7 @@ const List<HiveTranscriptBlock> _sampleToolGroup = <HiveTranscriptBlock>[
         input: 'git grep killTree',
         resultNote: 'Output not recorded',
         depth: 1,
+        nestedLabel: 'Called by a subagent',
       ),
     ],
   ),
@@ -1470,6 +1471,10 @@ WidgetbookComponent transcriptViewComponent() {
                 name: 'MCP tool',
                 target: 'context7 · query-docs',
                 input: '',
+                argumentsLabel: 'Input',
+                arguments:
+                    'libraryId: /rrousselgit/riverpod\n'
+                    'query: migrate StateNotifier to Notifier',
                 result: 'Riverpod 3 replaces StateNotifier with Notifier.',
               ),
               HiveTranscriptToolCall(

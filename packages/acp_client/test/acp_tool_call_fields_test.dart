@@ -66,6 +66,39 @@ void main() {
     );
   });
 
+  test('toolArguments leaves out MCP wrappers and empty inputs', () {
+    const arguments = {'text': 'hi'};
+    expect(_update({'rawInput': arguments}).toolArguments, arguments);
+    expect(
+      _update({
+        'rawInput': {'server': 's', 'tool': 't', 'arguments': arguments},
+        '_meta': {'is_mcp_tool_call': true},
+      }).toolArguments,
+      arguments,
+    );
+    expect(
+      _update({
+        'name': 'call_mcp_tool',
+        'rawInput': {
+          'ServerName': 's',
+          'ToolName': 't',
+          'Arguments': arguments,
+        },
+      }).toolArguments,
+      arguments,
+    );
+    expect(
+      _update({
+        'rawInput': {'server': 's', 'tool': 't'},
+        '_meta': {'is_mcp_tool_call': true},
+      }).toolArguments,
+      isNull,
+    );
+    for (final empty in [<String, Object?>{}, null, 'x', 3]) {
+      expect(_update({'rawInput': empty}).toolArguments, isNull);
+    }
+  });
+
   group('mcpTool', () {
     test('reads the three harness shapes', () {
       const expected = (server: 'my_probe', tool: 'echo__all');

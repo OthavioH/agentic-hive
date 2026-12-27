@@ -5456,6 +5456,18 @@
       }
     }
   },
+  "chatToolInput": "Input",
+  "@chatToolInput": {
+    "description": "Label of the arguments a tool call was given."
+  },
+  "chatToolInputCut": "Input · too long to keep whole, this is the start of it",
+  "@chatToolInputCut": {
+    "description": "Label of the arguments of a tool call when only their start was stored."
+  },
+  "chatToolNested": "Called by a subagent",
+  "@chatToolNested": {
+    "description": "Said by a screen reader for a tool call that a subagent made, which the screen shows by indentation."
+  },
   "chatToolNoOutput": "No output",
   "@chatToolNoOutput": {
     "description": "Shown in place of the result of a tool call that returned nothing."

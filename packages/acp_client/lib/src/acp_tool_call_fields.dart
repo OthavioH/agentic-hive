@@ -35,6 +35,25 @@ extension AcpToolCallFields on AcpToolCallUpdate {
     return match == null ? null : (server: match[1]!, tool: match[2]!);
   }
 
+  /// The arguments of the call, without the server and tool names that some
+  /// harnesses wrap MCP arguments in. Null when empty: Claude Code sends `{}`
+  /// first and fills it later.
+  Map<String, Object?>? get toolArguments {
+    final arguments = switch (raw) {
+      {
+        '_meta': {'is_mcp_tool_call': true},
+        'rawInput': final Map<String, Object?> call,
+      } =>
+        call['arguments'],
+      {'name': 'call_mcp_tool', 'rawInput': final Map<String, Object?> call} =>
+        call['Arguments'],
+      _ => raw['rawInput'],
+    };
+    return arguments is Map<String, Object?> && arguments.isNotEmpty
+        ? arguments
+        : null;
+  }
+
   /// The `toolCallId` of the subagent call that made this one.
   String? get parentToolCallId => switch (raw) {
     {'_meta': {'claudeCode': {'parentToolUseId': final String id}}} => id,

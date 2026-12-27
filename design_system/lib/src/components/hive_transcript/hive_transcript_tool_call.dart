@@ -26,8 +26,8 @@ enum HiveTranscriptToolStatus {
 }
 
 /// A tool invocation block showing [name] and its [target] in a thin header,
-/// expanding to optional [paths], [diffs], the full mono [input] and the
-/// [result].
+/// expanding to optional [paths], [diffs], the full mono [input], the
+/// [arguments] and the [result].
 final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// Creates a tool call block.
   const new({
@@ -38,14 +38,25 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
     this.target,
     this.paths = const <String>[],
     this.diffs = const <HiveTranscriptDiff>[],
+    this.arguments,
+    this.argumentsLabel,
     this.result,
     this.resultNote,
     this.status = HiveTranscriptToolStatus.none,
     this.statusLabel,
     this.depth = 0,
+    this.nestedLabel,
   }) : assert(
          status == HiveTranscriptToolStatus.none || statusLabel != null,
          'A status needs a label.',
+       ),
+       assert(
+         arguments == null || argumentsLabel != null,
+         'Arguments need a label.',
+       ),
+       assert(
+         depth == 0 || nestedLabel != null,
+         'A nested call needs a label, since the indent is only visual.',
        );
 
   /// Tool name.
@@ -67,6 +78,13 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// File diffs produced by the tool call.
   final List<HiveTranscriptDiff> diffs;
 
+  /// What the call was given beyond [target], shown mono under
+  /// [argumentsLabel].
+  final String? arguments;
+
+  /// Localized label of [arguments], such as `Input`.
+  final String? argumentsLabel;
+
   /// What the call returned.
   final String? result;
 
@@ -83,12 +101,17 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// [HiveTranscriptToolGroup].
   final int depth;
 
+  /// Localized text a screen reader says for a call another call made, such as
+  /// `Called by a subagent`.
+  final String? nestedLabel;
+
   @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final target = this.target;
+    final arguments = this.arguments;
     final result = this.result;
     final resultNote = this.resultNote;
     final statusLabel = this.statusLabel;
@@ -138,6 +161,30 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
             style: typography.mono.copyWith(color: colors.onSurface),
           ),
         ),
+      if (arguments != null)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              argumentsLabel!,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            _CutText(
+              text: arguments,
+              showAll: scope.isShowAll('$id#arguments'),
+              labels: scope.labels,
+              onToggleShowAll: () => scope.toggleShowAll('$id#arguments'),
+              builder: (context, visible) => Text(
+                visible,
+                style: typography.mono.copyWith(color: colors.onSurface),
+              ),
+            ),
+          ],
+        ),
       if (resultNote != null)
         Text(
           resultNote,
@@ -171,6 +218,7 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
       title: name,
       subtitle: target ?? _firstNonEmptyLine(input),
       subtitleStyle: target == null ? null : _smallMono(typography),
+      semanticNote: nestedLabel,
       status: statusLabel == null
           ? null
           : _ToolStatus(status: status, label: statusLabel),

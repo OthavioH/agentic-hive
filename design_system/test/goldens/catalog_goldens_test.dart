@@ -1553,6 +1553,7 @@ void main() {
                   input: 'git grep killTree',
                   resultNote: 'Output not recorded',
                   depth: 1,
+                  nestedLabel: 'Called by a subagent',
                 ),
               ],
             ),

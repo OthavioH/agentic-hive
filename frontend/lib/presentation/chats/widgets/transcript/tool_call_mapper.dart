@@ -6,8 +6,8 @@ import 'package:agentic_hive_frontend/presentation/shared/transcript_tool_call_d
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 
-/// Shows a tool call as one row: its action and target, then its diffs and
-/// result when expanded.
+/// Shows a tool call as one row: its action and target, then its diffs,
+/// input and result when expanded.
 final class ToolCallMapper extends ChatBlockMapper<ChatBlockToolCall> {
   /// Creates the mapper.
   const new();
@@ -33,7 +33,12 @@ final class ToolCallMapper extends ChatBlockMapper<ChatBlockToolCall> {
       name: action.name(l10n, block),
       target: action.target(block),
       input: action.input(block),
+      arguments: block.input,
+      argumentsLabel: block.inputTruncated
+          ? l10n.chatToolInputCut
+          : l10n.chatToolInput,
       depth: depth,
+      nestedLabel: block.parentToolCallId == null ? null : l10n.chatToolNested,
       status: failed
           ? HiveTranscriptToolStatus.failed
           : running

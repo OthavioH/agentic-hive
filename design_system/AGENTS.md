@@ -147,7 +147,7 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 
 #598 addition:
 - `HiveTranscriptToolGroup`: one dense row (`title` sums up consecutive calls) that expands to one `HiveTranscriptToolCall` row per call, indented by `space3` and again per `depth` for calls a subagent made. `running` adds a spinner before `statusLabel`; a failure inside is only counted there, as text.
-- `HiveTranscriptToolCall.icon` / `target` (mono, next to the name; null keeps the preview of `input`) / `result` (`surface2` well, cut at 200 lines) / `resultNote` (muted remark such as `Output not recorded`) / `status` + `statusLabel`: `failed` is the only red icon of a tool row and always comes with its text.
+- `HiveTranscriptToolCall.icon` / `target` (mono, next to the name; null keeps the preview of `input`) / `result` (`surface2` well, cut at 200 lines) / `resultNote` (muted remark such as `Output not recorded`) / `arguments` + `argumentsLabel` (mono, above the result) / `nestedLabel` (screen reader text, required with `depth`) / `status` + `statusLabel`: `failed` is the only red icon of a tool row and always comes with its text.
 - `HiveIcons.mcpServer`.
 
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).

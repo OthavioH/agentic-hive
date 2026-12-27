@@ -290,6 +290,7 @@ void main() {
       String? mcpTool,
       String? parent,
       int? exitCode,
+      String? input,
       String output = '',
       List<String> paths = const <String>[],
     }) => ChatBlock.toolCall(
@@ -306,6 +307,7 @@ void main() {
       mcpTool: mcpTool,
       parentToolCallId: parent,
       exitCode: exitCode,
+      input: input,
       output: output,
       paths: paths,
     );
@@ -359,7 +361,13 @@ void main() {
               'Exit code 1\n00:03 +41 -1: stops the tree [E]\n'
               '  Expected: true\n    Actual: false',
         ),
-        call('context7: query-docs', kind: 'other', mcpTool: 'query-docs'),
+        call(
+          'context7: query-docs',
+          kind: 'other',
+          mcpTool: 'query-docs',
+          input: 'libraryId: /dart-lang/sdk\nquery: Process.kill on Windows',
+          output: 'Process.kill ends only the process itself.',
+        ),
         call('Check the callers', kind: 'think', toolName: 'Agent'),
         call('git grep killTree', parent: 'tc9'),
         call('dart test backend/test/engine --reporter expanded'),
@@ -817,6 +825,8 @@ void main() {
           'Used 1 other tool',
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('context7 · query-docs'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('dart test backend'));
       await tester.pumpAndSettle();

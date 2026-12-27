@@ -1,5 +1,6 @@
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_input.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -61,8 +62,9 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
         ? (terminal.isEmpty ? result : terminal).stored()
         : null;
     final mcp = update.mcpTool;
+    final arguments = update.toolArguments ?? prev?.arguments;
 
-    final block = ChatBlockToolCall(
+    final call = ChatBlockToolCall(
       id: prev?.block.id ?? timeline.generateId(),
       sequence: prev?.block.sequence ?? turn.nextBlockSeq(),
       turnId: turn.turn.id,
@@ -81,9 +83,15 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
       paths: paths,
       diffs: diffs,
     );
+    final input = arguments == null ? null : storedToolInput(call, arguments);
+    final block = call.copyWith(
+      input: input?.text,
+      inputTruncated: input?.truncated ?? false,
+    );
     turn.toolCalls[update.toolCallId] = (
       block: block,
       locationPaths: locationPaths,
+      arguments: arguments,
       terminal: terminal,
       result: result,
     );

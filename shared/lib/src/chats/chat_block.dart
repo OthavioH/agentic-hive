@@ -101,6 +101,10 @@ sealed class ChatBlock with _$ChatBlock {
   /// the subagent call that made this one. [status] is `failed` when a command
   /// ended with a non-zero [exitCode].
   ///
+  /// [input] is the call's arguments as readable text, null when none were
+  /// recorded or the other fields already show them; [inputTruncated] says only
+  /// its start was kept.
+  ///
   /// [output] is the call's result as plain text, null while it was not
   /// recorded; [outputTruncated] says only its end was kept.
   const factory toolCall({
@@ -117,6 +121,8 @@ sealed class ChatBlock with _$ChatBlock {
     String? mcpTool,
     String? parentToolCallId,
     int? exitCode,
+    String? input,
+    @Default(false) bool inputTruncated,
     String? output,
     @Default(false) bool outputTruncated,
     @Default(<String>[]) List<String> paths,

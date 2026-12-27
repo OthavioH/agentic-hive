@@ -8,6 +8,7 @@ import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_input.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -134,6 +135,11 @@ void main() {
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
     expect(calls[6].output, startsWith('echo:hi\n[image/png]\n'));
     expect(calls[7].output, startsWith('stub failure'));
+    // Only the MCP call says something its row does not already show.
+    expect(
+      [for (final c in calls) c.input],
+      [null, null, null, null, null, null, 'text: hi', null, null],
+    );
     expect(calls.any((c) => c.outputTruncated), isFalse);
     expect(jsonEncode(calls), isNot(contains('iVBOR')));
   });
@@ -151,7 +157,12 @@ void main() {
       ('completed', null, 'echo:hi\n[image/png]'),
     ]);
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
+    expect(
+      [for (final c in calls.take(7)) c.input],
+      [...List<String?>.filled(6, null), 'text: hi'],
+    );
     final failed = calls.singleWhere((c) => c.mcpTool == 'fail');
+    expect(failed.input, isNull);
     expect((failed.status, failed.output), ('failed', 'stub failure'));
   });
 
@@ -183,6 +194,10 @@ void main() {
     expect(calls[4].output, contains('before'));
     expect((calls[7].mcpServer, calls[7].mcpTool), ('probe', 'fail'));
     expect(calls[7].output, 'stub failure');
+    expect(
+      [for (final c in calls) c.input],
+      [null, null, null, null, null, null, 'text: hi', null, null],
+    );
   });
 
   test('a subagent call links the calls it made', () async {
@@ -193,6 +208,13 @@ void main() {
     expect(calls.first.parentToolCallId, isNull);
     expect(calls.last.parentToolCallId, calls.first.toolCallId);
     expect(calls.last.output, 'nested-1');
+    expect(
+      calls.first.input,
+      'prompt: Run the shell command: echo nested-1. Reply with its output.\n'
+      'model: haiku\n'
+      'run_in_background: false',
+    );
+    expect(calls.last.input, isNull);
   });
 
   test('the whole output replaces the live output before it', () async {
@@ -259,6 +281,51 @@ void main() {
     ]);
 
     expect(calls.single.output, isNull);
+  });
+
+  test('an empty input neither shows nor erases one', () async {
+    final calls = await play([
+      toolUpdate({'title': 'Look', 'rawInput': <String, Object?>{}}),
+      toolUpdate({
+        'rawInput': {
+          'query': 'x',
+          'filters': ['a'],
+        },
+      }),
+      toolUpdate({'status': 'completed', 'rawInput': <String, Object?>{}}),
+    ]);
+
+    expect(calls.single.input, 'query: x\nfilters: [\n  "a"\n]');
+    final first = events
+        .whereType<ChatEventBlockUpserted>()
+        .map((e) => e.block)
+        .whereType<ChatBlockToolCall>()
+        .first;
+    expect(first.input, isNull);
+  });
+
+  test('a command its title does not show whole is kept', () async {
+    final calls = await play([
+      toolUpdate({
+        'title': 'Terminal',
+        'kind': 'execute',
+        'rawInput': {'command': 'npm test'},
+      }),
+    ]);
+
+    expect(calls.single.input, 'command: npm test');
+  });
+
+  test('input over the limit keeps its start and says so', () async {
+    final calls = await play([
+      toolUpdate({
+        'rawInput': {'prompt': 'a' * (toolInputMaxChars * 2)},
+      }),
+    ]);
+
+    expect(calls.single.inputTruncated, isTrue);
+    expect(calls.single.input, startsWith('prompt: aaa'));
+    expect(calls.single.input, hasLength(toolInputMaxChars));
   });
 
   test('output over the limit keeps its end and says so', () async {
