@@ -37,6 +37,8 @@ final class GitChatReviewReader implements ChatReviewReader {
     this._maxDiffBytes = defaultMaxDiffBytes,
     this._maxDiffLines = defaultMaxDiffLines,
     this._maxStatReadBytes = defaultMaxStatReadBytes,
+    this._maxFileBytes = defaultMaxFileBytes,
+    this._maxFileLines = defaultMaxFileLines,
   }) : _path = pathContext ?? p.context;
 
   /// Maximum number of changed files returned in a single summary.
@@ -50,6 +52,12 @@ final class GitChatReviewReader implements ChatReviewReader {
 
   /// Maximum bytes scanned when counting lines for an untracked file (2 MiB).
   static const int defaultMaxStatReadBytes = 2 * 1024 * 1024;
+
+  /// Maximum raw bytes read when opening a full file (1 MiB).
+  static const int defaultMaxFileBytes = 1024 * 1024;
+
+  /// Maximum lines kept when opening a full file.
+  static const int defaultMaxFileLines = 5000;
 
   /// Number of leading bytes inspected for NUL bytes to detect binary files.
   static const int _binarySniffBytes = 8192;
@@ -65,6 +73,8 @@ final class GitChatReviewReader implements ChatReviewReader {
   final int _maxDiffBytes;
   final int _maxDiffLines;
   final int _maxStatReadBytes;
+  final int _maxFileBytes;
+  final int _maxFileLines;
 
   List<String> _gitArgs(
     String folderPath,
@@ -889,6 +899,136 @@ final class GitChatReviewReader implements ChatReviewReader {
       return File(resolved.path!).lengthSync();
     } on FileSystemException {
       return null;
+    }
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> readFileContent(
+    String folderPath, {
+    required String path,
+  }) async {
+    if (!Directory(folderPath).existsSync()) {
+      return FailureResult(
+        ChatFolderMissingFailure(
+          "This chat's folder no longer exists.",
+          path: folderPath,
+        ),
+      );
+    }
+
+    final normalized = path
+        .replaceAll(r'\', '/')
+        .split('/')
+        .where((s) => s.isNotEmpty && s != '.')
+        .toList();
+    if (normalized.isEmpty ||
+        normalized.any((s) => s == '..') ||
+        path.startsWith('/') ||
+        path.startsWith(r'\') ||
+        RegExp('^[a-zA-Z]:').hasMatch(path)) {
+      return const FailureResult(
+        ValidationFailure('File path must stay inside the chat folder.'),
+      );
+    }
+    final relativePosix = normalized.join('/');
+    final realTarget = _resolveRealDir(folderPath);
+    final resolved = _resolveContainedPath(realTarget, relativePosix);
+    if (resolved.escaped) {
+      return const FailureResult(
+        ValidationFailure('Files outside the chat folder cannot be opened.'),
+      );
+    }
+    if (resolved.path == null) {
+      final joined = _path.normalize(
+        _path.joinAll(<String>[realTarget, ...normalized]),
+      );
+      if (_isSameOrWithin(realTarget, joined) &&
+          FileSystemEntity.typeSync(joined, followLinks: false) ==
+              FileSystemEntityType.directory) {
+        return FailureResult(
+          ValidationFailure('Path "$relativePosix" is a folder, not a file.'),
+        );
+      }
+      return FailureResult(
+        NotFoundFailure('File "$relativePosix" was not found.'),
+      );
+    }
+
+    final file = File(resolved.path!);
+    try {
+      final fileSize = await file.length();
+      if (fileSize == 0) {
+        return Success(
+          ChatReviewFileContent(
+            path: relativePosix,
+            isBinary: false,
+            sizeBytes: 0,
+          ),
+        );
+      }
+
+      final toRead = fileSize > _maxFileBytes ? _maxFileBytes : fileSize;
+      final truncatedByBytes = fileSize > _maxFileBytes;
+      final raf = await file.open();
+      final Uint8List bytes;
+      try {
+        bytes = await raf.read(toRead);
+      } finally {
+        await raf.close();
+      }
+
+      if (_containsNul(bytes, length: _binarySniffBytes)) {
+        return Success(
+          ChatReviewFileContent(
+            path: relativePosix,
+            isBinary: true,
+            sizeBytes: fileSize,
+          ),
+        );
+      }
+
+      var text = const Utf8Decoder(allowMalformed: true).convert(bytes);
+      if (truncatedByBytes) {
+        final lastNl = text.lastIndexOf('\n');
+        if (lastNl > 0) {
+          text = text.substring(0, lastNl + 1);
+        }
+      }
+      final lines = _splitLinesForDiff(text);
+      if (lines.length > _maxFileLines) {
+        final kept = lines.sublist(0, _maxFileLines);
+        return Success(
+          ChatReviewFileContent(
+            path: relativePosix,
+            isBinary: false,
+            content: kept.join('\n'),
+            truncated: true,
+            lineCount: kept.length,
+            sizeBytes: fileSize,
+            notice: truncatedByBytes
+                ? 'File preview truncated at ${_formatBytes(_maxFileBytes)}.'
+                : 'File preview truncated at $_maxFileLines lines.',
+          ),
+        );
+      }
+
+      return Success(
+        ChatReviewFileContent(
+          path: relativePosix,
+          isBinary: false,
+          content: text,
+          truncated: truncatedByBytes,
+          lineCount: lines.length,
+          sizeBytes: fileSize,
+          notice: truncatedByBytes
+              ? 'File preview truncated at ${_formatBytes(_maxFileBytes)}.'
+              : null,
+        ),
+      );
+    } on FileSystemException catch (e) {
+      return FailureResult(
+        UnexpectedFailure('Could not read file "$relativePosix": ${e.message}'),
+      );
     }
   }
 

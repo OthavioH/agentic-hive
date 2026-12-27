@@ -43,6 +43,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.d
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_diff.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_file.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_commands.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
@@ -686,6 +687,11 @@ GetChatReview getChatReview(Ref ref) =>
 @riverpod
 GetChatReviewDiff getChatReviewDiff(Ref ref) =>
     GetChatReviewDiff(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatReviewFile].
+@riverpod
+GetChatReviewFile getChatReviewFile(Ref ref) =>
+    GetChatReviewFile(ref.watch(chatRepositoryProvider));
 
 /// Provides [RenameChat].
 @riverpod

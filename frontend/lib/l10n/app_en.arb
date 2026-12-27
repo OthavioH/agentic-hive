@@ -6731,5 +6731,62 @@
         "type": "int"
       }
     }
+  },
+  "chatReviewLayoutLabel": "Diff layout",
+  "@chatReviewLayoutLabel": {
+    "description": "Accessible group label for switching between unified and side-by-side diff layouts."
+  },
+  "chatReviewLayoutUnified": "Unified",
+  "@chatReviewLayoutUnified": {
+    "description": "Segmented control option for unified diff layout."
+  },
+  "chatReviewLayoutSideBySide": "Side-by-side",
+  "@chatReviewLayoutSideBySide": {
+    "description": "Segmented control option for side-by-side diff layout."
+  },
+  "chatReviewOpenFullFile": "Full file",
+  "@chatReviewOpenFullFile": {
+    "description": "Button label in the review diff header to view the full file."
+  },
+  "chatReviewBackToDiff": "Back to diff",
+  "@chatReviewBackToDiff": {
+    "description": "Button label in the full-file viewer header to return to the diff view."
+  },
+  "chatReviewCloseFile": "Close file",
+  "@chatReviewCloseFile": {
+    "description": "Button label in the full-file viewer header when no diff list is shown."
+  },
+  "chatReviewFileLoading": "Loading file…",
+  "@chatReviewFileLoading": {
+    "description": "Loading indicator text while fetching a full file in the review panel."
+  },
+  "chatReviewFileLoadErrorTitle": "Could not open file",
+  "@chatReviewFileLoadErrorTitle": {
+    "description": "Error heading when loading a full file in the review panel fails."
+  },
+  "chatReviewFileEmpty": "File is empty.",
+  "@chatReviewFileEmpty": {
+    "description": "Empty state shown when an opened full file has zero bytes."
+  },
+  "chatReviewFileRegionLabel": "File content",
+  "@chatReviewFileRegionLabel": {
+    "description": "Accessible region label for the full-file viewer inside the review panel."
+  },
+  "chatReviewFileDeletedDisabled": "Deleted files cannot be opened in full.",
+  "@chatReviewFileDeletedDisabled": {
+    "description": "Tooltip shown when Full file is disabled for a deleted file."
+  },
+  "chatReviewFileOutsideFolder": "Files outside this chat's folder cannot be opened.",
+  "@chatReviewFileOutsideFolder": {
+    "description": "Warning toast shown when a conversation link points outside the chat folder."
+  },
+  "chatReviewFileLinesCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@chatReviewFileLinesCount": {
+    "description": "Line count badge shown in the full-file viewer header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

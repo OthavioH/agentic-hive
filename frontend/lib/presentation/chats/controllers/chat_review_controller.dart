@@ -28,6 +28,11 @@ final class ChatReviewState {
     this.diffError,
     this.searchQuery = '',
     this.collapsedDirs = const <String>{},
+    this.openFilePath,
+    this.openFileLine,
+    this.fileContent,
+    this.fileLoading = false,
+    this.fileError,
   });
 
   /// Whether the review panel is currently visible.
@@ -75,6 +80,22 @@ final class ChatReviewState {
   /// Folder paths manually collapsed by the user.
   final Set<String> collapsedDirs;
 
+  /// Relative POSIX path of the file open in full-file view, or `null` when
+  /// showing diffs.
+  final String? openFilePath;
+
+  /// Optional 1-based line number to highlight when viewing [openFilePath].
+  final int? openFileLine;
+
+  /// Loaded content for [openFilePath], or `null` while loading/unavailable.
+  final ChatReviewFileContent? fileContent;
+
+  /// Whether [openFilePath] is currently loading.
+  final bool fileLoading;
+
+  /// Latest failure when loading [openFilePath], if any.
+  final Failure? fileError;
+
   /// Returns a copy with updated fields.
   ChatReviewState copyWith({
     bool? isOpen,
@@ -92,6 +113,11 @@ final class ChatReviewState {
     Failure? Function()? diffError,
     String? searchQuery,
     Set<String>? collapsedDirs,
+    String? Function()? openFilePath,
+    int? Function()? openFileLine,
+    ChatReviewFileContent? Function()? fileContent,
+    bool? fileLoading,
+    Failure? Function()? fileError,
   }) => ChatReviewState(
     isOpen: isOpen ?? this.isOpen,
     splitFraction: splitFraction ?? this.splitFraction,
@@ -110,6 +136,11 @@ final class ChatReviewState {
     diffError: diffError != null ? diffError() : this.diffError,
     searchQuery: searchQuery ?? this.searchQuery,
     collapsedDirs: collapsedDirs ?? this.collapsedDirs,
+    openFilePath: openFilePath != null ? openFilePath() : this.openFilePath,
+    openFileLine: openFileLine != null ? openFileLine() : this.openFileLine,
+    fileContent: fileContent != null ? fileContent() : this.fileContent,
+    fileLoading: fileLoading ?? this.fileLoading,
+    fileError: fileError != null ? fileError() : this.fileError,
   );
 }
 
@@ -120,6 +151,7 @@ class ChatReviewController extends _$ChatReviewController {
   bool _refreshInFlight = false;
   bool _refreshQueued = false;
   int _diffRequestSeq = 0;
+  int _fileRequestSeq = 0;
 
   @override
   ChatReviewState build(String chatId) {
@@ -276,24 +308,35 @@ class ChatReviewController extends _$ChatReviewController {
         } else {
           _diffRequestSeq++;
         }
+
+        if (state.openFilePath case final openPath?) {
+          await _loadFileContent(path: openPath, preserveCurrent: true);
+        }
     }
   }
 
   /// Selects [file] and loads its unified diff.
   Future<void> selectFile(ChatReviewFile file) async {
     final alreadySelected =
+        state.openFilePath == null &&
         state.selectedPath == file.path &&
         state.selectedOldPath == file.oldPath &&
         state.diff != null &&
         state.diffError == null;
     if (alreadySelected) return;
 
+    _fileRequestSeq++;
     state = state.copyWith(
       selectedPath: () => file.path,
       selectedOldPath: () => file.oldPath,
       diff: () => null,
       diffError: () => null,
       diffLoading: true,
+      openFilePath: () => null,
+      openFileLine: () => null,
+      fileContent: () => null,
+      fileError: () => null,
+      fileLoading: false,
     );
     await _loadDiff(
       path: file.path,
@@ -301,6 +344,92 @@ class ChatReviewController extends _$ChatReviewController {
       source: state.source,
       preserveCurrent: false,
     );
+  }
+
+  /// Opens [path] in full-file view inside the review panel, opening the panel
+  /// if needed. Optional [line] highlights and scrolls to that 1-based line.
+  Future<void> openFullFile(String path, {int? line}) async {
+    final normalized = path
+        .replaceAll(r'\', '/')
+        .split('/')
+        .where((s) => s.isNotEmpty && s != '.')
+        .join('/');
+    if (normalized.isEmpty) return;
+
+    final needSummary = state.summary == null && !state.summaryLoading;
+    final sameFileLoaded =
+        state.openFilePath == normalized &&
+        state.fileContent != null &&
+        state.fileError == null;
+
+    if (!state.isOpen) {
+      state = state.copyWith(isOpen: true);
+    }
+
+    if (sameFileLoaded) {
+      state = state.copyWith(openFileLine: () => line);
+      return;
+    }
+
+    state = state.copyWith(
+      openFilePath: () => normalized,
+      openFileLine: () => line,
+      fileContent: () => null,
+      fileError: () => null,
+      fileLoading: true,
+    );
+
+    if (needSummary) {
+      unawaited(refresh());
+    }
+    await _loadFileContent(path: normalized, preserveCurrent: false);
+  }
+
+  /// Exits full-file view and returns to the diff view (or summary state).
+  void closeFullFile() {
+    if (state.openFilePath == null) return;
+    _fileRequestSeq++;
+    state = state.copyWith(
+      openFilePath: () => null,
+      openFileLine: () => null,
+      fileContent: () => null,
+      fileError: () => null,
+      fileLoading: false,
+    );
+  }
+
+  /// Retries loading the currently open full file.
+  Future<void> retryFullFile() async {
+    final path = state.openFilePath;
+    if (path == null) return;
+    await _loadFileContent(path: path, preserveCurrent: false);
+  }
+
+  Future<void> _loadFileContent({
+    required String path,
+    required bool preserveCurrent,
+  }) async {
+    final seq = ++_fileRequestSeq;
+    if (!preserveCurrent) {
+      state = state.copyWith(fileLoading: true, fileError: () => null);
+    }
+
+    final result = await ref.read(getChatReviewFileProvider)(
+      chatId,
+      path: path,
+    );
+    if (!ref.mounted || seq != _fileRequestSeq) return;
+
+    switch (result) {
+      case Success<ChatReviewFileContent>(:final value):
+        state = state.copyWith(
+          fileContent: () => value,
+          fileLoading: false,
+          fileError: () => null,
+        );
+      case FailureResult<ChatReviewFileContent>(:final failure):
+        state = state.copyWith(fileLoading: false, fileError: () => failure);
+    }
   }
 
   /// Retries loading the currently selected file's diff.
