@@ -32,10 +32,13 @@ import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.da
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
@@ -88,6 +91,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dar
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
@@ -280,6 +284,19 @@ Future<void> registerDependencies(
           pathContext: platformPaths.context,
         ),
         AntigravityMcpInstaller(processRunner: di<ProcessRunner>()),
+      ]),
+    )
+    ..registerSingleton<HarnessMcpManagerRegistry>(
+      HarnessMcpManagerRegistry([
+        ClaudeCodeMcpManager(
+          processRunner: di<ProcessRunner>(),
+          pathContext: platformPaths.context,
+        ),
+        CodexMcpManager(
+          processRunner: di<ProcessRunner>(),
+          pathContext: platformPaths.context,
+        ),
+        AntigravityMcpManager(processRunner: di<ProcessRunner>()),
       ]),
     )
     ..registerSingleton<BundledSkillLoader>(LocatedBundledSkillLoader())
@@ -563,6 +580,9 @@ Future<void> registerDependencies(
         chats: di<ChatRepository>(),
         folders: di<ChatFolderStore>(),
         commands: di<ChatCommandsService>(),
+        mcpManagers: di<HarnessMcpManagerRegistry>(),
+        harnessExecutablePath: (id) =>
+            di<HarnessService>().cachedInfo(id)?.executablePath,
         hiveMcpServer: (chatId) {
           final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
           if (cmd == null) return null;
@@ -992,6 +1012,7 @@ Future<void> registerDependencies(
         sessions: di<ChatSessionManager>(),
         agentPrompts: di<AgentPromptResolver>(),
         commands: di<ChatCommandsService>(),
+        mcpManagers: di<HarnessMcpManagerRegistry>(),
       ),
       dependsOn: [
         ChatRepository,

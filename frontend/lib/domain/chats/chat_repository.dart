@@ -66,6 +66,17 @@ abstract interface class ChatRepository {
     String? workspaceId,
   });
 
+  /// Lists MCP servers configured in chat [id]'s harness.
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
+
+  /// Enables or disables [serverName] in chat [id]'s harness configuration
+  /// and returns the refreshed server list.
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName, {
+    required bool enabled,
+  });
+
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);
 

@@ -105,6 +105,21 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.getHarnessCommands(harnessId, workspaceId: workspaceId);
 
   @override
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) =>
+      _remoteDataSource.listMcpServers(id);
+
+  @override
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName, {
+    required bool enabled,
+  }) => _remoteDataSource.setMcpServerEnabled(
+    id,
+    serverName,
+    SetMcpServerEnabledRequest(enabled: enabled),
+  );
+
+  @override
   Future<Result<void>> deleteChat(String id) =>
       _remoteDataSource.deleteChat(id);
 

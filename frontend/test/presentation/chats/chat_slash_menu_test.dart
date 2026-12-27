@@ -227,6 +227,11 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).decoration?.hintText,
       allOf(contains('/'), isNot(contains('@'))),
     );
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pumpAndSettle();
+    expect(find.text('/mcp'), findsNothing);
+    expect(find.text('/model'), findsOneWidget);
 
     await mount(tester, chatRepo: repo, chatId: 'c1');
     expect(
@@ -245,7 +250,10 @@ void main() {
     await mount(tester, chatRepo: repo, chatId: 'c1');
     expect(repo.getCommandsCalls, contains('c1'));
 
-    final field = find.byType(TextField);
+    final field = find.descendant(
+      of: find.byType(HiveChatComposer),
+      matching: find.byType(TextField),
+    );
     await tester.tap(field);
     await tester.enterText(field, '/');
     await tester.pumpAndSettle();
@@ -259,13 +267,14 @@ void main() {
     expect(find.text('HIVE'), findsOneWidget);
     expect(find.text('SKILLS'), findsOneWidget);
     expect(find.text('CLAUDE CODE'), findsOneWidget);
+    expect(find.text('/mcp'), findsOneWidget);
     expect(find.text('/model'), findsOneWidget);
     expect(find.text('/effort'), findsOneWidget);
     expect(find.text('/agent'), findsOneWidget);
     expect(find.text('/new'), findsOneWidget);
-    expect(find.text('/mcp'), findsNothing);
     expect(find.text('/skills'), findsNothing);
     expect(find.text('/changes'), findsNothing);
+    expect(find.text('Harness MCP should be shadowed'), findsNothing);
     expect(find.text('Harness model should be shadowed'), findsNothing);
     expect(find.text('/compact'), findsOneWidget);
     expect(find.text(r'/$tdd'), findsOneWidget);
@@ -321,12 +330,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.sendCalls.last.text, '/compact');
 
-    // Arrow wrap + Enter on /model opens the Model menu instead of sending.
+    // Arrow wrap + Enter on /mcp opens the MCP servers dialog instead of
+    // sending.
     final sendsBefore = repo.sendCalls.length;
     await tester.enterText(field, '/');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(repo.sendCalls, hasLength(sendsBefore));
+    expect(repo.listMcpServersCalls, contains('c1'));
+    expect(find.text('Tools · Claude Code'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller?.text, isEmpty);
+
+    await tester.tap(find.byKey(const Key('chat_mcp_close_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tools · Claude Code'), findsNothing);
+
+    // Enter on /model opens the Model menu instead of sending.
+    await tester.tap(field);
+    await tester.enterText(field, '/model');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

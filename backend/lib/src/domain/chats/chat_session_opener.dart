@@ -10,6 +10,8 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_live_session.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_timeline.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_transcript_replay.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart'
     as policy;
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -22,7 +24,13 @@ import 'package:path/path.dart' as p;
 /// Starts harness processes for chats and opens their ACP sessions.
 final class ChatSessionOpener {
   /// Creates an opener that writes to [_timeline].
-  const new(this._timeline, this._folders, this._hiveMcpServer);
+  const new(
+    this._timeline,
+    this._folders,
+    this._hiveMcpServer, {
+    this._mcpManagers,
+    this._harnessExecutablePath,
+  });
 
   static const int _maxStderrLength = 64 * 1024;
   static final Logger _log = Logger('chats');
@@ -30,6 +38,8 @@ final class ChatSessionOpener {
   final ChatTimeline _timeline;
   final ChatFolderStore _folders;
   final AcpStdioMcpServer? Function(String chatId)? _hiveMcpServer;
+  final HarnessMcpManagerRegistry? _mcpManagers;
+  final String? Function(HarnessId harnessId)? _harnessExecutablePath;
 
   /// Starts the harness process of [chat] and connects to it, without opening
   /// an ACP session. Throws [ChatSpawnFailed] when it cannot start.
@@ -47,7 +57,8 @@ final class ChatSessionOpener {
     if (attDirResult case FailureResult<String>(:final failure)) {
       throw ChatSpawnFailed(failure.message);
     }
-    final server = _resolveHiveMcp(chat.id);
+    final hiveDisabled = await _isHiveExplicitlyDisabled(chat);
+    final server = hiveDisabled ? null : _resolveHiveMcp(chat.id);
     final HiveMcpLaunch? hiveMcp;
     try {
       hiveMcp = server == null
@@ -267,6 +278,16 @@ final class ChatSessionOpener {
       }
     }
     return replay;
+  }
+
+  Future<bool> _isHiveExplicitlyDisabled(Chat chat) async {
+    final manager = _mcpManagers?[chat.harnessId];
+    if (manager == null) return false;
+    return await manager.isServerExplicitlyDisabled(
+      executablePath: _harnessExecutablePath?.call(chat.harnessId),
+      folderPath: chat.targetPath,
+      serverName: hiveMcpServerName,
+    );
   }
 
   AcpStdioMcpServer? _resolveHiveMcp(String chatId) {

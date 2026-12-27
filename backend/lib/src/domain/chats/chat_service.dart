@@ -11,6 +11,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
@@ -38,6 +39,7 @@ final class ChatService {
     required this._sessions,
     required this._agentPrompts,
     this._commands,
+    this._mcpManagers,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _generateId = generateId ?? randomId,
@@ -55,6 +57,7 @@ final class ChatService {
   final ChatSessionManager _sessions;
   final AgentPromptResolver _agentPrompts;
   final ChatCommandsService? _commands;
+  final HarnessMcpManagerRegistry? _mcpManagers;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -851,6 +854,125 @@ final class ChatService {
       workingDirectory: workingDirectory,
     );
     return Success(ChatCommandsResponse(commands: fetched));
+  }
+
+  /// Lists MCP servers configured in chat [id]'s harness for its target
+  /// folder (ADR 0047).
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+    final manager = _mcpManagers?[chat.harnessId];
+    if (manager == null) {
+      return Success(
+        HarnessMcpServersResponse(
+          harnessId: chat.harnessId,
+          defaultReach: McpServerReach.allFolders,
+          supported: false,
+          servers: const <McpServerInfo>[],
+          message:
+              'MCP server management is not supported for '
+              '${chat.harnessId.displayName}.',
+        ),
+      );
+    }
+    final executablePath = await _resolveHarnessExecutable(chat.harnessId);
+    return await manager.listServers(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+    );
+  }
+
+  /// Enables or disables [serverName] in chat [id]'s harness configuration,
+  /// ends the idle session so the change applies by the next message without
+  /// losing the conversation, and returns the refreshed server list.
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName,
+    SetMcpServerEnabledRequest request,
+  ) async {
+    final validName = validateMcpServerName(serverName);
+    if (validName case FailureResult<String>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change MCP servers while a turn is running.'),
+      );
+    }
+
+    final manager = _mcpManagers?[chat.harnessId];
+    if (manager == null) {
+      return FailureResult(
+        ConflictFailure(
+          'MCP server management is not supported for '
+          '${chat.harnessId.displayName}.',
+        ),
+      );
+    }
+
+    final executablePath = await _resolveHarnessExecutable(chat.harnessId);
+    final toggled = await manager.setServerEnabled(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+      serverName: serverName,
+      enabled: request.enabled,
+    );
+    if (toggled case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    Logger('chats').info(
+      LogEvent(
+        'chat.mcp.toggled',
+        fields: <String, Object?>{
+          'chatId': id,
+          'harnessId': chat.harnessId.wireName,
+          'server': serverName,
+          'enabled': request.enabled,
+          'reach': manager.defaultReach.name,
+        },
+      ),
+    );
+
+    final ended = await _sessions.endSession(id);
+    if (ended case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    return await manager.listServers(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+    );
+  }
+
+  Future<String?> _resolveHarnessExecutable(HarnessId harnessId) async {
+    final cached = _harnesses.cachedInfo(harnessId);
+    if (cached != null) return cached.executablePath;
+    final listed = await _harnesses.listHarnesses();
+    if (listed case Success<List<HarnessInfo>>(:final value)) {
+      for (final info in value) {
+        if (info.id == harnessId) return info.executablePath;
+      }
+    }
+    return null;
   }
 
   /// Deletes chat [id] and its backend-managed folder, leaving any workspace

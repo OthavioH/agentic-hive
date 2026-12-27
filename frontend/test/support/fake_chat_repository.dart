@@ -47,6 +47,13 @@ final class FakeChatRepository implements ChatRepository {
   Result<void>? answerPermissionResult;
   Result<void>? answerQuestionResult;
   Result<void>? deleteResult;
+  Result<HarnessMcpServersResponse>? mcpServersResult;
+  Result<HarnessMcpServersResponse>? setMcpServerResult;
+
+  /// In-memory MCP servers per chat id for [listMcpServers] and
+  /// [setMcpServerEnabled] when explicit results are not set.
+  final Map<String, HarnessMcpServersResponse> mcpServersByChat =
+      <String, HarnessMcpServersResponse>{};
 
   /// Attachment bytes returned by [getAttachment], by attachment id.
   final Map<String, Uint8List> attachmentBytes = <String, Uint8List>{};
@@ -78,6 +85,9 @@ final class FakeChatRepository implements ChatRepository {
   /// Optional completer to hold [stopTurn] in flight.
   Completer<Result<ChatTurn>>? stopCompleter;
 
+  /// Optional completer to hold [setMcpServerEnabled] in flight.
+  Completer<Result<HarnessMcpServersResponse>>? setMcpServerCompleter;
+
   /// Recorded calls.
   final List<String?> listCalls = <String?>[];
   final List<String?> presetCalls = <String?>[];
@@ -102,6 +112,9 @@ final class FakeChatRepository implements ChatRepository {
   final List<String> getCommandsCalls = <String>[];
   final List<({HarnessId harnessId, String? workspaceId})>
   getHarnessCommandsCalls = <({HarnessId harnessId, String? workspaceId})>[];
+  final List<String> listMcpServersCalls = <String>[];
+  final List<({String chatId, String serverName, bool enabled})>
+  setMcpServerCalls = <({String chatId, String serverName, bool enabled})>[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -346,6 +359,67 @@ final class FakeChatRepository implements ChatRepository {
     return Success<List<ChatAvailableCommand>>(
       commandsByHarness[harnessId] ?? const <ChatAvailableCommand>[],
     );
+  }
+
+  @override
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) async {
+    listMcpServersCalls.add(id);
+    if (mcpServersResult != null) return mcpServersResult!;
+    final existing = mcpServersByChat[id];
+    if (existing != null) return Success<HarnessMcpServersResponse>(existing);
+    final harnessId = details[id]?.chat.harnessId ?? HarnessId.claudeCode;
+    return Success<HarnessMcpServersResponse>(
+      HarnessMcpServersResponse(
+        harnessId: harnessId,
+        defaultReach: harnessId == HarnessId.claudeCode
+            ? McpServerReach.thisFolder
+            : McpServerReach.allFolders,
+        supported: true,
+        servers: const <McpServerInfo>[],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName, {
+    required bool enabled,
+  }) async {
+    setMcpServerCalls.add((
+      chatId: id,
+      serverName: serverName,
+      enabled: enabled,
+    ));
+    if (setMcpServerCompleter != null) {
+      return await setMcpServerCompleter!.future;
+    }
+    if (setMcpServerResult != null) return setMcpServerResult!;
+    final current = mcpServersByChat[id];
+    if (current == null) {
+      return FailureResult<HarnessMcpServersResponse>(
+        NotFoundFailure('Server $serverName not found'),
+      );
+    }
+    final updated = current.copyWith(
+      servers: <McpServerInfo>[
+        for (final server in current.servers)
+          if (server.name == serverName)
+            server.copyWith(
+              enabled: enabled,
+              status: enabled ? McpServerStatus.unknown : McpServerStatus.off,
+              reason: enabled
+                  ? 'Changes apply on the next message.'
+                  : (server.reach == McpServerReach.thisFolder
+                        ? 'Disabled for this folder.'
+                        : 'Disabled for all folders.'),
+            )
+          else
+            server,
+      ],
+    );
+    mcpServersByChat[id] = updated;
+    return Success<HarnessMcpServersResponse>(updated);
   }
 
   @override
