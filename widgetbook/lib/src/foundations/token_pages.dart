@@ -344,7 +344,9 @@ class RadiusPage extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final radii = context.hiveRadii;
     final uses = <String, String>{
-      'radiusControl': 'text buttons, inputs,\nchips, badges, nav and\nmenu items, inline code',
+      'radiusControl':
+          'text buttons, inputs,\nchips, badges, nav and\n'
+          'menu items, inline code',
       'radiusCard': 'cards, menus, toasts',
       'radiusPanel': 'large containers,\ndialogs, the side rail',
       'radiusPill':
