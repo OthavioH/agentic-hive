@@ -5284,6 +5284,10 @@
   "@chatOffline": {
     "description": "Warning banner shown when the backend WebSocket is disconnected."
   },
+  "markdownCopyCode": "Copy code",
+  "@markdownCopyCode": {
+    "description": "Tooltip and semantics label of the copy button on a fenced code block in rendered Markdown."
+  },
   "chatCopyMessage": "Copy message",
   "@chatCopyMessage": {
     "description": "Tooltip and semantics label for copying a chat message or turn."

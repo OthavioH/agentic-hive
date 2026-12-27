@@ -476,7 +476,10 @@ class _AgentDetailPaneState extends State<AgentDetailPane> {
                               color: colors.onSurfaceMuted,
                             ),
                           )
-                        : HiveMarkdownView(data: draft.prompt),
+                        : HiveMarkdownView(
+                            data: draft.prompt,
+                            copyCodeLabel: l10n.markdownCopyCode,
+                          ),
                   ),
               ],
             ),

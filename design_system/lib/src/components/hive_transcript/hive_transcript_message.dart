@@ -28,6 +28,7 @@ final class HiveTranscriptMessage extends HiveTranscriptBlock {
         streaming: streaming,
         isNew: scope.isNew(id),
         showAll: scope.isShowAll(id),
+        copyCodeLabel: scope.labels.copyCode,
       ),
     );
   }
@@ -39,12 +40,14 @@ class _StreamedMarkdown extends StatefulWidget {
     required this.streaming,
     required this.isNew,
     required this.showAll,
+    required this.copyCodeLabel,
   });
 
   final String visible;
   final bool streaming;
   final bool isNew;
   final bool showAll;
+  final String? copyCodeLabel;
 
   @override
   State<_StreamedMarkdown> createState() => _StreamedMarkdownState();
@@ -64,6 +67,10 @@ class _StreamedMarkdownState extends State<_StreamedMarkdown> {
   @override
   Widget build(BuildContext context) => HiveStreamedTextScope(
     shown: _shown,
-    child: HiveMarkdownView(data: widget.visible, selectable: false),
+    child: HiveMarkdownView(
+      data: widget.visible,
+      selectable: false,
+      copyCodeLabel: widget.copyCodeLabel,
+    ),
   );
 }

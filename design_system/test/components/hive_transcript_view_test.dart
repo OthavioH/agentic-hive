@@ -796,6 +796,38 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('an open fence keeps its highlighter while it streams', (
+      tester,
+    ) async {
+      State<StatefulWidget> fence() => tester.state(
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_CodeFenceView'),
+      );
+      final controller = await open(tester, 'Run:\n\n```dart\nfinal a');
+      final state = fence();
+
+      for (final markdown in <String>[
+        'Run:\n\n```dart\nfinal a = 1;',
+        'Run:\n\n```dart\nfinal a = 1;\n```',
+        'Run:\n\n```dart\nfinal a = 1;\n```\n\nDone',
+      ]) {
+        controller.upsert(message(markdown));
+        await tester.pump();
+        expect(fence(), same(state));
+        expect(fading(tester), hasLength(lessThanOrEqualTo(2)));
+      }
+      expect(find.text('final a = 1;'), findsOneWidget);
+      expect(fading(tester).map((f) => f.$1), contains(' = 1;'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a paragraph that never faded unmounts cleanly', (
+      tester,
+    ) async {
+      await open(tester, 'Still');
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('keeps a selection and copies it while words fade in', (
       tester,
     ) async {

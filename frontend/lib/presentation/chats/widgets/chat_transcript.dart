@@ -284,6 +284,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         showLess: l10n.runDetailShowLess,
         showAll: l10n.runDetailShowAll,
         emptyLabel: l10n.runDetailTranscriptEmpty,
+        copyCode: l10n.markdownCopyCode,
       ),
     );
   }

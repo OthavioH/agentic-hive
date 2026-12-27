@@ -62,6 +62,7 @@ export 'src/tokens/hive_elevation.dart';
 export 'src/tokens/hive_motion_tokens.dart';
 export 'src/tokens/hive_radii.dart';
 export 'src/tokens/hive_spacing.dart';
+export 'src/tokens/hive_syntax_colors.dart';
 export 'src/tokens/hive_terminal_colors.dart';
 export 'src/tokens/hive_tokens_context.dart';
 export 'src/tokens/hive_typography.dart';
