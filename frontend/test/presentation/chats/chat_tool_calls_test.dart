@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_chat_repository.dart';
 
 final DateTime _now = DateTime.utc(2026, 12, 27, 10);
 int _sequence = 0;
@@ -63,7 +66,12 @@ ChatBlock _message(String text) => ChatBlockAgentMessage(
 );
 
 void main() {
-  setUp(() => _sequence = 0);
+  late FakeChatRepository repo;
+  setUp(() {
+    _sequence = 0;
+    repo = FakeChatRepository();
+  });
+  tearDown(() => repo.dispose());
 
   Future<void> pump(
     WidgetTester tester,
@@ -108,6 +116,7 @@ void main() {
             ),
             pendingPermissions: const <String, ChatEventPermissionRequested>{},
             pendingQuestions: const <String, ChatEventQuestionRequested>{},
+            getAttachment: GetChatAttachment(repo),
             onRetry: () {},
           ),
         ),

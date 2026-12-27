@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
+import '../helpers/sample_image.dart';
 
 List<Widget> _composerToolbar() => <Widget>[
   HiveIconButton(
@@ -80,6 +81,12 @@ void main() {
             child: Center(child: child),
           ),
         );
+        // Images decode outside the fake clock.
+        await tester.runAsync(() async {
+          for (final image in find.byType(Image).evaluate()) {
+            await precacheImage((image.widget as Image).image, image);
+          }
+        });
         await tester.pumpAndSettle();
 
         await expectLater(
@@ -1234,11 +1241,19 @@ void main() {
             HiveTranscriptUserMessage(
               id: 'u1',
               text: 'Check the failing scheduler test and patch it.',
-              attachments: const <String>['failure.log'],
+              attachments: <HiveAttachmentCard>[
+                HiveAttachmentCard.image(
+                  fileName: 'login-mockup.png',
+                  image: sampleImage,
+                ),
+                const HiveAttachmentCard.file(fileName: 'failure.log'),
+              ],
             ),
             HiveTranscriptUserMessage(
               id: 'u2',
-              attachments: const <String>['trace.json'],
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.video(fileName: 'login-bug.mp4'),
+              ],
             ),
             const HiveTranscriptPlan(
               id: 'plan',
@@ -1298,10 +1313,10 @@ void main() {
           'hive_transcript_view_chat_blocks',
           SizedBox(
             width: 560,
-            height: 720,
+            height: 800,
             child: HiveTranscriptView(controller: controller, labels: labels),
           ),
-          size: const Size(600, 760),
+          size: const Size(600, 840),
         );
       });
 
@@ -2295,15 +2310,22 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Reply…',
-              attachments: <Widget>[
-                HiveChip.removable(
-                  label: 'login-mockup.png · 248 KB',
+              attachments: <HiveAttachmentCard>[
+                HiveAttachmentCard.image(
+                  fileName: 'login-mockup.png',
+                  image: sampleImage,
                   removeSemanticLabel: 'Remove login-mockup.png',
                   onRemoved: () {},
                 ),
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
-                  removeSemanticLabel: 'Remove spec.md',
+                HiveAttachmentCard.video(
+                  fileName: 'login-bug.mp4',
+                  removeSemanticLabel: 'Remove login-bug.mp4',
+                  onRemoved: () {},
+                ),
+                HiveAttachmentCard.file(
+                  fileName: 'release-readiness-checklist-2026-12.pdf',
+                  removeSemanticLabel:
+                      'Remove release-readiness-checklist-2026-12.pdf',
                   onRemoved: () {},
                 ),
               ],

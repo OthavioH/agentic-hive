@@ -7,7 +7,7 @@ import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_option
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_agent_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attach_button.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_chips.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_cards.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_error_banner.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_input.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_composer_action.dart';
@@ -19,7 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Unified chat composer built on [HiveChatComposer] with attachment chips,
+/// Unified chat composer built on [HiveChatComposer] with attachment cards,
 /// attachment error banner, toolbar menus, keyboard shortcuts, and Send/Stop.
 class ChatComposerBar extends ConsumerStatefulWidget {
   /// Creates a [ChatComposerBar].
@@ -283,7 +283,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                 semanticLabel: widget.hintText,
                 hintText: widget.hintText,
                 enabled: widget.enabled && !widget.readOnly,
-                attachments: chatAttachmentChips(
+                attachments: chatAttachmentCards(
                   l10n,
                   composer.attachments,
                   onRemoveAt: composerNotifier.removeAttachmentAt,

@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:agentic_hive_frontend/core/attachments/native_attachment_input_source.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nativeapi/nativeapi.dart' as na;
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -21,10 +24,81 @@ void main() {
       expect(decodeClipboardImageBase64(encoded), bytes);
     });
 
+    test('restores the last character the Windows library cuts', () {
+      for (final head in <List<int>>[
+        <int>[],
+        <int>[1],
+        <int>[1, 2],
+      ]) {
+        final bytes = <int>[...head, 0xAE, 0x42, 0x60, 0x82];
+        final encoded = base64Encode(bytes);
+
+        expect(
+          decodeClipboardImageBase64(encoded.substring(0, encoded.length - 1)),
+          bytes,
+        );
+      }
+    });
+
     test('returns null on null, empty, or invalid base64', () {
       expect(decodeClipboardImageBase64(null), isNull);
       expect(decodeClipboardImageBase64(''), isNull);
       expect(decodeClipboardImageBase64('not-valid-base64!!!'), isNull);
+    });
+  });
+
+  group('NativeAttachmentInputSource.readClipboard', () {
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+        'hgGAWjR9awAAAABJRU5ErkJggg==';
+
+    Future<Result<List<RunAttachmentCandidate>>> read(na.Clipboard clipboard) {
+      final source = NativeAttachmentInputSource(clipboard: clipboard);
+      addTearDown(source.dispose);
+      return source.readClipboard(imageName: () => 'Pasted image 1.png');
+    }
+
+    List<RunAttachmentCandidate> filesOf(
+      Result<List<RunAttachmentCandidate>> result,
+    ) => (result as Success<List<RunAttachmentCandidate>>).value;
+
+    test('attaches an image encoded by the native library', () async {
+      final files = filesOf(
+        await read(_FakeClipboard(image: na.Image.fromBase64(png))),
+      );
+
+      expect(files.single.fileName, 'Pasted image 1.png');
+      expect(sniffImageMimeType(files.single.bytes!), 'image/png');
+    });
+
+    test('leaves the clipboard to the text field when it has text', () async {
+      final result = await read(
+        _FakeClipboard(text: true, image: na.Image.fromBase64(png)),
+      );
+
+      expect(filesOf(result), isEmpty);
+    });
+
+    test('attaches copied files even when their names come as text', () async {
+      final dir = Directory.systemTemp.createTempSync('hive_native_clip_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final paths = <String>[
+        for (final name in <String>['a.txt', 'b.txt'])
+          (File(p.join(dir.path, name))..writeAsStringSync(name)).path,
+      ];
+
+      final files = filesOf(
+        await read(_FakeClipboard(text: true, paths: paths)),
+      );
+
+      expect(files.map((f) => f.fileName), <String>['a.txt', 'b.txt']);
+    });
+
+    test('fails when the image cannot be read', () async {
+      expect(
+        await read(_FakeClipboard(imageError: StateError('busy'))),
+        isA<FailureResult<List<RunAttachmentCandidate>>>(),
+      );
     });
   });
 
@@ -51,4 +125,42 @@ void main() {
       },
     );
   });
+}
+
+final class _FakeClipboard implements na.Clipboard {
+  new({
+    this.text = false,
+    this.image,
+    this.imageError,
+    this.paths = const <String>[],
+  });
+
+  final bool text;
+  final na.Image? image;
+  final Error? imageError;
+  final List<String> paths;
+
+  @override
+  bool isSupported() => true;
+
+  @override
+  bool hasText() => text;
+
+  @override
+  bool hasImage() => image != null || imageError != null;
+
+  @override
+  bool hasFilePaths() => paths.isNotEmpty;
+
+  @override
+  Future<na.Image?> readImageAsync() async {
+    if (imageError case final error?) throw error;
+    return image;
+  }
+
+  @override
+  Future<List<String>> readFilePathsAsync() async => paths;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

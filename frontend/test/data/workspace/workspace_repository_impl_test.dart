@@ -57,6 +57,9 @@ final class _FakeBackendClient implements BackendClient {
 
   @override
   Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Map<String, Object?> _snapshotJson(String id) => <String, Object?>{

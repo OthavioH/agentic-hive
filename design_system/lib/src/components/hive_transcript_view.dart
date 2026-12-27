@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:design_system/src/components/hive_agent_avatar.dart';
+import 'package:design_system/src/components/hive_attachment_card.dart';
 import 'package:design_system/src/components/hive_banner.dart';
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_chip.dart';

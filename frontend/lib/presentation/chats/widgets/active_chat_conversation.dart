@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
@@ -53,6 +54,7 @@ class ActiveChatConversation extends ConsumerWidget {
                 detail: state.detail,
                 pendingPermissions: state.pendingPermissions,
                 pendingQuestions: state.pendingQuestions,
+                getAttachment: ref.watch(getChatAttachmentProvider),
                 answeringIds: state.answeringIds,
                 onAnswerPermission: (requestId, optionId) =>
                     unawaited(notifier.answerPermission(requestId, optionId)),

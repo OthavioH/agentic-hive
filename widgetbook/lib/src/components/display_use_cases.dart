@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:hive_widgetbook/src/components/input_use_cases.dart'
+    show sampleAttachmentImage;
 import 'package:hive_widgetbook/src/showcase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -1101,7 +1103,10 @@ final List<HiveTranscriptBlock> _sampleChatBlocks = <HiveTranscriptBlock>[
   HiveTranscriptUserMessage(
     id: 'chat-user-1',
     text: 'Check why cancellation leaves a child process alive.',
-    attachments: const <String>['failure.log', 'process_tree.txt'],
+    attachments: const <HiveAttachmentCard>[
+      HiveAttachmentCard.file(fileName: 'failure.log'),
+      HiveAttachmentCard.file(fileName: 'process_tree.txt'),
+    ],
   ),
   const HiveTranscriptPlan(
     id: 'chat-plan-1',
@@ -1513,7 +1518,10 @@ WidgetbookComponent transcriptViewComponent() {
               HiveTranscriptUserMessage(
                 id: 'user-both',
                 text: 'Here is the failure output from CI.',
-                attachments: const <String>['ci_output.log', 'diff.patch'],
+                attachments: const <HiveAttachmentCard>[
+                  HiveAttachmentCard.file(fileName: 'ci_output.log'),
+                  HiveAttachmentCard.file(fileName: 'diff.patch'),
+                ],
               ),
             ],
           ),
@@ -1527,7 +1535,14 @@ WidgetbookComponent transcriptViewComponent() {
             initialBlocks: <HiveTranscriptBlock>[
               HiveTranscriptUserMessage(
                 id: 'user-att',
-                attachments: const <String>['screenshot.png', 'trace.json'],
+                attachments: <HiveAttachmentCard>[
+                  HiveAttachmentCard.image(
+                    fileName: 'screenshot.png',
+                    image: sampleAttachmentImage,
+                  ),
+                  const HiveAttachmentCard.video(fileName: 'login-bug.mp4'),
+                  const HiveAttachmentCard.file(fileName: 'trace.json'),
+                ],
               ),
             ],
           ),

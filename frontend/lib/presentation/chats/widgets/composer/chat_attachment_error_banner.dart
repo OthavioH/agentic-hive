@@ -22,6 +22,7 @@ class ChatAttachmentErrorBanner extends StatelessWidget {
         ChatAttachmentRejection.tooLarge => l10n.chatAttachmentTooLarge,
         ChatAttachmentRejection.unsupported => l10n.chatAttachmentUnsupported,
         ChatAttachmentRejection.limits => l10n.chatAttachmentLimits,
+        ChatAttachmentRejection.clipboard => l10n.attachmentClipboardError,
       },
     );
   }

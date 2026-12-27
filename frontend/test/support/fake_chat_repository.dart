@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_repository.dart';
@@ -47,6 +48,9 @@ final class FakeChatRepository implements ChatRepository {
   Result<void>? answerQuestionResult;
   Result<void>? deleteResult;
 
+  /// Attachment bytes returned by [getAttachment], by attachment id.
+  final Map<String, Uint8List> attachmentBytes = <String, Uint8List>{};
+
   /// Optional completer to hold [answerPermission] in flight.
   Completer<Result<void>>? answerPermissionCompleter;
 
@@ -82,6 +86,7 @@ final class FakeChatRepository implements ChatRepository {
   final List<({String id, String questionId, List<String> answers})>
   answerQuestionCalls =
       <({String id, String questionId, List<String> answers})>[];
+  final List<String> getAttachmentCalls = <String>[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -283,6 +288,18 @@ final class FakeChatRepository implements ChatRepository {
     }
     if (answerQuestionResult != null) return answerQuestionResult!;
     return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<Uint8List>> getAttachment(
+    String id,
+    String attachmentId,
+  ) async {
+    getAttachmentCalls.add(attachmentId);
+    final bytes = attachmentBytes[attachmentId];
+    return bytes == null
+        ? FailureResult(NotFoundFailure('Attachment $attachmentId not found'))
+        : Success(bytes);
   }
 
   @override

@@ -5532,6 +5532,10 @@
   "@chatAttachmentLimits": {
     "description": "Helper text describing chat attachment limits."
   },
+  "attachmentClipboardError": "Couldn't read the clipboard. Copy it again and paste.",
+  "@attachmentClipboardError": {
+    "description": "Error shown when the image or files on the clipboard could not be pasted as attachments."
+  },
   "chatRemoveAttachment": "Remove {name}",
   "@chatRemoveAttachment": {
     "description": "Semantic label for removing a staged chat attachment chip.",

@@ -33,7 +33,7 @@ final class ChatAttachmentDraft {
   );
 }
 
-/// Reason a [RunAttachmentCandidate] was rejected for chat attachment.
+/// Reason a file was not attached to a chat message.
 enum ChatAttachmentRejection {
   /// The file's bytes did not match an allowed image, PDF, or UTF-8 text type.
   unsupported,
@@ -45,6 +45,9 @@ enum ChatAttachmentRejection {
   /// Adding the file would exceed [ChatAttachmentLimits.maxCount] or
   /// [ChatAttachmentLimits.maxTotalBytes].
   limits,
+
+  /// The image or files on the clipboard could not be read.
+  clipboard,
 }
 
 /// Sniffs the MIME type from [bytes], or returns `null` if unsupported or

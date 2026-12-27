@@ -1,6 +1,6 @@
 part of '../hive_transcript_view.dart';
 
-/// A user message bubble with optional attachment chips (end-aligned).
+/// A user message bubble with optional attachments (end-aligned).
 final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   /// Creates a user message block.
   ///
@@ -8,7 +8,7 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   new({
     required super.id,
     this.text = '',
-    this.attachments = const <String>[],
+    this.attachments = const <HiveAttachmentCard>[],
     this.meta,
   }) : assert(
          text.trim().isNotEmpty || attachments.isNotEmpty,
@@ -18,8 +18,8 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
   /// Optional message text; blank text renders attachments only.
   final String text;
 
-  /// Display filenames for attached files.
-  final List<String> attachments;
+  /// Cards of the attached files, shown above the bubble.
+  final List<HiveAttachmentCard> attachments;
 
   /// Optional timestamp and copy action rendered below the bubble.
   final HiveTranscriptMessageMeta? meta;
@@ -45,6 +45,14 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (attachments.isNotEmpty)
+          Wrap(
+            spacing: spacing.space1,
+            runSpacing: spacing.space1,
+            alignment: WrapAlignment.end,
+            children: attachments,
+          ),
+        if (hasText && attachments.isNotEmpty) SizedBox(height: spacing.space1),
         if (hasText)
           LayoutBuilder(
             builder: (context, constraints) => ConstrainedBox(
@@ -76,16 +84,6 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
                 ),
               ),
             ),
-          ),
-        if (hasText && attachments.isNotEmpty) SizedBox(height: spacing.space1),
-        if (attachments.isNotEmpty)
-          Wrap(
-            spacing: spacing.space1,
-            runSpacing: spacing.space1,
-            alignment: WrapAlignment.end,
-            children: <Widget>[
-              for (final name in attachments) HiveChip.readOnly(label: name),
-            ],
           ),
         if (meta != null) ...<Widget>[
           SizedBox(height: spacing.spaceHalf),

@@ -487,7 +487,7 @@ void main() {
           ..setDropActive(true);
         await tester.pumpAndSettle();
 
-        expect(find.text('spec.png'), findsOneWidget);
+        expect(find.bySemanticsLabel('spec.png'), findsOneWidget);
         expect(find.text('Unsupported file type'), findsOneWidget);
         expect(find.text('Drop images or documents to attach'), findsOneWidget);
       },
