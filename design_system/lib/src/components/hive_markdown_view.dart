@@ -1,23 +1,37 @@
+import 'dart:async';
+
+import 'package:design_system/src/components/hive_button.dart';
+import 'package:design_system/src/components/hive_icon_button.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
 import 'package:design_system/src/tokens/hive_spacing.dart';
+import 'package:design_system/src/tokens/hive_syntax_colors.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:design_system/src/tokens/hive_typography.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
+import 'package:val_highlight/languages/all.dart';
+import 'package:val_highlight/val_highlight.dart';
 
 /// Renders GitHub-flavored Markdown with design-system tokens only.
 ///
 /// Headings use `title`, `titleSmall` and `labelLarge`; paragraphs and list
 /// items `body` in `onSurface`; inline code as `surface3` chips and
-/// fenced code as Geist Mono on `surface2` (`radiusCard` blocks); quotes as
+/// fenced code as Geist Mono on `surface2` (`radiusCard` blocks) with a
+/// header naming its language and a copy button (when [copyCodeLabel] is
+/// set), highlighted with [HiveSyntaxColors] and plain for an unknown or
+/// missing language; quotes as
 /// `onSurfaceMuted`
 /// text with a `borderSubtle` bar; rules and tables `borderSubtle`
 /// hairlines. Links are underlined, show a click cursor and call
 /// [onTapLink]; nothing is opened by the design system. Raw HTML is shown as
 /// text, never interpreted. Images render as muted alt or URL text and are
 /// never fetched.
+///
+/// A table wider than the view scrolls horizontally under a visible
+/// scrollbar, by pointer or by keyboard once focused.
 ///
 /// The view lays out its blocks in a [Column]; put it in a scroll view for
 /// long documents.
@@ -27,6 +41,7 @@ class HiveMarkdownView extends StatefulWidget {
     required this.data,
     this.onTapLink,
     this.selectable = true,
+    this.copyCodeLabel,
     super.key,
   });
 
@@ -38,6 +53,10 @@ class HiveMarkdownView extends StatefulWidget {
 
   /// Whether the text can be selected and copied.
   final bool selectable;
+
+  /// Localized label of the copy button of fenced code, such as `Copy code`;
+  /// null hides the button.
+  final String? copyCodeLabel;
 
   @override
   State<HiveMarkdownView> createState() => _HiveMarkdownViewState();
@@ -65,7 +84,8 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data != widget.data) _nodes = _parse(widget.data);
     if (oldWidget.data != widget.data ||
-        oldWidget.onTapLink != widget.onTapLink) {
+        oldWidget.onTapLink != widget.onTapLink ||
+        oldWidget.copyCodeLabel != widget.copyCodeLabel) {
       _render();
     }
   }
@@ -101,6 +121,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       controlRadius: context.hiveRadii.control,
       hairline: context.hiveElevation.hairline,
       onTapLink: widget.onTapLink,
+      copyCodeLabel: widget.copyCodeLabel,
       recognizers: _recognizers,
     ).blocks(_nodes);
   }
@@ -142,6 +163,7 @@ class _MarkdownRenderer {
     required this.controlRadius,
     required this.hairline,
     required this.onTapLink,
+    required this.copyCodeLabel,
     required this.recognizers,
   });
 
@@ -152,6 +174,7 @@ class _MarkdownRenderer {
   final BorderRadius controlRadius;
   final double hairline;
   final ValueChanged<String>? onTapLink;
+  final String? copyCodeLabel;
   final List<TapGestureRecognizer> recognizers;
 
   TextStyle get _body => typography.body.copyWith(color: colors.onSurface);
@@ -199,7 +222,7 @@ class _MarkdownRenderer {
       case 'blockquote':
         return _quote(children);
       case 'pre':
-        return _codeBlock(element.textContent);
+        return _fence(element);
       case 'hr':
         return SizedBox(
           height: hairline,
@@ -290,6 +313,7 @@ class _MarkdownRenderer {
             controlRadius: controlRadius,
             hairline: hairline,
             onTapLink: onTapLink,
+            copyCodeLabel: copyCodeLabel,
             recognizers: recognizers,
           ).blocks(nodes),
         ),
@@ -297,24 +321,16 @@ class _MarkdownRenderer {
     );
   }
 
-  Widget _codeBlock(String code) {
-    final text = code.endsWith('\n')
-        ? code.substring(0, code.length - 1)
-        : code;
-    return Container(
-      padding: EdgeInsets.all(spacing.space2),
-      decoration: BoxDecoration(
-        color: colors.surface2,
-        borderRadius: cardRadius,
-        border: Border.all(color: colors.borderSubtle, width: hairline),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Text(
-          text,
-          style: typography.mono.copyWith(color: colors.onSurface),
-        ),
-      ),
+  Widget _fence(md.Element pre) {
+    final code = pre.children?.firstOrNull;
+    final language = code is md.Element
+        ? (code.attributes['class'] ?? '').replaceFirst('language-', '')
+        : '';
+    final text = pre.textContent;
+    return _fenceFor(language).build(
+      language: language,
+      code: text.endsWith('\n') ? text.substring(0, text.length - 1) : text,
+      copyLabel: copyCodeLabel,
     );
   }
 
@@ -342,8 +358,7 @@ class _MarkdownRenderer {
       (count, row) => row.length > count ? row.length : count,
     );
     final header = typography.labelLarge.copyWith(color: colors.onSurface);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return _HorizontalScroll(
       child: Table(
         defaultColumnWidth: const IntrinsicColumnWidth(),
         border: TableBorder.all(color: colors.borderSubtle, width: hairline),
@@ -492,6 +507,217 @@ class _TaskBox extends StatelessWidget {
                 color: colors.background,
               )
             : null,
+      ),
+    );
+  }
+}
+
+/// How a fenced block of one language is drawn. A new language adds a
+/// subclass and a case to [_fenceFor].
+abstract class _Fence {
+  const _Fence();
+
+  Widget build({
+    required String language,
+    required String code,
+    required String? copyLabel,
+  });
+}
+
+/// Source code, highlighted when its language is known.
+class _CodeFence extends _Fence {
+  const _CodeFence();
+
+  @override
+  Widget build({
+    required String language,
+    required String code,
+    required String? copyLabel,
+  }) => _CodeFenceView(language: language, code: code, copyLabel: copyLabel);
+}
+
+_Fence _fenceFor(String language) => const _CodeFence();
+
+final LanguageRegistry _languages = allLanguagesRegistry();
+
+class _CodeFenceView extends StatefulWidget {
+  const _CodeFenceView({
+    required this.language,
+    required this.code,
+    required this.copyLabel,
+  });
+
+  final String language;
+  final String code;
+  final String? copyLabel;
+
+  @override
+  State<_CodeFenceView> createState() => _CodeFenceViewState();
+}
+
+class _CodeFenceViewState extends State<_CodeFenceView> {
+  // Kept across streamed chunks so only the changed lines are re-scanned.
+  IncrementalHighlighter? _highlighter;
+  Timer? _confirmation;
+  bool _copied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _highlighter = _highlighterFor(widget.language, widget.code);
+  }
+
+  @override
+  void didUpdateWidget(_CodeFenceView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.language != widget.language) {
+      _highlighter = _highlighterFor(widget.language, widget.code);
+    } else {
+      _highlighter?.update(widget.code);
+    }
+  }
+
+  @override
+  void dispose() {
+    _confirmation?.cancel();
+    super.dispose();
+  }
+
+  static IncrementalHighlighter? _highlighterFor(String language, String code) {
+    final grammar = _languages.lookup(language);
+    return grammar == null
+        ? null
+        : IncrementalHighlighter(language: grammar, text: code);
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.code));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _confirmation?.cancel();
+    _confirmation = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final hairline = context.hiveElevation.hairline;
+    final syntax = HiveSyntaxColors.from(colors);
+    final mono = typography.mono.copyWith(color: syntax.plain);
+    final result = _highlighter?.result;
+    final copyLabel = widget.copyLabel;
+    final showHeader = widget.language.isNotEmpty || copyLabel != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: context.hiveRadii.card,
+        border: Border.all(color: colors.borderSubtle, width: hairline),
+      ),
+      child: ClipRRect(
+        borderRadius: context.hiveRadii.card,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (showHeader) ...<Widget>[
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: spacing.space2,
+                  end: spacing.space1,
+                  top: spacing.space1,
+                  bottom: spacing.space1,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: spacing.space4),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          widget.language,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: typography.label.copyWith(
+                            color: colors.onSurfaceMuted,
+                          ),
+                        ),
+                      ),
+                      if (copyLabel != null)
+                        HiveIconButton(
+                          icon: _copied ? HiveIcons.check : HiveIcons.copy,
+                          semanticLabel: copyLabel,
+                          size: HiveButtonSize.small,
+                          onPressed: _copy,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: hairline,
+                child: ColoredBox(color: colors.borderSubtle),
+              ),
+            ],
+            _HorizontalScroll(
+              padding: EdgeInsets.all(spacing.space2),
+              child: Text.rich(
+                TextSpan(
+                  style: mono,
+                  children: result == null
+                      ? <InlineSpan>[TextSpan(text: widget.code)]
+                      : <InlineSpan>[
+                          for (final token in result.tokens)
+                            TextSpan(
+                              text: token.text,
+                              style: TextStyle(
+                                color: syntax.colorFor(token.scopes),
+                              ),
+                            ),
+                        ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A horizontal scroll view with a visible scrollbar whose content can take
+/// keyboard focus, so the arrow keys scroll it.
+class _HorizontalScroll extends StatefulWidget {
+  const _HorizontalScroll({required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  State<_HorizontalScroll> createState() => _HorizontalScrollState();
+}
+
+class _HorizontalScrollState extends State<_HorizontalScroll> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: widget.padding,
+        child: Focus(child: widget.child),
       ),
     );
   }
