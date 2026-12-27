@@ -49,6 +49,20 @@ final class FakeChatRepository implements ChatRepository {
   Result<void>? deleteResult;
   Result<HarnessMcpServersResponse>? mcpServersResult;
   Result<HarnessMcpServersResponse>? setMcpServerResult;
+  Result<ChatReviewSummary>? reviewResult;
+  Result<ChatReviewFileDiff>? reviewDiffResult;
+
+  /// Review summaries returned by [getReview], keyed by chat id.
+  final Map<String, ChatReviewSummary> reviewByChat =
+      <String, ChatReviewSummary>{};
+
+  /// File diffs returned by [getReviewFileDiff], keyed by `chatId:path`.
+  final Map<String, ChatReviewFileDiff> reviewDiffs =
+      <String, ChatReviewFileDiff>{};
+
+  /// Optional completers to hold review requests in flight during tests.
+  Completer<Result<ChatReviewSummary>>? reviewCompleter;
+  Completer<Result<ChatReviewFileDiff>>? reviewDiffCompleter;
 
   /// In-memory MCP servers per chat id for [listMcpServers] and
   /// [setMcpServerEnabled] when explicit results are not set.
@@ -121,6 +135,15 @@ final class FakeChatRepository implements ChatRepository {
   final List<String> listMcpServersCalls = <String>[];
   final List<({String chatId, String serverName, bool enabled})>
   setMcpServerCalls = <({String chatId, String serverName, bool enabled})>[];
+  final List<({String chatId, ChatReviewSource source})> getReviewCalls =
+      <({String chatId, ChatReviewSource source})>[];
+  final List<
+    ({String chatId, String path, String? oldPath, ChatReviewSource source})
+  >
+  getReviewDiffCalls =
+      <
+        ({String chatId, String path, String? oldPath, ChatReviewSource source})
+      >[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -439,6 +462,53 @@ final class FakeChatRepository implements ChatRepository {
     );
     mcpServersByChat[id] = updated;
     return Success<HarnessMcpServersResponse>(updated);
+  }
+
+  @override
+  Future<Result<ChatReviewSummary>> getReview(
+    String id, {
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    getReviewCalls.add((chatId: id, source: source));
+    if (reviewCompleter case final completer?) {
+      return await completer.future;
+    }
+    if (reviewResult != null) return reviewResult!;
+    final existing = reviewByChat[id];
+    if (existing != null) return Success<ChatReviewSummary>(existing);
+    return Success<ChatReviewSummary>(
+      ChatReviewSummary(
+        gitAvailable: true,
+        isGitRepo: true,
+        hasCommits: true,
+        folderMissing: false,
+        source: source,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewFileDiff>> getReviewFileDiff(
+    String id, {
+    required String path,
+    String? oldPath,
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    getReviewDiffCalls.add((
+      chatId: id,
+      path: path,
+      oldPath: oldPath,
+      source: source,
+    ));
+    if (reviewDiffCompleter case final completer?) {
+      return await completer.future;
+    }
+    if (reviewDiffResult != null) return reviewDiffResult!;
+    final existing = reviewDiffs['$id:$path'];
+    if (existing != null) return Success<ChatReviewFileDiff>(existing);
+    return FailureResult<ChatReviewFileDiff>(
+      NotFoundFailure('Diff not found for $path'),
+    );
   }
 
   @override
