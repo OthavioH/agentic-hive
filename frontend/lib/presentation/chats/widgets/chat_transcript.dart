@@ -195,6 +195,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         turn,
         isLatest: turn.id == latestTurnId,
         isRetrying: widget.isRetrying,
+        hasPendingQuestion: questionsByTurn.containsKey(turn.id),
         onRetry: detail.chat.folderMissing ? null : widget.onRetry,
       );
       if (outcome != null) mapped.add(outcome);

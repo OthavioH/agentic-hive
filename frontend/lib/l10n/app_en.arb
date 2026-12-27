@@ -5268,6 +5268,10 @@
   "@chatTurnInterrupted": {
     "description": "Warning banner shown when a turn was interrupted by a backend restart."
   },
+  "chatTurnInterruptedWithQuestion": "The backend restarted while the agent waited for your answer. Answer below to continue.",
+  "@chatTurnInterruptedWithQuestion": {
+    "description": "Info banner shown when a backend restart interrupted a turn whose question can still be answered."
+  },
   "chatOffline": "Reconnecting to backend…",
   "@chatOffline": {
     "description": "Warning banner shown when the backend WebSocket is disconnected."

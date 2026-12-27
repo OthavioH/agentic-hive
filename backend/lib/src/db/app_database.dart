@@ -578,6 +578,27 @@ class ChatBlocks extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Questions a chat turn asked the human that have no answer yet.
+@DataClassName('ChatPendingQuestionRow')
+class ChatPendingQuestions extends Table {
+  /// Unique question request identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// [ChatTurns] row that asked.
+  TextColumn get turnId =>
+      text().references(ChatTurns, #id, onDelete: KeyAction.cascade)();
+
+  /// JSON-encoded ordered list of `Question` objects.
+  TextColumn get questionsJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// File attachments belonging to a chat.
 @DataClassName('ChatAttachmentRow')
 @TableIndex(name: 'idx_chat_attachments_chat_id', columns: {#chatId})
@@ -684,6 +705,7 @@ class HarnessUsageSnapshots extends Table {
     ChatTurns,
     ChatBlocks,
     ChatAttachments,
+    ChatPendingQuestions,
     ModelCatalogs,
     HarnessUsageSnapshots,
   ],
@@ -701,7 +723,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -851,6 +873,9 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(runs, runs.pausedSince);
           await _backfillRunPausedDurations();
         }
+      }
+      if (from < 25) {
+        await m.createTable(chatPendingQuestions);
       }
     },
     beforeOpen: (details) async {

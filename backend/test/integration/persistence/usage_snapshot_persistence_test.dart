@@ -30,7 +30,7 @@ void main() {
     final migrated = AppDatabase.open(dbFile);
     addTearDown(migrated.close);
     await migrated.customSelect('SELECT 1').get();
-    expect(await readUserVersion(dbFile), 24);
+    expect(await readUserVersion(dbFile), 25);
 
     final repo = DriftUsageSnapshotRepository(migrated);
     final usage = HarnessUsage(

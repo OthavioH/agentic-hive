@@ -49,14 +49,19 @@ abstract interface class ChatRepository {
   /// status.
   Future<Result<bool>> hasActiveTurn(String chatId);
 
-  /// Loads a chat with its full ordered turns, blocks, and attachments, or
-  /// returns `NotFoundFailure`.
+  /// Loads a chat with its full ordered turns, blocks, attachments, and
+  /// unanswered questions (as `pendingRequests`), or returns
+  /// `NotFoundFailure`.
   Future<Result<ChatDetail>> getDetail(String id);
 
   /// Inserts [turn], its [userMessage] block, and any [attachments] in one
   /// transaction, updates `lastUsedAt` to [now], and derives the chat title
   /// from [userMessage] (or the first attachment's file name) if the chat's
   /// title is currently empty.
+  ///
+  /// Also drops the chat's unanswered questions. When the turn answers one of
+  /// them, [answeredQuestionId] must still be unanswered, or nothing is written
+  /// and `NotFoundFailure` is returned.
   Future<Result<void>> startTurn(
     String chatId, {
     required ChatTurn turn,
@@ -64,6 +69,7 @@ abstract interface class ChatRepository {
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
+    String? answeredQuestionId,
   });
 
   /// Lists all attachments for [chatId] paired with their backend-only stored
@@ -72,7 +78,7 @@ abstract interface class ChatRepository {
   listAttachmentFiles(String chatId);
 
   /// Marks [turnId] as finished with [status], optional [errorMessage], and
-  /// [finishedAt].
+  /// [finishedAt], and drops its unanswered questions.
   Future<Result<void>> finishTurn(
     String turnId,
     ChatTurnStatus status, {
@@ -85,6 +91,15 @@ abstract interface class ChatRepository {
     String chatId,
     ChatBlock block, {
     required DateTime now,
+  });
+
+  /// Persists the unanswered [question] so it survives a restart.
+  Future<Result<void>> savePendingQuestion(ChatEventQuestionRequested question);
+
+  /// Deletes the unanswered questions of [chatId], or only [questionId].
+  Future<Result<void>> deletePendingQuestions(
+    String chatId, {
+    String? questionId,
   });
 
   /// Persists attachment metadata rows paired with their backend-only stored

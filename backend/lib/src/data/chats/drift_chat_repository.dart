@@ -296,6 +296,12 @@ final class DriftChatRepository implements ChatRepository {
                 ..orderBy([(r) => OrderingTerm.asc(r.createdAt)]))
               .get();
 
+      final questionRows =
+          await (_db.select(_db.chatPendingQuestions)
+                ..where((r) => r.chatId.equals(id))
+                ..orderBy([(r) => OrderingTerm.asc(r.rowId)]))
+              .get();
+
       final turns = [for (final r in turnRows) _turnFromRow(r)];
       final latestStatus = turns.isEmpty ? null : turns.last.status;
 
@@ -310,6 +316,18 @@ final class DriftChatRepository implements ChatRepository {
               ),
           ],
           attachments: [for (final r in attachmentRows) _attachmentFromRow(r)],
+          pendingRequests: [
+            for (final r in questionRows)
+              ChatEventPayload.questionRequested(
+                chatId: r.chatId,
+                turnId: r.turnId,
+                questionId: r.id,
+                questions: [
+                  for (final item in jsonDecode(r.questionsJson) as List)
+                    Question.fromJson(item as Map<String, Object?>),
+                ],
+              ),
+          ],
         ),
       );
     } on Object catch (error) {
@@ -330,6 +348,7 @@ final class DriftChatRepository implements ChatRepository {
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
+    String? answeredQuestionId,
   }) async {
     try {
       return await _db.transaction(() async {
@@ -339,6 +358,17 @@ final class DriftChatRepository implements ChatRepository {
         if (chatRow == null) {
           return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
         }
+        if (answeredQuestionId != null) {
+          final answered = await _deleteQuestions(
+            (r) => r.id.equals(answeredQuestionId),
+          );
+          if (answered == 0) {
+            return FailureResult(
+              NotFoundFailure('Question "$answeredQuestionId" is not pending.'),
+            );
+          }
+        }
+        await _deleteQuestions((r) => r.chatId.equals(chatId));
         final stamp = now.toUtc().toIso8601String();
         await _db
             .into(_db.chatTurns)
@@ -444,16 +474,18 @@ final class DriftChatRepository implements ChatRepository {
     String? errorMessage,
   }) async {
     try {
-      final updated =
-          await (_db.update(
-            _db.chatTurns,
-          )..where((r) => r.id.equals(turnId))).write(
-            ChatTurnsCompanion(
-              status: Value(status.name),
-              errorMessage: Value(errorMessage),
-              finishedAt: Value(finishedAt.toUtc().toIso8601String()),
-            ),
-          );
+      final updated = await _db.transaction(() async {
+        await _deleteQuestions((r) => r.turnId.equals(turnId));
+        return await (_db.update(
+          _db.chatTurns,
+        )..where((r) => r.id.equals(turnId))).write(
+          ChatTurnsCompanion(
+            status: Value(status.name),
+            errorMessage: Value(errorMessage),
+            finishedAt: Value(finishedAt.toUtc().toIso8601String()),
+          ),
+        );
+      });
       if (updated == 0) {
         return FailureResult(NotFoundFailure('Chat turn "$turnId" not found.'));
       }
@@ -498,6 +530,58 @@ final class DriftChatRepository implements ChatRepository {
       );
     }
   }
+
+  @override
+  Future<Result<void>> savePendingQuestion(
+    ChatEventQuestionRequested question,
+  ) async {
+    try {
+      await _db
+          .into(_db.chatPendingQuestions)
+          .insert(
+            ChatPendingQuestionsCompanion.insert(
+              id: question.questionId,
+              chatId: question.chatId,
+              turnId: question.turnId,
+              questionsJson: jsonEncode(question.questions),
+            ),
+          );
+      return const Success<void>(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to save question "${question.questionId}".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> deletePendingQuestions(
+    String chatId, {
+    String? questionId,
+  }) async {
+    try {
+      await _deleteQuestions(
+        (r) => questionId == null
+            ? r.chatId.equals(chatId)
+            : r.chatId.equals(chatId) & r.id.equals(questionId),
+      );
+      return const Success<void>(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to delete pending questions of chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  Future<int> _deleteQuestions(
+    Expression<bool> Function($ChatPendingQuestionsTable row) filter,
+  ) => (_db.delete(_db.chatPendingQuestions)..where(filter)).go();
 
   @override
   Future<Result<void>> addAttachments(
