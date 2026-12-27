@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
@@ -289,6 +292,33 @@ final class CodexNode extends HeadlessHarnessNode {
     ];
   }
 
+  /// One year: Codex has no "never" (ADR 0049).
+  static const int _toolTimeoutSeconds = 365 * 24 * 60 * 60;
+
+  /// In its "code mode" Codex polls a slow tool and gives up, so the hive
+  /// tools must be direct ones.
+  static const String _hiveNamespace = 'mcp__hive';
+  static const String _directToolsKey =
+      'features.code_mode.direct_only_tool_namespaces';
+
+  @override
+  List<String> buildHiveMcpArgs(String command, List<String> arguments) =>
+      <String>[
+        for (final setting in <String>[
+          // A complete entry, because the user may not have one.
+          'mcp_servers.hive.command=${_tomlString(command)}',
+          'mcp_servers.hive.args=[${arguments.map(_tomlString).join(',')}]',
+          'mcp_servers.hive.enabled=true',
+          'mcp_servers.hive.tool_timeout_sec=$_toolTimeoutSeconds',
+          "$_directToolsKey=['$_hiveNamespace']",
+        ]) ...<String>['-c', setting],
+      ];
+
+  /// A literal TOML string where possible: double quotes and backslashes are
+  /// fragile through the Windows `.cmd` shim.
+  static String _tomlString(String value) =>
+      value.contains("'") ? jsonEncode(value) : "'$value'";
+
   @override
   List<String> buildModelArgs(String model) => <String>['--model', model];
 
@@ -373,6 +403,68 @@ final class CodexAcpNode extends AcpHarnessNode {
     String? resultsDir,
     String? attachmentsDir,
   }) => const <String>[];
+
+  // Not in `session/new`: Codex skips that entry when the user's own config
+  // has a `hive` server, and it cannot carry a timeout.
+  @override
+  Future<HiveMcpLaunch> prepareHiveMcp(
+    AcpStdioMcpServer server, {
+    required String configDir,
+  }) async => (
+    arguments: const <String>[],
+    environment: <String, String>{
+      'CODEX_CONFIG': mergeCodexConfig(
+        Platform.environment['CODEX_CONFIG'],
+        server,
+      ),
+    },
+    sessionServers: const <AcpStdioMcpServer>[],
+  );
+
+  /// Adds the hive [server] to [inherited], a `CODEX_CONFIG` the user already
+  /// set. One that is not a JSON object is returned unchanged, so `codex-acp`
+  /// reports it.
+  static String mergeCodexConfig(String? inherited, AcpStdioMcpServer server) {
+    var config = const <String, Object?>{};
+    if (inherited != null && inherited.isNotEmpty) {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(inherited);
+      } on FormatException {
+        return inherited;
+      }
+      if (decoded is! Map<String, Object?>) return inherited;
+      config = decoded;
+    }
+    Map<String, Object?> table(Object? value) =>
+        value is Map<String, Object?> ? value : const <String, Object?>{};
+    final features = table(config['features']);
+    final codeMode = table(features['code_mode']);
+    final direct = codeMode['direct_only_tool_namespaces'];
+    return jsonEncode(<String, Object?>{
+      ...config,
+      'mcp_servers': <String, Object?>{
+        ...table(config['mcp_servers']),
+        server.name: <String, Object?>{
+          'command': server.command,
+          'args': server.args,
+          'env': server.env,
+          'enabled': true,
+          'tool_timeout_sec': CodexNode._toolTimeoutSeconds,
+        },
+      },
+      'features': <String, Object?>{
+        ...features,
+        'code_mode': <String, Object?>{
+          ...codeMode,
+          'direct_only_tool_namespaces': <Object?>[
+            if (direct is List<Object?>) ...direct,
+            CodexNode._hiveNamespace,
+          ],
+        },
+      },
+    });
+  }
 
   // The adapter has no `--add-dir` flag.
   @override

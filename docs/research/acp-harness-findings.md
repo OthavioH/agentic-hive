@@ -286,7 +286,7 @@ Skill paths come only when the client declares the `air` object. Claude Code add
 
 ## Contradictions with the decisions
 
-Reported to the owner; the ADRs were not changed.
+Reported to the owner. ADRs 0033 and 0049 were updated with these facts in ticket #593.
 
 - **ADR 0049** says Claude Code moves an MCP call to the background after 2 minutes. That did not happen in an ACP session.
 - **ADR 0049** falls back to progress notifications. Antigravity ignores them, but a documented setting exists.

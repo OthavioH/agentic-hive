@@ -91,8 +91,11 @@ void main() {
         expect(hive['command'], 'hive-mcp');
         expect(hive['args'], containsAllInOrder(<String>['--run-id', 'run-1']));
 
+        // A harness node may write its own file next to it.
+        File(p.join(configFile.parent.path, 'other')).writeAsStringSync('x');
+
         await session.dispose();
-        expect(configFile.existsSync(), isFalse);
+        expect(configFile.parent.existsSync(), isFalse);
       },
     );
 

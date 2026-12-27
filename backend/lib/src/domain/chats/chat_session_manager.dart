@@ -566,8 +566,8 @@ final class ChatSessionManager {
           final freshAgentPrompt = isFreshSession
               ? (session.hasHiveMcp
                     ? (agentPrompt != null && agentPrompt.isNotEmpty
-                          ? '$agentPrompt\n\n$acpAskHumanNote'
-                          : acpAskHumanNote)
+                          ? '$agentPrompt\n\n${profile.askHumanNote}'
+                          : profile.askHumanNote)
                     : agentPrompt)
               : null;
           final prompt = await buildChatPrompt(

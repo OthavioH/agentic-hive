@@ -32,6 +32,9 @@ final class FileChatFolderStore implements ChatFolderStore {
   Future<Result<String>> createAttachmentsDir(String chatId) =>
       _createDir(attachmentsDir(chatId), 'attachments', chatId);
 
+  @override
+  String mcpDir(String chatId) => _path.join(_chatsDir, chatId, 'mcp');
+
   Future<Result<String>> _createDir(
     String path,
     String kind,

@@ -13,6 +13,8 @@ final class ChatLiveSession {
     required this.stderrDone,
     required this.fullPermissions,
     required this.tools,
+    required this.hiveMcpServers,
+    required this.hasHiveMcp,
   });
 
   /// How long to wait for the streams of an exited process to drain.
@@ -33,8 +35,12 @@ final class ChatLiveSession {
   /// Whether the harness was configured to skip permission requests.
   bool bypass = false;
 
-  /// Whether the session was opened with the Hive MCP server.
-  bool hasHiveMcp = false;
+  /// Whether the process was given the Hive MCP server.
+  final bool hasHiveMcp;
+
+  /// The servers to send when the session opens. Empty when the harness reads
+  /// the Hive MCP server from its launch instead.
+  final List<AcpStdioMcpServer> hiveMcpServers;
 
   /// Tool rules of the current agent.
   ({List<String> allowed, List<String> denied}) tools;
