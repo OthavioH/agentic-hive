@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_attachment_input_source.dart';
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
@@ -71,6 +72,7 @@ void main() {
     bool offline = false,
     String? chatId = 'c1',
   }) async {
+    reduceMotion(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [

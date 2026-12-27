@@ -143,11 +143,22 @@ class _ChatTranscriptState extends State<ChatTranscript> {
           .add(q);
     }
 
+    final workingTurn = detail.turns
+        .where(
+          (turn) =>
+              turn.status.isActive &&
+              !permissionsByTurn.containsKey(turn.id) &&
+              !questionsByTurn.containsKey(turn.id),
+        )
+        .lastOrNull;
+    final openBlock = blocksByTurn[workingTurn?.id]?.lastOrNull;
+
     final scope = ChatTranscriptScope(
       l10n: l10n,
       locale: locale,
       attachmentsByBlock: attachmentsByBlock,
       onCopy: _copy,
+      openBlockId: workingTurn == null ? null : openBlock?.id,
     );
     final mapped = <HiveTranscriptBlock>[];
 
@@ -173,6 +184,17 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         if (block is ChatBlockUserMessage) continue;
         final converted = _toBlock(block, scope);
         if (converted != null) mapped.add(converted);
+      }
+
+      final thinking =
+          openBlock is ChatBlockThought && openBlock.endedAt == null;
+      if (turn == workingTurn && !thinking) {
+        mapped.add(
+          HiveTranscriptWorking(
+            id: 'working_${turn.id}',
+            label: l10n.chatWorking,
+          ),
+        );
       }
 
       if (!turn.status.isActive && turn.finishedAt != null) {

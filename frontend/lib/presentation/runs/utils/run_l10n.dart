@@ -166,6 +166,11 @@ abstract final class RunL10n {
       if (status == RunStatus.interrupted) return l10n.runsStatusInterrupted;
       return l10n.runsDurationUnavailable;
     }
+    return formatSpan(duration);
+  }
+
+  /// Formats [duration] in its largest units, such as `1h 2m 3s` or `7s`.
+  static String formatSpan(Duration duration) {
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
     final seconds = duration.inSeconds.remainder(60);

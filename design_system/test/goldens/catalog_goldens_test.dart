@@ -1305,6 +1305,61 @@ void main() {
         );
       });
 
+      testWidgets('HiveTranscriptView turn status', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptThinking(
+              id: 'untimed',
+              text: 'Old',
+              title: 'Thought',
+            ),
+            HiveTranscriptThinking(
+              id: 'timed',
+              text: 'Done',
+              title: 'Thought',
+              detail: '7s',
+            ),
+            HiveTranscriptThinking(
+              id: 'thinking',
+              text: 'Now',
+              title: 'Thinking',
+              detail: 'Reading the test history',
+              running: true,
+            ),
+            HiveTranscriptWorking(id: 'working', label: 'Working'),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_turn_status',
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: SizedBox(
+              width: 560,
+              height: 200,
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: labels,
+                framed: false,
+              ),
+            ),
+          ),
+          size: const Size(600, 240),
+        );
+      });
+
       testWidgets('HiveTranscriptView chat mode', (tester) async {
         String showAll(int lines) => 'Show all ($lines lines)';
         final labels = HiveTranscriptLabels(

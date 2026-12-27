@@ -492,6 +492,11 @@ final class ChatSessionManager {
   /// Kills all live sessions on backend shutdown.
   Future<void> dispose() async {
     _disposed = true;
+    for (final (chatId, turn) in [
+      for (final entry in _activeTurns.entries) (entry.key, entry.value),
+    ]) {
+      await turn.enqueue(() => _timeline.endOpenText(chatId, turn));
+    }
     final entries = _sessions.entries.toList();
     for (final entry in entries) {
       await _killAndDrop(entry.key, entry.value);
@@ -649,6 +654,7 @@ final class ChatSessionManager {
     await activeTurn.enqueue(() async {
       if (cutByShutdown) return;
       _resolvePending(chat.id, activeTurn);
+      await _timeline.endOpenText(chat.id, activeTurn);
       if (activeTurn.editedFilePaths.isNotEmpty) {
         final editedBlock = ChatBlockEditedFiles(
           id: _generateId(),

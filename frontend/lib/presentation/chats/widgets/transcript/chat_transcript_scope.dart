@@ -10,6 +10,7 @@ final class ChatTranscriptScope {
     required this.locale,
     required this.attachmentsByBlock,
     required this.onCopy,
+    this.openBlockId,
   });
 
   /// Localized strings.
@@ -23,6 +24,10 @@ final class ChatTranscriptScope {
 
   /// Copies a message's text to the clipboard.
   final void Function(String text) onCopy;
+
+  /// The block the agent is adding to now, or null while no turn runs or it
+  /// waits for the user.
+  final String? openBlockId;
 
   /// Builds the time and copy action of a message sent [at].
   HiveTranscriptMessageMeta meta(DateTime at, String copyText) {

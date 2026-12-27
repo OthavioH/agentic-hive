@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -35,6 +36,16 @@ final class ChatTimeline {
   Future<void> saveBlock(String chatId, ChatBlock block) async {
     await chats.upsertBlock(chatId, block, now: now());
     emit(ChatEventPayload.blockUpserted(chatId: chatId, block: block));
+  }
+
+  /// Closes the text block [turn] is streaming, recording when a thought
+  /// ended.
+  Future<void> endOpenText(String chatId, ChatActiveTurn turn) async {
+    final open = turn.openTextBlock;
+    turn.openTextBlock = null;
+    if (open is ChatBlockThought) {
+      await saveBlock(chatId, open.copyWith(endedAt: now()));
+    }
   }
 
   /// Closes [events].

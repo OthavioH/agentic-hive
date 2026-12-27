@@ -14,7 +14,7 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
     ChatActiveTurn turn,
     AcpToolCallUpdate update,
   ) async {
-    turn.openTextBlock = null;
+    await timeline.endOpenText(chatId, turn);
     final prev = turn.toolCalls[update.toolCallId];
     final locationPaths = update.locations != null
         ? [for (final loc in update.locations!) loc.path]
