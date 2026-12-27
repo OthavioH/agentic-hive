@@ -516,6 +516,272 @@ void main() {
     }
   });
 
+  group('context compaction', () {
+    Map<String, Object?> report(String status, [Map<String, Object?>? more]) =>
+        {
+          'update': {
+            'sessionUpdate': 'compaction_update',
+            'compactionId': 'c-1',
+            'status': status,
+            ...?more,
+          },
+        };
+    Map<String, Object?> chunk(String text) => {
+      'update': {
+        'sessionUpdate': 'compaction_summary_chunk',
+        'compactionId': 'c-1',
+        'content': {'type': 'text', 'text': text},
+      },
+    };
+    const endTurn = {
+      'respond': {'stopReason': 'end_turn'},
+    };
+
+    Future<List<ChatBlockCompaction>> stored() async =>
+        (await chatRepo.getDetail('c-1')).valueOrNull!.blocks
+            .whereType<ChatBlockCompaction>()
+            .toList();
+
+    /// Plays [steps] as one turn. Returns every version of the compaction
+    /// block that was broadcast.
+    Future<List<ChatBlockCompaction>> play(List<Object?> steps) async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(writeScenario(scenarioDir, {'steps': steps})),
+      );
+      addTearDown(manager.dispose);
+      final chat = await insertChat();
+      final sent = <ChatBlockCompaction>[];
+      final sub = manager.events.listen((event) {
+        if (event case ChatEventBlockUpserted(
+          :final ChatBlockCompaction block,
+        )) {
+          sent.add(block);
+        }
+      });
+      addTearDown(sub.cancel);
+      final done = waitTurnFinished(manager.events, chat.id);
+      await manager.send(chat, '/compact');
+      await done;
+      return sent;
+    }
+
+    test('starts, then ends with the summary the harness sent', () async {
+      final sent = await play([
+        report('in_progress'),
+        chunk('raw '),
+        chunk('text'),
+        report('completed', {
+          'summary': [
+            {'type': 'text', 'text': 'Clean summary'},
+          ],
+        }),
+        // Claude Code can repeat the end without the summary.
+        report('completed'),
+        endTurn,
+      ]);
+
+      expect(
+        [for (final block in sent) (block.status, block.summary)],
+        [
+          (ChatCompactionStatus.inProgress, null),
+          (ChatCompactionStatus.completed, 'Clean summary'),
+        ],
+      );
+      expect(await stored(), [sent.last]);
+    });
+
+    test('uses the streamed summary when the end has none', () async {
+      await play([
+        report('in_progress'),
+        chunk('Streamed '),
+        chunk('summary'),
+        report('completed'),
+        endTurn,
+      ]);
+      expect((await stored()).single.summary, 'Streamed summary');
+    });
+
+    test('has no summary when the harness gives none', () async {
+      await play([report('in_progress'), report('completed'), endTurn]);
+      final block = (await stored()).single;
+      expect(block.status, ChatCompactionStatus.completed);
+      expect(block.summary, isNull);
+    });
+
+    test('keeps why it failed, without secrets', () async {
+      await play([
+        report('in_progress'),
+        report('failed', {'error': 'Too long, api_key=abc123'}),
+        endTurn,
+      ]);
+      final block = (await stored()).single;
+      expect(block.status, ChatCompactionStatus.failed);
+      expect(block.error, 'Too long, api_key=[REDACTED]');
+    });
+
+    test('a turn that ends or crashes first leaves it cancelled', () async {
+      await play([
+        report('in_progress'),
+        {'crash': true},
+      ]);
+      expect((await stored()).single.status, ChatCompactionStatus.cancelled);
+    });
+
+    test('a harness that reports nothing records nothing', () async {
+      await play([endTurn]);
+      expect(await stored(), isEmpty);
+    });
+  });
+
+  group('retry', () {
+    const fail = [
+      {
+        'errorResponse': {'code': -32000, 'message': 'Overloaded'},
+      },
+    ];
+
+    Future<({ChatSessionManager manager, ChatService service, ChatTurn failed})>
+    failedChat(List<Object?> laterTurns, {bool attach = false}) async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'turns': [fail, ...laterTurns],
+          }),
+        ),
+      );
+      addTearDown(manager.dispose);
+      final service = makeChatService(manager);
+      final chat = await insertChat();
+      manager.viewed(chat.id, 'v');
+      final done = waitTurnFinished(manager.events, chat.id);
+      await service.sendMessage(
+        chat.id,
+        SendChatMessageRequest(
+          text: 'Do it',
+          attachments: [
+            if (attach)
+              ChatAttachmentPayload(
+                fileName: 'notes.txt',
+                mimeType: 'text/plain',
+                data: base64Encode(utf8.encode('note')),
+              ),
+          ],
+        ),
+      );
+      return (manager: manager, service: service, failed: await done);
+    }
+
+    test('two requests at once start one turn', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        [
+          {'hangUntilCancel': true},
+        ],
+      ]);
+
+      final results = await Future.wait([
+        service.retry('c-1', failed.id),
+        service.retry('c-1', failed.id),
+      ]);
+
+      expect(results.where((r) => r.isSuccess), hasLength(1));
+      expect(
+        results.whereType<FailureResult<ChatTurn>>().single.failure,
+        isA<ConflictFailure>(),
+      );
+      final detail = (await chatRepo.getDetail('c-1')).valueOrNull!;
+      expect(detail.turns, hasLength(2));
+      await manager.stop('c-1');
+    });
+
+    test('a late request for a turn retried since is rejected', () async {
+      final (:manager, :service, :failed) = await failedChat([fail]);
+
+      final done = waitTurnFinished(manager.events, 'c-1');
+      await service.retry('c-1', failed.id);
+      final second = await done;
+      expect(second.status, ChatTurnStatus.failed);
+
+      final late = await service.retry('c-1', failed.id);
+      expect((late as FailureResult<ChatTurn>).failure, isA<ConflictFailure>());
+    });
+
+    test('a retry of a retry sends the message and its attachments, and '
+        'stores both once', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        fail,
+        [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      ], attach: true);
+
+      var last = failed;
+      for (var i = 0; i < 2; i++) {
+        final done = waitTurnFinished(manager.events, 'c-1');
+        expect((await service.retry('c-1', last.id)).isSuccess, isTrue);
+        last = await done;
+      }
+      expect(last.status, ChatTurnStatus.completed);
+
+      final detail = (await chatRepo.getDetail('c-1')).valueOrNull!;
+      expect(detail.blocks.whereType<ChatBlockUserMessage>(), hasLength(1));
+      expect(detail.attachments, hasLength(1));
+      final prompts = readJsonl(detail.chat.targetPath, 'prompts.jsonl');
+      expect(prompts, hasLength(3));
+      expect(jsonEncode(prompts.last), contains('Do it'));
+      expect(jsonEncode(prompts.last), contains('notes.txt'));
+    });
+
+    test('a new session does not replay the retried message', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      ]);
+      await manager.endSession('c-1');
+      // The scenario restarts with the process, so its first turn is a failure.
+      final done = waitTurnFinished(manager.events, 'c-1');
+      await service.retry('c-1', failed.id);
+      await done;
+
+      final path = (await chatRepo.getDetail('c-1')).valueOrNull!.chat;
+      final prompt = jsonEncode(
+        readJsonl(path.targetPath, 'prompts.jsonl').last,
+      );
+      expect('Do it'.allMatches(prompt), hasLength(1));
+    });
+
+    test('the error keeps no secrets', () async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              {
+                'errorResponse': {
+                  'code': -32000,
+                  'message': 'Denied for sk-test-abcdefghijklmnop',
+                  'data': {'access_token': 'abc', 'status': 401},
+                },
+              },
+            ],
+          }),
+        ),
+      );
+      addTearDown(manager.dispose);
+      final chat = await insertChat();
+      final done = waitTurnFinished(manager.events, chat.id);
+      await manager.send(chat, 'Go');
+      expect(
+        (await done).errorMessage,
+        'Denied for [REDACTED] '
+        '{"access_token":"[REDACTED]","status":401}',
+      );
+    });
+  });
+
   test('3. idle off-screen exit kills process when no viewers', () async {
     final launcher = RedirectingDuplexLauncher(
       writeScenario(scenarioDir, {
@@ -727,7 +993,7 @@ void main() {
     expect(t1.errorMessage, contains('Not signed in to agy'));
 
     final f2 = waitTurnFinished(manager.events, chat.id);
-    final retried = await service.retry(chat.id);
+    final retried = await service.retry(chat.id, t1.id);
     expect(retried.isSuccess, isTrue);
     final t2 = await f2;
     expect(t2.status, ChatTurnStatus.completed);
@@ -736,8 +1002,8 @@ void main() {
     final userMessages = detail.blocks
         .whereType<ChatBlockUserMessage>()
         .toList();
-    expect(userMessages, hasLength(2));
-    expect(userMessages[1].text, 'Retryable prompt');
+    expect(userMessages.single.text, 'Retryable prompt');
+    expect(userMessages.single.turnId, t1.id);
 
     // Crash case
     final crashLauncher = RedirectingDuplexLauncher(

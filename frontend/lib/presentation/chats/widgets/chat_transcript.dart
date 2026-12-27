@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_author_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_outcome_block.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/compaction_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divider_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
@@ -33,6 +34,7 @@ const List<ChatBlockMapper> _blockMappers = <ChatBlockMapper>[
   PlanMapper(),
   EditedFilesMapper(),
   DividerMapper(),
+  CompactionMapper(),
 ];
 
 /// Scrollable chat transcript rendering [ChatDetail] blocks, per-turn outcome
@@ -79,8 +81,9 @@ class ChatTranscript extends StatefulWidget {
   final void Function(String questionId, List<String> answers)?
   onAnswerQuestion;
 
-  /// Called when the user clicks Retry on the latest failed turn.
-  final VoidCallback onRetry;
+  /// Called when the user clicks Retry on the latest failed turn. Null
+  /// disables it.
+  final VoidCallback? onRetry;
 
   /// Whether a retry request is in flight.
   final bool isRetrying;
@@ -248,9 +251,13 @@ class _ChatTranscriptState extends State<ChatTranscript> {
           ),
         );
 
-      final thinking =
-          openBlock is ChatBlockThought && openBlock.endedAt == null;
-      if (turn == workingTurn && !thinking) {
+      final showsItsProgress = switch (openBlock) {
+        ChatBlockThought(:final endedAt) => endedAt == null,
+        ChatBlockCompaction(:final status) =>
+          status == ChatCompactionStatus.inProgress,
+        _ => false,
+      };
+      if (turn == workingTurn && !showsItsProgress) {
         mapped.add(
           HiveTranscriptWorking(
             id: 'working_${turn.id}',

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_mention_query.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_slash_command.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_commands_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_mentions_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_options_provider.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_agent_menu.dart';
@@ -14,6 +16,8 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_a
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_input.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_composer_action.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_effort_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_mention_chips.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_mention_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_model_catalog_view.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_slash_command_menu.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -55,6 +59,7 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     required this.onSend,
     required this.onStop,
     this.chatId,
+    this.worktreeId,
     this.workspaceRow,
     this.onNewChat,
     this.onOpenMcp,
@@ -71,6 +76,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 
   /// Active chat id when chatting in an existing chat; `null` for New Chat.
   final String? chatId;
+
+  /// Optional worktree id selected on New Chat for `@` mention search.
+  final String? worktreeId;
 
   /// Workspace id for scoping agents.
   final String? workspaceId;
@@ -170,9 +178,20 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
   String? _lastSlashQuery;
   String? _dismissedText;
 
+  int _selectedMentionIndex = 0;
+  String _debouncedMentionQuery = '';
+  String? _lastMentionQuery;
+  String? _dismissedMentionText;
+  Timer? _mentionDebounce;
+
   // Snapshot kept in sync during build so keyboard handlers act on the exact
   // menu entries visible on screen.
   bool _slashMenuOpen = false;
+  bool _mentionMenuOpen = false;
+  ChatMentionQuery? _activeMentionToken;
+  List<ChatMentionCandidate> _mentionItems = const <ChatMentionCandidate>[];
+  List<ChatMentionCandidate> _lastNonEmptyMentionItems =
+      const <ChatMentionCandidate>[];
   SlashMenuGroups _slashGroups = const SlashMenuGroups(
     hive: <HiveSlashMenuEntry>[],
     skills: <CommandSlashMenuEntry>[],
@@ -194,6 +213,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
 
   @override
   void dispose() {
+    _mentionDebounce?.cancel();
     _textController
       ..removeListener(_onTextChanged)
       ..dispose();
@@ -206,10 +226,31 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     if (_dismissedText != null && text != _dismissedText) {
       _dismissedText = null;
     }
+    if (_dismissedMentionText != null && text != _dismissedMentionText) {
+      _dismissedMentionText = null;
+    }
     final query = _currentSlashQuery();
     if (query != _lastSlashQuery) {
       _lastSlashQuery = query;
       _selectedCommandIndex = 0;
+    }
+    final mention = _currentMentionQuery();
+    final mentionQuery = mention?.query;
+    if (mentionQuery != _lastMentionQuery) {
+      _lastMentionQuery = mentionQuery;
+      _selectedMentionIndex = 0;
+      _mentionDebounce?.cancel();
+      if (mentionQuery == null || mentionQuery.isEmpty) {
+        _debouncedMentionQuery = '';
+      } else {
+        final debounce = mounted
+            ? context.hiveMotion.short
+            : HiveMotionTokens.standard.short;
+        _mentionDebounce = Timer(debounce, () {
+          if (!mounted) return;
+          setState(() => _debouncedMentionQuery = mentionQuery);
+        });
+      }
     }
     if (mounted) setState(() {});
   }
@@ -223,6 +264,17 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
         ? selection.baseOffset
         : value.text.length;
     return extractSlashQuery(value.text, cursor);
+  }
+
+  ChatMentionQuery? _currentMentionQuery() {
+    if (!widget.enabled || widget.readOnly) return null;
+    final value = _textController.value;
+    if (value.composing.isValid) return null;
+    final selection = value.selection;
+    final cursor = selection.isValid && selection.isCollapsed
+        ? selection.baseOffset
+        : value.text.length;
+    return extractMentionQuery(value.text, cursor);
   }
 
   void _openMenuAfterClear(MenuController controller) {
@@ -333,6 +385,35 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     });
   }
 
+  void _moveMentionSelection(int delta) {
+    final count = _mentionItems.length;
+    if (count == 0) return;
+    setState(() {
+      _selectedMentionIndex = (_selectedMentionIndex + delta) % count;
+      if (_selectedMentionIndex < 0) _selectedMentionIndex += count;
+    });
+  }
+
+  void _acceptMention(ChatMentionCandidate candidate) {
+    final token = _activeMentionToken ?? _currentMentionQuery();
+    ref
+        .read(chatComposerControllerProvider(widget.chatKey).notifier)
+        .addMention(candidate);
+    _dismissedMentionText = null;
+    _selectedMentionIndex = 0;
+    _debouncedMentionQuery = '';
+    _lastMentionQuery = null;
+    _mentionDebounce?.cancel();
+    if (token != null) {
+      final updated = removeMentionToken(_textController.text, token);
+      _textController.value = TextEditingValue(
+        text: updated.text,
+        selection: TextSelection.collapsed(offset: updated.cursorOffset),
+      );
+    }
+    inputFocusNode.requestFocus();
+  }
+
   KeyEventResult _handleInputKeyEvent(FocusNode node, KeyEvent event) {
     final isKeyDownOrRepeat = event is KeyDownEvent || event is KeyRepeatEvent;
     if (!isKeyDownOrRepeat) return KeyEventResult.ignored;
@@ -344,6 +425,15 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       }
       if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
         _moveSelection(-1);
+        return KeyEventResult.handled;
+      }
+    } else if (_mentionMenuOpen) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        _moveMentionSelection(1);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        _moveMentionSelection(-1);
         return KeyEventResult.handled;
       }
     }
@@ -360,6 +450,21 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
         if (entries.isNotEmpty) {
           final index = _selectedCommandIndex.clamp(0, entries.length - 1);
           _activateCommand(entries[index], completeOnly: true);
+          return KeyEventResult.handled;
+        }
+      }
+    } else if (_mentionMenuOpen) {
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() => _dismissedMentionText = _textController.text);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.tab) {
+        if (_mentionItems.isNotEmpty) {
+          final index = _selectedMentionIndex.clamp(
+            0,
+            _mentionItems.length - 1,
+          );
+          _acceptMention(_mentionItems[index]);
           return KeyEventResult.handled;
         }
       }
@@ -390,6 +495,12 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       if (entries.isNotEmpty) {
         final index = _selectedCommandIndex.clamp(0, entries.length - 1);
         _activateCommand(entries[index], completeOnly: false);
+        return KeyEventResult.handled;
+      }
+    } else if (_mentionMenuOpen) {
+      if (_mentionItems.isNotEmpty) {
+        final index = _selectedMentionIndex.clamp(0, _mentionItems.length - 1);
+        _acceptMention(_mentionItems[index]);
         return KeyEventResult.handled;
       }
     }
@@ -427,8 +538,13 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     if (!canSubmit) return;
     final text = _textController.text;
     final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
-    if (text.trim().isEmpty && composer.attachments.isEmpty) return;
-    unawaited(_submit(onQueue ?? widget.onSend, text));
+    if (text.trim().isEmpty &&
+        composer.attachments.isEmpty &&
+        composer.mentions.isEmpty) {
+      return;
+    }
+    final composedText = composeMessageWithMentions(text, composer.mentions);
+    unawaited(_submit(onQueue ?? widget.onSend, composedText));
   }
 
   @override
@@ -498,6 +614,42 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
         ? 0
         : _selectedCommandIndex.clamp(0, entryCount - 1);
 
+    final mentionToken = shouldShowMenu ? null : _currentMentionQuery();
+    final shouldShowMentionMenu =
+        mentionToken != null &&
+        _dismissedMentionText != _textController.text &&
+        !widget.offline;
+    _mentionMenuOpen = shouldShowMentionMenu;
+    _activeMentionToken = mentionToken;
+
+    final mentionsAsync = shouldShowMentionMenu
+        ? ref.watch(
+            chatMentionsProvider(
+              chatId: widget.chatId,
+              workspaceId: widget.workspaceId,
+              worktreeId: widget.worktreeId,
+              query: _debouncedMentionQuery,
+            ),
+          )
+        : null;
+    final fetchedMentionItems = mentionsAsync?.asData?.value.items;
+    if (fetchedMentionItems != null) {
+      _lastNonEmptyMentionItems = fetchedMentionItems;
+    } else if (!shouldShowMentionMenu) {
+      _lastNonEmptyMentionItems = const <ChatMentionCandidate>[];
+    }
+    final mentionItems = shouldShowMentionMenu
+        ? (fetchedMentionItems ?? _lastNonEmptyMentionItems)
+        : const <ChatMentionCandidate>[];
+    final mentionsLoading =
+        (mentionsAsync?.isLoading ?? false) ||
+        (shouldShowMentionMenu && mentionToken.query != _debouncedMentionQuery);
+    _mentionItems = mentionItems;
+
+    final clampedMentionIndex = mentionItems.isEmpty
+        ? 0
+        : _selectedMentionIndex.clamp(0, mentionItems.length - 1);
+
     final toolbar = <Widget>[
       ChatAttachButton(
         onPressed:
@@ -556,10 +708,39 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
               canSend:
                   widget.enabled &&
                   (value.text.trim().isNotEmpty ||
-                      composer.attachments.isNotEmpty),
+                      composer.attachments.isNotEmpty ||
+                      composer.mentions.isNotEmpty),
               onSend: _submitIfReady,
               onStop: widget.onStop,
             );
+
+            final Widget? overlay;
+            if (shouldShowMenu) {
+              overlay = buildChatSlashCommandMenu(
+                l10n: l10n,
+                groups: groups,
+                harnessId: harnessId,
+                selectedIndex: clampedIndex,
+                loading: commandsLoading,
+                onHighlightChanged: (i) =>
+                    setState(() => _selectedCommandIndex = i),
+                onSelected: (entry) =>
+                    _activateCommand(entry, completeOnly: false),
+              );
+            } else if (shouldShowMentionMenu) {
+              overlay = buildChatMentionMenu(
+                l10n: l10n,
+                items: mentionItems,
+                hasWorkspace: widget.workspaceId != null,
+                selectedIndex: clampedMentionIndex,
+                loading: mentionsLoading,
+                onHighlightChanged: (i) =>
+                    setState(() => _selectedMentionIndex = i),
+                onSelected: _acceptMention,
+              );
+            } else {
+              overlay = null;
+            }
 
             return KeyedSubtree(
               key: const Key('chat_composer_input'),
@@ -574,23 +755,21 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                   composer.attachments,
                   onRemoveAt: composerNotifier.removeAttachmentAt,
                 ),
+                mentions: chatMentionChips(
+                  l10n,
+                  composer.mentions,
+                  onRemoveAt: composerNotifier.removeMentionAt,
+                ),
                 toolbar: toolbar,
                 footer: widget.workspaceRow,
-                overlay: shouldShowMenu
-                    ? buildChatSlashCommandMenu(
-                        l10n: l10n,
-                        groups: groups,
-                        harnessId: harnessId,
-                        selectedIndex: clampedIndex,
-                        loading: commandsLoading,
-                        onHighlightChanged: (i) =>
-                            setState(() => _selectedCommandIndex = i),
-                        onSelected: (entry) =>
-                            _activateCommand(entry, completeOnly: false),
-                      )
-                    : null,
-                onOverlayDismissed: () =>
-                    setState(() => _dismissedText = _textController.text),
+                overlay: overlay,
+                onOverlayDismissed: () => setState(() {
+                  if (shouldShowMenu) {
+                    _dismissedText = _textController.text;
+                  } else if (shouldShowMentionMenu) {
+                    _dismissedMentionText = _textController.text;
+                  }
+                }),
                 action: action,
               ),
             );
