@@ -75,8 +75,12 @@ final class ChatLiveSession {
   /// Latest context window and turn token usage snapshot for this session.
   ChatContextUsage? contextUsage;
 
-  /// Latest slash commands announced by the session, or `null` before the
-  /// first `available_commands_update`.
+  /// Latest raw slash commands announced by the ACP harness before merging
+  /// `.agents/skills`, or `null` before the first `available_commands_update`.
+  List<ChatAvailableCommand>? harnessCommands;
+
+  /// Latest merged slash commands for the session, or `null` before the first
+  /// `available_commands_update`.
   List<ChatAvailableCommand>? availableCommands;
 
   /// Whether updates are dropped, while an old session is being reloaded.

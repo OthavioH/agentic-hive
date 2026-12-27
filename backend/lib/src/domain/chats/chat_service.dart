@@ -814,19 +814,39 @@ final class ChatService {
       return FailureResult(failure);
     }
     final chat = _withFolderStatus(existingResult.valueOrNull!);
-    final live = _sessions.liveCommands(id);
-    if (live != null) {
-      return Success(ChatCommandsResponse(commands: live));
-    }
     final commands = _commands;
+    final liveHarness = _sessions.liveHarnessCommands(id);
+    if (liveHarness != null) {
+      final merged = commands == null
+          ? (_sessions.liveCommands(id) ?? liveHarness)
+          : commands.merge(
+              liveHarness,
+              workingDirectory: chat.folderMissing ? null : chat.targetPath,
+            );
+      return Success(ChatCommandsResponse(commands: merged));
+    }
     if (commands == null) {
       return const Success(ChatCommandsResponse(commands: []));
     }
-    if (chat.folderMissing || _sessions.isLive(id)) {
+    if (chat.folderMissing) {
       return Success(
         ChatCommandsResponse(
           commands:
-              commands.cached(chat.harnessId, chat.targetPath) ?? const [],
+              commands.cachedHarnessCommands(chat.harnessId, chat.targetPath) ??
+              const [],
+        ),
+      );
+    }
+    if (_sessions.isLive(id)) {
+      final cachedRaw =
+          commands.cachedHarnessCommands(chat.harnessId, chat.targetPath) ??
+          const [];
+      return Success(
+        ChatCommandsResponse(
+          commands: commands.merge(
+            cachedRaw,
+            workingDirectory: chat.targetPath,
+          ),
         ),
       );
     }
