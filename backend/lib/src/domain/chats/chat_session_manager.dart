@@ -449,6 +449,21 @@ final class ChatSessionManager {
     }
   }
 
+  /// Ends every idle live ACP session for [harnessId] so MCP configuration
+  /// changes apply before the next message without interrupting running turns.
+  Future<void> endIdleSessionsForHarness(HarnessId harnessId) async {
+    final targets = <(String, ChatLiveSession)>[
+      for (final entry in _sessions.entries)
+        if (entry.value.harnessId == harnessId &&
+            !_activeTurns.containsKey(entry.key) &&
+            entry.value.killing == null)
+          (entry.key, entry.value),
+    ];
+    for (final (chatId, session) in targets) {
+      await _killAndDrop(chatId, session);
+    }
+  }
+
   /// Stops any running turn in [chatId], kills its process tree if live, and
   /// clears its timers and viewer presence.
   Future<Result<void>> end(String chatId) async {

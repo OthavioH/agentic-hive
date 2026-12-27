@@ -52,16 +52,20 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.d
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/add_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_efforts_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/list_harness_mcp_servers_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_usage_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/update_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_model_catalog_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
@@ -248,6 +252,26 @@ InstallHarnessSkillUseCase installHarnessSkillUseCase(Ref ref) =>
 @riverpod
 RemoveHarnessSkillUseCase removeHarnessSkillUseCase(Ref ref) =>
     RemoveHarnessSkillUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListHarnessMcpServersUseCase].
+@riverpod
+ListHarnessMcpServersUseCase listHarnessMcpServersUseCase(Ref ref) =>
+    ListHarnessMcpServersUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [AddHarnessMcpServerUseCase].
+@riverpod
+AddHarnessMcpServerUseCase addHarnessMcpServerUseCase(Ref ref) =>
+    AddHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [UpdateHarnessMcpServerUseCase].
+@riverpod
+UpdateHarnessMcpServerUseCase updateHarnessMcpServerUseCase(Ref ref) =>
+    UpdateHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [RemoveHarnessMcpServerUseCase].
+@riverpod
+RemoveHarnessMcpServerUseCase removeHarnessMcpServerUseCase(Ref ref) =>
+    RemoveHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
 
 /// Provides [WatchHarnessUpdatesUseCase].
 @riverpod

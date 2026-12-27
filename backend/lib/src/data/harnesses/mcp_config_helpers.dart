@@ -66,7 +66,7 @@ void collectSecretsFromMcpEntry(Object? entry, Set<String> out) {
       }
     }
   }
-  final url = entry['url'];
+  final url = entry['url'] ?? entry['serverUrl'];
   if (url is String) {
     collectSecretsFromUrl(url, out);
   }
@@ -75,6 +75,15 @@ void collectSecretsFromMcpEntry(Object? entry, Set<String> out) {
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
       if (arg is! String) continue;
+      if (_isHeaderOrEnvFlag(arg) && i + 1 < args.length) {
+        final next = args[i + 1];
+        if (next is String) {
+          final sep = _isEnvFlag(arg) ? next.indexOf('=') : next.indexOf(':');
+          final value = sep >= 0 ? next.substring(sep + 1) : next;
+          _addSecretValue(out, value);
+        }
+        continue;
+      }
       final eq = arg.indexOf('=');
       if (eq > 0 && _looksSecretFlag(arg.substring(0, eq))) {
         final value = arg.substring(eq + 1).trim();
@@ -82,6 +91,8 @@ void collectSecretsFromMcpEntry(Object? entry, Set<String> out) {
       } else if (_looksSecretFlag(arg) && i + 1 < args.length) {
         final next = args[i + 1];
         if (next is String && next.trim().length >= 3) out.add(next.trim());
+      } else if (_urlHasSecrets(arg)) {
+        collectSecretsFromUrl(arg, out);
       }
     }
   }
@@ -116,6 +127,55 @@ void collectSecretsFromUrl(String rawUrl, Set<String> out) {
 
 bool _looksSecretFlag(String name) => _secretFlagPattern.hasMatch(name);
 
+bool _isHeaderOrEnvFlag(String arg) =>
+    arg == '-H' || arg == '--header' || _isEnvFlag(arg);
+
+bool _isEnvFlag(String arg) => arg == '-e' || arg == '--env';
+
+bool _urlHasSecrets(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null) return false;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'http' &&
+      scheme != 'https' &&
+      scheme != 'ws' &&
+      scheme != 'wss') {
+    return false;
+  }
+  return uri.userInfo.isNotEmpty || uri.hasQuery;
+}
+
+/// Returns `true` when [name] looks like a secret-bearing CLI flag.
+bool looksSecretMcpFlag(String name) => _looksSecretFlag(name);
+
+/// Returns `true` when [raw] is an HTTP(S)/WS(S) URL with userinfo or query
+/// parameters.
+bool mcpUrlHasSecrets(String raw) => _urlHasSecrets(raw);
+
+/// Strips comment from one TOML line.
+String stripTomlComment(String line) => _stripTomlComment(line);
+
+/// Finds the assignment `=` index on one uncommented TOML line.
+int findTomlAssignmentEquals(String line) => _findTomlAssignmentEquals(line);
+
+/// Parses a dotted/quoted TOML key path.
+List<String>? parseTomlPath(String raw) => _parseTomlPath(raw);
+
+/// Parses a TOML single- or double-quoted string value.
+String? parseTomlStringValue(String value) => _parseTomlStringValue(value);
+
+/// Collects secret values from an inline TOML table into [secrets].
+void collectTomlInlineTableSecrets(String table, Set<String> secrets) =>
+    _collectInlineTableSecrets(table, secrets);
+
+/// Collects secret values from a TOML string array into [secrets].
+void collectTomlArraySecrets(String value, Set<String> secrets) =>
+    _collectTomlArraySecrets(value, secrets);
+
+/// Adds one secret string to [out] when long enough to be meaningful.
+void addMcpSecretValue(Set<String> out, String raw) =>
+    _addSecretValue(out, raw);
+
 final RegExp _secretFlagPattern = RegExp(
   'token|secret|password|passwd|key|auth|cookie|credential',
   caseSensitive: false,
@@ -128,7 +188,7 @@ final RegExp _secretFlagPattern = RegExp(
 ) {
   final rawType = entry['type'];
   final type = rawType is String ? rawType.trim().toLowerCase() : null;
-  final rawUrl = entry['url'];
+  final rawUrl = entry['url'] ?? entry['serverUrl'];
   final url = rawUrl is String ? rawUrl : null;
   final hasCommand = entry['command'] is String;
   final transport = switch (type) {

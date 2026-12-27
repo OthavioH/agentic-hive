@@ -26,6 +26,28 @@ abstract interface class HarnessRepository {
   /// Removes the Agentic Hive skill for [id] and returns its updated info.
   Future<Result<HarnessInfo>> removeSkill(HarnessId id);
 
+  /// Lists user-level MCP servers configured for [id] with secrets masked.
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id);
+
+  /// Adds an MCP server to [id]'s user-level configuration.
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  );
+
+  /// Updates [serverName] in [id]'s user-level configuration.
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  );
+
+  /// Removes [serverName] from [id]'s user-level configuration.
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  );
+
   /// Broadcast stream of real-time harness status updates from the backend.
   Stream<HarnessInfo> watchHarnessUpdates();
 }

@@ -18,6 +18,7 @@ class HarnessCard extends StatelessWidget {
     required this.onCopyPath,
     this.isInstallingMcp = false,
     this.onInstallMcp,
+    this.mcpServersSection,
     this.skillAction,
     this.skillError,
     this.onInstallSkill,
@@ -48,6 +49,9 @@ class HarnessCard extends StatelessWidget {
 
   /// Called when the user triggers Hive MCP installation or update.
   final VoidCallback? onInstallMcp;
+
+  /// Optional section for adding, editing, and removing user-level MCP servers.
+  final Widget? mcpServersSection;
 
   /// In-flight skill operation for this harness, if any.
   final SkillRowAction? skillAction;
@@ -219,6 +223,10 @@ class HarnessCard extends StatelessWidget {
             isInstallingMcp: isInstallingMcp,
             onInstallMcp: onInstallMcp,
           ),
+          if (mcpServersSection case final section?) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            section,
+          ],
           if (adapterStatus != null) ...<Widget>[
             SizedBox(height: spacing.space2),
             _AcpSection(

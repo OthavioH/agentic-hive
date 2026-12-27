@@ -138,6 +138,9 @@ abstract interface class HarnessMcpManager {
   /// Where enabling or disabling a server applies in this harness.
   McpServerReach get defaultReach;
 
+  /// Transport kinds this harness supports for user-level MCP server CRUD.
+  List<McpServerTransport> get supportedTransports;
+
   /// User-level configuration file path managed directly, or `null` when the
   /// harness CLI owns storage opaquely.
   String? get configPath;
@@ -151,6 +154,25 @@ abstract interface class HarnessMcpManager {
     required String? executablePath,
     required String folderPath,
   });
+
+  /// Lists user-level MCP servers in secret-masked editable form (ADR 0047).
+  ///
+  /// Implementations must never expose environment values, header values,
+  /// raw URLs, query parameters, URL paths/userinfo, or secret arguments.
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs();
+
+  /// Adds a new server to this harness's user-level configuration.
+  Future<Result<void>> addServer({required SaveMcpServerRequest request});
+
+  /// Updates [serverName] in this harness's user-level configuration,
+  /// preserving untouched masked secrets and unknown harness fields.
+  Future<Result<void>> updateServer({
+    required String serverName,
+    required SaveMcpServerRequest request,
+  });
+
+  /// Removes [serverName] from this harness's user-level configuration.
+  Future<Result<void>> removeServer({required String serverName});
 
   /// Enables or disables [serverName] in the harness's own configuration,
   /// preserving everything else in it.
