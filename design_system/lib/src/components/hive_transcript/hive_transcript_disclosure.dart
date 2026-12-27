@@ -9,6 +9,7 @@ class _Disclosure extends StatelessWidget {
     this.icon,
     this.subtitle,
     this.dense = false,
+    this.busy = false,
   });
 
   final HiveIconData? icon;
@@ -18,6 +19,9 @@ class _Disclosure extends StatelessWidget {
   final VoidCallback onToggle;
   final Widget body;
   final bool dense;
+
+  /// Whether a spinner takes the place of [icon].
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -82,12 +86,18 @@ class _Disclosure extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              if (leading != null) ...<Widget>[
-                HiveIcon(
-                  leading,
-                  size: spacing.space2,
-                  color: colors.onSurfaceMuted,
-                ),
+              if (busy || leading != null) ...<Widget>[
+                if (busy)
+                  HiveSpinner(
+                    size: spacing.space2,
+                    color: colors.onSurfaceMuted,
+                  )
+                else
+                  HiveIcon(
+                    leading!,
+                    size: spacing.space2,
+                    color: colors.onSurfaceMuted,
+                  ),
                 SizedBox(width: spacing.space1),
               ],
               if (dense) ...<Widget>[

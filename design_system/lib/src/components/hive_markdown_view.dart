@@ -1,8 +1,10 @@
+import 'package:design_system/src/foundation/hive_streamed_text.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
 import 'package:design_system/src/tokens/hive_spacing.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:design_system/src/tokens/hive_typography.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +49,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
   final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
   List<md.Node> _nodes = const <md.Node>[];
   List<Widget> _blocks = const <Widget>[];
+  final Map<md.Node, Widget> _rendered = Map<md.Node, Widget>.identity();
 
   @override
   void initState() {
@@ -57,13 +60,22 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _rendered.clear();
     _render();
   }
 
   @override
   void didUpdateWidget(HiveMarkdownView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.data != widget.data) _nodes = _parse(widget.data);
+    if (oldWidget.data != widget.data) {
+      _nodes = _keepUnchanged(_nodes, _parse(widget.data));
+      final current = Set<md.Node>.identity()..addAll(_nodes);
+      _rendered.removeWhere((node, _) => !current.contains(node));
+    }
+    // Rendering again disposes the link recognizers of every block.
+    if (oldWidget.onTapLink != null || widget.onTapLink != null) {
+      _rendered.clear();
+    }
     if (oldWidget.data != widget.data ||
         oldWidget.onTapLink != widget.onTapLink) {
       _render();
@@ -84,6 +96,31 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
     return document.parseLines(data.replaceAll('\r\n', '\n').split('\n'));
   }
 
+  /// Swaps each block of [next] for the equal one of [previous], so a streamed
+  /// document rebuilds only the blocks that changed.
+  static List<md.Node> _keepUnchanged(
+    List<md.Node> previous,
+    List<md.Node> next,
+  ) => <md.Node>[
+    for (final (i, node) in next.indexed)
+      if (i < previous.length && _sameNode(previous[i], node))
+        previous[i]
+      else
+        node,
+  ];
+
+  static bool _sameNode(md.Node a, md.Node b) {
+    if (a is! md.Element || b is! md.Element) {
+      return a.runtimeType == b.runtimeType && a.textContent == b.textContent;
+    }
+    final before = a.children ?? const <md.Node>[];
+    final after = b.children ?? const <md.Node>[];
+    return a.tag == b.tag &&
+        mapEquals(a.attributes, b.attributes) &&
+        before.length == after.length &&
+        before.indexed.every((child) => _sameNode(child.$2, after[child.$1]));
+  }
+
   void _disposeRecognizers() {
     for (final recognizer in _recognizers) {
       recognizer.dispose();
@@ -102,7 +139,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       hairline: context.hiveElevation.hairline,
       onTapLink: widget.onTapLink,
       recognizers: _recognizers,
-    ).blocks(_nodes);
+    ).blocks(_nodes, rendered: _rendered);
   }
 
   @override
@@ -156,7 +193,12 @@ class _MarkdownRenderer {
 
   TextStyle get _body => typography.body.copyWith(color: colors.onSurface);
 
-  List<Widget> blocks(List<md.Node> nodes, {double? gap}) {
+  /// Widgets of [nodes], taken from [rendered] when already there.
+  List<Widget> blocks(
+    List<md.Node> nodes, {
+    double? gap,
+    Map<md.Node, Widget>? rendered,
+  }) {
     final widgets = <Widget>[];
     final inlineRun = <md.Node>[];
     void flushInline() {
@@ -170,7 +212,9 @@ class _MarkdownRenderer {
     for (final node in nodes) {
       if (node is md.Element && _blockTags.contains(node.tag)) {
         flushInline();
-        widgets.add(_block(node));
+        final block = rendered?[node] ?? _block(node);
+        rendered?[node] = block;
+        widgets.add(block);
       } else {
         inlineRun.add(node);
       }
@@ -218,7 +262,9 @@ class _MarkdownRenderer {
   }
 
   Widget _paragraph(List<md.Node> nodes, TextStyle style) {
-    return Text.rich(TextSpan(style: style, children: _inlines(nodes, style)));
+    return HiveStreamedText(
+      TextSpan(style: style, children: _inlines(nodes, style)),
+    );
   }
 
   Widget _heading(List<md.Node> nodes, TextStyle role) {
@@ -310,9 +356,11 @@ class _MarkdownRenderer {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Text(
-          text,
-          style: typography.mono.copyWith(color: colors.onSurface),
+        child: HiveStreamedText(
+          TextSpan(
+            text: text,
+            style: typography.mono.copyWith(color: colors.onSurface),
+          ),
         ),
       ),
     );

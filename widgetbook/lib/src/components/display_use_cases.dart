@@ -1011,6 +1011,33 @@ const List<HiveTranscriptBlock> _sampleTranscriptBlocks = <HiveTranscriptBlock>[
   ),
 ];
 
+const List<HiveTranscriptBlock> _sampleThoughtBlocks = <HiveTranscriptBlock>[
+  HiveTranscriptThinking(
+    id: 'thought-untimed',
+    text: 'A thought from a chat that never recorded its end.',
+    title: 'Thought',
+  ),
+  HiveTranscriptThinking(
+    id: 'thought-timed',
+    text: 'The runner reports success before the process tree exits.',
+    title: 'Thought',
+    detail: '7s',
+  ),
+  HiveTranscriptThinking(
+    id: 'thinking-no-subject',
+    text: '',
+    title: 'Thinking',
+    running: true,
+  ),
+  HiveTranscriptThinking(
+    id: 'thinking',
+    text: '**Reading the test history**',
+    title: 'Thinking',
+    detail: 'Reading the test history',
+    running: true,
+  ),
+];
+
 const String _longTranscriptPath =
     'packages/very_long_feature_module/lib/src/presentation/'
     'nested/deeply/transcript_entry_mapper.dart';
@@ -1212,6 +1239,39 @@ WidgetbookComponent transcriptViewComponent() {
           const _TranscriptHost(
             initialBlocks: _sampleTranscriptBlocks,
             expandIds: <String>['think-1', 'tool-1', 'result-1'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Turn status · Working',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptWorking(id: 'working', label: 'Working'),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Turn status · Thinking and Thought',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleThoughtBlocks,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Turn status · Thought expanded',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleThoughtBlocks,
+            expandIds: <String>['thought-timed'],
           ),
         ),
       ),
@@ -1662,6 +1722,7 @@ class _TranscriptHostState extends State<_TranscriptHost> {
           HiveTranscriptMessage(
             id: 'live-msg',
             markdown: _streamedMarkdown.toString(),
+            streaming: true,
           ),
         ]);
       });

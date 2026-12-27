@@ -82,12 +82,16 @@ sealed class ChatBlock with _$ChatBlock {
   }) = ChatBlockAgentMessage;
 
   /// Reasoning/thinking text emitted by the harness.
+  ///
+  /// `endedAt` is when the reasoning finished; null while it still runs, and
+  /// in chats that never recorded it.
   const factory thought({
     required String id,
     required int sequence,
     required DateTime createdAt,
     required String text,
     String? turnId,
+    DateTime? endedAt,
   }) = ChatBlockThought;
 
   /// A tool invocation emitted by the harness.
