@@ -40,10 +40,12 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
@@ -596,6 +598,16 @@ GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
 @riverpod
 GetChatAttachment getChatAttachment(Ref ref) =>
     GetChatAttachment(ref.watch(chatRepositoryProvider));
+
+/// Provides [ListChatMcpServers].
+@riverpod
+ListChatMcpServers listChatMcpServers(Ref ref) =>
+    ListChatMcpServers(ref.watch(chatRepositoryProvider));
+
+/// Provides [SetChatMcpServerEnabled].
+@riverpod
+SetChatMcpServerEnabled setChatMcpServerEnabled(Ref ref) =>
+    SetChatMcpServerEnabled(ref.watch(chatRepositoryProvider));
 
 /// Provides [RenameChat].
 @riverpod
