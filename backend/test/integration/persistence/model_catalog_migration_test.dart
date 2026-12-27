@@ -56,7 +56,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 24);
+      expect(await readUserVersion(dbFile), 25);
     },
   );
 }

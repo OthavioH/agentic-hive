@@ -79,6 +79,7 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE runs DROP COLUMN worktree_cleanup',
     );
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_pending_questions');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
@@ -112,6 +113,6 @@ void main() {
     expect(v18.worktreeCleanup, WorktreeCleanupState.removed);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 24);
+    expect(await readUserVersion(dbFile), 25);
   });
 }
