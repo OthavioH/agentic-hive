@@ -87,6 +87,25 @@ extension AcpToolCallFields on AcpToolCallUpdate {
   /// media was.
   String? get resultText =>
       _rawOutputText(raw['rawOutput']) ?? _blocksText(raw['content']);
+
+  /// Inline base64 images carried in this update's tool result.
+  ///
+  /// Checks `rawOutput` first because adapters such as Claude Code duplicate
+  /// the same image in both `rawOutput` and `content`.
+  List<({String data, String? mimeType})> get toolResultImages {
+    final fromRaw = _rawOutputImages(raw['rawOutput']);
+    return fromRaw.isNotEmpty ? fromRaw : _blocksImages(raw['content']);
+  }
+
+  /// Resource link URIs carried in this update's content or output (for
+  /// example, Codex `view_image` emits a `resource_link` with no inline data).
+  List<String> get resourceLinkUris {
+    final fromContent = _blocksResourceLinks(raw['content']);
+    final fromRaw = _rawOutputResourceLinks(raw['rawOutput']);
+    if (fromContent.isEmpty) return fromRaw;
+    if (fromRaw.isEmpty) return fromContent;
+    return <String>{...fromContent, ...fromRaw}.toList();
+  }
 }
 
 final RegExp _claudeMcpName = RegExp(
@@ -102,6 +121,77 @@ String? _rawOutputText(Object? output) => switch (output) {
   {'output': final String text} => text,
   {'error': {'message': final String message}} => message,
   {'result': {'content': final List<Object?> blocks}} => _blocksText(blocks),
+  _ => null,
+};
+
+List<({String data, String? mimeType})> _rawOutputImages(Object? output) =>
+    switch (output) {
+      final List<Object?> blocks => _blocksImages(blocks),
+      {'result': {'content': final List<Object?> blocks}} => _blocksImages(
+        blocks,
+      ),
+      _ => const <({String data, String? mimeType})>[],
+    };
+
+List<({String data, String? mimeType})> _blocksImages(Object? blocks) {
+  if (blocks is! List<Object?>) return const [];
+  return [
+    for (final block in blocks)
+      ?switch (block) {
+        {'type': 'content', 'content': final Object? inner} => _blockImage(
+          inner,
+        ),
+        _ => _blockImage(block),
+      },
+  ];
+}
+
+({String data, String? mimeType})? _blockImage(Object? block) {
+  if (block is Map<String, Object?> && block['type'] == 'image') {
+    final data = block['data'];
+    if (data is String && data.isNotEmpty) {
+      final mime = block['mimeType'];
+      return (data: data, mimeType: mime is String ? mime : null);
+    }
+    final source = block['source'];
+    if (source is Map<String, Object?>) {
+      final sourceData = source['data'];
+      if (sourceData is String && sourceData.isNotEmpty) {
+        final sourceType = source['type'];
+        if (sourceType != null && sourceType != 'base64') return null;
+        final mediaType = source['media_type'];
+        return (
+          data: sourceData,
+          mimeType: mediaType is String ? mediaType : null,
+        );
+      }
+    }
+  }
+  return null;
+}
+
+List<String> _rawOutputResourceLinks(Object? output) => switch (output) {
+  final List<Object?> blocks => _blocksResourceLinks(blocks),
+  {'result': {'content': final List<Object?> blocks}} => _blocksResourceLinks(
+    blocks,
+  ),
+  _ => const <String>[],
+};
+
+List<String> _blocksResourceLinks(Object? blocks) {
+  if (blocks is! List<Object?>) return const [];
+  return [
+    for (final block in blocks)
+      ?switch (block) {
+        {'type': 'content', 'content': final Object? inner} =>
+          _blockResourceLink(inner),
+        _ => _blockResourceLink(block),
+      },
+  ];
+}
+
+String? _blockResourceLink(Object? block) => switch (block) {
+  {'type': 'resource_link', 'uri': final String uri} when uri.isNotEmpty => uri,
   _ => null,
 };
 

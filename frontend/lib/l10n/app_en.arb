@@ -5505,6 +5505,28 @@
   "@chatToolOutputCut": {
     "description": "Shown above a tool call result that was cut to its last part."
   },
+  "chatToolImageOpen": "Open {fileName}",
+  "@chatToolImageOpen": {
+    "description": "Accessibility label for a tool-call image thumbnail button that opens the image larger.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageUnavailable": "Image unavailable: {fileName}",
+  "@chatToolImageUnavailable": {
+    "description": "Accessibility label shown when a tool-call image is missing or unreadable and falls back to its file name.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageClose": "Close image preview",
+  "@chatToolImageClose": {
+    "description": "Accessibility label and tooltip for closing the enlarged tool-call image preview dialog."
+  },
   "chatEditedFilesTitle": "Edited files",
   "@chatEditedFilesTitle": {
     "description": "Header label for the edited files block in the chat transcript."

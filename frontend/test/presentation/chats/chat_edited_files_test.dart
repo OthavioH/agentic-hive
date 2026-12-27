@@ -1,4 +1,5 @@
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -57,6 +58,7 @@ void main() {
             pendingPermissions: const <String, ChatEventPermissionRequested>{},
             pendingQuestions: const <String, ChatEventQuestionRequested>{},
             getAttachment: GetChatAttachment(repo),
+            getToolCallImage: GetToolCallImage(repo),
             onRetry: () {},
           ),
         ),

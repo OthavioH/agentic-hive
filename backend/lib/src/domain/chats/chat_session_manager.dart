@@ -93,7 +93,7 @@ final class ChatSessionManager {
   late final List<ChatUpdateHandler> _updateHandlers = <ChatUpdateHandler>[
     MessageChunkHandler(_timeline),
     ThoughtChunkHandler(_timeline),
-    ToolCallHandler(_timeline),
+    ToolCallHandler(_timeline, folders: _folders, pathContext: _pathContext),
     PlanHandler(_timeline),
   ];
 
@@ -376,6 +376,7 @@ final class ChatSessionManager {
     final activeTurn = ChatActiveTurn(
       turn: turn,
       nextBlockSeq: () => nextBlockSeq++,
+      targetPath: chat.targetPath,
     );
     _activeTurns[chat.id] = activeTurn;
     _sessions[chat.id]?.idleTimer?.cancel();

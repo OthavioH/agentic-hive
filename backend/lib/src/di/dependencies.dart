@@ -1033,6 +1033,7 @@ Future<void> registerDependencies(
         agentPrompts: di<AgentPromptResolver>(),
         commands: di<ChatCommandsService>(),
         mcpManagers: di<HarnessMcpManagerRegistry>(),
+        pathContext: platformPaths.context,
       ),
       dependsOn: [
         ChatRepository,

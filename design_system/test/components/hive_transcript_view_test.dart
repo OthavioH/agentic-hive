@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
+import '../helpers/sample_image.dart';
 
 String _showAll(int lines) => 'Show all ($lines lines)';
 
@@ -2287,6 +2288,180 @@ void main() {
           }
         },
       );
+    }
+  });
+
+  group('HiveTranscriptToolCall images (#600)', () {
+    bool showsIcon(HiveIconData icon) => find
+        .byWidgetPredicate((w) => w is HiveIcon && w.icon == icon)
+        .evaluate()
+        .isNotEmpty;
+
+    testWidgets(
+      'shows thumbnails under the tool line while collapsed and opens on tap '
+      'and keyboard',
+      (tester) async {
+        var opened = 0;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc-img',
+              icon: HiveIcons.watch,
+              name: 'Read',
+              target: 'shot.png',
+              input: '',
+              images: <HiveTranscriptToolImage>[
+                HiveTranscriptToolImage(
+                  fileName: 'shot.png',
+                  image: sampleImage,
+                  semanticLabel: 'Open shot.png',
+                  onOpen: () => opened++,
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(_view(controller));
+          final image = find.byType(Image);
+          await tester.runAsync(
+            () => precacheImage(
+              tester.widget<Image>(image).image,
+              tester.element(image),
+            ),
+          );
+          await tester.pump();
+
+          expect(find.bySemanticsLabel('Open shot.png'), findsOneWidget);
+          expect(find.text('shot.png'), findsOneWidget); // header target only
+
+          await tester.tap(find.bySemanticsLabel('Open shot.png'));
+          expect(opened, 1);
+
+          final ringFinder = find.ancestor(
+            of: find.byType(Image),
+            matching: find.byType(HiveFocusRing),
+          );
+          for (var i = 0; i < 6; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            if (tester.widget<HiveFocusRing>(ringFinder.first).focused) break;
+          }
+          expect(
+            tester.widget<HiveFocusRing>(ringFinder.first).focused,
+            isTrue,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(opened, 2);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'falls back to a non-interactive file-name card when unreadable',
+      (tester) async {
+        var opened = 0;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc-bad',
+              icon: HiveIcons.watch,
+              name: 'Read',
+              target: 'broken.png',
+              input: '',
+              images: <HiveTranscriptToolImage>[
+                HiveTranscriptToolImage(
+                  fileName: 'broken.png',
+                  image: MemoryImage(Uint8List.fromList(<int>[0])),
+                  semanticLabel: 'Open broken.png',
+                  errorSemanticLabel: 'Image unavailable: broken.png',
+                  onOpen: () => opened++,
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(_view(controller));
+          await tester.runAsync(() => Future<void>.delayed(Durations.short4));
+          await tester.pump();
+          await tester.pump();
+
+          expect(showsIcon(HiveIcons.imageBroken), isTrue);
+          expect(find.text('broken.png'), findsNWidgets(2));
+          expect(
+            find.bySemanticsLabel('Image unavailable: broken.png'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('broken.png').last);
+          expect(opened, 0);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets('image states meet accessibility (${entry.key})', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = HiveTranscriptController(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'tc-a11y',
+                icon: HiveIcons.watch,
+                name: 'Read',
+                target: 'shots',
+                input: '',
+                images: <HiveTranscriptToolImage>[
+                  HiveTranscriptToolImage(
+                    fileName: 'ok.png',
+                    image: sampleImage,
+                    semanticLabel: 'Open ok.png',
+                    onOpen: () {},
+                  ),
+                  HiveTranscriptToolImage(
+                    fileName: 'bad.png',
+                    image: MemoryImage(Uint8List.fromList(<int>[0])),
+                    semanticLabel: 'Open bad.png',
+                    errorSemanticLabel: 'Image unavailable: bad.png',
+                    onOpen: () {},
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(_view(controller, theme: entry.value));
+          await tester.runAsync(() async {
+            for (final element in find.byType(Image).evaluate()) {
+              await precacheImage(
+                (element.widget as Image).image,
+                element,
+                onError: (_, _) {},
+              );
+            }
+            await Future<void>.delayed(Durations.short4);
+          });
+          await tester.pump();
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      });
     }
   });
 }

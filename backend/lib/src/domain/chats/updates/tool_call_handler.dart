@@ -1,17 +1,30 @@
 import 'package:acp_client/acp_client.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_input.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Creates or updates the block of a tool call.
 ///
 /// Live command output is held in memory and stored once, when the call or the
-/// turn ends.
+/// turn ends. Inline tool-result images are written under the chat's
+/// `tool_images/` directory so raw base64 never enters SQLite.
 final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
   /// Creates the handler.
-  const new(super.timeline);
+  new(super.timeline, {this._folders, p.Context? pathContext})
+    : _path = pathContext ?? p.context;
+
+  static final Logger _log = Logger('chats');
+
+  final ChatFolderStore? _folders;
+  final p.Context _path;
 
   @override
   Future<void> apply(
@@ -64,6 +77,26 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
     final mcp = update.mcpTool;
     final arguments = update.toolArguments ?? prev?.arguments;
 
+    final fileImages = _mergeFileImages(
+      existing: prev?.fileImages ?? const <ChatToolImage>[],
+      candidates: <String>[...locationPaths, ...update.resourceLinkUris],
+      rootDir: turn.targetPath,
+    );
+    final inlineImages = List<ChatToolImage>.of(
+      prev?.inlineImages ?? const <ChatToolImage>[],
+    );
+    final inlineHashes = Set<String>.of(
+      prev?.inlineImageHashes ?? const <String>{},
+    );
+    await _collectInlineImages(
+      chatId: chatId,
+      update: update,
+      fileImages: fileImages,
+      inlineImages: inlineImages,
+      inlineHashes: inlineHashes,
+    );
+    final images = inlineImages.isNotEmpty ? inlineImages : fileImages;
+
     final call = ChatBlockToolCall(
       id: prev?.block.id ?? timeline.generateId(),
       sequence: prev?.block.sequence ?? turn.nextBlockSeq(),
@@ -82,6 +115,7 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
       outputTruncated: output?.truncated ?? false,
       paths: paths,
       diffs: diffs,
+      images: images,
     );
     final input = arguments == null ? null : storedToolInput(call, arguments);
     final block = call.copyWith(
@@ -94,9 +128,123 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
       arguments: arguments,
       terminal: terminal,
       result: result,
+      inlineImages: inlineImages,
+      inlineImageHashes: inlineHashes,
+      fileImages: fileImages,
     );
     if (block != prev?.block) await timeline.saveBlock(chatId, block);
   }
+
+  List<ChatToolImage> _mergeFileImages({
+    required List<ChatToolImage> existing,
+    required List<String> candidates,
+    required String rootDir,
+  }) {
+    if (rootDir.isEmpty || candidates.isEmpty) return existing;
+    final byPath = <String, ChatToolImage>{
+      for (final img in existing)
+        if (img.path != null) _path.canonicalize(img.path!): img,
+    };
+    final merged = List<ChatToolImage>.of(existing);
+    for (final raw in candidates) {
+      final normalized = normalizeToolFilePath(
+        raw,
+        rootDir: rootDir,
+        pathContext: _path,
+      );
+      if (normalized == null || !hasToolImageExtension(normalized, _path)) {
+        continue;
+      }
+      if (!isToolImagePathInRoot(
+        normalized,
+        rootDir: rootDir,
+        pathContext: _path,
+      )) {
+        continue;
+      }
+      final key = _path.canonicalize(normalized);
+      if (byPath.containsKey(key)) continue;
+      final image = ChatToolImage(
+        id: timeline.generateId(),
+        fileName: _path.basename(normalized),
+        path: normalized,
+      );
+      byPath[key] = image;
+      merged.add(image);
+    }
+    return merged;
+  }
+
+  Future<void> _collectInlineImages({
+    required String chatId,
+    required AcpToolCallUpdate update,
+    required List<ChatToolImage> fileImages,
+    required List<ChatToolImage> inlineImages,
+    required Set<String> inlineHashes,
+  }) async {
+    final folders = _folders;
+    final rawImages = update.toolResultImages;
+    if (folders == null || rawImages.isEmpty) return;
+
+    for (final raw in rawImages) {
+      final decoded = decodeInlineToolImage(raw.data);
+      final nextIndex = inlineImages.length + 1;
+      if (decoded == null) {
+        final fallbackName = fileImages.isNotEmpty && inlineImages.isEmpty
+            ? fileImages.first.fileName
+            : _fallbackInlineName(nextIndex, _extensionForMime(raw.mimeType));
+        final unreadableKey = 'unreadable:$fallbackName:${raw.data.length}';
+        if (inlineHashes.add(unreadableKey)) {
+          inlineImages.add(
+            ChatToolImage(
+              id: timeline.generateId(),
+              fileName: fallbackName,
+              mimeType: raw.mimeType,
+            ),
+          );
+        }
+        continue;
+      }
+      if (!inlineHashes.add(decoded.sha256)) continue;
+
+      final imageId = timeline.generateId();
+      final fileName = fileImages.isNotEmpty && inlineImages.isEmpty
+          ? fileImages.first.fileName
+          : _fallbackInlineName(nextIndex, decoded.extension);
+      final saved = await folders.writeToolImage(
+        chatId,
+        imageId: imageId,
+        extension: decoded.extension,
+        bytes: decoded.bytes,
+      );
+      if (saved case FailureResult<String>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'chats.tool_image_write_failed',
+            fields: {'chatId': chatId, 'imageId': imageId},
+            userContent: failure.message,
+          ),
+        );
+      }
+      inlineImages.add(
+        ChatToolImage(
+          id: imageId,
+          fileName: fileName,
+          mimeType: decoded.mimeType,
+        ),
+      );
+    }
+  }
+
+  static String _fallbackInlineName(int index, String ext) =>
+      index == 1 ? 'image.$ext' : 'image-$index.$ext';
+
+  static String _extensionForMime(String? mimeType) => switch (mimeType) {
+    'image/jpeg' => 'jpg',
+    'image/gif' => 'gif',
+    'image/webp' => 'webp',
+    _ => 'png',
+  };
 
   @override
   Future<void> endTurn(String chatId, ChatActiveTurn turn) async {

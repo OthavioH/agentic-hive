@@ -56,6 +56,14 @@ abstract interface class ChatRepository {
   /// Fetches the bytes of attachment [attachmentId] of chat [id].
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
+  /// Fetches the bytes of image [imageId] from tool call block [blockId] of
+  /// chat [id].
+  Future<Result<Uint8List>> getToolCallImage(
+    String id,
+    String blockId,
+    String imageId,
+  );
+
   /// Lists available slash commands for chat [id].
   Future<Result<List<ChatAvailableCommand>>> getCommands(String id);
 

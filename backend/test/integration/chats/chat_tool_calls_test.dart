@@ -132,8 +132,17 @@ void main() {
     expect(calls[3].output, 'out-1\nerr-1');
     expect(calls[4].output, 'Exit code 3\nbefore');
     expect(calls[5].output, '[image/png]');
+    expect(calls[5].images, hasLength(1));
+    expect(calls[5].images.single.fileName, 'pic.png');
+    expect(calls[5].images.single.mimeType, 'image/png');
+    expect(calls[5].images.single.path, isNull);
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
     expect(calls[6].output, startsWith('echo:hi\n[image/png]\n'));
+    expect(calls[6].images, hasLength(1));
+    expect(calls[6].images.single.fileName, 'image.png');
+    expect(calls[6].images.single.mimeType, 'image/png');
+    expect(calls[6].images.single.path, isNull);
+    expect(calls[1].images, isEmpty);
     expect(calls[7].output, startsWith('stub failure'));
     // Only the MCP call says something its row does not already show.
     expect(
@@ -157,6 +166,15 @@ void main() {
       ('completed', null, 'echo:hi\n[image/png]'),
     ]);
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
+    expect(calls[5].images, hasLength(1));
+    expect(calls[5].images.single.fileName, 'pic.png');
+    expect(calls[5].images.single.path, isNotNull);
+    expect(calls[6].images, hasLength(1));
+    expect(calls[6].images.single.fileName, 'image.png');
+    expect(calls[6].images.single.mimeType, 'image/png');
+    expect(calls[6].images.single.path, isNull);
+    expect(calls[1].images, isEmpty);
+    expect(jsonEncode(calls), isNot(contains('iVBOR')));
     expect(
       [for (final c in calls.take(7)) c.input],
       [...List<String?>.filled(6, null), 'text: hi'],
@@ -191,6 +209,12 @@ void main() {
       ],
     );
     expect(calls[1].output, startsWith('Showing lines 1-2 of 2'));
+    expect(calls[1].images, isEmpty);
+    expect(calls[5].images, hasLength(1));
+    expect(calls[5].images.single.fileName, 'pic.png');
+    expect(calls[5].images.single.path, isNotNull);
+    // Antigravity offloaded MCP images live outside the chat's folder.
+    expect(calls[6].images, isEmpty);
     expect(calls[4].output, contains('before'));
     expect((calls[7].mcpServer, calls[7].mcpTool), ('probe', 'fail'));
     expect(calls[7].output, 'stub failure');
