@@ -112,6 +112,13 @@ void main() {
                 checkedAt: now,
                 adapterStatus: HarnessAdapterStatus.notInstalled,
               ),
+              HarnessInfo(
+                id: HarnessId.antigravity,
+                displayName: 'Antigravity',
+                status: HarnessStatus.ready,
+                checkedAt: now,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
+              ),
             ]),
           ),
           modelCatalogRepositoryProvider.overrideWithValue(
@@ -990,6 +997,67 @@ void main() {
       expect(repo.updateSettingsCalls, hasLength(1));
       expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
     });
+
+    for (final (name, chatId) in const <(String, String?)>[
+      ('new chat', null),
+      ('active chat', 'c1'),
+    ]) {
+      testWidgets('$name keeps the model menu open while settings change', (
+        tester,
+      ) async {
+        final detail = makeDetail();
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: chatId);
+
+        Future<void> pick(String row, String option) async {
+          final optionFinder = find.widgetWithText(MenuItemButton, option);
+          // The focused first row already shows its submenu.
+          if (optionFinder.evaluate().isEmpty) {
+            await tester.tap(find.widgetWithText(SubmenuButton, row));
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('MODEL'), findsOneWidget);
+          await tester.tap(optionFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('MODEL'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.widgetWithText(SubmenuButton, row),
+              matching: find.text(option),
+            ),
+            findsOneWidget,
+          );
+        }
+
+        final chip = find.byKey(const Key('chat_model_chip'));
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        await pick('Harness', 'Antigravity');
+        await pick('Model', 'Claude Sonnet');
+        await tester.tap(find.text('Full permissions'));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        expect(tester.widget<HiveSwitch>(find.byType(HiveSwitch)).value, true);
+
+        // Escape closes an open submenu first, then the menu.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+      });
+    }
 
     testWidgets(
       'active chat uses frameless transcript <= 800px wide at 1440x900',
