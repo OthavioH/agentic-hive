@@ -235,7 +235,10 @@ final class _FakeSkillDiscovery implements SkillDiscoveryService {
   final List<DiscoveredSkill> Function() _skills;
 
   @override
-  List<DiscoveredSkill> discover({String? workspaceDirectory}) => _skills();
+  List<DiscoveredSkill> discover({
+    String? workspaceDirectory,
+    HarnessId? harnessId,
+  }) => _skills();
 }
 
 final class _FakeProfile implements AcpHarnessProfile {

@@ -55,6 +55,11 @@ SemanticsNode#
          ├─SemanticsNode#
          │   label: "MCP installed"
          │
+         ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+         │   label: "Skills"
+         │
          └─SemanticsNode#
            │ flags: isLiveRegion
            │
@@ -75,5 +80,7 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins
 Skill installed
 Remove

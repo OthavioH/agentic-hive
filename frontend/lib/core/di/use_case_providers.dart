@@ -15,6 +15,7 @@ import 'package:agentic_hive_frontend/data/settings/file_picker_repository_impl.
 import 'package:agentic_hive_frontend/data/settings/settings_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/skills/skills_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
 import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
@@ -109,6 +110,9 @@ import 'package:agentic_hive_frontend/domain/skills/acknowledge_outdated_version
 import 'package:agentic_hive_frontend/domain/skills/dismiss_skill_notice_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_acknowledged_outdated_version_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_pending_skill_notice_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/list_skills_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/open_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/set_skill_enabled_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/watch_skill_notices_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/check_for_update_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/get_upgrade_command_use_case.dart';
@@ -304,6 +308,21 @@ WatchMcpSignInUpdatesUseCase watchMcpSignInUpdatesUseCase(Ref ref) =>
 @riverpod
 WatchHarnessUpdatesUseCase watchHarnessUpdatesUseCase(Ref ref) =>
     WatchHarnessUpdatesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListSkillsUseCase].
+@riverpod
+ListSkillsUseCase listSkillsUseCase(Ref ref) =>
+    ListSkillsUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [SetSkillEnabledUseCase].
+@riverpod
+SetSkillEnabledUseCase setSkillEnabledUseCase(Ref ref) =>
+    SetSkillEnabledUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [OpenSkillUseCase].
+@riverpod
+OpenSkillUseCase openSkillUseCase(Ref ref) =>
+    OpenSkillUseCase(ref.watch(skillsRepositoryProvider));
 
 /// Provides [GetPendingSkillNoticeUseCase].
 @riverpod

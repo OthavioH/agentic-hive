@@ -7,6 +7,7 @@ import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harness
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_card.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_mcp_servers_section.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skill_dialogs.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skills_section.dart';
 import 'package:agentic_hive_frontend/presentation/skills/controllers/outdated_tools_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -397,6 +398,7 @@ class _HarnessesGrid extends StatelessWidget {
                           state.refreshingIds.contains(harness.id),
                       onHiveServerChanged: () => onRecheck(harness.id),
                     ),
+                    skillsSection: HarnessSkillsSection(harnessId: harness.id),
                     onInstallSkill: () => onInstallSkill(harness),
                     onUpdateSkill: () => onUpdateSkill(harness),
                     onRemoveSkill: () => onRemoveSkill(harness),

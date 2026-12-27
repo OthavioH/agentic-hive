@@ -22,6 +22,7 @@ SemanticsNode#
        │   label: "Refresh"
        │
        └─SemanticsNode#
+         │ actions: scrollToOffset, scrollUp
          │ flags: hasImplicitScrolling
          │ scrollExtentMin: 0.0
          │ scrollPosition: 0.0
@@ -58,6 +59,11 @@ SemanticsNode#
          │   label: "MCP installed"
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+         │   label: "Skills"
+         │
+         ├─SemanticsNode#
          │ │ flags: isLiveRegion
          │ │
          │ ├─SemanticsNode#
@@ -81,6 +87,8 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins
 Skill status unknown
 Retry
 Could not read hive-skill.json: permission denied.

@@ -470,6 +470,15 @@ class ActiveChatController extends _$ActiveChatController {
     }
   }
 
+  /// Drops the announced slash commands, so that they are read again.
+  void forgetCommands() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(availableCommands: () => null),
+    );
+  }
+
   static bool _isFolderMissingFailure(Failure failure) =>
       failure is BackendFailure &&
       (failure.code == ApiErrorCode.chatFolderMissing ||
