@@ -1439,8 +1439,13 @@ void main() {
         isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
       );
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
+      final ring = find.byType(HiveFocusRing);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (tester.widget<HiveFocusRing>(ring).focused) break;
+      }
+      expect(tester.widget<HiveFocusRing>(ring).focused, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(HiveMarkdownView), findsOneWidget);
