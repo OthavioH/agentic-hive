@@ -49,6 +49,18 @@ final class ScriptedHarnessRepository implements HarnessRepository {
       <({HarnessId id, String name, SaveMcpServerRequest request})>[];
   final List<({HarnessId id, String name})> removeMcpServerCalls =
       <({HarnessId id, String name})>[];
+  Map<HarnessId, List<McpSignInState>> signInStatesByHarness =
+      <HarnessId, List<McpSignInState>>{};
+  Result<McpSignInState>? nextStartSignInResult;
+  Result<McpSignInState>? nextCancelSignInResult;
+  Completer<Result<McpSignInState>>? pendingStartSignIn;
+  Completer<Result<McpSignInState>>? pendingCancelSignIn;
+  final List<({HarnessId id, String name, String? chatId})> startSignInCalls =
+      <({HarnessId id, String name, String? chatId})>[];
+  final List<({HarnessId id, String name})> cancelSignInCalls =
+      <({HarnessId id, String name})>[];
+  final StreamController<McpSignInState> signInUpdates =
+      StreamController<McpSignInState>.broadcast();
 
   Result<List<HarnessInfo>> getResult = const Success(<HarnessInfo>[]);
   Result<List<HarnessInfo>> refreshAllResult = const Success(<HarnessInfo>[]);
@@ -161,7 +173,45 @@ final class ScriptedHarnessRepository implements HarnessRepository {
   }
 
   @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(
+    HarnessId id,
+  ) async => Success(signInStatesByHarness[id] ?? const <McpSignInState>[]);
+
+  @override
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  }) {
+    startSignInCalls.add((id: id, name: serverName, chatId: chatId));
+    if (pendingStartSignIn case final pending?) return pending.future;
+    return Future<Result<McpSignInState>>.value(
+      nextStartSignInResult ??
+          const FailureResult(UnexpectedFailure('not scripted')),
+    );
+  }
+
+  @override
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  ) {
+    cancelSignInCalls.add((id: id, name: serverName));
+    if (pendingCancelSignIn case final pending?) return pending.future;
+    return Future<Result<McpSignInState>>.value(
+      nextCancelSignInResult ??
+          const FailureResult(UnexpectedFailure('not scripted')),
+    );
+  }
+
+  @override
   Stream<HarnessInfo> watchHarnessUpdates() => updates.stream;
 
-  Future<void> dispose() => updates.close();
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() => signInUpdates.stream;
+
+  Future<void> dispose() async {
+    await updates.close();
+    await signInUpdates.close();
+  }
 }

@@ -28,6 +28,11 @@ abstract final class WsMessageType {
   /// Server → client, broadcast when a harness's detected status changes.
   static const harnessStatusUpdated = 'harness.status_updated';
 
+  /// Server → client, broadcast when an MCP server sign-in attempt starts,
+  /// transitions, succeeds, fails, or is cancelled; payload is
+  /// `McpSignInState.toJson()`.
+  static const mcpSignInUpdated = 'harness.mcp_sign_in_updated';
+
   /// Server → client, broadcast when a harness's saved Model catalog changes
   /// or a listing with no saved catalog fails.
   static const modelCatalogChanged = 'modelCatalog.changed';

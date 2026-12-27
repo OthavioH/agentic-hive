@@ -6,6 +6,7 @@ import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_mcp_servers_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/mcp/mcp_servers_list.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/controllers/mcp_sign_in_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,10 +53,44 @@ class _ChatMcpServersDialogState extends ConsumerState<_ChatMcpServersDialog> {
     final serversAsync = ref.watch(
       chatMcpServersControllerProvider(widget.chatId),
     );
+    final signInView =
+        ref
+            .watch(mcpSignInControllerProvider(widget.harnessId))
+            .asData
+            ?.value ??
+        const McpSignInViewState();
     final activeState = ref
         .watch(activeChatControllerProvider(widget.chatId))
         .asData
         ?.value;
+
+    ref.listen<AsyncValue<McpSignInViewState>>(
+      mcpSignInControllerProvider(widget.harnessId),
+      (previous, next) {
+        final prevStates =
+            previous?.asData?.value.states ?? const <String, McpSignInState>{};
+        final nextStates = next.asData?.value.states;
+        if (nextStates == null) return;
+        for (final entry in nextStates.entries) {
+          final prev = prevStates[entry.key];
+          if (entry.value.status == McpSignInStatus.succeeded &&
+              prev?.status.isActive == true) {
+            unawaited(
+              ref
+                  .read(
+                    chatMcpServersControllerProvider(widget.chatId).notifier,
+                  )
+                  .refresh(),
+            );
+            HiveToast.show(
+              context,
+              message: l10n.mcpSignInSucceeded(entry.key),
+              tone: HiveToastTone.success,
+            );
+          }
+        }
+      },
+    );
     final offline = ref.watch(
       backendConnectionProvider.select((conn) {
         final session = conn.sessionOrNull;
@@ -76,6 +111,9 @@ class _ChatMcpServersDialogState extends ConsumerState<_ChatMcpServersDialog> {
 
     final controller = ref.read(
       chatMcpServersControllerProvider(widget.chatId).notifier,
+    );
+    final signInController = ref.read(
+      mcpSignInControllerProvider(widget.harnessId).notifier,
     );
 
     final content = serversAsync.when(
@@ -121,11 +159,18 @@ class _ChatMcpServersDialogState extends ConsumerState<_ChatMcpServersDialog> {
           query: _query,
           onQueryChanged: (next) => setState(() => _query = next),
           togglingServers: state.togglingServers,
+          signInStates: signInView.states,
+          signInErrors: signInView.errors,
           isRefreshing: state.isRefreshing,
           actionError: state.actionError,
           lockedReason: lockedReason,
           onToggleServer: (serverName, {required enabled}) =>
               unawaited(controller.setEnabled(serverName, enabled: enabled)),
+          onStartSignIn: (serverName) => unawaited(
+            signInController.startSignIn(serverName, chatId: widget.chatId),
+          ),
+          onCancelSignIn: (serverName) =>
+              unawaited(signInController.cancelSignIn(serverName)),
         ),
       ),
     );

@@ -102,6 +102,8 @@ sealed class HarnessMcpServersResponse with _$HarnessMcpServersResponse {
     required McpServerReach defaultReach,
     required bool supported,
     required List<McpServerInfo> servers,
+    @Default(false) bool supportsSignIn,
+    String? signInInstructions,
     String? message,
   }) = _HarnessMcpServersResponse;
 
