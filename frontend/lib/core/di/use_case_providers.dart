@@ -38,6 +38,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permiss
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.dart';
@@ -48,7 +49,11 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_command
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/queue_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/remove_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/reorder_chat_queue.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/resume_chat_queue.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
@@ -719,6 +724,31 @@ UpdateChatSettings updateChatSettings(Ref ref) =>
 @riverpod
 SendChatMessage sendChatMessage(Ref ref) =>
     SendChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [QueueChatMessage].
+@riverpod
+QueueChatMessage queueChatMessage(Ref ref) =>
+    QueueChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [EditQueuedMessage].
+@riverpod
+EditQueuedMessage editQueuedMessage(Ref ref) =>
+    EditQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [RemoveQueuedMessage].
+@riverpod
+RemoveQueuedMessage removeQueuedMessage(Ref ref) =>
+    RemoveQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [ReorderChatQueue].
+@riverpod
+ReorderChatQueue reorderChatQueue(Ref ref) =>
+    ReorderChatQueue(ref.watch(chatRepositoryProvider));
+
+/// Provides [ResumeChatQueue].
+@riverpod
+ResumeChatQueue resumeChatQueue(Ref ref) =>
+    ResumeChatQueue(ref.watch(chatRepositoryProvider));
 
 /// Provides [StopChatTurn].
 @riverpod

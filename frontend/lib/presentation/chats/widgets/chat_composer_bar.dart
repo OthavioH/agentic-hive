@@ -22,6 +22,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Takes a message from the composer and returns whether it was accepted.
+typedef ChatMessageSubmit = Future<bool> Function(
+  String text,
+  List<ChatAttachmentDraft> attachments,
+);
+
 /// Unified chat composer built on [HiveChatComposer] with attachment cards,
 /// attachment error banner, toolbar menus, slash commands, keyboard shortcuts,
 /// and Send/Stop.
@@ -54,6 +60,8 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     this.onOpenMcp,
     this.onOpenSkills,
     this.onOpenChanges,
+    this.onQueue,
+    this.queueing = false,
     this.enabled = true,
     super.key,
   });
@@ -133,9 +141,16 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Called when the user toggles full permissions.
   final ValueChanged<bool> onFullPermissionsChanged;
 
-  /// Called with the message text and staged attachments when sending.
-  final void Function(String text, List<ChatAttachmentDraft> attachments)
-  onSend;
+  /// Called with the message text and staged attachments when sending. Returns
+  /// whether the message was taken; otherwise it goes back into the draft.
+  final ChatMessageSubmit onSend;
+
+  /// Called like [onSend] by Ctrl+Enter or Cmd+Enter while [queueing].
+  final ChatMessageSubmit? onQueue;
+
+  /// Whether a new message has to wait: a turn is running, a message is being
+  /// sent, or others are queued.
+  final bool queueing;
 
   /// Called when clicking Stop while a turn is active.
   final VoidCallback onStop;
@@ -264,19 +279,37 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
           inputFocusNode.requestFocus();
           return;
         }
-        final composer = ref.read(
-          chatComposerControllerProvider(widget.chatKey),
-        );
-        final composerNotifier = ref.read(
-          chatComposerControllerProvider(widget.chatKey).notifier,
-        );
-        final attachments = List<ChatAttachmentDraft>.of(composer.attachments);
         _dismissedText = null;
         _selectedCommandIndex = 0;
-        _textController.clear();
-        composerNotifier.clear();
-        widget.onSend(slashCommandText(command), attachments);
+        unawaited(_submit(widget.onSend, slashCommandText(command)));
     }
+  }
+
+  /// Empties the draft and hands [text] and the attachments to [take], putting
+  /// them back before anything typed meanwhile when they were not accepted.
+  Future<void> _submit(ChatMessageSubmit take, String text) async {
+    final chatKey = widget.chatKey;
+    final composer = chatComposerControllerProvider(chatKey);
+    final attachments = List<ChatAttachmentDraft>.of(
+      ref.read(composer).attachments,
+    );
+    _textController.clear();
+    ref.read(composer.notifier).clear();
+    final accepted = await take(text, attachments);
+    if (accepted || !mounted || widget.chatKey != chatKey) return;
+    final typed = _textController.text;
+    final restored = <String>[
+      text,
+      typed,
+    ].where((t) => t.isNotEmpty).join('\n');
+    _textController.value = TextEditingValue(
+      text: restored,
+      selection: TextSelection.collapsed(offset: restored.length),
+    );
+    ref.read(composer.notifier).setAttachments(<ChatAttachmentDraft>[
+      ...attachments,
+      ...ref.read(composer).attachments,
+    ]);
   }
 
   void _runHiveCommand(HiveSlashCommandId id) {
@@ -370,18 +403,15 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       return KeyEventResult.handled;
     }
 
-    final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
-    final composerNotifier = ref.read(
-      chatComposerControllerProvider(widget.chatKey).notifier,
+    _submitIfReady(
+      queue:
+          HardwareKeyboard.instance.isControlPressed ||
+          HardwareKeyboard.instance.isMetaPressed,
     );
-    _submitIfReady(composer, composerNotifier);
     return KeyEventResult.handled;
   }
 
-  void _submitIfReady(
-    ChatComposerState composer,
-    ChatComposerController composerNotifier,
-  ) {
+  void _submitIfReady({bool queue = false}) {
     final exactHive = matchExactHiveSlashCommand(
       _textController.text,
       _hiveActions.keys.toSet(),
@@ -390,13 +420,15 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       _runHiveCommand(exactHive);
       return;
     }
-    if (!_canSendNow) return;
+    final onQueue = queue && widget.queueing ? widget.onQueue : null;
+    final canSubmit = onQueue == null
+        ? _canSendNow
+        : widget.enabled && !widget.offline && !widget.readOnly;
+    if (!canSubmit) return;
     final text = _textController.text;
+    final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
     if (text.trim().isEmpty && composer.attachments.isEmpty) return;
-    final attachments = List<ChatAttachmentDraft>.of(composer.attachments);
-    _textController.clear();
-    composerNotifier.clear();
-    widget.onSend(text, attachments);
+    unawaited(_submit(onQueue ?? widget.onSend, text));
   }
 
   @override
@@ -525,7 +557,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                   widget.enabled &&
                   (value.text.trim().isNotEmpty ||
                       composer.attachments.isNotEmpty),
-              onSend: () => _submitIfReady(composer, composerNotifier),
+              onSend: _submitIfReady,
               onStop: widget.onStop,
             );
 

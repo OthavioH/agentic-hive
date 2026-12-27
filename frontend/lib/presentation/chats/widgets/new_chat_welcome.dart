@@ -101,7 +101,10 @@ class NewChatWelcome extends ConsumerWidget {
                 onModelEffortChanged: notifier.setModelAndEffort,
                 onAgentChanged: notifier.setAgentId,
                 onFullPermissionsChanged: notifier.setFullPermissions,
-                onSend: onStart,
+                onSend: (text, attachments) async {
+                  onStart(text, attachments);
+                  return true;
+                },
                 onStop: () {},
               ),
             ],

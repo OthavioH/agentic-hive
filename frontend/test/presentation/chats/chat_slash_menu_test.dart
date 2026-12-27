@@ -446,7 +446,7 @@ void main() {
               onModelEffortChanged: (_, _) {},
               onAgentChanged: (_) {},
               onFullPermissionsChanged: (_) {},
-              onSend: (_, _) {},
+              onSend: (_, _) async => true,
               onStop: () {},
             ),
           ),

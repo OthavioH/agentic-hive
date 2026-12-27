@@ -28,6 +28,11 @@ final class ChatsHandler {
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
+      ..post('/<id>/queue', _enqueue)
+      ..put('/<id>/queue', _reorderQueue)
+      ..post('/<id>/queue/resume', _resumeQueue)
+      ..put('/<id>/queue/<messageId>', _editQueued)
+      ..delete('/<id>/queue/<messageId>', _removeQueued)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/retry', _retry)
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
@@ -42,8 +47,9 @@ final class ChatsHandler {
       ..delete('/<id>', _delete);
   }
 
-  /// Maximum request body size for `POST /api/v1/chats/<id>/messages`:
-  /// base64 of 25 MiB plus 1 MiB for message text and JSON overhead.
+  /// Maximum request body size for `POST /api/v1/chats/<id>/messages` and
+  /// `POST /api/v1/chats/<id>/queue`: base64 of 25 MiB plus 1 MiB for message
+  /// text and JSON overhead.
   static const int maxSendMessageBodyBytes =
       (ChatAttachmentLimits.maxTotalBytes + 2) ~/ 3 * 4 + 1024 * 1024;
 
@@ -213,6 +219,54 @@ final class ChatsHandler {
       202,
     );
   }
+
+  Future<Response> _enqueue(Request request, String id) async {
+    final parsed = await _readBody(
+      request,
+      SendChatMessageRequest.fromJson,
+      maxBytes: maxSendMessageBodyBytes,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.add(id, parsed.value!),
+      202,
+    );
+  }
+
+  Future<Response> _reorderQueue(Request request, String id) async {
+    final parsed = await _readBody(request, ReorderChatQueueRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.reorder(id, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _resumeQueue(Request request, String id) async =>
+      _mapResult(request, await _service.queue.resume(id), 200);
+
+  Future<Response> _editQueued(
+    Request request,
+    String id,
+    String messageId,
+  ) async {
+    final parsed = await _readBody(request, EditQueuedMessageRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.edit(id, messageId, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _removeQueued(
+    Request request,
+    String id,
+    String messageId,
+  ) async =>
+      _mapResult(request, await _service.queue.remove(id, messageId), 200);
 
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);

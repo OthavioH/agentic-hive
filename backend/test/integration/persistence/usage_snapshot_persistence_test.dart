@@ -27,13 +27,14 @@ void main() {
     await db.customStatement(
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
+    await dropMessageQueue(db);
     await db.customStatement('PRAGMA user_version = 21');
     await db.close();
 
     final migrated = AppDatabase.open(dbFile);
     addTearDown(migrated.close);
     await migrated.customSelect('SELECT 1').get();
-    expect(await readUserVersion(dbFile), 26);
+    expect(await readUserVersion(dbFile), 27);
 
     final repo = DriftUsageSnapshotRepository(migrated);
     final usage = HarnessUsage(
