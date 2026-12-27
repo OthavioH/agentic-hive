@@ -13,6 +13,36 @@ class HiveTranscriptDiff {
   final String diff;
 }
 
+/// An image thumbnail shown under a [HiveTranscriptToolCall] header.
+@immutable
+class HiveTranscriptToolImage {
+  /// Creates a thumbnail entry for [fileName].
+  const new({
+    required this.fileName,
+    required this.image,
+    this.onOpen,
+    this.semanticLabel,
+    this.errorSemanticLabel,
+  });
+
+  /// File name shown as the tooltip and as the fallback when the image is
+  /// missing or unreadable.
+  final String fileName;
+
+  /// Full image; decoded near the thumbnail's size.
+  final ImageProvider image;
+
+  /// Called when the loaded thumbnail is activated to view it larger.
+  final VoidCallback? onOpen;
+
+  /// Accessibility label for the loaded thumbnail button; defaults to
+  /// [fileName].
+  final String? semanticLabel;
+
+  /// Accessibility label when the image is unavailable; defaults to [fileName].
+  final String? errorSemanticLabel;
+}
+
 /// How a [HiveTranscriptToolCall] ended, or whether it still runs.
 enum HiveTranscriptToolStatus {
   /// Nothing to point out.
@@ -38,6 +68,7 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
     this.target,
     this.paths = const <String>[],
     this.diffs = const <HiveTranscriptDiff>[],
+    this.images = const <HiveTranscriptToolImage>[],
     this.arguments,
     this.argumentsLabel,
     this.result,
@@ -82,6 +113,9 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
 
   /// File diffs produced by the tool call.
   final List<HiveTranscriptDiff> diffs;
+
+  /// Image thumbnails shown directly under the tool call header.
+  final List<HiveTranscriptToolImage> images;
 
   /// What the call was given beyond [target], shown mono under
   /// [argumentsLabel].
@@ -222,6 +256,15 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
           : _ToolStatus(status: status, label: statusLabel, badge: statusBadge),
       expanded: scope.isExpanded(id),
       onToggle: () => scope.toggleExpanded(id),
+      belowHeader: images.isEmpty
+          ? null
+          : Wrap(
+              spacing: spacing.space1,
+              runSpacing: spacing.space1,
+              children: <Widget>[
+                for (final item in images) _ToolImageThumbnail(item: item),
+              ],
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -510,4 +553,208 @@ String? _firstNonEmptyLine(String text) {
     if (trimmed.isNotEmpty) return trimmed;
   }
   return null;
+}
+
+class _ToolImageThumbnail extends StatefulWidget {
+  const new({required this.item});
+
+  final HiveTranscriptToolImage item;
+
+  @override
+  State<_ToolImageThumbnail> createState() => _ToolImageThumbnailState();
+}
+
+class _ToolImageThumbnailState extends State<_ToolImageThumbnail> {
+  bool _failed = false;
+
+  @override
+  void didUpdateWidget(_ToolImageThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.image != widget.item.image) {
+      _failed = false;
+    }
+  }
+
+  void _markFailed() {
+    if (_failed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_failed) {
+        setState(() => _failed = true);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    if (_failed) {
+      return _ToolImageFallback(
+        fileName: item.fileName,
+        semanticLabel: item.errorSemanticLabel,
+      );
+    }
+
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final radius = context.hiveRadii.control;
+    final shape = RoundedRectangleBorder(borderRadius: radius);
+    final width = spacing.space8 + spacing.space1;
+    final height = spacing.space6;
+    final side = (width * 3 * MediaQuery.devicePixelRatioOf(context)).round();
+    final onOpen = item.onOpen;
+
+    Widget frame(Set<WidgetState> states) => Container(
+      width: width,
+      height: height,
+      clipBehavior: Clip.antiAlias,
+      decoration: ShapeDecoration(
+        color: hiveStateLayer(
+          base: colors.surface2,
+          foreground: colors.onSurface,
+          states: states,
+          colors: colors,
+        ),
+        shape: shape,
+      ),
+      foregroundDecoration: ShapeDecoration(
+        shape: shape.copyWith(
+          side: BorderSide(
+            color: colors.borderSubtle,
+            width: context.hiveElevation.hairline,
+          ),
+        ),
+      ),
+      child: Image(
+        image: ResizeImage(
+          item.image,
+          width: side,
+          height: side,
+          policy: ResizeImagePolicy.fit,
+        ),
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        frameBuilder: (context, child, frame, _) => frame == null
+            ? Center(
+                child: HiveIcon(
+                  HiveIcons.image,
+                  size: spacing.space3,
+                  color: colors.onSurfaceMuted,
+                ),
+              )
+            : child,
+        errorBuilder: (_, _, _) {
+          _markFailed();
+          return _ToolImageFallback(
+            fileName: item.fileName,
+            borderless: true,
+            includeChrome: false,
+          );
+        },
+      ),
+    );
+
+    return HiveTooltip(
+      message: item.fileName,
+      child: onOpen == null
+          ? Semantics(
+              container: true,
+              image: true,
+              label: item.semanticLabel ?? item.fileName,
+              child: frame(const <WidgetState>{}),
+            )
+          : HiveInteraction(
+              semanticLabel: item.semanticLabel ?? item.fileName,
+              onPressed: () {
+                if (!_failed) onOpen();
+              },
+              builder: (context, states) => HiveFocusRing(
+                focused: states.contains(WidgetState.focused),
+                shape: shape,
+                child: frame(states),
+              ),
+            ),
+    );
+  }
+}
+
+class _ToolImageFallback extends StatelessWidget {
+  const new({
+    required this.fileName,
+    this.semanticLabel,
+    this.borderless = false,
+    this.includeChrome = true,
+  });
+
+  final String fileName;
+  final String? semanticLabel;
+  final bool borderless;
+  final bool includeChrome;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final shape = RoundedRectangleBorder(
+      borderRadius: context.hiveRadii.control,
+    );
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: spacing.space8 * 3 + spacing.space1,
+        minHeight: spacing.space6,
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: spacing.space1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            HiveIcon(
+              HiveIcons.imageBroken,
+              size: spacing.space3,
+              color: colors.onSurfaceMuted,
+            ),
+            SizedBox(width: spacing.space1),
+            Flexible(
+              child: ExcludeSemantics(
+                child: Text(
+                  fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.hiveTypography.label.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final body = borderless
+        ? content
+        : Container(
+            height: spacing.space6,
+            clipBehavior: Clip.antiAlias,
+            decoration: ShapeDecoration(color: colors.surface2, shape: shape),
+            foregroundDecoration: ShapeDecoration(
+              shape: shape.copyWith(
+                side: BorderSide(
+                  color: colors.borderSubtle,
+                  width: context.hiveElevation.hairline,
+                ),
+              ),
+            ),
+            child: content,
+          );
+
+    if (!includeChrome) return body;
+    return HiveTooltip(
+      message: fileName,
+      child: Semantics(
+        container: true,
+        label: semanticLabel ?? fileName,
+        child: body,
+      ),
+    );
+  }
 }

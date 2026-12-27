@@ -35,7 +35,10 @@ void main() {
   });
 
   /// Plays [steps] as one turn and returns the stored tool calls.
-  Future<List<ChatBlockToolCall>> play(List<Object?> steps) async {
+  Future<List<ChatBlockToolCall>> play(
+    List<Object?> steps, {
+    String? scratchPath,
+  }) async {
     final chats = DriftChatRepository(db);
     final folders = FileChatFolderStore(chatsDir: p.join(tempDir.path, 'c'));
     final manager = ChatSessionManager(
@@ -62,11 +65,13 @@ void main() {
     addTearDown(manager.dispose);
     final sub = manager.events.listen(events.add);
     addTearDown(sub.cancel);
+    final targetPath =
+        scratchPath ?? (await folders.createScratch('c-1')).valueOrNull!;
     final chat = Chat(
       id: 'c-1',
       title: '',
       targetKind: ChatTargetKind.scratch,
-      targetPath: (await folders.createScratch('c-1')).valueOrNull!,
+      targetPath: targetPath,
       harnessId: HarnessId.claudeCode,
       fullPermissions: false,
       createdAt: now,
@@ -132,8 +137,18 @@ void main() {
     expect(calls[3].output, 'out-1\nerr-1');
     expect(calls[4].output, 'Exit code 3\nbefore');
     expect(calls[5].output, '[image/png]');
+    expect(calls[5].images, hasLength(1));
+    // Capture fixtures were recorded on Windows; on POSIX '\' is literal.
+    expect(calls[5].images.single.fileName, p.basename(r'<workspace>\pic.png'));
+    expect(calls[5].images.single.mimeType, 'image/png');
+    expect(calls[5].images.single.path, isNull);
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
     expect(calls[6].output, startsWith('echo:hi\n[image/png]\n'));
+    expect(calls[6].images, hasLength(1));
+    expect(calls[6].images.single.fileName, 'image.png');
+    expect(calls[6].images.single.mimeType, 'image/png');
+    expect(calls[6].images.single.path, isNull);
+    expect(calls[1].images, isEmpty);
     expect(calls[7].output, startsWith('stub failure'));
     // Only the MCP call says something its row does not already show.
     expect(
@@ -157,6 +172,15 @@ void main() {
       ('completed', null, 'echo:hi\n[image/png]'),
     ]);
     expect((calls[6].mcpServer, calls[6].mcpTool), ('probe', 'echo'));
+    expect(calls[5].images, hasLength(1));
+    expect(calls[5].images.single.fileName, p.basename(r'<workspace>\pic.png'));
+    expect(calls[5].images.single.path, isNotNull);
+    expect(calls[6].images, hasLength(1));
+    expect(calls[6].images.single.fileName, 'image.png');
+    expect(calls[6].images.single.mimeType, 'image/png');
+    expect(calls[6].images.single.path, isNull);
+    expect(calls[1].images, isEmpty);
+    expect(jsonEncode(calls), isNot(contains('iVBOR')));
     expect(
       [for (final c in calls.take(7)) c.input],
       [...List<String?>.filled(6, null), 'text: hi'],
@@ -191,6 +215,18 @@ void main() {
       ],
     );
     expect(calls[1].output, startsWith('Showing lines 1-2 of 2'));
+    expect(calls[1].images, isEmpty);
+    // Antigravity repeats pic.png with '\' then '/' in the Windows capture.
+    // On POSIX, '\' is a valid filename character so both paths are distinct.
+    expect(
+      calls[5].images.map((i) => i.fileName).toList(),
+      p.style == p.Style.windows
+          ? <String>['pic.png']
+          : <String>[r'<workspace>\pic.png', 'pic.png'],
+    );
+    expect(calls[5].images.every((i) => i.path != null), isTrue);
+    // Antigravity offloaded MCP images live outside the chat's folder.
+    expect(calls[6].images, isEmpty);
     expect(calls[4].output, contains('before'));
     expect((calls[7].mcpServer, calls[7].mcpTool), ('probe', 'fail'));
     expect(calls[7].output, 'stub failure');
@@ -342,5 +378,39 @@ void main() {
     expect(output.length, lessThanOrEqualTo(toolOutputMaxChars));
     expect(output, startsWith('line '));
     expect(output, endsWith('line 4999 of the log'));
+  });
+
+  test('deduplicates host-separator image paths across location and '
+      'resource_link updates', () async {
+    final scratch = Directory(p.join(tempDir.path, 'scratch'))..createSync();
+    final imagePath = p.join(scratch.path, 'pic.png');
+    final calls = await play([
+      toolUpdate({
+        'toolCallId': 'img-1',
+        'kind': 'read',
+        'status': 'in_progress',
+        'locations': [
+          {'path': imagePath},
+        ],
+      }),
+      toolUpdate({
+        'toolCallId': 'img-1',
+        'kind': 'read',
+        'status': 'completed',
+        'locations': [
+          {'path': imagePath},
+        ],
+        'content': [
+          {
+            'type': 'content',
+            'content': {'type': 'resource_link', 'uri': imagePath},
+          },
+        ],
+      }),
+    ], scratchPath: scratch.path);
+
+    expect(calls.single.images, hasLength(1));
+    expect(calls.single.images.single.fileName, 'pic.png');
+    expect(calls.single.images.single.path, imagePath);
   });
 }

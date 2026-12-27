@@ -245,4 +245,74 @@ void main() {
       );
     });
   });
+
+  group('toolResultImages and resourceLinkUris', () {
+    test('prefers rawOutput images over duplicated content images', () {
+      final update = _update({
+        'rawOutput': [
+          {
+            'type': 'image',
+            'source': {
+              'type': 'base64',
+              'media_type': 'image/png',
+              'data': 'RAW1',
+            },
+          },
+        ],
+        'content': [
+          _content({'type': 'image', 'mimeType': 'image/png', 'data': 'DUP1'}),
+        ],
+      });
+      expect(update.toolResultImages, [(data: 'RAW1', mimeType: 'image/png')]);
+    });
+
+    test('reads Codex MCP images and falls back to content images', () {
+      expect(
+        _update({
+          'rawOutput': {
+            'result': {
+              'content': [
+                {'type': 'text', 'text': 'ok'},
+                {'type': 'image', 'mimeType': 'image/webp', 'data': 'CODEX'},
+              ],
+            },
+          },
+        }).toolResultImages,
+        [(data: 'CODEX', mimeType: 'image/webp')],
+      );
+      expect(
+        _update({
+          'rawOutput': 'plain text',
+          'content': [
+            _content({'type': 'image', 'mimeType': 'image/jpeg', 'data': 'C1'}),
+            _content({
+              'type': 'image',
+              'source': {
+                'type': 'url',
+                'media_type': 'image/png',
+                'data': 'NO',
+              },
+            }),
+            _content({'type': 'image', 'mimeType': 'image/png', 'data': ''}),
+          ],
+        }).toolResultImages,
+        [(data: 'C1', mimeType: 'image/jpeg')],
+      );
+    });
+
+    test('extracts and deduplicates resource_link uris', () {
+      final update = _update({
+        'content': [
+          _content({'type': 'resource_link', 'uri': '/w/pic.png'}),
+          _content({'type': 'resource_link', 'uri': ''}),
+          _content({'type': 'resource_link', 'uri': 42}),
+        ],
+        'rawOutput': [
+          {'type': 'resource_link', 'uri': '/w/pic.png'},
+          {'type': 'resource_link', 'uri': 'file:///w/other.jpg'},
+        ],
+      });
+      expect(update.resourceLinkUris, ['/w/pic.png', 'file:///w/other.jpg']);
+    });
+  });
 }

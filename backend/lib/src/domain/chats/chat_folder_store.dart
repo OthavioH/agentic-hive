@@ -36,6 +36,20 @@ abstract interface class ChatFolderStore {
   /// chat's harness process. Not created.
   String mcpDir(String chatId);
 
+  /// Returns `<chatsDir>/<chatId>/tool_images`, for inline images returned by
+  /// tool calls.
+  String toolImagesDir(String chatId);
+
+  /// Writes one validated inline tool-result image to
+  /// `<chatsDir>/<chatId>/tool_images/<imageId>.<extension>` with
+  /// `flush: true`.
+  Future<Result<String>> writeToolImage(
+    String chatId, {
+    required String imageId,
+    required String extension,
+    required Uint8List bytes,
+  });
+
   /// Writes [files] under `<chatsDir>/<chatId>/attachments` with `flush: true`.
   ///
   /// On failure, deletes only the files written by this call and returns a

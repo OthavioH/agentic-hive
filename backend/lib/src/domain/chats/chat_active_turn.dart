@@ -7,10 +7,13 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 /// State of the turn running in a chat.
 final class ChatActiveTurn {
   /// Creates the state of a starting [turn].
-  new({required this.turn, required this.nextBlockSeq});
+  new({required this.turn, required this.nextBlockSeq, this.targetPath = ''});
 
   /// The persisted turn.
   final ChatTurn turn;
+
+  /// Target folder path of the chat, used to constrain referenced tool images.
+  final String targetPath;
 
   /// Reserves the next block sequence number.
   final int Function() nextBlockSeq;
@@ -27,6 +30,9 @@ final class ChatActiveTurn {
       Map<String, Object?>? arguments,
       ToolOutput terminal,
       ToolOutput result,
+      List<ChatToolImage> inlineImages,
+      Set<String> inlineImageHashes,
+      List<ChatToolImage> fileImages,
     })
   >
   toolCalls = {};
