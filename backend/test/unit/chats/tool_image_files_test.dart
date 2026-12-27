@@ -85,6 +85,26 @@ void main() {
         isNull,
       );
     });
+
+    test('preserves literal backslashes on POSIX contexts', () {
+      final posix = p.Context(style: p.Style.posix);
+      final normalized = normalizeToolFilePath(
+        r'a\b.png',
+        rootDir: '/tmp/ws',
+        pathContext: posix,
+      );
+      expect(normalized, r'/tmp/ws/a\b.png');
+      expect(posix.basename(normalized!), r'a\b.png');
+      expect(posix.isWithin('/tmp/ws', normalized), isTrue);
+      expect(
+        normalizeToolFilePath(
+          '/C:/repo/pic.png',
+          rootDir: '/tmp/ws',
+          pathContext: posix,
+        ),
+        '/C:/repo/pic.png',
+      );
+    });
   });
 
   group('decodeInlineToolImage', () {
