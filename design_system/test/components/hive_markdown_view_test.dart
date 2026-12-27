@@ -414,26 +414,84 @@ void main() {
         );
       });
 
-      testWidgets('a tall diagram stays within a bounded height', (
+      testWidgets('a wide diagram scrolls horizontally at natural size', (
+        tester,
+      ) async {
+        final wide = [
+          'flowchart LR',
+          for (var i = 0; i < 20; i++) '  N$i[Step number $i] --> N${i + 1}',
+        ].join('\n');
+        await show(tester, '```mermaid\n$wide\n```');
+
+        expect(tester.takeException(), isNull);
+        final diagram = tester.getSize(find.byType(MermaidDiagram));
+        expect(diagram.width, greaterThan(tester.view.physicalSize.width));
+        final scroll = find.descendant(
+          of: find.byType(HiveMarkdownView),
+          matching: find.byType(SingleChildScrollView),
+        );
+        expect(
+          tester.widget<SingleChildScrollView>(scroll).scrollDirection,
+          Axis.horizontal,
+        );
+
+        await tester.pumpAndSettle();
+        // The scrollbar gets room under the diagram, like under a table.
+        final space = HiveSpacing.standard;
+        expect(
+          tester.getSize(scroll).height,
+          diagram.height + space.space2 * 2 + space.space1,
+        );
+
+        // The scroll area is a tab stop after the header buttons.
+        var inScroll = false;
+        for (var i = 0; i < 4 && !inScroll; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          inScroll =
+              FocusManager.instance.primaryFocus!.context!
+                  .findAncestorWidgetOfExactType<SingleChildScrollView>() !=
+              null;
+        }
+        expect(inScroll, isTrue);
+      });
+
+      testWidgets('a tall diagram takes its height without scrolling inside', (
         tester,
       ) async {
         final tall = [
           'flowchart TD',
-          for (var i = 0; i < 40; i++) '  N$i --> N${i + 1}',
+          for (var i = 0; i < 20; i++) '  N$i --> N${i + 1}',
         ].join('\n');
+        await tester.binding.setSurfaceSize(const Size(800, 3000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         await show(tester, '```mermaid\n$tall\n```');
 
         expect(tester.takeException(), isNull);
         expect(
-          tester
-              .getSize(
-                find.ancestor(
-                  of: find.byType(MermaidDiagram),
-                  matching: find.byType(FittedBox),
-                ),
-              )
-              .height,
-          lessThanOrEqualTo(HiveSpacing.standard.space8 * 8),
+          tester.getSize(find.byType(MermaidDiagram)).height,
+          greaterThan(HiveSpacing.standard.space8 * 8),
+        );
+        expect(
+          find.descendant(
+            of: find.byType(HiveMarkdownView),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is SingleChildScrollView &&
+                  w.scrollDirection == Axis.vertical,
+            ),
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('a diagram that fits is centered', (tester) async {
+        await show(tester, closed);
+
+        final view = tester.getCenter(find.byType(HiveMarkdownView)).dx;
+        expect(
+          tester.getCenter(find.byType(MermaidDiagram)).dx,
+          closeTo(view, 1),
         );
       });
     });

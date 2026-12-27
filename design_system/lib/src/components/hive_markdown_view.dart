@@ -67,8 +67,9 @@ class HiveMermaidLabels {
 /// A closed `mermaid` fence is drawn natively as a diagram (no web engine, no
 /// network) when [mermaidLabels] is set, with a header to switch to the source
 /// and copy it. A fence that is still streaming, invalid or unsupported stays
-/// a code block. The diagram shrinks to fit the width and a bounded height,
-/// so it never traps the scroll of the conversation.
+/// a code block. The diagram keeps its natural size: a tall one takes its
+/// height in the conversation (nothing scrolls vertically inside it) and a
+/// wide one scrolls horizontally, like a table.
 ///
 /// A table wider than the view scrolls horizontally under a visible
 /// scrollbar, by pointer or by keyboard once focused.
@@ -949,22 +950,26 @@ class _MermaidFenceViewState extends State<_MermaidFenceView> {
       code: widget.code,
       copyLabel: widget.copyLabel,
       actions: <Widget>[toggle],
-      // The source stays reachable: it is the semantics value of the diagram.
-      child: Semantics(
-        label: labels.diagram,
-        value: widget.code,
-        excludeSemantics: true,
-        child: Padding(
+      child: LayoutBuilder(
+        builder: (context, constraints) => _HorizontalScroll(
           padding: EdgeInsets.all(spacing.space2),
+          // A diagram that fits is centered; a wide one scrolls.
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: spacing.space8 * 8),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: MermaidDiagram(
-                source: widget.code,
-                theme: _themeFor(context.hiveColors, context.hiveTypography),
-                keepLastGoodSceneOnError: false,
-                errorBuilder: (context, error) => _failedSource(),
+            constraints: BoxConstraints(
+              minWidth: constraints.maxWidth - spacing.space4,
+            ),
+            // The source stays reachable: it is the semantics value.
+            child: Semantics(
+              label: labels.diagram,
+              value: widget.code,
+              excludeSemantics: true,
+              child: Center(
+                child: MermaidDiagram(
+                  source: widget.code,
+                  theme: _themeFor(context.hiveColors, context.hiveTypography),
+                  keepLastGoodSceneOnError: false,
+                  errorBuilder: (context, error) => _failedSource(),
+                ),
               ),
             ),
           ),
