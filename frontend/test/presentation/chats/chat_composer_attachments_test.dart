@@ -329,7 +329,7 @@ void main() {
 
         inputSource.emit(AttachmentDragEntered());
         await tester.pump();
-        expect(find.text('Drop images or documents to attach'), findsOneWidget);
+        expect(find.text('Drop files to attach'), findsOneWidget);
 
         inputSource.emit(
           AttachmentFilesDropped(<RunAttachmentCandidate>[
@@ -365,7 +365,8 @@ void main() {
     );
 
     testWidgets(
-      'shows all 3 error banner messages and disables attach offline',
+      'accepts any file type, shows ADR 0050 error banners, sends disk files '
+      'as path, and disables attach offline',
       (tester) async {
         final repo = FakeChatRepository(
           initialDetails: <String, ChatDetail>{'c1': makeDetail()},
@@ -376,31 +377,101 @@ void main() {
 
         await mountPage(tester, chatRepo: repo, inputSource: inputSource);
 
-        // tooLarge
+        // unreadable
         inputSource.emit(
           AttachmentFilesDropped(const <RunAttachmentCandidate>[
             RunAttachmentCandidate(
-              fileName: 'huge.png',
-              sizeBytes: 11 * 1024 * 1024,
+              fileName: 'missing.png',
+              sizeBytes: 0,
               bytes: null,
             ),
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Attachment exceeds 10 MiB limit'), findsOneWidget);
+        expect(find.text("Couldn't read the selected file."), findsOneWidget);
 
-        // unsupported
+        // tooLarge (11 MiB text)
+        final over10 = Uint8List(11 * 1024 * 1024)
+          ..fillRange(0, 11 * 1024 * 1024, 0x61);
         inputSource.emit(
           AttachmentFilesDropped(<RunAttachmentCandidate>[
             RunAttachmentCandidate(
-              fileName: 'bad.bin',
-              sizeBytes: 2,
-              bytes: Uint8List.fromList(<int>[0xC3, 0x28]),
+              fileName: 'huge.txt',
+              sizeBytes: over10.length,
+              bytes: over10,
+              path: '/tmp/huge.txt',
             ),
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Unsupported file type'), findsOneWidget);
+        expect(
+          find.text('Images, PDF and text files must be 10 MiB or smaller.'),
+          findsOneWidget,
+        );
+
+        // otherTooLarge (101 MiB video)
+        inputSource.emit(
+          AttachmentFilesDropped(const <RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'huge.mp4',
+              sizeBytes: 101 * 1024 * 1024,
+              bytes: null,
+              path: '/tmp/huge.mp4',
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Files must be 100 MiB or smaller.'), findsOneWidget);
+
+        // Any binary file (invalid UTF-8) and 50 MiB video are accepted.
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'data.bin',
+              sizeBytes: 2,
+              bytes: Uint8List.fromList(<int>[0xC3, 0x28]),
+              path: '/tmp/data.bin',
+            ),
+            const RunAttachmentCandidate(
+              fileName: 'clip.mp4',
+              sizeBytes: 50 * 1024 * 1024,
+              bytes: null,
+              path: '/tmp/clip.mp4',
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('data.bin'), findsOneWidget);
+        expect(find.text('clip.mp4'), findsOneWidget);
+        expect(find.byType(HiveVideoAttachmentCard), findsOneWidget);
+        expect(find.byType(HiveFileAttachmentCard), findsOneWidget);
+
+        // Send sends disk files by path (no base64 data).
+        final sendFinder = find.byWidgetPredicate(
+          (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+        );
+        await tester.tap(sendFinder);
+        await tester.pumpAndSettle();
+        expect(repo.sendAttachmentsCalls.single, const <ChatAttachmentPayload>[
+          ChatAttachmentPayload(fileName: 'data.bin', path: '/tmp/data.bin'),
+          ChatAttachmentPayload(fileName: 'clip.mp4', path: '/tmp/clip.mp4'),
+        ]);
+
+        // Finish the fake turn so the composer returns from Stop to Send.
+        repo.eventsController.add(
+          ChatEventPayload.turnFinished(
+            chatId: 'c1',
+            turn: ChatTurn(
+              id: 'turn-1',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.completed,
+              startedAt: now,
+              finishedAt: now,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
         // limits (11th file)
         inputSource.emit(
@@ -415,7 +486,29 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Up to 10 attachments (25 MiB total) per message'),
+          find.text(
+            'Up to 10 attachments per message '
+            '(25 MiB total for images, PDF and text).',
+          ),
+          findsOneWidget,
+        );
+
+        // Backend validation error is displayed clearly.
+        repo.sendResult = const FailureResult<ChatTurn>(
+          BackendFailure(
+            'Attachment 1 exceeds the 10 MiB limit for images, PDF and text '
+            'files.',
+            code: ApiErrorCode.badRequest,
+            statusCode: 400,
+          ),
+        );
+        await tester.tap(sendFinder);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Attachment 1 exceeds the 10 MiB limit for images, PDF and text '
+            'files.',
+          ),
           findsOneWidget,
         );
 

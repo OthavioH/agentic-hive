@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/api/result_contract/result_contract_handler.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
@@ -437,13 +436,13 @@ final class ChatService {
       );
     }
 
-    final decodedResult = decodeChatAttachments(request.attachments);
-    if (decodedResult case FailureResult<List<DecodedChatAttachment>>(
+    final preparedResult = prepareChatAttachments(request.attachments);
+    if (preparedResult case FailureResult<List<PreparedChatAttachment>>(
       :final failure,
     )) {
       return FailureResult(failure);
     }
-    final decoded = decodedResult.valueOrNull!;
+    final prepared = preparedResult.valueOrNull!;
 
     final existingResult = await _chats.getById(id);
     if (existingResult case FailureResult<Chat>(:final failure)) {
@@ -473,33 +472,85 @@ final class ChatService {
 
     final stamp = _now();
     final attDir = _folders.attachmentsDir(id);
+    final attDirExistedBefore = Directory(attDir).existsSync();
     final attachments = <(ChatAttachment, String)>[];
     final rows = <(ChatAttachment, String)>[];
-    final filesToWrite = <(String, Uint8List)>[];
     final storedNames = <String>[];
+    var blockTotalBytes = 0;
 
-    for (final item in decoded) {
-      final attId = _generateId();
-      final storedName = '$attId.${item.extension}';
-      final att = ChatAttachment(
-        id: attId,
-        chatId: id,
-        fileName: item.fileName,
-        mimeType: item.mimeType,
-        sizeBytes: item.bytes.length,
-        kind: item.kind,
-        createdAt: stamp,
-      );
-      attachments.add((att, p.join(attDir, storedName)));
-      rows.add((att, storedName));
-      filesToWrite.add((storedName, item.bytes));
-      storedNames.add(storedName);
+    Future<void> cleanupStored() async {
+      if (storedNames.isNotEmpty) {
+        await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
+      }
+      if (!attDirExistedBefore) {
+        await _folders.deleteEmptyAttachmentsDirBestEffort(id);
+      }
     }
 
-    if (filesToWrite.isNotEmpty) {
-      final written = await _folders.writeAttachments(id, filesToWrite);
-      if (written case FailureResult<void>(:final failure)) {
-        return FailureResult(failure);
+    for (var i = 0; i < prepared.length; i++) {
+      final item = prepared[i];
+      final attId = _generateId();
+      switch (item) {
+        case DecodedChatAttachment():
+          if (blockTotalBytes + item.bytes.length >
+              ChatAttachmentLimits.maxTotalBytes) {
+            await cleanupStored();
+            return const FailureResult(
+              ValidationFailure(
+                'Images, PDF and text attachments exceed 25 MiB in total.',
+              ),
+            );
+          }
+          final storedName = '$attId.${item.extension}';
+          final written = await _folders.writeAttachments(id, [
+            (storedName, item.bytes),
+          ]);
+          if (written case FailureResult<void>(:final failure)) {
+            await cleanupStored();
+            return FailureResult(failure);
+          }
+          final att = ChatAttachment(
+            id: attId,
+            chatId: id,
+            fileName: item.fileName,
+            mimeType: item.mimeType,
+            sizeBytes: item.bytes.length,
+            kind: item.kind,
+            createdAt: stamp,
+          );
+          attachments.add((att, p.join(attDir, storedName)));
+          rows.add((att, storedName));
+          storedNames.add(storedName);
+          blockTotalBytes += item.bytes.length;
+        case DiskChatAttachment():
+          final copied = await _folders.copyAttachment(
+            id,
+            sourcePath: item.path,
+            attachmentId: attId,
+            fileName: item.fileName,
+            blockBytesSoFar: blockTotalBytes,
+            index: i + 1,
+          );
+          if (copied case FailureResult<CopiedChatAttachment>(:final failure)) {
+            await cleanupStored();
+            return FailureResult(failure);
+          }
+          final info = copied.valueOrNull!;
+          final att = ChatAttachment(
+            id: attId,
+            chatId: id,
+            fileName: item.fileName,
+            mimeType: info.mimeType,
+            sizeBytes: info.sizeBytes,
+            kind: info.kind,
+            createdAt: stamp,
+          );
+          attachments.add((att, p.join(attDir, info.storedFileName)));
+          rows.add((att, info.storedFileName));
+          storedNames.add(info.storedFileName);
+          if (info.kind != ChatAttachmentKind.file) {
+            blockTotalBytes += info.sizeBytes;
+          }
       }
     }
 
@@ -512,7 +563,7 @@ final class ChatService {
       answeredQuestionId: answeredQuestionId,
     );
     if (sent.isFailure && storedNames.isNotEmpty) {
-      await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
+      await cleanupStored();
     }
     return sent;
   }

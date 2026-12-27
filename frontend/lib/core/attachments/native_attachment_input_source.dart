@@ -138,8 +138,9 @@ final class NativeAttachmentInputSource implements AttachmentInputSource {
     _controller.add(AttachmentFilesDropped(candidates));
   }
 
-  /// Reads [filePaths] into [RunAttachmentCandidate]s, skipping bytes when a
-  /// file exceeds the maximum attachment size or cannot be read.
+  /// Reads [filePaths] into [RunAttachmentCandidate]s, recording `path` for
+  /// every readable file and skipping `bytes` when a file exceeds
+  /// [RunAttachmentLimits.maxBytesEach] or cannot be read.
   @visibleForTesting
   Future<List<RunAttachmentCandidate>> readCandidates(
     List<String> filePaths,
@@ -158,6 +159,7 @@ final class NativeAttachmentInputSource implements AttachmentInputSource {
             fileName: fileName,
             sizeBytes: sizeBytes,
             bytes: bytes,
+            path: path,
           ),
         );
       } on Object {

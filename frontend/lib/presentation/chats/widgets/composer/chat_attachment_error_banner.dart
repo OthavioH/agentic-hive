@@ -20,7 +20,9 @@ class ChatAttachmentErrorBanner extends StatelessWidget {
       density: HiveBannerDensity.compact,
       title: switch (rejection) {
         ChatAttachmentRejection.tooLarge => l10n.chatAttachmentTooLarge,
-        ChatAttachmentRejection.unsupported => l10n.chatAttachmentUnsupported,
+        ChatAttachmentRejection.otherTooLarge =>
+          l10n.chatAttachmentOtherTooLarge,
+        ChatAttachmentRejection.unreadable => l10n.chatAttachmentUnreadable,
         ChatAttachmentRejection.limits => l10n.chatAttachmentLimits,
         ChatAttachmentRejection.clipboard => l10n.attachmentClipboardError,
       },
