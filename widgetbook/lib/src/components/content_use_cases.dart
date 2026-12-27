@@ -5,6 +5,37 @@ import 'package:widgetbook/widgetbook.dart';
 
 void _noop() {}
 
+const String _codeAndTables = '''
+A Dart sample, a script with an unknown language and a streaming-style
+unfinished fence:
+
+```dart
+/// Counts the nodes that finished.
+int finished(List<Node> nodes) {
+  var count = 0;
+  for (final node in nodes) {
+    if (node.status == 'done') count += 1; // 'done' ends the run
+  }
+  return count;
+}
+```
+
+```mystery
+plain text, no colors here
+```
+
+| Node | Status | Started | Finished | Duration | Harness | Model | Retries |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| checkout | done | 10:02:11 | 10:02:19 | 8 s | Claude Code | sonnet | 0 |
+| analyze | done | 10:02:19 | 10:04:51 | 2 m 32 s | Codex | gpt | 1 |
+
+| Small | Table |
+| --- | --- |
+| stays | narrow |
+
+```json
+{"name": "hive", "nodes": [1, 2, 3], "ok": true''';
+
 const String _agentPrompt = '''
 # Code reviewer
 
@@ -218,7 +249,26 @@ WidgetbookComponent markdownViewComponent() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: context.hiveSpacing.space8 * 10,
-              child: const HiveMarkdownView(data: _agentPrompt),
+              child: const HiveMarkdownView(
+                data: _agentPrompt,
+                copyCodeLabel: 'Copy code',
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Code and tables',
+        builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.all(context.hiveSpacing.space4),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: context.hiveSpacing.space8 * 10,
+              child: const HiveMarkdownView(
+                data: _codeAndTables,
+                copyCodeLabel: 'Copy code',
+              ),
             ),
           ),
         ),

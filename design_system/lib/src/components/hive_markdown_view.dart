@@ -515,7 +515,7 @@ class _TaskBox extends StatelessWidget {
 /// How a fenced block of one language is drawn. A new language adds a
 /// subclass and a case to [_fenceFor].
 abstract class _Fence {
-  const _Fence();
+  const new();
 
   Widget build({
     required String language,
@@ -526,7 +526,7 @@ abstract class _Fence {
 
 /// Source code, highlighted when its language is known.
 class _CodeFence extends _Fence {
-  const _CodeFence();
+  const new();
 
   @override
   Widget build({
@@ -541,7 +541,7 @@ _Fence _fenceFor(String language) => const _CodeFence();
 final LanguageRegistry _languages = allLanguagesRegistry();
 
 class _CodeFenceView extends StatefulWidget {
-  const _CodeFenceView({
+  const new({
     required this.language,
     required this.code,
     required this.copyLabel,
@@ -690,7 +690,7 @@ class _CodeFenceViewState extends State<_CodeFenceView> {
 /// A horizontal scroll view with a visible scrollbar whose content can take
 /// keyboard focus, so the arrow keys scroll it.
 class _HorizontalScroll extends StatefulWidget {
-  const _HorizontalScroll({required this.child, this.padding});
+  const new({required this.child, this.padding});
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
