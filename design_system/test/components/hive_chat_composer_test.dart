@@ -585,7 +585,7 @@ void main() {
         const model = 'Claude Opus 4.6 (1M context)';
 
         final seen = <(bool collapsed, bool modelCut)>{};
-        for (var width = 820.0; width >= 360; width -= 20) {
+        for (var width = 820.0; width >= 260; width -= 20) {
           await tester.binding.setSurfaceSize(Size(width, 600));
           await tester.pumpWidget(
             hiveTestApp(
@@ -637,9 +637,10 @@ void main() {
           final collapsed =
               find.text('High').evaluate().isEmpty &&
               find.text('Reviewer').evaluate().isEmpty;
-          final modelCut = tester
-              .renderObject<RenderParagraph>(find.text(model))
-              .didExceedMaxLines;
+          final modelText = find.text(model);
+          final modelCut =
+              modelText.evaluate().isEmpty ||
+              tester.renderObject<RenderParagraph>(modelText).didExceedMaxLines;
           if (modelCut) expect(collapsed, isTrue, reason: 'at $width');
           seen.add((collapsed, modelCut));
 

@@ -6,8 +6,8 @@ import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Lets the [HiveToolChip]s below it shrink to a round icon-only button when
-/// their label does not fit, instead of truncating it.
+/// Makes the [HiveToolChip]s below it shrink to a round icon-only button as
+/// soon as their label does not fit, instead of truncating it.
 ///
 /// `HiveChatComposer` gives the controls wrapped in it only the width the rest
 /// of its toolbar leaves.
@@ -34,8 +34,11 @@ class HiveToolbarCollapsible extends InheritedWidget {
 /// Unless [capped] is false, the chip is at most 200px wide
 /// (`spacing.space8 * 3 + spacing.space1`), with single-line ellipsis; when
 /// [tooltip] is omitted, a [HiveTooltip] with the full [label] appears only if
-/// the text is truncated. Inside a [HiveToolbarCollapsible] it becomes a round
-/// icon when space is short, and its tooltip adds the hidden [label].
+/// the text is truncated.
+///
+/// A chip with an [icon] becomes a round icon when there is no room for a
+/// readable part of its label, or for all of it inside a
+/// [HiveToolbarCollapsible]. Its tooltip then adds the hidden [label].
 class HiveToolChip extends StatelessWidget {
   /// Creates a tool chip.
   const new({
@@ -102,7 +105,7 @@ class HiveToolChip extends StatelessWidget {
     final maxChipWidth = capped
         ? spacing.space8 * 3 + spacing.space1
         : double.infinity;
-    final collapsible = icon != null && HiveToolbarCollapsible.of(context);
+    final collapsible = HiveToolbarCollapsible.of(context);
     final semanticValue = label == semanticLabel ? null : label;
     final semanticHint = tooltip == semanticLabel ? null : tooltip;
 
@@ -191,17 +194,24 @@ class HiveToolChip extends StatelessWidget {
                 (spacing.space1 + elevation.hairline) * 2 +
                 (icon != null ? spacing.space2 + spacing.space1 : 0) +
                 (hasChevron ? spacing.space1 + spacing.space2 : 0);
+            final labelWidth = math.max<double>(
+              0,
+              constraints.maxWidth - fixedWidth,
+            );
             final painter = TextPainter(
               text: TextSpan(text: label, style: labelStyle),
               maxLines: 1,
               textDirection: Directionality.of(context),
               textScaler: MediaQuery.textScalerOf(context),
-            )..layout(maxWidth: math.max(0, constraints.maxWidth - fixedWidth));
+            )..layout(maxWidth: labelWidth);
             final truncated = painter.didExceedMaxLines;
             painter.dispose();
 
             final collapsed =
-                collapsible && truncated && constraints.maxWidth < maxChipWidth;
+                icon != null &&
+                truncated &&
+                (labelWidth < spacing.space3 ||
+                    (collapsible && constraints.maxWidth < maxChipWidth));
             final visual = buildVisual(states, collapsed: collapsed);
             final message = <String>[
               ?tooltip,

@@ -252,8 +252,6 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                                   ],
                                   gap: spacing.space1,
                                   iconWidth: spacing.space4,
-                                  labelMinWidth:
-                                      spacing.space8 + spacing.space4,
                                 ),
                                 children: <Widget>[
                                   for (final (i, tool)
@@ -282,48 +280,35 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
 /// Lays the toolbar out in one row, giving the collapsible controls only the
 /// width the others leave.
 class _ToolbarLayout extends MultiChildLayoutDelegate {
-  new({
-    required this.collapsible,
-    required this.gap,
-    required this.iconWidth,
-    required this.labelMinWidth,
-  });
+  new({required this.collapsible, required this.gap, required this.iconWidth});
 
   final List<bool> collapsible;
   final double gap;
 
-  /// Width of a collapsed control.
+  /// Width of a control reduced to its icon, kept for every control.
   final double iconWidth;
-
-  /// Width kept for a control that cannot collapse.
-  final double labelMinWidth;
 
   @override
   void performLayout(Size size) {
-    final reserved = <double>[
-      for (final collapses in collapsible)
-        if (collapses) iconWidth else labelMinWidth,
-    ];
-    final sizes = List<Size>.filled(collapsible.length, Size.zero);
-    var free = size.width - gap * (collapsible.length - 1);
-    for (final width in reserved) {
-      free -= width;
-    }
+    final count = collapsible.length;
+    final sizes = List<Size>.filled(count, Size.zero);
+    var free = math.max<double>(0, size.width - iconWidth * count);
+    final fittedGap = math.min(gap, free / math.max(1, count - 1));
+    free -= fittedGap * (count - 1);
     for (final collapses in const <bool>[false, true]) {
-      for (final (i, width) in reserved.indexed) {
+      for (var i = 0; i < count; i++) {
         if (collapsible[i] != collapses) continue;
-        free += width;
         sizes[i] = layoutChild(
           i,
-          BoxConstraints.loose(Size(math.max(0, free), size.height)),
+          BoxConstraints.loose(Size(iconWidth + free, size.height)),
         );
-        free -= sizes[i].width;
+        free -= sizes[i].width - iconWidth;
       }
     }
     var x = 0.0;
     for (final (i, child) in sizes.indexed) {
       positionChild(i, Offset(x, (size.height - child.height) / 2));
-      x += child.width + gap;
+      x += child.width + fittedGap;
     }
   }
 
@@ -331,8 +316,7 @@ class _ToolbarLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_ToolbarLayout oldDelegate) =>
       !listEquals(collapsible, oldDelegate.collapsible) ||
       gap != oldDelegate.gap ||
-      iconWidth != oldDelegate.iconWidth ||
-      labelMinWidth != oldDelegate.labelMinWidth;
+      iconWidth != oldDelegate.iconWidth;
 }
 
 class _ActionButton extends StatelessWidget {

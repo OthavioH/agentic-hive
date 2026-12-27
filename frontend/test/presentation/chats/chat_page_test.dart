@@ -1024,12 +1024,13 @@ void main() {
           await tester.tap(optionFinder);
           await tester.pumpAndSettle();
           expect(find.text('MODEL'), findsOneWidget);
+          // The row shows the new value and its submenu is still open.
           expect(
             find.descendant(
               of: find.widgetWithText(SubmenuButton, row),
               matching: find.text(option),
             ),
-            findsOneWidget,
+            findsNWidgets(2),
           );
         }
 
@@ -1141,7 +1142,10 @@ void main() {
         await tester.tap(chipFinder);
         await tester.pumpAndSettle();
 
-        expect(find.byType(HiveMenuPanel), findsOneWidget);
+        expect(
+          find.ancestor(of: chipFinder, matching: find.byType(HiveMenuPanel)),
+          findsNothing,
+        );
         expect(find.text('Workspace'), findsNothing);
       },
     );

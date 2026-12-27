@@ -5129,10 +5129,6 @@
   "@chatFullPermissions": {
     "description": "Label for the full permissions switch in chat header and welcome."
   },
-  "chatAttach": "Attach",
-  "@chatAttach": {
-    "description": "Short label on the attach tool chip in the chat composer toolbar."
-  },
   "chatAttachFiles": "Attach files",
   "@chatAttachFiles": {
     "description": "Tooltip and semantic label for the attach files button."
@@ -5147,7 +5143,7 @@
   },
   "chatModelSettings": "Model settings",
   "@chatModelSettings": {
-    "description": "Semantic label for the model settings chip in the chat composer."
+    "description": "Semantic label for the model button in the chat composer."
   },
   "chatModelSection": "MODEL",
   "@chatModelSection": {
@@ -5156,10 +5152,6 @@
   "chatEffortDefault": "Default",
   "@chatEffortDefault": {
     "description": "Default effort option label in the model settings menu."
-  },
-  "chatEffortNotSupported": "Not supported by this model",
-  "@chatEffortNotSupported": {
-    "description": "Disabled reason when effort is not supported by the selected harness or model."
   },
   "chatNotOffered": "{value} · not offered",
   "@chatNotOffered": {

@@ -31,6 +31,7 @@ Widget chatHarnessRow(
     icon: harnessId == null ? null : harnessLogo(harnessId),
     value: harnessId?.displayName,
     selected: harnessId,
+    closeOnActivate: false,
     disabledReason: lockedReason,
     options: <HiveSelectOption<HarnessId>>[
       for (final h in harnessOptions)
