@@ -593,8 +593,12 @@ final class ChatService {
     return await _sessions.stop(id);
   }
 
-  /// Retries the latest failed turn in chat [id] with the same user message.
-  Future<Result<ChatTurn>> retry(String id) async {
+  /// Retries the failed turn [turnId] in chat [id] with the same user message,
+  /// which is not added to the history again.
+  ///
+  /// Only the last turn can be retried, so a repeated or late request is
+  /// rejected with [ConflictFailure].
+  Future<Result<ChatTurn>> retry(String id, String turnId) async {
     final detailResult = await _chats.getDetail(id);
     if (detailResult case FailureResult<ChatDetail>(:final failure)) {
       return FailureResult(failure);
@@ -616,15 +620,21 @@ final class ChatService {
       );
     }
 
-    if (detail.turns.isEmpty ||
-        detail.turns.last.status != ChatTurnStatus.failed) {
+    final last = detail.turns.lastOrNull;
+    if (last == null ||
+        last.id != turnId ||
+        last.status != ChatTurnStatus.failed) {
       return const FailureResult(
-        ConflictFailure('Only a failed turn can be retried.'),
+        ConflictFailure('Only the last failed turn can be retried.'),
       );
     }
 
-    final lastUser = detail.blocks.whereType<ChatBlockUserMessage>().lastOrNull;
-    if (lastUser == null) {
+    // A turn that was itself a retry has no message of its own.
+    final messages = detail.blocks.whereType<ChatBlockUserMessage>();
+    final message = messages
+        .where((m) => m.turnId == messages.last.turnId)
+        .firstOrNull;
+    if (message == null) {
       return const FailureResult(
         ConflictFailure('No user message found to retry.'),
       );
@@ -636,14 +646,14 @@ final class ChatService {
     }
 
     final attachments = <(ChatAttachment, String)>[];
-    if (lastUser.attachmentIds.isNotEmpty) {
+    if (message.attachmentIds.isNotEmpty) {
       final filesResult = await _chats.listAttachmentFiles(id);
       if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
         :final failure,
       )) {
         return FailureResult(failure);
       }
-      final wanted = lastUser.attachmentIds.toSet();
+      final wanted = message.attachmentIds.toSet();
       final attDir = _folders.attachmentsDir(id);
       for (final (att, storedName) in filesResult.valueOrNull!) {
         if (wanted.contains(att.id)) {
@@ -654,9 +664,10 @@ final class ChatService {
 
     return await _sessions.send(
       detail.chat,
-      lastUser.text,
+      message.text,
       agent: agentResult.valueOrNull,
       attachments: attachments,
+      retryOf: (turnId: turnId, message: message),
     );
   }
 

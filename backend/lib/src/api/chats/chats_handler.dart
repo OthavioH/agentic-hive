@@ -26,7 +26,7 @@ final class ChatsHandler {
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
       ..post('/<id>/stop', _stop)
-      ..post('/<id>/retry', _retry)
+      ..post('/<id>/turns/<turnId>/retry', _retry)
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
       ..get('/<id>/attachments/<attachmentId>', _attachment)
@@ -137,8 +137,8 @@ final class ChatsHandler {
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);
 
-  Future<Response> _retry(Request request, String id) async =>
-      _mapResult(request, await _service.retry(id), 202);
+  Future<Response> _retry(Request request, String id, String turnId) async =>
+      _mapResult(request, await _service.retry(id, turnId), 202);
 
   Future<Response> _answerPermission(
     Request request,

@@ -96,6 +96,21 @@ void main() {
     );
   });
 
+  test('ChatBlockCompaction round-trips and omits what is not known', () {
+    final block = ChatBlock.compaction(
+      id: 'b-1',
+      sequence: 1,
+      createdAt: now,
+      turnId: 't-1',
+      status: ChatCompactionStatus.inProgress,
+    );
+    final json = block.toJson();
+    expect(json['type'], 'compaction');
+    expect(json['status'], 'in_progress');
+    expect(json.containsKey('summary'), isFalse);
+    expect(ChatBlock.fromJson(json), block);
+  });
+
   group('ChatTargetKind & Chat', () {
     test('Chat round-trips through JSON with snake_case targetKind', () {
       final chat = Chat(

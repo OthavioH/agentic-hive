@@ -106,7 +106,8 @@ final class FakeChatRepository implements ChatRepository {
   final List<List<ChatAttachmentPayload>> sendAttachmentsCalls =
       <List<ChatAttachmentPayload>>[];
   final List<String> stopCalls = <String>[];
-  final List<String> retryCalls = <String>[];
+  final List<({String id, String turnId})> retryCalls =
+      <({String id, String turnId})>[];
   final List<({String id, String requestId, String optionId})>
   answerPermissionCalls = <({String id, String requestId, String optionId})>[];
   final List<({String id, String questionId, List<String> answers})>
@@ -279,8 +280,8 @@ final class FakeChatRepository implements ChatRepository {
   }
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) async {
-    retryCalls.add(id);
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) async {
+    retryCalls.add((id: id, turnId: turnId));
     if (retryResult != null) return retryResult!;
     final turn = ChatTurn(
       id: 'turn-${++_seq}',

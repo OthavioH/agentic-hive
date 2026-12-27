@@ -1400,6 +1400,57 @@ void main() {
       expect(hairlines.length, 2);
     });
 
+    testWidgets('running announces its label beside a spinner', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(id: 'd', label: 'Compacting', running: true),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+
+      expect(find.byType(HiveSpinner), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Compacting')),
+        isSemantics(isLiveRegion: true),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('markdown opens and closes by click and keyboard', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(
+            id: 'd',
+            label: 'Compacted',
+            markdown: 'The summary',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Compacted')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsOneWidget);
+
+      await tester.tap(find.text('Compacted'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      semantics.dispose();
+    });
+
     testWidgets('dense tool call chevron sits at trailing edge', (
       tester,
     ) async {

@@ -37,6 +37,11 @@ final class ChatActiveTurn {
   >
   toolCalls = {};
 
+  /// Context compactions of this turn by ACP compaction id, with the summary
+  /// text streamed so far.
+  final Map<String, ({ChatBlockCompaction block, StringBuffer streamed})>
+  compactions = {};
+
   /// Paths of the files edited in this turn.
   final Set<String> editedFilePaths = <String>{};
 

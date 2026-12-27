@@ -64,8 +64,8 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.stopTurn(id);
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) =>
-      _remoteDataSource.retryTurn(id);
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) =>
+      _remoteDataSource.retryTurn(id, turnId);
 
   @override
   Future<Result<void>> answerPermission(
