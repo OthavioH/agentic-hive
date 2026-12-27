@@ -13,6 +13,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_prompt_builder.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_opener.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_skill_commands.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_timeline.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/message_chunk_handler.dart';
@@ -24,10 +25,12 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.da
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Manages long-lived ACP agent processes and turn execution for chats.
 final class ChatSessionManager {
@@ -41,8 +44,10 @@ final class ChatSessionManager {
     this._cancelGrace = const Duration(seconds: 10),
     this._hiveMcpServer,
     this._commands,
+    this._skills,
     this._mcpManagers,
     this._harnessExecutablePath,
+    this._pathContext,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -60,8 +65,10 @@ final class ChatSessionManager {
   final Duration _cancelGrace;
   final AcpStdioMcpServer? Function(String chatId)? _hiveMcpServer;
   final ChatCommandsService? _commands;
+  final SkillDiscoveryService? _skills;
   final HarnessMcpManagerRegistry? _mcpManagers;
   final String? Function(HarnessId harnessId)? _harnessExecutablePath;
+  final p.Context? _pathContext;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -108,10 +115,15 @@ final class ChatSessionManager {
   /// Whether [chatId] currently has an active turn in flight.
   bool isTurnActive(String chatId) => _activeTurns.containsKey(chatId);
 
-  /// Latest slash commands announced by the live session for [chatId], or
-  /// `null` when no live session has announced commands yet.
+  /// Latest merged slash commands for the live session of [chatId], or `null`
+  /// when no live session has announced commands yet.
   List<ChatAvailableCommand>? liveCommands(String chatId) =>
       _sessions[chatId]?.availableCommands;
+
+  /// Latest raw slash commands announced by the live ACP harness of [chatId],
+  /// or `null` when no live session has announced commands yet.
+  List<ChatAvailableCommand>? liveHarnessCommands(String chatId) =>
+      _sessions[chatId]?.harnessCommands;
 
   /// Updates the live full-permissions flag for [chatId], if a session is live.
   void setFullPermissions(String chatId, bool value) {
@@ -605,8 +617,29 @@ final class ChatSessionManager {
                           : profile.askHumanNote)
                     : agentPrompt)
               : null;
+          final skills = _skills;
+          var promptText = text;
+          if (skills != null) {
+            if (session.harnessCommands == null) {
+              // Allow an available_commands_update buffered right behind
+              // session/new to be processed before deciding whether the
+              // harness already knows the invoked skill.
+              await Future<void>.delayed(Duration.zero);
+            }
+            promptText = resolveSkillPromptText(
+              text: text,
+              skills: skills.discover(workspaceDirectory: chat.targetPath),
+              harnessCommands:
+                  session.harnessCommands ??
+                  _commands?.cachedHarnessCommands(
+                    chat.harnessId,
+                    chat.targetPath,
+                  ),
+              pathContext: _pathContext,
+            );
+          }
           final prompt = await buildChatPrompt(
-            text: text,
+            text: promptText,
             agentPrompt: freshAgentPrompt,
             replay: replay,
             attachments: attachments,
@@ -750,22 +783,38 @@ final class ChatSessionManager {
 
   void _handleUpdate(String chatId, AcpSessionUpdate update) {
     if (update is AcpAvailableCommandsUpdate) {
-      final commands = List<ChatAvailableCommand>.unmodifiable([
+      final rawCommands = List<ChatAvailableCommand>.unmodifiable([
         for (final cmd in update.commands) toChatAvailableCommand(cmd),
       ]);
       final session = _sessions[chatId];
+      final merged = session != null && _commands != null
+          ? _commands.merge(
+              rawCommands,
+              workingDirectory: session.workingDirectory,
+            )
+          : session != null && _skills != null
+          ? mergeCommandsWithSkills(
+              harnessCommands: rawCommands,
+              skills: _skills.discover(
+                workspaceDirectory: session.workingDirectory,
+              ),
+              pathContext: _pathContext,
+            )
+          : rawCommands;
       if (session != null) {
-        session.availableCommands = commands;
+        session
+          ..harnessCommands = rawCommands
+          ..availableCommands = merged;
         _commands?.record(
           session.harnessId,
           session.workingDirectory,
-          commands,
+          rawCommands,
         );
       }
       _emit(
         ChatEventPayload.availableCommandsUpdated(
           chatId: chatId,
-          commands: commands,
+          commands: merged,
         ),
       );
       return;

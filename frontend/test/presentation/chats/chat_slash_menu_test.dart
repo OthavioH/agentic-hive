@@ -503,6 +503,71 @@ void main() {
     expect(repo.sendCalls, isEmpty);
   });
 
+  testWidgets(
+    'workspace skills show under SKILLS, send short name, and display only '
+    'short name in transcript',
+    (tester) async {
+      final repo =
+          FakeChatRepository(
+              initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+            )
+            ..commandsByChat['c1'] = const <ChatAvailableCommand>[
+              ChatAvailableCommand(
+                name: 'deploy',
+                description: 'Deploy from workspace',
+                group: ChatCommandGroup.skills,
+                skillPath: '/tmp/ws1/.agents/skills/deploy/SKILL.md',
+              ),
+              ChatAvailableCommand(
+                name: 'deploy',
+                description: 'Harness duplicate should not appear',
+              ),
+              ChatAvailableCommand(
+                name: 'compact',
+                description: 'Summarize conversation history',
+              ),
+            ];
+      addTearDown(repo.dispose);
+
+      await mount(tester, chatRepo: repo, chatId: 'c1');
+      final field = find.descendant(
+        of: find.byType(HiveChatComposer),
+        matching: find.byType(TextField),
+      );
+      await tester.tap(field);
+      await tester.enterText(field, '/dep');
+      await tester.pumpAndSettle();
+
+      expect(find.text('SKILLS'), findsOneWidget);
+      expect(find.text('/deploy'), findsOneWidget);
+      expect(find.text('Deploy from workspace'), findsOneWidget);
+      expect(find.text('Harness duplicate should not appear'), findsNothing);
+
+      // Enter sends only the short skill command, never the SKILL.md path.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(repo.sendCalls.single.text, '/deploy');
+      expect(repo.sendCalls.single.text, isNot(contains('SKILL.md')));
+
+      // Transcript shows only the short skill name echoed by the backend.
+      repo.eventsController.add(
+        ChatEventPayload.blockUpserted(
+          chatId: 'c1',
+          block: ChatBlock.userMessage(
+            id: 'u1',
+            sequence: 1,
+            turnId: 'turn-1',
+            createdAt: now,
+            text: '/deploy',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('/deploy'), findsOneWidget);
+      expect(find.textContaining('SKILL.md'), findsNothing);
+    },
+  );
+
   testWidgets('captures slash menu gallery across themes, narrow, and 1.5x', (
     tester,
   ) async {

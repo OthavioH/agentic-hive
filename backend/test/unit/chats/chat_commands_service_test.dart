@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:test/test.dart';
 
@@ -169,7 +170,72 @@ void main() {
       expect(res, isEmpty);
       expect(profile.readCount, 0);
     });
+
+    test('re-merges fresh skills without re-probing harness cache', () async {
+      var skills = const <DiscoveredSkill>[
+        DiscoveredSkill(
+          name: 'alpha',
+          description: 'First',
+          directoryPath: '/tmp/ws/.agents/skills/alpha',
+          skillFilePath: '/tmp/ws/.agents/skills/alpha/SKILL.md',
+          origin: DiscoveredSkillOrigin.workspace,
+        ),
+      ];
+      final profile = _FakeProfile(
+        HarnessId.claudeCode,
+        onRead: (_) async => const [
+          AcpAvailableCommand(name: 'compact', description: 'Compact'),
+        ],
+      );
+      final service = DefaultChatCommandsService(
+        profiles: [profile],
+        skillDiscovery: _FakeSkillDiscovery(() => skills),
+      );
+      addTearDown(service.dispose);
+
+      final first = await service.read(
+        harnessId: HarnessId.claudeCode,
+        workingDirectory: '/tmp/ws',
+      );
+      expect(first.map((c) => c.name), ['compact', 'alpha']);
+      expect(profile.readCount, 1);
+
+      skills = const <DiscoveredSkill>[
+        DiscoveredSkill(
+          name: 'beta',
+          description: 'Added later',
+          directoryPath: '/tmp/ws/.agents/skills/beta',
+          skillFilePath: '/tmp/ws/.agents/skills/beta/SKILL.md',
+          origin: DiscoveredSkillOrigin.workspace,
+        ),
+      ];
+      final second = await service.read(
+        harnessId: HarnessId.claudeCode,
+        workingDirectory: '/tmp/ws',
+      );
+      expect(second.map((c) => c.name), ['compact', 'beta']);
+      expect(profile.readCount, 1);
+      expect(
+        service
+            .cachedHarnessCommands(HarnessId.claudeCode, '/tmp/ws')
+            ?.map((c) => c.name),
+        ['compact'],
+      );
+      expect(
+        service.cached(HarnessId.claudeCode, '/tmp/ws')?.map((c) => c.name),
+        ['compact', 'beta'],
+      );
+    });
   });
+}
+
+final class _FakeSkillDiscovery implements SkillDiscoveryService {
+  new(this._skills);
+
+  final List<DiscoveredSkill> Function() _skills;
+
+  @override
+  List<DiscoveredSkill> discover({String? workspaceDirectory}) => _skills();
 }
 
 final class _FakeProfile implements AcpHarnessProfile {
