@@ -71,6 +71,7 @@ import 'package:agentic_hive_backend/src/data/settings/os_executable_validator.d
 import 'package:agentic_hive_backend/src/data/skills/local_agents_skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/data/skills/located_bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/data/skills/metadata_skill_auto_install_mark_store.dart';
+import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/data/workflows/drift_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/file_workspace_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/workspace_workflow_watcher.dart';
@@ -606,7 +607,10 @@ Future<void> registerDependencies(
       ),
     )
     ..registerSingleton<ChatReviewWatcher>(
-      FsChatReviewWatcher(pathContext: platformPaths.context),
+      FsChatReviewWatcher(
+        tree: currentFolderTreeWatcher(processRunner: di<ProcessRunner>()),
+        pathContext: platformPaths.context,
+      ),
       dispose: (watcher) => watcher.close(),
     )
     ..registerSingletonWithDependencies<ChatSessionManager>(

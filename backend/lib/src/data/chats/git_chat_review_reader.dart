@@ -24,6 +24,10 @@ import 'package:path/path.dart' as p;
 /// - Never calls `git add`, `git add -N`, `git update-index`, or any mutating
 ///   subcommand; untracked files are read directly from disk with symlink
 ///   containment checks and byte/line caps.
+///
+/// Every path, in and out, is relative to the chat folder, which may be a
+/// subfolder of the repository. Changes outside that folder are never reported:
+/// a file moved in from elsewhere in the repository reads as a new file.
 final class GitChatReviewReader implements ChatReviewReader {
   /// Creates a [GitChatReviewReader].
   new({
@@ -178,7 +182,10 @@ final class GitChatReviewReader implements ChatReviewReader {
       );
     }
 
-    final parsedEntries = _parseStatusV2Z(statusResult.stdout);
+    final parsedEntries = _parseStatusV2Z(
+      statusResult.stdout,
+      folderPrefix: repoInfo.folderPrefix,
+    );
     final totalFileCount = parsedEntries.length;
     final truncated = totalFileCount > _maxFiles;
     final visibleEntries = truncated
@@ -190,7 +197,6 @@ final class GitChatReviewReader implements ChatReviewReader {
         : await _readNumstatMap(folderPath, cachedOnly: true, vsHead: false);
 
     final realTarget = _resolveRealDir(folderPath);
-    final realRepoRoot = _resolveRealDir(repoInfo.repoRoot ?? folderPath);
 
     final files = <ChatReviewFile>[];
     var totalAdded = 0;
@@ -200,7 +206,6 @@ final class GitChatReviewReader implements ChatReviewReader {
       final file = await _buildFileEntry(
         folderPath: folderPath,
         realTarget: realTarget,
-        realRepoRoot: realRepoRoot,
         hasCommits: repoInfo.hasCommits,
         entry: entry,
         numstats: numstats,
@@ -265,19 +270,17 @@ final class GitChatReviewReader implements ChatReviewReader {
     }
 
     final realTarget = _resolveRealDir(folderPath);
-    final realRepoRoot = _resolveRealDir(repoInfo.repoRoot ?? folderPath);
 
     final statusEntry = await _statusForPath(
       folderPath,
+      folderPrefix: repoInfo.folderPrefix,
       path: path,
       oldPath: oldPath,
     );
-    final status =
-        statusEntry?.status ??
-        (oldPath != null
-            ? ChatReviewFileStatus.renamed
-            : ChatReviewFileStatus.modified);
-    final effectiveOldPath = statusEntry?.oldPath ?? oldPath;
+    final status = statusEntry?.status ?? ChatReviewFileStatus.modified;
+    // Only git decides the rename source; the requested one just lets git see
+    // both sides.
+    final effectiveOldPath = statusEntry?.oldPath;
 
     // Untracked files and unborn-HEAD working-tree files are read directly
     // from disk so git's index is never modified (no `git add -N`).
@@ -288,8 +291,7 @@ final class GitChatReviewReader implements ChatReviewReader {
       return Success(
         await _readAddedFileDiffFromDisk(
           realTarget: realTarget,
-          realRepoRoot: realRepoRoot,
-          repoRelativePath: path,
+          relativePath: path,
           status: status,
           oldPath: effectiveOldPath,
         ),
@@ -310,9 +312,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     final stat = _lookupNumstat(numstatMap, path, effectiveOldPath);
 
     final isDiskDeleted = status == ChatReviewFileStatus.deleted;
-    final diskSize = isDiskDeleted
-        ? null
-        : _safeFileSize(realTarget, realRepoRoot, path);
+    final diskSize = isDiskDeleted ? null : _safeFileSize(realTarget, path);
 
     if (stat?.isBinary ?? false) {
       final oldSize = repoInfo.hasCommits
@@ -333,7 +333,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     // For a 100%-similarity binary rename, numstat may report 0/0 without
     // setting the binary marker; sniff the disk file directly too.
     if (!isDiskDeleted && status == ChatReviewFileStatus.renamed) {
-      final sniff = _sniffDiskFile(realTarget, realRepoRoot, path);
+      final sniff = await _sniffDiskFile(realTarget, path);
       if (sniff.isBinary) {
         final oldSize = repoInfo.hasCommits
             ? await _readHeadBlobSize(folderPath, effectiveOldPath ?? path)
@@ -354,6 +354,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     final diffSubcommand = <String>[
       'diff',
       if (!repoInfo.hasCommits) '--cached',
+      '--relative',
       '-U3',
       '-M',
       '--no-ext-diff',
@@ -463,12 +464,12 @@ final class GitChatReviewReader implements ChatReviewReader {
           '-q',
           'HEAD',
         ]),
-        _runGit(folderPath, const <String>['rev-parse', '--show-toplevel']),
+        _runGit(folderPath, const <String>['rev-parse', '--show-prefix']),
       ],
     );
     final head = results[0];
     final branch = results[1];
-    final top = results[2];
+    final prefix = results[2];
 
     final hasCommits =
         head.launchError == null &&
@@ -482,25 +483,28 @@ final class GitChatReviewReader implements ChatReviewReader {
             branch.stdout.trim().isNotEmpty
         ? branch.stdout.trim()
         : null;
-    final repoRoot =
-        top.launchError == null &&
-            !top.timedOut &&
-            top.exitCode == 0 &&
-            top.stdout.trim().isNotEmpty
-        ? top.stdout.trim()
-        : null;
+    // Without the prefix, root-relative paths could name files outside the
+    // chat folder, so nothing may be read.
+    if (prefix.launchError != null || prefix.timedOut || prefix.exitCode != 0) {
+      return const _RepoInfo(
+        gitAvailable: true,
+        isGitRepo: false,
+        hasCommits: false,
+      );
+    }
 
     return _RepoInfo(
       gitAvailable: true,
       isGitRepo: true,
       hasCommits: hasCommits,
       branch: branchName,
-      repoRoot: repoRoot,
+      folderPrefix: prefix.stdout.replaceFirst(RegExp(r'\r?\n$'), ''),
     );
   }
 
   Future<_StatusEntry?> _statusForPath(
     String folderPath, {
+    required String folderPrefix,
     required String path,
     String? oldPath,
   }) async {
@@ -517,11 +521,10 @@ final class GitChatReviewReader implements ChatReviewReader {
     if (result.launchError != null || result.timedOut || result.exitCode != 0) {
       return null;
     }
-    final entries = _parseStatusV2Z(result.stdout);
-    for (final entry in entries) {
-      if (entry.path == path) return entry;
-    }
-    return entries.firstOrNull;
+    return _parseStatusV2Z(
+      result.stdout,
+      folderPrefix: folderPrefix,
+    ).where((entry) => entry.path == path).firstOrNull;
   }
 
   Future<Map<String, _NumstatEntry>> _readNumstatMap(
@@ -533,6 +536,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     final args = <String>[
       'diff',
       if (cachedOnly) '--cached',
+      '--relative',
       '--numstat',
       '-z',
       '-M',
@@ -557,7 +561,6 @@ final class GitChatReviewReader implements ChatReviewReader {
   Future<ChatReviewFile> _buildFileEntry({
     required String folderPath,
     required String realTarget,
-    required String realRepoRoot,
     required bool hasCommits,
     required _StatusEntry entry,
     required Map<String, _NumstatEntry> numstats,
@@ -565,7 +568,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     final isUntracked = entry.status == ChatReviewFileStatus.untracked;
     final isDeleted = entry.status == ChatReviewFileStatus.deleted;
     if (isUntracked || (!hasCommits && !isDeleted)) {
-      final stat = _inspectDiskFile(realTarget, realRepoRoot, entry.path);
+      final stat = await _inspectDiskFile(realTarget, entry.path);
       return ChatReviewFile(
         path: entry.path,
         oldPath: entry.oldPath,
@@ -581,14 +584,12 @@ final class GitChatReviewReader implements ChatReviewReader {
 
     final numstat = _lookupNumstat(numstats, entry.path, entry.oldPath);
     var isBinary = numstat?.isBinary ?? false;
-    var diskSize = isDeleted
-        ? null
-        : _safeFileSize(realTarget, realRepoRoot, entry.path);
+    var diskSize = isDeleted ? null : _safeFileSize(realTarget, entry.path);
 
     if (!isBinary &&
         !isDeleted &&
         entry.status == ChatReviewFileStatus.renamed) {
-      final sniff = _sniffDiskFile(realTarget, realRepoRoot, entry.path);
+      final sniff = await _sniffDiskFile(realTarget, entry.path);
       if (sniff.isBinary) {
         isBinary = true;
         diskSize = sniff.sizeBytes;
@@ -617,14 +618,11 @@ final class GitChatReviewReader implements ChatReviewReader {
     );
   }
 
-  Future<int?> _readHeadBlobSize(
-    String folderPath,
-    String repoRelativePath,
-  ) async {
+  Future<int?> _readHeadBlobSize(String folderPath, String relativePath) async {
     final result = await _runGit(folderPath, <String>[
       'cat-file',
       '-s',
-      'HEAD:$repoRelativePath',
+      'HEAD:./$relativePath',
     ]);
     if (result.launchError != null || result.timedOut || result.exitCode != 0) {
       return null;
@@ -634,19 +632,14 @@ final class GitChatReviewReader implements ChatReviewReader {
 
   Future<ChatReviewFileDiff> _readAddedFileDiffFromDisk({
     required String realTarget,
-    required String realRepoRoot,
-    required String repoRelativePath,
+    required String relativePath,
     required ChatReviewFileStatus status,
     String? oldPath,
   }) async {
-    final resolved = _resolveContainedPath(
-      realTarget,
-      realRepoRoot,
-      repoRelativePath,
-    );
+    final resolved = _resolveContainedPath(realTarget, relativePath);
     if (resolved.escaped) {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: false,
@@ -657,7 +650,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     final localPath = resolved.path;
     if (localPath == null) {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: false,
@@ -671,7 +664,7 @@ final class GitChatReviewReader implements ChatReviewReader {
       fileSize = await file.length();
     } on FileSystemException {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: false,
@@ -681,7 +674,7 @@ final class GitChatReviewReader implements ChatReviewReader {
 
     if (fileSize == 0) {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: false,
@@ -700,7 +693,7 @@ final class GitChatReviewReader implements ChatReviewReader {
       }
     } on FileSystemException {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: false,
@@ -714,7 +707,7 @@ final class GitChatReviewReader implements ChatReviewReader {
         : _binarySniffBytes;
     if (_containsNul(bytes, length: sniffLen)) {
       return ChatReviewFileDiff(
-        path: repoRelativePath,
+        path: relativePath,
         oldPath: oldPath,
         status: status,
         isBinary: true,
@@ -740,10 +733,10 @@ final class GitChatReviewReader implements ChatReviewReader {
     final truncated = truncatedByBytes || truncatedByLines;
 
     final buffer = StringBuffer()
-      ..writeln('diff --git a/$repoRelativePath b/$repoRelativePath')
+      ..writeln('diff --git a/$relativePath b/$relativePath')
       ..writeln('new file mode 100644')
       ..writeln('--- /dev/null')
-      ..writeln('+++ b/$repoRelativePath')
+      ..writeln('+++ b/$relativePath')
       ..writeln('@@ -0,0 +1,${shownLines.length} @@');
     for (final line in shownLines) {
       buffer
@@ -754,14 +747,14 @@ final class GitChatReviewReader implements ChatReviewReader {
     // Count total lines accurately when within the stat read cap.
     var totalAddedLines = lines.length;
     if (truncatedByBytes && fileSize <= _maxStatReadBytes) {
-      final full = _inspectDiskFile(realTarget, realRepoRoot, repoRelativePath);
+      final full = await _inspectDiskFile(realTarget, relativePath);
       if (!full.truncated && !full.isBinary) {
         totalAddedLines = full.addedLines;
       }
     }
 
     return ChatReviewFileDiff(
-      path: repoRelativePath,
+      path: relativePath,
       oldPath: oldPath,
       status: status,
       isBinary: false,
@@ -777,23 +770,18 @@ final class GitChatReviewReader implements ChatReviewReader {
     );
   }
 
-  _DiskStat _inspectDiskFile(
+  Future<_DiskStat> _inspectDiskFile(
     String realTarget,
-    String realRepoRoot,
-    String repoRelativePath,
-  ) {
-    final resolved = _resolveContainedPath(
-      realTarget,
-      realRepoRoot,
-      repoRelativePath,
-    );
+    String relativePath,
+  ) async {
+    final resolved = _resolveContainedPath(realTarget, relativePath);
     if (resolved.escaped || resolved.path == null) {
       return const _DiskStat(isBinary: false, addedLines: 0, truncated: true);
     }
     final file = File(resolved.path!);
     final int fileSize;
     try {
-      fileSize = file.lengthSync();
+      fileSize = await file.length();
     } on FileSystemException {
       return const _DiskStat(isBinary: false, addedLines: 0, truncated: true);
     }
@@ -807,12 +795,12 @@ final class GitChatReviewReader implements ChatReviewReader {
     }
 
     try {
-      final raf = file.openSync();
+      final raf = await file.open();
       try {
         final sniffLen = fileSize < _binarySniffBytes
             ? fileSize
             : _binarySniffBytes;
-        final head = raf.readSync(sniffLen);
+        final head = await raf.read(sniffLen);
         if (_containsNul(head)) {
           return _DiskStat(
             isBinary: true,
@@ -839,7 +827,7 @@ final class GitChatReviewReader implements ChatReviewReader {
           var remaining = fileSize - sniffLen;
           while (remaining > 0) {
             final chunkSize = remaining < 65536 ? remaining : 65536;
-            final chunk = raf.readSync(chunkSize);
+            final chunk = await raf.read(chunkSize);
             if (chunk.isEmpty) break;
             for (final b in chunk) {
               if (b == 0x0A) newlineCount++;
@@ -856,7 +844,7 @@ final class GitChatReviewReader implements ChatReviewReader {
           sizeBytes: fileSize,
         );
       } finally {
-        raf.closeSync();
+        await raf.close();
       }
     } on FileSystemException {
       return _DiskStat(
@@ -868,47 +856,34 @@ final class GitChatReviewReader implements ChatReviewReader {
     }
   }
 
-  ({bool isBinary, int? sizeBytes}) _sniffDiskFile(
+  Future<({bool isBinary, int? sizeBytes})> _sniffDiskFile(
     String realTarget,
-    String realRepoRoot,
-    String repoRelativePath,
-  ) {
-    final resolved = _resolveContainedPath(
-      realTarget,
-      realRepoRoot,
-      repoRelativePath,
-    );
+    String relativePath,
+  ) async {
+    final resolved = _resolveContainedPath(realTarget, relativePath);
     if (resolved.escaped || resolved.path == null) {
       return (isBinary: false, sizeBytes: null);
     }
     final file = File(resolved.path!);
     try {
-      final size = file.lengthSync();
+      final size = await file.length();
       if (size == 0) return (isBinary: false, sizeBytes: 0);
-      final raf = file.openSync();
+      final raf = await file.open();
       try {
-        final head = raf.readSync(
+        final head = await raf.read(
           size < _binarySniffBytes ? size : _binarySniffBytes,
         );
         return (isBinary: _containsNul(head), sizeBytes: size);
       } finally {
-        raf.closeSync();
+        await raf.close();
       }
     } on FileSystemException {
       return (isBinary: false, sizeBytes: null);
     }
   }
 
-  int? _safeFileSize(
-    String realTarget,
-    String realRepoRoot,
-    String repoRelativePath,
-  ) {
-    final resolved = _resolveContainedPath(
-      realTarget,
-      realRepoRoot,
-      repoRelativePath,
-    );
+  int? _safeFileSize(String realTarget, String relativePath) {
+    final resolved = _resolveContainedPath(realTarget, relativePath);
     if (resolved.escaped || resolved.path == null) return null;
     try {
       return File(resolved.path!).lengthSync();
@@ -919,11 +894,10 @@ final class GitChatReviewReader implements ChatReviewReader {
 
   ({String? path, bool escaped}) _resolveContainedPath(
     String realTarget,
-    String realRepoRoot,
-    String repoRelativePath,
+    String relativePath,
   ) {
     final joined = _path.normalize(
-      _path.joinAll(<String>[realRepoRoot, ...repoRelativePath.split('/')]),
+      _path.joinAll(<String>[realTarget, ...relativePath.split('/')]),
     );
     if (!_isSameOrWithin(realTarget, joined)) {
       return (path: null, escaped: true);
@@ -1109,14 +1083,17 @@ final class _RepoInfo {
     required this.isGitRepo,
     required this.hasCommits,
     this.branch,
-    this.repoRoot,
+    this.folderPrefix = '',
   });
 
   final bool gitAvailable;
   final bool isGitRepo;
   final bool hasCommits;
   final String? branch;
-  final String? repoRoot;
+
+  /// Chat folder relative to the repository root, with a trailing slash; empty
+  /// at the root.
+  final String folderPrefix;
 }
 
 final class _StatusEntry {
@@ -1133,6 +1110,21 @@ final class _StatusEntry {
   final ChatReviewFileStatus status;
   final bool staged;
   final bool unstaged;
+
+  /// This entry with paths relative to [folderPrefix], which contains [path].
+  _StatusEntry relativeTo(String folderPrefix) {
+    final source = oldPath;
+    final sourceInside = source != null && source.startsWith(folderPrefix);
+    return _StatusEntry(
+      path: path.substring(folderPrefix.length),
+      oldPath: sourceInside ? source.substring(folderPrefix.length) : null,
+      status: status == ChatReviewFileStatus.renamed && !sourceInside
+          ? ChatReviewFileStatus.added
+          : status,
+      staged: staged,
+      unstaged: unstaged,
+    );
+  }
 }
 
 final class _NumstatEntry {
@@ -1179,7 +1171,18 @@ final class _BoundedGitResult {
   final String? launchError;
 }
 
-List<_StatusEntry> _parseStatusV2Z(String stdout) {
+/// Parses `git status --porcelain=v2 -z`, whose paths are always relative to
+/// the repository root, into entries relative to the chat folder
+/// [folderPrefix].
+List<_StatusEntry> _parseStatusV2Z(
+  String stdout, {
+  required String folderPrefix,
+}) => <_StatusEntry>[
+  for (final entry in _parseRootStatusV2Z(stdout))
+    if (entry.path.startsWith(folderPrefix)) entry.relativeTo(folderPrefix),
+];
+
+List<_StatusEntry> _parseRootStatusV2Z(String stdout) {
   if (stdout.isEmpty) return const <_StatusEntry>[];
   final tokens = stdout.split('\x00');
   final entries = <_StatusEntry>[];

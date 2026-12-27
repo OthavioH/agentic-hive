@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -9,10 +10,12 @@ import 'package:path/path.dart' as p;
 
 /// Filesystem-backed [ChatReviewWatcher] with per-chat trailing debounce,
 /// `.git/` noise filtering (so index locks and object writes never spin),
-/// linked-worktree `gitdir` watching, and automatic idle cleanup.
+/// git folder watching (also for linked worktrees and for chats in a subfolder
+/// of the repository), and automatic idle cleanup.
 final class FsChatReviewWatcher implements ChatReviewWatcher {
   /// Creates an [FsChatReviewWatcher].
   new({
+    required this._tree,
     this._debounceDuration = const Duration(milliseconds: 250),
     this._idleTimeout = const Duration(minutes: 10),
     p.Context? pathContext,
@@ -20,6 +23,7 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
 
   static final Logger _log = Logger('chats.review_watcher');
 
+  final FolderTreeWatcher _tree;
   final Duration _debounceDuration;
   final Duration _idleTimeout;
   final p.Context _path;
@@ -50,7 +54,7 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
     final watched = _WatchedChat(chatId: chatId, targetPath: normalized);
     _watched[chatId] = watched;
     _startWorktreeWatch(watched);
-    _startLinkedGitDirWatch(watched);
+    _startGitDirWatch(watched);
     _resetIdleTimer(watched);
   }
 
@@ -75,14 +79,15 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
 
   void _startWorktreeWatch(_WatchedChat watched) {
     try {
-      watched.worktreeSub = Directory(watched.targetPath)
-          .watch(recursive: true)
+      watched.worktreeSub = _tree
+          .watch(
+            watched.targetPath,
+            isRelevant: (event) =>
+                !_shouldIgnoreWorktreeEvent(watched.targetPath, event),
+          )
           .listen(
-            (event) {
+            (_) {
               if (_closed || _watched[watched.chatId] != watched) return;
-              if (_shouldIgnoreWorktreeEvent(watched.targetPath, event)) {
-                return;
-              }
               _scheduleEmit(watched);
             },
             onError: (Object error, StackTrace stackTrace) => _log.warning(
@@ -106,25 +111,32 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
     }
   }
 
-  void _startLinkedGitDirWatch(_WatchedChat watched) {
-    final dotGit = _path.join(watched.targetPath, '.git');
+  /// The git folder of the repository that contains [folder], if any.
+  String? _findGitDir(String folder) {
+    final dotGit = _path.join(folder, '.git');
     final type = FileSystemEntity.typeSync(dotGit, followLinks: false);
-    if (type != FileSystemEntityType.file) return;
-    final String? gitDir;
+    if (type == FileSystemEntityType.directory) return dotGit;
+    if (type == FileSystemEntityType.notFound) {
+      final parent = _path.dirname(folder);
+      return parent == folder ? null : _findGitDir(parent);
+    }
     try {
       final raw = File(dotGit).readAsStringSync().trim();
-      if (!raw.startsWith('gitdir:')) return;
+      if (!raw.startsWith('gitdir:')) return null;
       final target = raw.substring('gitdir:'.length).trim();
-      if (target.isEmpty) return;
-      gitDir = _path.normalize(
-        _path.isAbsolute(target)
-            ? target
-            : _path.join(watched.targetPath, target),
+      if (target.isEmpty) return null;
+      final gitDir = _path.normalize(
+        _path.isAbsolute(target) ? target : _path.join(folder, target),
       );
+      return Directory(gitDir).existsSync() ? gitDir : null;
     } on FileSystemException {
-      return;
+      return null;
     }
-    if (!Directory(gitDir).existsSync()) return;
+  }
+
+  void _startGitDirWatch(_WatchedChat watched) {
+    final gitDir = _findGitDir(watched.targetPath);
+    if (gitDir == null) return;
 
     try {
       watched.gitDirSub = Directory(gitDir).watch().listen(
@@ -198,6 +210,7 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
     if (gitParts.isEmpty) return false;
     final head = gitParts.first;
     return head == 'HEAD' ||
+        head == 'ORIG_HEAD' ||
         head == 'index' ||
         head == 'packed-refs' ||
         head == 'refs';
@@ -208,6 +221,8 @@ final class FsChatReviewWatcher implements ChatReviewWatcher {
     watched.debounceTimer = Timer(_debounceDuration, () {
       if (_closed || _watched[watched.chatId] != watched) return;
       _resetIdleTimer(watched);
+      // The repository may have been created after watching started.
+      if (watched.gitDirSub == null) _startGitDirWatch(watched);
       if (!_events.isClosed) {
         _events.add(ChatEventPayload.reviewChanged(chatId: watched.chatId));
       }
@@ -228,7 +243,7 @@ final class _WatchedChat {
 
   final String chatId;
   final String targetPath;
-  StreamSubscription<FileSystemEvent>? worktreeSub;
+  StreamSubscription<void>? worktreeSub;
   StreamSubscription<FileSystemEvent>? gitDirSub;
   Timer? debounceTimer;
   Timer? idleTimer;

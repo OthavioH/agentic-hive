@@ -10,6 +10,7 @@ import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart'
 import 'package:agentic_hive_backend/src/data/chats/fs_chat_review_watcher.dart';
 import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
+import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/data/workspace/drift_workspace_repository.dart';
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
@@ -115,6 +116,7 @@ void main() {
       now: () => now,
     );
     watcher = FsChatReviewWatcher(
+      tree: currentFolderTreeWatcher(processRunner: runner),
       debounceDuration: const Duration(milliseconds: 50),
     );
     final reviewService = ChatReviewService(

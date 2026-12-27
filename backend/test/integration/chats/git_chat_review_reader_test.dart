@@ -404,4 +404,198 @@ void main() {
     expect(diff.unifiedDiff, isNot(contains('TOP_SECRET_VALUE')));
     expect(diff.notice, isNotNull);
   });
+
+  group('chat in a subfolder of a repository', () {
+    late Directory repo;
+    late Directory chat;
+
+    void write(String relative, String content) =>
+        File(p.joinAll(<String>[repo.path, ...relative.split('/')]))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(content);
+
+    setUp(() async {
+      repo = await _initRepo(
+        Directory(p.join(tempDir.path, 'mono'))..createSync(),
+      );
+      write('same.txt', 'root base\n');
+      write('source.txt', 'SIBLING one\nSIBLING two\nSIBLING three\n');
+      write('app/same.txt', 'app base\n');
+      write('app/old.txt', 'line1\nline2\nline3\nline4\n');
+      write('app/lib/gone.txt', 'bye\n');
+      write('app2/other.txt', 'app2 base\n');
+      File(p.join(repo.path, 'app', 'data.bin')).writeAsBytesSync(<int>[0, 1]);
+      await _git(repo.path, const <String>['add', '-A']);
+      await _git(repo.path, const <String>['commit', '-m', 'init']);
+      chat = Directory(p.join(repo.path, 'app'));
+
+      write('same.txt', 'ROOT_CHANGE\n');
+      write('app2/other.txt', 'SIBLING_CHANGE\n');
+      write('app/same.txt', 'app change\n');
+      write('app/lib/new.txt', 'fresh\n');
+      File(p.join(chat.path, 'lib', 'gone.txt')).deleteSync();
+      File(p.join(chat.path, 'data.bin')).writeAsBytesSync(<int>[0, 1, 2]);
+      await _git(repo.path, const <String>['mv', 'app/old.txt', 'app/new.txt']);
+      await _git(repo.path, const <String>[
+        'mv',
+        'source.txt',
+        'app/moved_in.txt',
+      ]);
+    });
+
+    test('lists only its own files, relative to the chat folder', () async {
+      final summary = (await reader.summarize(chat.path)).valueOrNull!;
+      final byPath = <String, ChatReviewFile>{
+        for (final f in summary.files) f.path: f,
+      };
+      expect(byPath.keys, <String>[
+        'data.bin',
+        'lib/gone.txt',
+        'lib/new.txt',
+        'moved_in.txt',
+        'new.txt',
+        'same.txt',
+      ]);
+      expect(byPath['same.txt']!.addedLines, 1);
+      expect(byPath['same.txt']!.removedLines, 1);
+      expect(byPath['lib/new.txt']!.addedLines, 1);
+      expect(byPath['data.bin']!.oldSizeBytes, 2);
+      expect(byPath['data.bin']!.newSizeBytes, 3);
+      expect(byPath['new.txt']!.status, ChatReviewFileStatus.renamed);
+      expect(byPath['new.txt']!.oldPath, 'old.txt');
+      // Its source is outside the chat folder, so it reads as a new file.
+      expect(byPath['moved_in.txt']!.status, ChatReviewFileStatus.added);
+      expect(byPath['moved_in.txt']!.oldPath, isNull);
+      expect(byPath['moved_in.txt']!.addedLines, 3);
+    });
+
+    test('every listed file opens its own diff', () async {
+      final expected = <String, String>{
+        'same.txt': '+app change',
+        'lib/gone.txt': '-bye',
+        'lib/new.txt': '+fresh',
+        'new.txt': 'rename from old.txt',
+        'moved_in.txt': '+SIBLING one',
+      };
+      for (final MapEntry(key: path, value: text) in expected.entries) {
+        final diff = (await reader.readFileDiff(
+          chat.path,
+          path: path,
+          oldPath: path == 'new.txt' ? 'old.txt' : null,
+        )).valueOrNull!;
+        expect(diff.path, path);
+        expect(diff.unifiedDiff, contains(text), reason: path);
+        expect(diff.unifiedDiff, isNot(contains('ROOT_CHANGE')));
+      }
+      final binary = (await reader.readFileDiff(
+        chat.path,
+        path: 'data.bin',
+      )).valueOrNull!;
+      expect(binary.isBinary, isTrue);
+      expect(binary.oldSizeBytes, 2);
+      expect(binary.newSizeBytes, 3);
+    });
+
+    test('never returns content from outside the chat folder', () async {
+      for (final path in <String>[
+        '../same.txt',
+        '../app2/other.txt',
+        'app2/other.txt',
+        '../source.txt',
+        p.join(repo.path, 'same.txt'),
+      ]) {
+        for (final oldPath in <String?>[null, 'same.txt']) {
+          final diff = (await reader.readFileDiff(
+            chat.path,
+            path: path,
+            oldPath: oldPath,
+          )).valueOrNull;
+          expect(
+            diff?.unifiedDiff ?? '',
+            isNot(anyOf(contains('_CHANGE'), contains('SIBLING'))),
+            reason: path,
+          );
+        }
+      }
+      final viaOldPath = (await reader.readFileDiff(
+        chat.path,
+        path: 'same.txt',
+        oldPath: '../app2/other.txt',
+      )).valueOrNull;
+      expect(viaOldPath?.unifiedDiff ?? '', isNot(contains('SIBLING')));
+    });
+  });
+
+  test('a path without changes does not borrow another entry', () async {
+    final repo = await _initRepo(
+      Directory(p.join(tempDir.path, 'borrow'))..createSync(),
+    );
+    File(p.join(repo.path, 'kept.txt')).writeAsStringSync('kept\n');
+    await _git(repo.path, const <String>['add', '-A']);
+    await _git(repo.path, const <String>['commit', '-m', 'init']);
+    File(p.join(repo.path, 'dir', 'untracked.txt'))
+      ..parent.createSync()
+      ..writeAsStringSync('new\n');
+
+    final diff = (await reader.readFileDiff(
+      repo.path,
+      path: 'kept.txt',
+      oldPath: 'dir/untracked.txt',
+    )).valueOrNull!;
+    expect(diff.status, ChatReviewFileStatus.modified);
+    expect(diff.oldPath, isNull);
+    expect(diff.unifiedDiff, isEmpty);
+  });
+
+  test('reads untracked file content without blocking the isolate', () async {
+    final repo = await _initRepo(
+      Directory(p.join(tempDir.path, 'async'))..createSync(),
+    );
+    File(p.join(repo.path, 'moved.txt')).writeAsStringSync('same\n');
+    await _git(repo.path, const <String>['add', '-A']);
+    await _git(repo.path, const <String>['commit', '-m', 'init']);
+    await _git(repo.path, const <String>['mv', 'moved.txt', 'renamed.txt']);
+    File(p.join(repo.path, 'new.txt')).writeAsStringSync('a\nb\n');
+
+    final summary = (await IOOverrides.runWithIOOverrides(
+      () => reader.summarize(repo.path),
+      _NoSyncReads(),
+    )).valueOrNull!;
+    expect(summary.files.map((f) => f.path), <String>[
+      'new.txt',
+      'renamed.txt',
+    ]);
+    expect(summary.files.first.addedLines, 2);
+  });
+}
+
+/// Hands out `.txt` files that refuse to be opened synchronously.
+final class _NoSyncReads extends IOOverrides {
+  @override
+  File createFile(String path) => path.endsWith('.txt')
+      ? _AsyncOnlyFile(super.createFile(path))
+      : super.createFile(path);
+}
+
+final class _AsyncOnlyFile implements File {
+  const new(this._file);
+
+  final File _file;
+
+  @override
+  Future<int> length() => _file.length();
+
+  @override
+  int lengthSync() => _file.lengthSync();
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      _file.open(mode: mode);
+
+  @override
+  String resolveSymbolicLinksSync() => _file.resolveSymbolicLinksSync();
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('Unexpected ${invocation.memberName}');
 }

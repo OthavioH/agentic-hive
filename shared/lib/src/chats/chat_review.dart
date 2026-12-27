@@ -40,7 +40,7 @@ enum ChatReviewFileStatus {
 sealed class ChatReviewFile with _$ChatReviewFile {
   /// Creates a review file entry.
   const factory({
-    /// Current repository-relative POSIX path.
+    /// Current POSIX path, relative to the chat folder.
     required String path,
 
     /// Overall change kind of the file.
@@ -131,7 +131,7 @@ sealed class ChatReviewSummary with _$ChatReviewSummary {
 sealed class ChatReviewFileDiff with _$ChatReviewFileDiff {
   /// Creates a single-file diff response.
   const factory({
-    /// Current repository-relative POSIX path.
+    /// Current POSIX path, relative to the chat folder.
     required String path,
 
     /// Overall change kind of the file.
