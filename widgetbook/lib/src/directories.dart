@@ -128,6 +128,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           metricTileComponent(),
           meterComponent(),
           codeBlockComponent(),
+          diffViewComponent(),
           logStreamViewerComponent(),
           transcriptViewComponent(),
           terminalViewComponent(),

@@ -1279,11 +1279,7 @@ void main() {
             title: 'Edited files',
             paths: <String>['lib/a.dart', longPath],
           ),
-          const HiveTranscriptEditedFiles(
-            id: 'ef2',
-            title: 'No files edited',
-            paths: <String>[],
-          ),
+          const HiveTranscriptEditedFiles(id: 'ef2', title: 'No files edited'),
         ],
       );
       addTearDown(controller.dispose);
@@ -1300,6 +1296,77 @@ void main() {
       final tooltips = tester.widgetList<HiveTooltip>(find.byType(HiveTooltip));
       expect(tooltips.any((t) => t.message == longPath), isTrue);
     });
+
+    testWidgets(
+      'shows counts, Created/Deleted labels, expands inline diff, and keeps '
+      'expanded state across upsert',
+      (tester) async {
+        final labels = HiveTranscriptEditedFilesLabels(
+          created: 'Created',
+          deleted: 'Deleted',
+          lineCounts: (added, removed) => '$added added, $removed removed',
+          diff: HiveDiffLabels(
+            semanticLabel: 'Diff',
+            addedLine: 'Added',
+            removedLine: 'Removed',
+            empty: 'No changes',
+            truncated: (shown, total) => 'Showing $shown of $total',
+          ),
+        );
+        HiveTranscriptEditedFiles buildBlock() => HiveTranscriptEditedFiles(
+          id: 'ef-diffs',
+          title: 'Edited files',
+          labels: labels,
+          files: <HiveTranscriptEditedFile>[
+            HiveTranscriptEditedFile(
+              path: 'lib/app.dart',
+              diff: HiveDiffDocument.fromTexts(
+                oldText: 'final a = 1;\nfinal b = 2;\n',
+                newText: 'final a = 1;\nfinal b = 3;\nfinal c = 4;\n',
+              ),
+            ),
+            HiveTranscriptEditedFile(
+              path: 'lib/new_file.dart',
+              status: HiveDiffFileStatus.created,
+              diff: HiveDiffDocument.fromTexts(
+                oldText: null,
+                newText: 'void added() {}\n',
+              ),
+            ),
+            HiveTranscriptEditedFile(
+              path: 'lib/old_file.dart',
+              status: HiveDiffFileStatus.deleted,
+              diff: HiveDiffDocument.fromTexts(
+                oldText: 'void removed() {}\n',
+                newText: '',
+              ),
+            ),
+            const HiveTranscriptEditedFile(path: 'lib/legacy.dart'),
+          ],
+        );
+
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[buildBlock()],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, width: 640, height: 600));
+
+        expect(find.text('+2'), findsOneWidget);
+        expect(find.text('-1'), findsNWidgets(2));
+        expect(find.text('Created'), findsOneWidget);
+        expect(find.text('Deleted'), findsOneWidget);
+        expect(find.text('lib/legacy.dart'), findsOneWidget);
+        expect(find.byType(HiveDiffView), findsNothing);
+
+        await tester.tap(find.text('lib/app.dart'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HiveDiffView), findsOneWidget);
+
+        controller.upsert(buildBlock());
+        await tester.pumpAndSettle();
+        expect(find.byType(HiveDiffView), findsOneWidget);
+      },
+    );
   });
 
   group('HiveTranscriptDivider', () {

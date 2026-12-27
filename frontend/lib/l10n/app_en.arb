@@ -5560,5 +5560,53 @@
   "chatCancel": "Cancel",
   "@chatCancel": {
     "description": "Cancel button label in chat dialogs."
+  },
+  "chatEditedFileCreated": "Created",
+  "@chatEditedFileCreated": {
+    "description": "Badge label for a newly created file in the edited files list."
+  },
+  "chatEditedFileDeleted": "Deleted",
+  "@chatEditedFileDeleted": {
+    "description": "Badge label for a deleted file in the edited files list."
+  },
+  "chatEditedFileLineCounts": "{added} added, {removed} removed",
+  "@chatEditedFileLineCounts": {
+    "description": "Screen-reader summary of added and removed line counts for an edited file.",
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "diffSemanticLabel": "Diff",
+  "@diffSemanticLabel": {
+    "description": "Accessible region label for an inline diff view."
+  },
+  "diffAddedLine": "Added",
+  "@diffAddedLine": {
+    "description": "Screen-reader prefix before an added diff line."
+  },
+  "diffRemovedLine": "Removed",
+  "@diffRemovedLine": {
+    "description": "Screen-reader prefix before a removed diff line."
+  },
+  "diffEmpty": "No changes",
+  "@diffEmpty": {
+    "description": "Shown when a diff contains no changed lines."
+  },
+  "diffTruncated": "Showing first {shown} of {total} lines",
+  "@diffTruncated": {
+    "description": "Footer shown when a very large diff is capped for display.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   }
 }

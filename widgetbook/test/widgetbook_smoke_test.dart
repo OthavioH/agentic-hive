@@ -108,6 +108,13 @@ const Map<String, String> _useCases = <String, String>{
   'File · Long name': 'release-readiness-checklist-2026-12-final.pdf',
   'Composer · Offline': 'Ask anything…',
   'Composer · Stop (streaming)': 'Reply…',
+  'Edited files · Diffs': 'Created',
+  'Diff · Modified (Dart)': '@@ -1,6 +1,7 @@',
+  'Diff · Created': '@@ -0,0 +1,2 @@',
+  'Diff · Deleted': '@@ -1,1 +0,0 @@',
+  'Diff · Unified patch': '@@ -10,3 +10,3 @@ void main() {',
+  'Diff · Large (5,000+ lines)': '@@ -0,0 +1,6000 @@',
+  'Diff · Empty': 'No changes',
 };
 
 void main() {

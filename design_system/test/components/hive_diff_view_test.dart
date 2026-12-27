@@ -1,0 +1,203 @@
+import 'package:design_system/design_system.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../helpers/hive_test_harness.dart';
+
+const HiveDiffLabels _labels = HiveDiffLabels(
+  semanticLabel: 'Diff',
+  addedLine: 'Added',
+  removedLine: 'Removed',
+  empty: 'No changes',
+  truncated: _truncated,
+);
+
+String _truncated(int shown, int total) =>
+    'Showing first $shown of $total lines';
+
+void main() {
+  testWidgets(
+    'renders line numbers, syntax colors, context, and word highlights',
+    (tester) async {
+      final doc = HiveDiffDocument.fromTexts(
+        oldText: "import 'dart:core';\n\nfinal label = 'old';\nreturn;\n",
+        newText: "import 'dart:core';\n\nfinal label = 'new';\nreturn;\n",
+      );
+
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: SizedBox(
+            width: 640,
+            child: HiveDiffView(
+              document: doc,
+              path: 'lib/example.dart',
+              labels: _labels,
+              maxHeight: 320,
+              framed: true,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('@@ -1,4 +1,4 @@'), findsOneWidget);
+      expect(find.text('1'), findsNWidgets(2));
+      expect(find.text('3'), findsNWidgets(2));
+      expect(find.text('+'), findsOneWidget);
+      expect(find.text('-'), findsOneWidget);
+
+      final syntax = HiveSyntaxColors.from(HiveColors.dark);
+      final diffColors = HiveDiffColors.from(HiveColors.dark);
+      final richTexts = tester.widgetList<Text>(
+        find.byWidgetPredicate((w) => w is Text && w.textSpan != null),
+      );
+      final spans = <TextSpan>[];
+      void collect(InlineSpan span) {
+        if (span is TextSpan) {
+          if (span.text != null) spans.add(span);
+          span.children?.forEach(collect);
+        }
+      }
+
+      for (final widget in richTexts) {
+        collect(widget.textSpan!);
+      }
+
+      expect(
+        spans.any(
+          (s) =>
+              s.text?.contains('final') == true &&
+              s.style?.color == syntax.keyword,
+        ),
+        isTrue,
+      );
+      expect(
+        spans.any(
+          (s) =>
+              s.text == 'old' &&
+              s.style?.backgroundColor == diffColors.removedWordBackground,
+        ),
+        isTrue,
+      );
+      expect(
+        spans.any(
+          (s) =>
+              s.text == 'new' &&
+              s.style?.backgroundColor == diffColors.addedWordBackground,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('renders plain text for unknown file types and empty state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      hiveTestApp(
+        child: Column(
+          children: <Widget>[
+            HiveDiffView(
+              document: HiveDiffDocument.fromTexts(
+                oldText: 'a\n',
+                newText: 'b\n',
+              ),
+              path: 'notes.unknownext',
+              labels: _labels,
+              maxHeight: 200,
+            ),
+            const HiveDiffView(
+              document: HiveDiffDocument(
+                hunks: <HiveDiffHunk>[],
+                addedCount: 0,
+                removedCount: 0,
+              ),
+              labels: _labels,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('No changes'), findsOneWidget);
+    expect(find.text('a'), findsOneWidget);
+    expect(find.text('b'), findsOneWidget);
+  });
+
+  testWidgets(
+    'builds very large diffs lazily and handles unbounded parent fill',
+    (tester) async {
+      final huge = HiveDiffDocument.fromTexts(
+        oldText: null,
+        newText: <String>[for (var i = 1; i <= 10000; i++) 'final v$i = $i;']
+            .join('\n'),
+      );
+
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: SizedBox(
+            width: 640,
+            height: 300,
+            child: HiveDiffView(
+              document: huge,
+              path: 'lib/generated.dart',
+              labels: _labels,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(huge.truncated, isTrue);
+      expect(find.text('final v1 = 1;', findRichText: true), findsOneWidget);
+      expect(find.text('final v500 = 500;', findRichText: true), findsNothing);
+      expect(
+        find
+            .descendant(
+              of: find.byType(HiveDiffView),
+              matching: find.byType(Row),
+            )
+            .evaluate()
+            .length,
+        lessThan(40),
+      );
+
+      final scrollable = find.descendant(
+        of: find.byType(HiveDiffView),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Showing first 5000 of 10000 lines'),
+        1200,
+        scrollable: scrollable,
+        maxScrolls: 200,
+      );
+      expect(find.text('Showing first 5000 of 10000 lines'), findsOneWidget);
+    },
+  );
+
+  testWidgets('exposes added and removed line semantics', (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: SizedBox(
+            width: 640,
+            child: HiveDiffView(
+              document: HiveDiffDocument.fromTexts(
+                oldText: 'old line\n',
+                newText: 'new line\n',
+              ),
+              labels: _labels,
+              maxHeight: 200,
+            ),
+          ),
+        ),
+      );
+      expect(find.bySemanticsLabel('Diff'), findsOneWidget);
+      expect(find.bySemanticsLabel('Removed 1: old line'), findsOneWidget);
+      expect(find.bySemanticsLabel('Added 1: new line'), findsOneWidget);
+    } finally {
+      handle.dispose();
+    }
+  });
+}
