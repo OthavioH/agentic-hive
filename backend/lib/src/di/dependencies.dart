@@ -33,6 +33,7 @@ import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_res
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/data/chats/fs_chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/data/chats/fs_chat_review_watcher.dart';
 import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
@@ -89,6 +90,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
@@ -600,6 +602,12 @@ Future<void> registerDependencies(
       ),
       dispose: (service) => service.dispose(),
     )
+    ..registerSingleton<ChatMentionSearch>(
+      FsChatMentionSearch(
+        processRunner: di<ProcessRunner>(),
+        pathContext: platformPaths.context,
+      ),
+    )
     ..registerSingleton<ChatReviewReader>(
       GitChatReviewReader(
         processRunner: di<ProcessRunner>(),
@@ -1053,6 +1061,7 @@ Future<void> registerDependencies(
         sessions: di<ChatSessionManager>(),
         agentPrompts: di<AgentPromptResolver>(),
         commands: di<ChatCommandsService>(),
+        mentionSearch: di<ChatMentionSearch>(),
         mcpManagers: di<HarnessMcpManagerRegistry>(),
         pathContext: platformPaths.context,
       ),

@@ -174,6 +174,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveCommandMenu` (`HiveCommandGroup`, `HiveCommandItem`): floating grouped command picker (`surface2`, `radiusCard`, `shadowMedium`, `spaceHalf` padding, `radiusControl` rows with `hiveStateLayer`, `mono` command labels, `bodySmall` muted argument hints and descriptions, auto-scrolled `selectedIndex`, optional `loading` / `emptyLabel`).
 - `HiveChatComposer.overlay` / `onOverlayDismissed`: anchors a floating picker above the composer card via `OverlayPortal` + `CompositedTransformFollower` and dismisses on outside tap via a shared `TapRegion` group without shifting the transcript or losing input focus.
 
+#607 addition:
+- `HiveChatComposer.mentions`: optional wrapping row of removable chips (`space1` spacing) above the text area, hidden when empty.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

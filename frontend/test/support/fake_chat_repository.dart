@@ -88,6 +88,19 @@ final class FakeChatRepository implements ChatRepository {
   /// flight.
   Completer<Result<List<ChatAvailableCommand>>>? commandsCompleter;
 
+  /// `@` mention candidates returned by [searchMentions], by chat id.
+  final Map<String, List<ChatMentionCandidate>> mentionsByChat =
+      <String, List<ChatMentionCandidate>>{};
+
+  /// `@` mention candidates returned by [searchWorkspaceMentions], by
+  /// workspace id.
+  final Map<String, List<ChatMentionCandidate>> mentionsByWorkspace =
+      <String, List<ChatMentionCandidate>>{};
+
+  /// Optional completer to hold [searchMentions] or [searchWorkspaceMentions]
+  /// in flight.
+  Completer<Result<ChatMentionsResponse>>? mentionsCompleter;
+
   /// Optional completer to hold [answerPermission] in flight.
   Completer<Result<void>>? answerPermissionCompleter;
 
@@ -132,6 +145,11 @@ final class FakeChatRepository implements ChatRepository {
   final List<String> getCommandsCalls = <String>[];
   final List<({HarnessId harnessId, String? workspaceId})>
   getHarnessCommandsCalls = <({HarnessId harnessId, String? workspaceId})>[];
+  final List<({String chatId, String query})> searchMentionsCalls =
+      <({String chatId, String query})>[];
+  final List<({String? workspaceId, String? worktreeId, String query})>
+  searchWorkspaceMentionsCalls =
+      <({String? workspaceId, String? worktreeId, String query})>[];
   final List<String> listMcpServersCalls = <String>[];
   final List<({String chatId, String serverName, bool enabled})>
   setMcpServerCalls = <({String chatId, String serverName, bool enabled})>[];
@@ -401,6 +419,59 @@ final class FakeChatRepository implements ChatRepository {
     return Success<List<ChatAvailableCommand>>(
       commandsByHarness[harnessId] ?? const <ChatAvailableCommand>[],
     );
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) async {
+    searchMentionsCalls.add((chatId: id, query: query));
+    if (mentionsCompleter case final completer?) {
+      return await completer.future;
+    }
+    final all = mentionsByChat[id] ?? const <ChatMentionCandidate>[];
+    final lower = query.trim().toLowerCase();
+    final matched = lower.isEmpty
+        ? all
+        : all
+              .where(
+                (m) =>
+                    m.path.toLowerCase().contains(lower) ||
+                    m.label.toLowerCase().contains(lower),
+              )
+              .toList();
+    return Success<ChatMentionsResponse>(ChatMentionsResponse(items: matched));
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) async {
+    searchWorkspaceMentionsCalls.add((
+      workspaceId: workspaceId,
+      worktreeId: worktreeId,
+      query: query,
+    ));
+    if (mentionsCompleter case final completer?) {
+      return await completer.future;
+    }
+    final all = workspaceId == null
+        ? const <ChatMentionCandidate>[]
+        : (mentionsByWorkspace[workspaceId] ?? const <ChatMentionCandidate>[]);
+    final lower = query.trim().toLowerCase();
+    final matched = lower.isEmpty
+        ? all
+        : all
+              .where(
+                (m) =>
+                    m.path.toLowerCase().contains(lower) ||
+                    m.label.toLowerCase().contains(lower),
+              )
+              .toList();
+    return Success<ChatMentionsResponse>(ChatMentionsResponse(items: matched));
   }
 
   @override

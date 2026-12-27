@@ -74,6 +74,19 @@ abstract interface class ChatRepository {
     String? workspaceId,
   });
 
+  /// Searches `@` mention candidates for chat [id].
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  });
+
+  /// Searches `@` mention candidates for a New Chat draft in [workspaceId].
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  });
+
   /// Lists MCP servers configured in chat [id]'s harness.
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
 

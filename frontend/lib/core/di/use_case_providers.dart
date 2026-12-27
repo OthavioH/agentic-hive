@@ -49,6 +49,8 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_serve
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_chat_mentions.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_workspace_mentions.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
@@ -666,6 +668,16 @@ GetChatCommands getChatCommands(Ref ref) =>
 @riverpod
 GetHarnessCommands getHarnessCommands(Ref ref) =>
     GetHarnessCommands(ref.watch(chatRepositoryProvider));
+
+/// Provides [SearchChatMentions].
+@riverpod
+SearchChatMentions searchChatMentions(Ref ref) =>
+    SearchChatMentions(ref.watch(chatRepositoryProvider));
+
+/// Provides [SearchWorkspaceMentions].
+@riverpod
+SearchWorkspaceMentions searchWorkspaceMentions(Ref ref) =>
+    SearchWorkspaceMentions(ref.watch(chatRepositoryProvider));
 
 /// Provides [ListChatMcpServers].
 @riverpod
