@@ -140,6 +140,11 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #529 addition:
 - `HiveRailCollapsibleSection` (borderless `HiveSideRail` collapsible header matching an expanded `HiveRailItem` row with `onSurfaceMuted` `HiveIcons.chat`/label and rotating `chevronDown`, preserving collapsed child state outside focus/semantics) and `HiveIcons.chat`.
 
+#597 addition:
+- `HiveTranscriptWorking`: live-region status row (spinner + `label`) shown while a turn runs.
+- `HiveTranscriptThinking.title` / `detail` / `running`: with a title it is one dense row, `Thinking <subject>` with a spinner while running and `Thought <duration>` after; without a title it keeps the run transcript look.
+- `HiveTranscriptMessage.streaming`: the words a message gains fade in over `medium` (`HiveStreamedText`, a paint-only mask). Text already shown, scrolled back to or present when the view opened never fades, and `MediaQuery.disableAnimations` turns it off. `HiveMarkdownView` rebuilds only the top-level blocks a change touches; draw new kinds of Markdown text with `HiveStreamedText` so they fade too.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

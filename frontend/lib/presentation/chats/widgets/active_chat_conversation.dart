@@ -62,18 +62,6 @@ class ActiveChatConversation extends ConsumerWidget {
                 onRetry: () => unawaited(notifier.retry()),
               ),
             ),
-            if (state.selectorsLocked) ...<Widget>[
-              SizedBox(height: spacing.space1),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  l10n.chatRunning,
-                  style: context.hiveTypography.bodySmall.copyWith(
-                    color: context.hiveColors.onSurfaceMuted,
-                  ),
-                ),
-              ),
-            ],
             if (state.readOnly) ...<Widget>[
               SizedBox(height: spacing.space2),
               HiveBanner(

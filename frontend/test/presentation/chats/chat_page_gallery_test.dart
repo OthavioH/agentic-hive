@@ -36,6 +36,7 @@ import 'package:path/path.dart' as p;
 import '../../support/fake_attachment_input_source.dart';
 import '../../support/fake_chat_repository.dart';
 import '../../support/fake_model_catalog_repository.dart';
+import '../../support/reduced_motion.dart';
 
 const String _envCaptureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
 const ValueKey<String> _boundaryKey = ValueKey<String>(
@@ -125,6 +126,7 @@ void main() {
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -343,6 +345,62 @@ void main() {
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       expect(tester.takeException(), isNull);
       await _capture(tester, '03_streaming_${vp.label}');
+    });
+
+    testWidgets('15_thinking ${vp.label}', (tester) async {
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.running,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text: 'Find why the scheduler test fails.',
+          ),
+          ChatBlock.thought(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            text: 'The user wants the cause, not only a fix.',
+            endedAt: DateTime.utc(2026, 12, 7, 10, 15, 7),
+          ),
+          ChatBlock.agentMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'I will start with the test history.',
+          ),
+          ChatBlock.thought(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            text: '**Reading the test history**',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '15_thinking_${vp.label}');
     });
 
     testWidgets('04_stopping ${vp.label}', (tester) async {

@@ -5244,9 +5244,17 @@
       }
     }
   },
-  "chatRunning": "Running…",
-  "@chatRunning": {
-    "description": "Status label announced and shown while a chat turn is running."
+  "chatWorking": "Working",
+  "@chatWorking": {
+    "description": "Status line announced and shown in the conversation while a chat turn runs."
+  },
+  "chatThinking": "Thinking",
+  "@chatThinking": {
+    "description": "Title of the reasoning row while the agent is thinking, followed by the current subject."
+  },
+  "chatThought": "Thought",
+  "@chatThought": {
+    "description": "Title of a finished reasoning row, followed by how long it took."
   },
   "chatRetry": "Retry",
   "@chatRetry": {
