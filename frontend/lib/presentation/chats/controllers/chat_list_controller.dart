@@ -168,7 +168,8 @@ class ChatListController extends _$ChatListController {
       ChatEventThinkingDelta() ||
       ChatEventBlockUpserted() ||
       ChatEventPermissionResolved() ||
-      ChatEventQuestionResolved() => null,
+      ChatEventQuestionResolved() ||
+      ChatEventContextUsageUpdated() => null,
     };
 
     if (nextStatus == null) return;

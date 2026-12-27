@@ -448,6 +448,10 @@ class ActiveChatController extends _$ActiveChatController {
         state = AsyncData<ActiveChatState>(
           current.copyWith(pendingQuestions: next),
         );
+      case ChatEventContextUsageUpdated():
+        state = AsyncData<ActiveChatState>(
+          current.copyWith(detail: applyChatEvent(current.detail, event)),
+        );
     }
   }
 

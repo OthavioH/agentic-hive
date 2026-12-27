@@ -66,4 +66,8 @@ abstract interface class AcpHarnessProfile {
   /// Reports the model catalog derived from a `session/new` response's
   /// [options], when a model option is present.
   void reportSessionCatalog(List<AcpConfigOption> options);
+
+  /// Model identifier reported inside an ACP `usage_update` payload, or `null`
+  /// when this harness does not include one.
+  String? modelFromUsageUpdate(AcpUsageUpdate update);
 }

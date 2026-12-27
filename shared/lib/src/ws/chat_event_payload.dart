@@ -1,5 +1,6 @@
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
+import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/question.dart';
@@ -92,6 +93,13 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String chatId,
     required String questionId,
   }) = ChatEventQuestionResolved;
+
+  /// The harness reported updated context or turn token usage, or usage was
+  /// cleared when switching harness or agent.
+  const factory contextUsageUpdated({
+    required String chatId,
+    ChatContextUsage? contextUsage,
+  }) = ChatEventContextUsageUpdated;
 
   /// Decodes a chat event payload; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatEventPayloadFromJson);

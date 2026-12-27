@@ -479,6 +479,9 @@ class Chats extends Table {
   /// Optional ACP external session identifier for resuming sessions.
   TextColumn get externalSessionId => text().nullable()();
 
+  /// Optional JSON-encoded [ChatContextUsage] last reported by the harness.
+  TextColumn get contextUsageJson => text().nullable()();
+
   /// UTC ISO-8601 creation timestamp.
   TextColumn get createdAt => text()();
 
@@ -723,7 +726,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -876,6 +879,11 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 25) {
         await m.createTable(chatPendingQuestions);
+      }
+      if (from < 26) {
+        if (from >= 20) {
+          await m.addColumn(chats, chats.contextUsageJson);
+        }
       }
     },
     beforeOpen: (details) async {

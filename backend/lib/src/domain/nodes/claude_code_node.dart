@@ -352,6 +352,16 @@ final class ClaudeCodeAcpNode extends AcpHarnessNode {
   String get reasoningLevelCategory => 'thought_level';
 
   @override
+  String? modelFromUsageUpdate(AcpUsageUpdate update) {
+    final meta = update.raw['_meta'];
+    if (meta is! Map<String, Object?>) return null;
+    final model = meta['_claude/model'];
+    if (model is! String) return null;
+    final trimmed = model.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  @override
   TranscriptInterpreter createTranscriptInterpreter() =>
       _ClaudeCodeTranscriptInterpreter();
 }

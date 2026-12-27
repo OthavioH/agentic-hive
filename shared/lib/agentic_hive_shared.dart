@@ -10,6 +10,7 @@ export 'src/agents/update_agent_request.dart';
 export 'src/chats/chat.dart';
 export 'src/chats/chat_attachment.dart';
 export 'src/chats/chat_block.dart';
+export 'src/chats/chat_context_usage.dart';
 export 'src/chats/chat_dtos.dart';
 export 'src/chats/chat_target_kind.dart';
 export 'src/chats/chat_turn.dart';

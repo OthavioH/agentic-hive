@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// A running ACP agent process and the state of its session.
 final class ChatLiveSession {
@@ -59,6 +60,12 @@ final class ChatLiveSession {
 
   /// Latest configuration options of the session.
   List<AcpConfigOption> configOptions = const [];
+
+  /// Selected model override from the chat, updated when settings change.
+  String? selectedModel;
+
+  /// Latest context window and turn token usage snapshot for this session.
+  ChatContextUsage? contextUsage;
 
   /// Whether updates are dropped, while an old session is being reloaded.
   bool discardUpdates = false;

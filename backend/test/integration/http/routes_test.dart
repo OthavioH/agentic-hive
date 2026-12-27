@@ -39,7 +39,7 @@ void main() {
       expect(status.dataDir, dataDir);
       expect(status.uptimeSeconds, greaterThanOrEqualTo(0));
       expect(status.database.ok, isTrue);
-      expect(status.database.schemaVersion, 25);
+      expect(status.database.schemaVersion, 26);
       expect(status.database.error, isNull);
     });
   });

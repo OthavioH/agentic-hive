@@ -24,13 +24,16 @@ void main() {
     await db.customStatement('DROP TABLE harness_usage_snapshots');
     await db.customStatement('ALTER TABLE runs DROP COLUMN paused_duration_ms');
     await db.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+    await db.customStatement(
+      'ALTER TABLE chats DROP COLUMN context_usage_json',
+    );
     await db.customStatement('PRAGMA user_version = 21');
     await db.close();
 
     final migrated = AppDatabase.open(dbFile);
     addTearDown(migrated.close);
     await migrated.customSelect('SELECT 1').get();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
 
     final repo = DriftUsageSnapshotRepository(migrated);
     final usage = HarnessUsage(
