@@ -33,6 +33,11 @@ final class DriftChatRepository implements ChatRepository {
               effort: Value(chat.effort),
               agentId: Value(chat.agentId),
               fullPermissions: chat.fullPermissions,
+              contextUsageJson: Value(
+                chat.contextUsage == null
+                    ? null
+                    : jsonEncode(chat.contextUsage!.toJson()),
+              ),
               createdAt: chat.createdAt.toUtc().toIso8601String(),
               updatedAt: chat.updatedAt.toUtc().toIso8601String(),
               lastUsedAt: chat.lastUsedAt.toUtc().toIso8601String(),
@@ -225,6 +230,36 @@ final class DriftChatRepository implements ChatRepository {
       return FailureResult(
         PersistenceFailure(
           'Failed to update external session id for chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> setContextUsage(
+    String chatId,
+    ChatContextUsage? contextUsage,
+  ) async {
+    try {
+      final updated =
+          await (_db.update(
+            _db.chats,
+          )..where((r) => r.id.equals(chatId))).write(
+            ChatsCompanion(
+              contextUsageJson: Value(
+                contextUsage == null ? null : jsonEncode(contextUsage.toJson()),
+              ),
+            ),
+          );
+      if (updated == 0) {
+        return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+      }
+      return const Success(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to update context usage for chat "$chatId".',
           cause: error,
         ),
       );
@@ -677,6 +712,11 @@ final class DriftChatRepository implements ChatRepository {
       agentId: row.agentId,
       fullPermissions: row.fullPermissions,
       latestTurnStatus: latestTurnStatus,
+      contextUsage: row.contextUsageJson == null
+          ? null
+          : ChatContextUsage.fromJson(
+              jsonDecode(row.contextUsageJson!) as Map<String, Object?>,
+            ),
       createdAt: DateTime.parse(row.createdAt),
       updatedAt: DateTime.parse(row.updatedAt),
       lastUsedAt: DateTime.parse(row.lastUsedAt),

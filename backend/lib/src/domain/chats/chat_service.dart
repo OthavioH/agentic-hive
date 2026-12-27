@@ -372,12 +372,18 @@ final class ChatService {
     }
     final updatedChat = updated.valueOrNull!;
     _sessions.setFullPermissions(id, request.fullPermissions);
+    var resultChat = updatedChat;
 
     if (switching) {
       final clearedExt = await _chats.setExternalSessionId(id, null);
       if (clearedExt case FailureResult<void>(:final failure)) {
         return FailureResult(failure);
       }
+      final clearedUsage = await _sessions.clearContextUsage(id);
+      if (clearedUsage case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+      resultChat = updatedChat.copyWith(contextUsage: null);
       if (request.harnessId != existing.harnessId) {
         final dividerRes = await _sessions.addDivider(
           id,
@@ -424,7 +430,7 @@ final class ChatService {
       }
     }
 
-    return Success(_withFolderStatus(updatedChat));
+    return Success(_withFolderStatus(resultChat));
   }
 
   /// Sends a user message to chat [id], starting a new turn.

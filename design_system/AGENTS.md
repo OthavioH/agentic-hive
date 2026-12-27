@@ -153,6 +153,8 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveTranscriptToolCall.icon` / `target` (mono, next to the name; null keeps the preview of `input`) / `result` (`surface2` well, cut at 200 lines) / `resultNote` (muted remark such as `Output not recorded`) / `arguments` + `argumentsLabel` (mono, above the result) / `nestedLabel` (screen reader text, required with `depth`) / `status` + `statusLabel`: `failed` is the only red icon of a tool row and always comes with its text.
 - `HiveIcons.mcpServer`.
 
+#604 addition: `HiveIcons.contextUsage`.
+
 #590 addition:
 - `HiveWorkspaceButton` (borderless, background-less trigger at rest showing `workspaceIcon`, `workspaceName`, optional `HiveIcons.branch` + `branch` + muted `branchDetail`, and rotating chevron when interactive; read-only when `onPressed` is null) and `HiveWorkspaceRow` (flush-left `leading`, flush-right start-truncated `path` with full tooltip and semantics).
 - `HiveChatComposer.footer`: optional borderless row below the card, horizontally aligned with the text field inside `FocusTraversalGroup`.

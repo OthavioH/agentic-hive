@@ -326,6 +326,11 @@ abstract final class HiveIcons {
     HugeIcons.strokeRoundedBubbleChat,
   );
 
+  /// Context window usage indicator.
+  static const HiveIconData contextUsage = _HugeGlyph(
+    HugeIcons.strokeRoundedChartRing,
+  );
+
   // Faces and harness logos.
 
   /// The flat Hive robot: fallback agent face.
@@ -416,6 +421,7 @@ abstract final class HiveIcons {
     'worktreeExisting': worktreeExisting,
     'send': send,
     'chat': chat,
+    'contextUsage': contextUsage,
   };
 
   /// Every harness logo by name, for galleries.

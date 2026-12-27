@@ -67,6 +67,10 @@ abstract interface class AcpHarnessProfile {
   /// [options], when a model option is present.
   void reportSessionCatalog(List<AcpConfigOption> options);
 
+  /// Model identifier reported inside an ACP `usage_update` payload, or `null`
+  /// when this harness does not include one.
+  String? modelFromUsageUpdate(AcpUsageUpdate update);
+
   /// Opens a short-lived ACP session without sending a prompt and collects the
   /// commands announced through `available_commands_update`.
   ///

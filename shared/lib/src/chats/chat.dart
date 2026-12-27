@@ -1,3 +1,4 @@
+import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
 import 'package:agentic_hive_shared/src/chats/chat_target_kind.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
@@ -28,6 +29,7 @@ sealed class Chat with _$Chat {
     String? agentId,
     @Default(false) bool folderMissing,
     ChatTurnStatus? latestTurnStatus,
+    ChatContextUsage? contextUsage,
   }) = _Chat;
 
   /// Decodes a chat; throws a [FormatException] on a bad shape.

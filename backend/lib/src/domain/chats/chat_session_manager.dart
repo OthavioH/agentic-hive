@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_context_usage_merge.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_live_session.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_permission_requests.dart';
@@ -99,6 +100,7 @@ final class ChatSessionManager {
 
   final Map<String, ChatLiveSession> _sessions = <String, ChatLiveSession>{};
   final Map<String, ChatActiveTurn> _activeTurns = <String, ChatActiveTurn>{};
+  final Map<String, Future<void>> _usageQueue = <String, Future<void>>{};
   final Map<String, Set<String>> _viewers = <String, Set<String>>{};
   final Set<String> _closing = <String>{};
   bool _disposed = false;
@@ -128,6 +130,21 @@ final class ChatSessionManager {
   /// Updates the live full-permissions flag for [chatId], if a session is live.
   void setFullPermissions(String chatId, bool value) {
     _sessions[chatId]?.fullPermissions = value;
+  }
+
+  /// Clears the persisted and live context usage for [chatId] and notifies
+  /// listeners.
+  Future<Result<void>> clearContextUsage(String chatId) {
+    final completer = Completer<Result<void>>();
+    _enqueueUsageWrite(chatId, () async {
+      _sessions[chatId]?.contextUsage = null;
+      final cleared = await _chats.setContextUsage(chatId, null);
+      if (cleared.isSuccess) {
+        _emit(ChatEventPayload.contextUsageUpdated(chatId: chatId));
+      }
+      completer.complete(cleared);
+    });
+    return completer.future;
   }
 
   /// Returns all currently pending permission and question requests for
@@ -235,6 +252,7 @@ final class ChatSessionManager {
       return;
     }
     try {
+      session.selectedModel = chat.model;
       session.configOptions = await profile.configureSession(
         session.client,
         AcpNewSessionResult(
@@ -570,27 +588,35 @@ final class ChatSessionManager {
     var killSession = false;
     var status = ChatTurnStatus.completed;
     String? errorMessage;
+    AcpTokenUsage? promptUsage;
 
     try {
       if (session == null) {
         isFreshSession = true;
-        session = await _opener.spawn(
-          chat,
-          profile,
-          tools: tools,
-          onUpdate: (update) => _handleUpdate(chat.id, update),
-          onPermissionRequest: (request) => _permissions.request(
-            chat.id,
-            _activeTurns[chat.id],
-            chat.harnessId,
-            request,
-          ),
-        );
+        session =
+            await _opener.spawn(
+                chat,
+                profile,
+                tools: tools,
+                onUpdate: (update) => _handleUpdate(chat.id, profile, update),
+                onPermissionRequest: (request) => _permissions.request(
+                  chat.id,
+                  _activeTurns[chat.id],
+                  chat.harnessId,
+                  request,
+                ),
+              )
+              ..contextUsage = chat.contextUsage
+              ..selectedModel = chat.model;
         _sessions[chat.id] = session;
         if (activeTurn.stopRequested) {
           status = ChatTurnStatus.cancelled;
           killSession = true;
         }
+      } else {
+        session
+          ..contextUsage ??= chat.contextUsage
+          ..selectedModel = chat.model;
       }
 
       if (!activeTurn.stopRequested) {
@@ -645,11 +671,12 @@ final class ChatSessionManager {
             attachments: attachments,
             capabilities: session.capabilities,
           );
-          await session.client.prompt(
+          final promptResult = await session.client.prompt(
             sessionId: session.sessionId!,
             text: prompt.text,
             content: prompt.content,
           );
+          promptUsage = promptResult.usage;
           status = activeTurn.stopRequested
               ? ChatTurnStatus.cancelled
               : ChatTurnStatus.completed;
@@ -731,6 +758,18 @@ final class ChatSessionManager {
         );
         await _timeline.saveBlock(chat.id, editedBlock);
       }
+      if (promptUsage != null && session != null) {
+        final nextUsage = mergePromptTokenUsage(
+          previous: session.contextUsage ?? chat.contextUsage,
+          usage: promptUsage,
+          now: _now(),
+          configModel: modelFromConfigOptions(session.configOptions),
+          selectedModel: session.selectedModel,
+        );
+        if (nextUsage != null) {
+          await _saveContextUsage(chat.id, session, nextUsage);
+        }
+      }
 
       final finishedAt = _now();
       await _chats.finishTurn(
@@ -781,7 +820,11 @@ final class ChatSessionManager {
     }
   }
 
-  void _handleUpdate(String chatId, AcpSessionUpdate update) {
+  void _handleUpdate(
+    String chatId,
+    AcpHarnessProfile profile,
+    AcpSessionUpdate update,
+  ) {
     if (update is AcpAvailableCommandsUpdate) {
       final rawCommands = List<ChatAvailableCommand>.unmodifiable([
         for (final cmd in update.commands) toChatAvailableCommand(cmd),
@@ -820,6 +863,30 @@ final class ChatSessionManager {
       return;
     }
     final activeTurn = _activeTurns[chatId];
+    if (update is AcpUsageUpdate) {
+      Future<void> applyUsage() async {
+        final session = _sessions[chatId];
+        if (session == null) return;
+        final nextUsage = mergeContextUsageUpdate(
+          previous: session.contextUsage,
+          update: update,
+          now: _now(),
+          updateModel: profile.modelFromUsageUpdate(update),
+          configModel: modelFromConfigOptions(session.configOptions),
+          selectedModel: session.selectedModel,
+        );
+        if (nextUsage != null) {
+          await _saveContextUsage(chatId, session, nextUsage);
+        }
+      }
+
+      if (activeTurn != null) {
+        unawaited(activeTurn.enqueue(applyUsage));
+      } else {
+        _enqueueUsageWrite(chatId, applyUsage);
+      }
+      return;
+    }
     if (activeTurn != null) {
       for (final handler in _updateHandlers) {
         if (handler.accepts(update)) {
@@ -827,6 +894,43 @@ final class ChatSessionManager {
         }
       }
     }
+  }
+
+  Future<void> _saveContextUsage(
+    String chatId,
+    ChatLiveSession session,
+    ChatContextUsage usage,
+  ) async {
+    session.contextUsage = usage;
+    final saved = await _chats.setContextUsage(chatId, usage);
+    if (saved case FailureResult<void>(:final failure)) {
+      _log.warning(
+        LogEvent(
+          'chat.session.warning',
+          fields: {'chatId': chatId, 'message': failure.message},
+        ),
+      );
+      return;
+    }
+    _emit(
+      ChatEventPayload.contextUsageUpdated(chatId: chatId, contextUsage: usage),
+    );
+  }
+
+  void _enqueueUsageWrite(String chatId, Future<void> Function() action) {
+    final previous = _usageQueue[chatId] ?? Future<void>.value();
+    final next = previous.then(
+      (_) => action(),
+      onError: (Object _, StackTrace _) {},
+    );
+    _usageQueue[chatId] = next;
+    unawaited(
+      next.whenComplete(() {
+        if (identical(_usageQueue[chatId], next)) {
+          unawaited(_usageQueue.remove(chatId));
+        }
+      }),
+    );
   }
 
   void _scheduleOrEndIdle(String chatId, ChatLiveSession session) {

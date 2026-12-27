@@ -243,42 +243,55 @@ final class AcpNewSessionResult {
 }
 
 /// Token counts from a `session/prompt` result.
+///
+/// Each field is null when the agent does not report it.
 final class AcpTokenUsage {
   /// Creates token counts.
   const new({
-    required this.totalTokens,
-    required this.inputTokens,
-    required this.outputTokens,
+    this.totalTokens,
+    this.inputTokens,
+    this.outputTokens,
     this.thoughtTokens,
     this.cachedReadTokens,
     this.cachedWriteTokens,
   });
 
-  /// Parses a usage object. Returns null when a required count is missing.
+  /// Parses a usage object. Returns null when [json] is not a map or carries no
+  /// known token counts.
   static AcpTokenUsage? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final total = _int(json['totalTokens']);
     final input = _int(json['inputTokens']);
     final output = _int(json['outputTokens']);
-    if (total == null || input == null || output == null) return null;
+    final thought = _int(json['thoughtTokens']);
+    final cachedRead = _int(json['cachedReadTokens']);
+    final cachedWrite = _int(json['cachedWriteTokens']);
+    if (total == null &&
+        input == null &&
+        output == null &&
+        thought == null &&
+        cachedRead == null &&
+        cachedWrite == null) {
+      return null;
+    }
     return AcpTokenUsage(
       totalTokens: total,
       inputTokens: input,
       outputTokens: output,
-      thoughtTokens: _int(json['thoughtTokens']),
-      cachedReadTokens: _int(json['cachedReadTokens']),
-      cachedWriteTokens: _int(json['cachedWriteTokens']),
+      thoughtTokens: thought,
+      cachedReadTokens: cachedRead,
+      cachedWriteTokens: cachedWrite,
     );
   }
 
-  /// Total tokens in the turn.
-  final int totalTokens;
+  /// Total tokens in the turn, when the agent reports them.
+  final int? totalTokens;
 
-  /// Input tokens in the turn.
-  final int inputTokens;
+  /// Input tokens in the turn, when the agent reports them.
+  final int? inputTokens;
 
-  /// Output tokens in the turn.
-  final int outputTokens;
+  /// Output tokens in the turn, when the agent reports them.
+  final int? outputTokens;
 
   /// Reasoning tokens, when the agent reports them.
   final int? thoughtTokens;
@@ -449,7 +462,7 @@ sealed class AcpSessionUpdate {
           sessionId: id,
           raw: update,
           used: _requireInt(update, 'used'),
-          size: _requireInt(update, 'size'),
+          size: _optionalInt(update, 'size'),
         ),
         'available_commands_update' => AcpAvailableCommandsUpdate._(
           sessionId: id,
@@ -743,8 +756,8 @@ final class AcpUsageUpdate extends AcpSessionUpdate {
   /// Context tokens in use.
   final int used;
 
-  /// Context window size in tokens.
-  final int size;
+  /// Context window size in tokens, when the agent reports it.
+  final int? size;
 }
 
 /// `available_commands_update`: the slash commands the agent offers.
@@ -940,6 +953,13 @@ int? _int(Object? value) => value is num ? value.toInt() : null;
 Map<String, Object?> _asMap(Object? value) {
   if (value is! Map<String, Object?>) throw const FormatException('map');
   return value;
+}
+
+int? _optionalInt(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  throw FormatException(key);
 }
 
 int _requireInt(Map<String, Object?> json, String key) {
