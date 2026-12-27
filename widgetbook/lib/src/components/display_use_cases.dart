@@ -1042,6 +1042,7 @@ const List<HiveTranscriptBlock> _sampleToolGroup = <HiveTranscriptBlock>[
         input: 'dart test backend/test/engine',
         status: HiveTranscriptToolStatus.failed,
         statusLabel: 'Failed · exit code 1',
+        statusBadge: 'Exit 1',
         resultNote: 'This is the end of the output.',
         result:
             '00:03 +41 -1: stops the tree [E]\n'
@@ -1492,6 +1493,53 @@ WidgetbookComponent transcriptViewComponent() {
               ),
             ],
             expandIds: <String>['mcp', 'empty'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · Command output',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              const HiveTranscriptToolCall(
+                id: 'cmd-ok',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'git status --short',
+                input: 'git status --short',
+                result: 'M frontend/lib/app.dart',
+              ),
+              const HiveTranscriptToolCall(
+                id: 'cmd-fail-closed',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart analyze --fatal-infos',
+                input: 'dart analyze --fatal-infos',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 2',
+                statusBadge: 'Exit 2',
+                result: 'info - Unused import.',
+              ),
+              HiveTranscriptToolCall(
+                id: 'cmd-fail-open',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart test backend',
+                input: 'dart test backend',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 1',
+                statusBadge: 'Exit 1',
+                result: <String>[
+                  for (var i = 1; i <= 24; i++)
+                    '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+                  'Expected: <0>',
+                  '  Actual: <1>',
+                ].join('\n'),
+              ),
+            ],
+            expandIds: const <String>['cmd-fail-open'],
           ),
         ),
       ),

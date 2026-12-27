@@ -26,14 +26,19 @@ final class ToolCallMapper extends ChatBlockMapper<ChatBlockToolCall> {
     final diffPaths = <String>{for (final diff in block.diffs) diff.path};
     // The diff is the result of an edit that worked.
     final hasResult = failed || block.diffs.isEmpty;
-    final output = hasResult ? block.output?.trimRight() : null;
+    final output = hasResult && block.output != null
+        ? plainTerminalText(block.output!).trimRight()
+        : null;
+    final arguments = block.input == null
+        ? null
+        : plainTerminalText(block.input!);
     return HiveTranscriptToolCall(
       id: block.id,
       icon: action.icon,
       name: action.name(l10n, block),
       target: action.target(block),
       input: action.input(block),
-      arguments: block.input,
+      arguments: arguments,
       argumentsLabel: block.inputTruncated
           ? l10n.chatToolInputCut
           : l10n.chatToolInput,
@@ -53,6 +58,9 @@ final class ToolCallMapper extends ChatBlockMapper<ChatBlockToolCall> {
           : block.status == 'completed'
           ? null
           : l10n.chatToolNotFinished,
+      statusBadge: failed && exitCode != null && exitCode != 0
+          ? l10n.chatToolExitBadge(exitCode)
+          : null,
       paths: <String>[
         for (final path in block.paths)
           if (!diffPaths.contains(path)) path,

@@ -162,6 +162,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveDiffDocument` (`fromTexts`, `fromEdits`, `fromUnifiedDiff`: prefix/suffix-trimmed Myers diff with edit-distance and line-count caps, unchanged context hunks, word-level highlight ranges) + `HiveDiffView` (reusable lazy `ListView.builder` diff viewer with dual tabular line numbers, `val_highlight` language colors, `spaceHalf` gutter bars, `+`/`-` prefixes, hunk headers, truncation notice, compact `shrinkWrap` up to 24 rows when `maxHeight` is set and strictly lazy beyond, full-height fill when `maxHeight` is null for the review panel).
 - `HiveTranscriptEditedFiles.files` (`HiveTranscriptEditedFile` + `HiveTranscriptEditedFilesLabels`): interactive file rows showing `+A -R` counts or `Created`/`Deleted` `HiveBadge`s that expand inline into `HiveDiffView`; passing only `paths` keeps the legacy path-only summary.
 
+#601 addition:
+- `HiveTranscriptToolCall.statusBadge`: optional `HiveBadge(tone: HiveBadgeTone.danger)` shown beside the red alert icon for a failed call (such as `Exit 1`), while `statusLabel` stays the screen-reader value. Its `result` well caps height at `space8 * 4` and scrolls vertically inside the card with a visible `Scrollbar` and keyboard focus when overflowing, keeping `_CutText`'s `Show all` / `Show less` toggle outside the scroll area.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't
