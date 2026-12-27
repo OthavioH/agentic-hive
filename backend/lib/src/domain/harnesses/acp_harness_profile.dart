@@ -70,4 +70,16 @@ abstract interface class AcpHarnessProfile {
   /// Model identifier reported inside an ACP `usage_update` payload, or `null`
   /// when this harness does not include one.
   String? modelFromUsageUpdate(AcpUsageUpdate update);
+
+  /// Opens a short-lived ACP session without sending a prompt and collects the
+  /// commands announced through `available_commands_update`.
+  ///
+  /// Returns an empty list when the harness fails to start, times out, or does
+  /// not announce commands before the first message.
+  Future<List<AcpAvailableCommand>> readAvailableCommands({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 15),
+    Duration waitForCommands = const Duration(seconds: 3),
+    Duration settle = const Duration(milliseconds: 100),
+  });
 }

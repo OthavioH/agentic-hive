@@ -576,11 +576,23 @@ sealed class AcpSessionUpdate {
     return [for (final command in commands) _command(_asMap(command))];
   }
 
-  static AcpAvailableCommand _command(Map<String, Object?> command) =>
-      AcpAvailableCommand(
-        name: _requireString(command, 'name'),
-        description: _optionalString(command, 'description') ?? '',
-      );
+  static AcpAvailableCommand _command(Map<String, Object?> command) {
+    final input = command['input'];
+    final inputHint = input is Map<String, Object?>
+        ? _optionalString(input, 'hint')
+        : null;
+    final meta = command['_meta'];
+    final jetbrains = meta is Map<String, Object?> ? meta['jetbrains'] : null;
+    final air = jetbrains is Map<String, Object?> ? jetbrains['air'] : null;
+    final airMap = air is Map<String, Object?> ? air : null;
+    return AcpAvailableCommand(
+      name: _requireString(command, 'name'),
+      description: _optionalString(command, 'description') ?? '',
+      inputHint: inputHint,
+      kind: airMap == null ? null : _optionalString(airMap, 'kind'),
+      skillPath: airMap == null ? null : _optionalString(airMap, 'skillPath'),
+    );
+  }
 }
 
 /// `agent_message_chunk`: a piece of the agent's reply. [text] is empty when
@@ -763,13 +775,28 @@ final class AcpAvailableCommandsUpdate extends AcpSessionUpdate {
 /// One slash command offered by the agent.
 final class AcpAvailableCommand {
   /// Creates a command.
-  const new({required this.name, required this.description});
+  const new({
+    required this.name,
+    required this.description,
+    this.inputHint,
+    this.kind,
+    this.skillPath,
+  });
 
   /// Command name, without the slash.
   final String name;
 
   /// What the command does. Empty when the agent sends none.
   final String description;
+
+  /// Optional argument hint from `input.hint`.
+  final String? inputHint;
+
+  /// Optional classification from `_meta.jetbrains.air.kind` (e.g. `skill`).
+  final String? kind;
+
+  /// Optional skill file path from `_meta.jetbrains.air.skillPath`.
+  final String? skillPath;
 }
 
 /// Any update this client does not type, including a known kind whose fields

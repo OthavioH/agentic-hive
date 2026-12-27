@@ -169,7 +169,8 @@ class ChatListController extends _$ChatListController {
       ChatEventBlockUpserted() ||
       ChatEventPermissionResolved() ||
       ChatEventQuestionResolved() ||
-      ChatEventContextUsageUpdated() => null,
+      ChatEventContextUsageUpdated() ||
+      ChatEventAvailableCommandsUpdated() => null,
     };
 
     if (nextStatus == null) return;

@@ -39,7 +39,9 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_commands.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
@@ -598,6 +600,16 @@ GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
 @riverpod
 GetChatAttachment getChatAttachment(Ref ref) =>
     GetChatAttachment(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatCommands].
+@riverpod
+GetChatCommands getChatCommands(Ref ref) =>
+    GetChatCommands(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetHarnessCommands].
+@riverpod
+GetHarnessCommands getHarnessCommands(Ref ref) =>
+    GetHarnessCommands(ref.watch(chatRepositoryProvider));
 
 /// Provides [ListChatMcpServers].
 @riverpod

@@ -56,6 +56,16 @@ abstract interface class ChatRepository {
   /// Fetches the bytes of attachment [attachmentId] of chat [id].
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
+  /// Lists available slash commands for chat [id].
+  Future<Result<List<ChatAvailableCommand>>> getCommands(String id);
+
+  /// Lists available slash commands for [harnessId] in [workspaceId] (or
+  /// global scope when `null`) before a chat is created.
+  Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
+    HarnessId harnessId, {
+    String? workspaceId,
+  });
+
   /// Lists MCP servers configured in chat [id]'s harness.
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
 

@@ -2049,6 +2049,246 @@ void main() {
       expect(find.text('Failed'), findsOneWidget);
     });
   });
+
+  group('HiveTranscriptToolCall command output (#601)', () {
+    test('asserts when statusBadge is set without failed status', () {
+      expect(
+        () => HiveTranscriptToolCall(
+          id: 'ok',
+          name: 'Run',
+          input: 'git status',
+          statusBadge: 'Exit 0',
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => HiveTranscriptToolCall(
+          id: 'run',
+          name: 'Run',
+          input: 'dart test',
+          status: HiveTranscriptToolStatus.running,
+          statusLabel: 'Running',
+          statusBadge: 'Exit 1',
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets(
+      'renders danger statusBadge beside red icon and preserves statusLabel '
+      'semantics',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = HiveTranscriptController(
+            initialBlocks: const <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'cmd-fail',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart test',
+                input: 'dart test',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 2',
+                statusBadge: 'Exit 2',
+                result: '1 failing',
+              ),
+            ],
+          );
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(_view(controller));
+
+          final badge = tester.widget<HiveBadge>(find.byType(HiveBadge));
+          expect(badge.label, 'Exit 2');
+          expect(badge.tone, HiveBadgeTone.danger);
+          expect(find.text('Failed · exit code 2'), findsNothing);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is HiveIcon && w.color == HiveColors.dark.danger,
+            ),
+            findsOneWidget,
+          );
+          final row = find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == 'Run',
+          );
+          expect(
+            tester.getSemantics(row).value,
+            'dart test, Failed · exit code 2',
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'long result scrolls inside a capped card with keyboard focus and keeps '
+      'Show all outside the scroll well',
+      (tester) async {
+        final longLines = <String>[
+          for (var i = 1; i <= 250; i++) 'output line $i',
+        ].join('\n');
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'cmd-long',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart test --reporter expanded',
+              input: 'dart test --reporter expanded',
+              result: longLines,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, height: 600));
+
+        expect(find.textContaining('output line 1'), findsNothing);
+        await tester.tap(find.text('dart test --reporter expanded'));
+        await tester.pumpAndSettle();
+
+        final innerScroll = find.descendant(
+          of: find.byKey(const ValueKey<String>('cmd-long')),
+          matching: find.byType(SingleChildScrollView),
+        );
+        final innerRect = tester.getRect(innerScroll);
+        expect(
+          innerRect.height,
+          lessThanOrEqualTo(HiveSpacing.standard.space8 * 4),
+        );
+        expect(find.text('Show all (250 lines)'), findsOneWidget);
+
+        final innerState = tester.state<ScrollableState>(
+          find.descendant(of: innerScroll, matching: find.byType(Scrollable)),
+        );
+        expect(innerState.position.maxScrollExtent, greaterThan(0));
+        expect(innerState.position.pixels, 0);
+
+        final outerPosition = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(HiveTranscriptView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        final outerBefore = outerPosition.pixels;
+        // Focus the overflowing output well and scroll with PageDown.
+        Focus.of(tester.element(find.textContaining('output line 1')))
+            .requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pumpAndSettle();
+
+        expect(innerState.position.pixels, greaterThan(0));
+        expect(outerPosition.pixels, outerBefore);
+
+        // Expanding Show all keeps the well height capped.
+        await tester.ensureVisible(find.text('Show all (250 lines)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Show all (250 lines)'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(innerScroll).height,
+          lessThanOrEqualTo(HiveSpacing.standard.space8 * 4),
+        );
+        expect(find.text('Show less'), findsOneWidget);
+      },
+    );
+
+    testWidgets('short result shrinks to content without a scrollbar thumb', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'cmd-short',
+            icon: HiveIcons.terminal,
+            name: 'Run',
+            target: 'git status',
+            input: 'git status',
+            result: 'clean',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 400));
+
+      await tester.tap(find.text('git status'));
+      await tester.pumpAndSettle();
+
+      final innerScroll = find.descendant(
+        of: find.byKey(const ValueKey<String>('cmd-short')),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(
+        tester.getRect(innerScroll).height,
+        lessThan(HiveSpacing.standard.space8 * 4),
+      );
+      final innerState = tester.state<ScrollableState>(
+        find.descendant(of: innerScroll, matching: find.byType(Scrollable)),
+      );
+      expect(innerState.position.maxScrollExtent, 0);
+      final scrollbar = tester.widget<Scrollbar>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('cmd-short')),
+          matching: find.byType(Scrollbar),
+        ),
+      );
+      expect(scrollbar.thumbVisibility, isFalse);
+    });
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets(
+        'command badge and result meet accessibility (${entry.key})',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          try {
+            final controller = HiveTranscriptController(
+              initialBlocks: const <HiveTranscriptBlock>[
+                HiveTranscriptToolCall(
+                  id: 'cmd-ok',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'git status',
+                  input: 'git status',
+                  result: 'On branch main',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'cmd-err',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'dart test',
+                  input: 'dart test',
+                  status: HiveTranscriptToolStatus.failed,
+                  statusLabel: 'Failed · exit code 1',
+                  statusBadge: 'Exit 1',
+                  result: '1 failing',
+                ),
+              ],
+            );
+            addTearDown(controller.dispose);
+            await tester.pumpWidget(_view(controller, theme: entry.value));
+            await tester.tap(find.text('dart test'));
+            await tester.pumpAndSettle();
+
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
+    }
+  });
 }
 
 class _CounterSlot extends StatefulWidget {

@@ -949,6 +949,99 @@ void main() {
       expect(tester.takeException(), isNull);
       await _capture(tester, '17_edited_files_diff_${vp.label}');
     });
+
+    testWidgets('18_command_output ${vp.label}', (tester) async {
+      final longOutput = <String>[
+        for (var i = 1; i <= 24; i++)
+          '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+        'Expected: <0>',
+        '  Actual: <1>',
+      ].join('\n');
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+            finishedAt: DateTime.utc(2026, 12, 7, 10, 15, 9),
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.agentMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'Running checks now.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-ok',
+            title: 'git status --short',
+            kind: 'execute',
+            status: 'completed',
+            exitCode: 0,
+            output: 'M frontend/lib/app.dart',
+          ),
+          ChatBlock.agentMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'Checking analysis next.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-fail-closed',
+            title: 'dart analyze --fatal-infos',
+            kind: 'execute',
+            status: 'failed',
+            exitCode: 2,
+            output: 'info - Unused import.',
+          ),
+          ChatBlock.agentMessage(
+            id: 'b5',
+            sequence: 5,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'The backend test failed.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b6',
+            sequence: 6,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-fail-open',
+            title: 'dart test backend',
+            kind: 'execute',
+            status: 'failed',
+            exitCode: 1,
+            output: '\x1b[31m$longOutput\x1b[0m',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('dart test backend'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '18_command_output_${vp.label}');
+    });
   }
 
   testWidgets('02_success_new_and_legacy_turns 1024x720_dark_1_5x', (

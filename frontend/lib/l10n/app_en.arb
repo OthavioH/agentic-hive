@@ -5073,11 +5073,11 @@
   "@chatWelcomeSubtitle": {
     "description": "Subtitle on the empty New Chat welcome screen."
   },
-  "chatComposerHint": "Reply…",
+  "chatComposerHint": "Reply… Type / for commands",
   "@chatComposerHint": {
     "description": "Placeholder text inside the chat message composer."
   },
-  "chatComposerNewChatHint": "Ask anything…",
+  "chatComposerNewChatHint": "Ask anything… Type / for commands",
   "@chatComposerNewChatHint": {
     "description": "Placeholder text inside the New Chat message composer."
   },
@@ -5468,6 +5468,15 @@
       }
     }
   },
+  "chatToolExitBadge": "Exit {code}",
+  "@chatToolExitBadge": {
+    "description": "Red badge shown on a failed command with its non-zero exit code.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
   "chatToolInput": "Input",
   "@chatToolInput": {
     "description": "Label of the arguments a tool call was given."
@@ -5625,6 +5634,54 @@
         "type": "int"
       }
     }
+  },
+  "chatCommandMenuLabel": "Slash commands",
+  "@chatCommandMenuLabel": {
+    "description": "Accessible label for the slash command picker above the chat composer."
+  },
+  "chatCommandGroupHive": "HIVE",
+  "@chatCommandGroupHive": {
+    "description": "Group header for built-in Agentic Hive slash commands."
+  },
+  "chatCommandGroupSkills": "SKILLS",
+  "@chatCommandGroupSkills": {
+    "description": "Group header for skill slash commands."
+  },
+  "chatCommandLoading": "Loading commands…",
+  "@chatCommandLoading": {
+    "description": "Status text shown while harness slash commands are loading."
+  },
+  "chatCommandEmpty": "No matching commands",
+  "@chatCommandEmpty": {
+    "description": "Empty state shown when no slash command matches the typed query."
+  },
+  "chatCommandMcpDescription": "Manage MCP servers",
+  "@chatCommandMcpDescription": {
+    "description": "Description for the /mcp Hive slash command."
+  },
+  "chatCommandSkillsDescription": "Browse and toggle skills",
+  "@chatCommandSkillsDescription": {
+    "description": "Description for the /skills Hive slash command."
+  },
+  "chatCommandModelDescription": "Change harness or model",
+  "@chatCommandModelDescription": {
+    "description": "Description for the /model Hive slash command."
+  },
+  "chatCommandEffortDescription": "Change reasoning effort",
+  "@chatCommandEffortDescription": {
+    "description": "Description for the /effort Hive slash command."
+  },
+  "chatCommandAgentDescription": "Change agent",
+  "@chatCommandAgentDescription": {
+    "description": "Description for the /agent Hive slash command."
+  },
+  "chatCommandNewDescription": "Start a new chat",
+  "@chatCommandNewDescription": {
+    "description": "Description for the /new Hive slash command."
+  },
+  "chatCommandChangesDescription": "Open review changes",
+  "@chatCommandChangesDescription": {
+    "description": "Description for the /changes Hive slash command."
   },
   "chatToolsButton": "Tools",
   "@chatToolsButton": {
