@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_icon_button.dart';
+import 'package:design_system/src/components/hive_mermaid_theme.dart';
 import 'package:design_system/src/foundation/hive_streamed_text.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
@@ -14,8 +15,39 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
+import 'package:mermaid_flutter/mermaid_flutter.dart';
 import 'package:val_highlight/languages/all.dart';
 import 'package:val_highlight/val_highlight.dart';
+
+/// Localized labels of a Mermaid diagram drawn by [HiveMarkdownView].
+@immutable
+class HiveMermaidLabels {
+  /// Creates the labels of a Mermaid diagram.
+  const new({
+    required this.diagram,
+    required this.showSource,
+    required this.showDiagram,
+  });
+
+  /// Accessible name of the drawn diagram, such as `Diagram`.
+  final String diagram;
+
+  /// Label of the button that switches to the source, such as `Show source`.
+  final String showSource;
+
+  /// Label of the button that switches back, such as `Show diagram`.
+  final String showDiagram;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HiveMermaidLabels &&
+      other.diagram == diagram &&
+      other.showSource == showSource &&
+      other.showDiagram == showDiagram;
+
+  @override
+  int get hashCode => Object.hash(diagram, showSource, showDiagram);
+}
 
 /// Renders GitHub-flavored Markdown with design-system tokens only.
 ///
@@ -32,6 +64,12 @@ import 'package:val_highlight/val_highlight.dart';
 /// text, never interpreted. Images render as muted alt or URL text and are
 /// never fetched.
 ///
+/// A closed `mermaid` fence is drawn natively as a diagram (no web engine, no
+/// network) when [mermaidLabels] is set, with a header to switch to the source
+/// and copy it. A fence that is still streaming, invalid or unsupported stays
+/// a code block. The diagram shrinks to fit the width and a bounded height,
+/// so it never traps the scroll of the conversation.
+///
 /// A table wider than the view scrolls horizontally under a visible
 /// scrollbar, by pointer or by keyboard once focused.
 ///
@@ -44,6 +82,7 @@ class HiveMarkdownView extends StatefulWidget {
     this.onTapLink,
     this.selectable = true,
     this.copyCodeLabel,
+    this.mermaidLabels,
     super.key,
   });
 
@@ -59,6 +98,10 @@ class HiveMarkdownView extends StatefulWidget {
   /// Localized label of the copy button of fenced code, such as `Copy code`;
   /// null hides the button.
   final String? copyCodeLabel;
+
+  /// Labels that turn closed `mermaid` fences into diagrams; null keeps them
+  /// as code blocks.
+  final HiveMermaidLabels? mermaidLabels;
 
   @override
   State<HiveMarkdownView> createState() => _HiveMarkdownViewState();
@@ -95,12 +138,14 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
     // blocks hold the copy label.
     if (oldWidget.onTapLink != null ||
         widget.onTapLink != null ||
-        oldWidget.copyCodeLabel != widget.copyCodeLabel) {
+        oldWidget.copyCodeLabel != widget.copyCodeLabel ||
+        oldWidget.mermaidLabels != widget.mermaidLabels) {
       _rendered.clear();
     }
     if (oldWidget.data != widget.data ||
         oldWidget.onTapLink != widget.onTapLink ||
-        oldWidget.copyCodeLabel != widget.copyCodeLabel) {
+        oldWidget.copyCodeLabel != widget.copyCodeLabel ||
+        oldWidget.mermaidLabels != widget.mermaidLabels) {
       _render();
     }
   }
@@ -116,8 +161,21 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
     );
-    return document.parseLines(data.replaceAll('\r\n', '\n').split('\n'));
+    final lines = data.replaceAll('\r\n', '\n').split('\n');
+    final nodes = document.parseLines(lines);
+    // An unclosed fence swallows the rest of the text, so it is the last node
+    // and the text does not end in a closing fence line.
+    final last = nodes.lastOrNull;
+    final tail = lines.lastWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+    if (last is md.Element &&
+        last.tag == 'pre' &&
+        !_closingFence.hasMatch(tail)) {
+      last.attributes['open'] = 'true';
+    }
+    return nodes;
   }
+
+  static final RegExp _closingFence = RegExp(r'^\s*(`{3,}|~{3,})\s*$');
 
   /// Swaps each block of [next] for the equal one of [previous], so a streamed
   /// document rebuilds only the blocks that changed.
@@ -162,6 +220,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       hairline: context.hiveElevation.hairline,
       onTapLink: widget.onTapLink,
       copyCodeLabel: widget.copyCodeLabel,
+      mermaidLabels: widget.mermaidLabels,
       recognizers: _recognizers,
     ).blocks(_nodes, rendered: _rendered);
   }
@@ -204,6 +263,7 @@ class _MarkdownRenderer {
     required this.hairline,
     required this.onTapLink,
     required this.copyCodeLabel,
+    required this.mermaidLabels,
     required this.recognizers,
   });
 
@@ -215,6 +275,7 @@ class _MarkdownRenderer {
   final double hairline;
   final ValueChanged<String>? onTapLink;
   final String? copyCodeLabel;
+  final HiveMermaidLabels? mermaidLabels;
   final List<TapGestureRecognizer> recognizers;
 
   TextStyle get _body => typography.body.copyWith(color: colors.onSurface);
@@ -363,6 +424,7 @@ class _MarkdownRenderer {
             hairline: hairline,
             onTapLink: onTapLink,
             copyCodeLabel: copyCodeLabel,
+            mermaidLabels: mermaidLabels,
             recognizers: recognizers,
           ).blocks(nodes),
         ),
@@ -376,7 +438,11 @@ class _MarkdownRenderer {
         ? (code.attributes['class'] ?? '').replaceFirst('language-', '')
         : '';
     final text = pre.textContent;
-    return _fenceFor(language).build(
+    return _fenceFor(
+      language,
+      mermaidLabels,
+      open: pre.attributes.containsKey('open'),
+    ).build(
       language: language,
       code: text.endsWith('\n') ? text.substring(0, text.length - 1) : text,
       copyLabel: copyCodeLabel,
@@ -585,58 +651,59 @@ class _CodeFence extends _Fence {
   }) => _CodeFenceView(language: language, code: code, copyLabel: copyLabel);
 }
 
-_Fence _fenceFor(String language) => const _CodeFence();
+/// A Mermaid diagram with its source one tap away.
+class _MermaidFence extends _Fence {
+  const new(this.labels);
+
+  final HiveMermaidLabels labels;
+
+  @override
+  Widget build({
+    required String language,
+    required String code,
+    required String? copyLabel,
+  }) => _MermaidFenceView(code: code, copyLabel: copyLabel, labels: labels);
+}
+
+_Fence _fenceFor(
+  String language,
+  HiveMermaidLabels? mermaidLabels, {
+  required bool open,
+}) => language == 'mermaid' && mermaidLabels != null && !open
+    ? _MermaidFence(mermaidLabels)
+    : const _CodeFence();
 
 final LanguageRegistry _languages = allLanguagesRegistry();
 
-class _CodeFenceView extends StatefulWidget {
+/// The frame of a fenced block: a header with the language, [actions] and the
+/// copy button, above [child].
+class _FenceFrame extends StatefulWidget {
   const new({
     required this.language,
     required this.code,
     required this.copyLabel,
+    required this.child,
+    this.actions = const <Widget>[],
   });
 
   final String language;
   final String code;
   final String? copyLabel;
+  final List<Widget> actions;
+  final Widget child;
 
   @override
-  State<_CodeFenceView> createState() => _CodeFenceViewState();
+  State<_FenceFrame> createState() => _FenceFrameState();
 }
 
-class _CodeFenceViewState extends State<_CodeFenceView> {
-  // Kept across streamed chunks so only the changed lines are re-scanned.
-  IncrementalHighlighter? _highlighter;
+class _FenceFrameState extends State<_FenceFrame> {
   Timer? _confirmation;
   bool _copied = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _highlighter = _highlighterFor(widget.language, widget.code);
-  }
-
-  @override
-  void didUpdateWidget(_CodeFenceView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.language != widget.language) {
-      _highlighter = _highlighterFor(widget.language, widget.code);
-    } else {
-      _highlighter?.update(widget.code);
-    }
-  }
 
   @override
   void dispose() {
     _confirmation?.cancel();
     super.dispose();
-  }
-
-  static IncrementalHighlighter? _highlighterFor(String language, String code) {
-    final grammar = _languages.lookup(language);
-    return grammar == null
-        ? null
-        : IncrementalHighlighter(language: grammar, text: code);
   }
 
   Future<void> _copy() async {
@@ -655,11 +722,11 @@ class _CodeFenceViewState extends State<_CodeFenceView> {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final hairline = context.hiveElevation.hairline;
-    final syntax = HiveSyntaxColors.from(colors);
-    final mono = typography.mono.copyWith(color: syntax.plain);
-    final result = _highlighter?.result;
     final copyLabel = widget.copyLabel;
-    final showHeader = widget.language.isNotEmpty || copyLabel != null;
+    final showHeader =
+        widget.language.isNotEmpty ||
+        copyLabel != null ||
+        widget.actions.isNotEmpty;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface2,
@@ -694,6 +761,7 @@ class _CodeFenceViewState extends State<_CodeFenceView> {
                           ),
                         ),
                       ),
+                      ...widget.actions,
                       if (copyLabel != null)
                         HiveIconButton(
                           icon: _copied ? HiveIcons.check : HiveIcons.copy,
@@ -710,26 +778,196 @@ class _CodeFenceViewState extends State<_CodeFenceView> {
                 child: ColoredBox(color: colors.borderSubtle),
               ),
             ],
-            _HorizontalScroll(
-              padding: EdgeInsets.all(spacing.space2),
-              child: HiveStreamedText(
-                TextSpan(
-                  style: mono,
-                  children: result == null
-                      ? <InlineSpan>[TextSpan(text: widget.code)]
-                      : <InlineSpan>[
-                          for (final token in result.tokens)
-                            TextSpan(
-                              text: token.text,
-                              style: TextStyle(
-                                color: syntax.colorFor(token.scopes),
-                              ),
-                            ),
-                        ],
-                ),
+            widget.child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CodeFenceView extends StatelessWidget {
+  const new({
+    required this.language,
+    required this.code,
+    required this.copyLabel,
+    this.actions = const <Widget>[],
+  });
+
+  final String language;
+  final String code;
+  final String? copyLabel;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => _FenceFrame(
+    language: language,
+    code: code,
+    copyLabel: copyLabel,
+    actions: actions,
+    child: _CodeBody(language: language, code: code),
+  );
+}
+
+class _CodeBody extends StatefulWidget {
+  const new({required this.language, required this.code});
+
+  final String language;
+  final String code;
+
+  @override
+  State<_CodeBody> createState() => _CodeBodyState();
+}
+
+class _CodeBodyState extends State<_CodeBody> {
+  // Kept across streamed chunks so only the changed lines are re-scanned.
+  IncrementalHighlighter? _highlighter;
+
+  @override
+  void initState() {
+    super.initState();
+    _highlighter = _highlighterFor(widget.language, widget.code);
+  }
+
+  @override
+  void didUpdateWidget(_CodeBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.language != widget.language) {
+      _highlighter = _highlighterFor(widget.language, widget.code);
+    } else {
+      _highlighter?.update(widget.code);
+    }
+  }
+
+  static IncrementalHighlighter? _highlighterFor(String language, String code) {
+    final grammar = _languages.lookup(language);
+    return grammar == null
+        ? null
+        : IncrementalHighlighter(language: grammar, text: code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final syntax = HiveSyntaxColors.from(colors);
+    final mono = context.hiveTypography.mono.copyWith(color: syntax.plain);
+    final result = _highlighter?.result;
+    return _HorizontalScroll(
+      padding: EdgeInsets.all(spacing.space2),
+      child: HiveStreamedText(
+        TextSpan(
+          style: mono,
+          children: result == null
+              ? <InlineSpan>[TextSpan(text: widget.code)]
+              : <InlineSpan>[
+                  for (final token in result.tokens)
+                    TextSpan(
+                      text: token.text,
+                      style: TextStyle(color: syntax.colorFor(token.scopes)),
+                    ),
+                ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MermaidFenceView extends StatefulWidget {
+  const new({
+    required this.code,
+    required this.copyLabel,
+    required this.labels,
+  });
+
+  final String code;
+  final String? copyLabel;
+  final HiveMermaidLabels labels;
+
+  @override
+  State<_MermaidFenceView> createState() => _MermaidFenceViewState();
+}
+
+class _MermaidFenceViewState extends State<_MermaidFenceView> {
+  // Built once per brightness: the package re-renders when the theme object
+  // changes.
+  MermaidTheme? _theme;
+  Brightness? _brightness;
+  bool _showSource = false;
+  bool _failed = false;
+
+  @override
+  void didUpdateWidget(_MermaidFenceView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.code != widget.code) _failed = false;
+  }
+
+  MermaidTheme _themeFor(HiveColors colors, HiveTypography typography) {
+    if (_brightness != colors.brightness || _theme == null) {
+      _brightness = colors.brightness;
+      _theme = hiveMermaidTheme(colors, typography);
+    }
+    return _theme!;
+  }
+
+  Widget _failedSource() {
+    if (!_failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _failed = true);
+      });
+    }
+    return _CodeBody(language: 'mermaid', code: widget.code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return _CodeFenceView(
+        language: 'mermaid',
+        code: widget.code,
+        copyLabel: widget.copyLabel,
+      );
+    }
+    final labels = widget.labels;
+    final toggle = HiveIconButton(
+      icon: _showSource ? HiveIcons.watch : HiveIcons.terminal,
+      semanticLabel: _showSource ? labels.showDiagram : labels.showSource,
+      size: HiveButtonSize.small,
+      onPressed: () => setState(() => _showSource = !_showSource),
+    );
+    if (_showSource) {
+      return _CodeFenceView(
+        language: 'mermaid',
+        code: widget.code,
+        copyLabel: widget.copyLabel,
+        actions: <Widget>[toggle],
+      );
+    }
+    final spacing = context.hiveSpacing;
+    return _FenceFrame(
+      language: 'mermaid',
+      code: widget.code,
+      copyLabel: widget.copyLabel,
+      actions: <Widget>[toggle],
+      // The source stays reachable: it is the semantics value of the diagram.
+      child: Semantics(
+        label: labels.diagram,
+        value: widget.code,
+        excludeSemantics: true,
+        child: Padding(
+          padding: EdgeInsets.all(spacing.space2),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: spacing.space8 * 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: MermaidDiagram(
+                source: widget.code,
+                theme: _themeFor(context.hiveColors, context.hiveTypography),
+                keepLastGoodSceneOnError: false,
+                errorBuilder: (context, error) => _failedSource(),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

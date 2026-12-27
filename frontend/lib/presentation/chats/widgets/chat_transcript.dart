@@ -285,6 +285,11 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         showAll: l10n.runDetailShowAll,
         emptyLabel: l10n.runDetailTranscriptEmpty,
         copyCode: l10n.markdownCopyCode,
+        mermaid: HiveMermaidLabels(
+          diagram: l10n.markdownMermaidDiagram,
+          showSource: l10n.markdownMermaidShowSource,
+          showDiagram: l10n.markdownMermaidShowDiagram,
+        ),
       ),
     );
   }

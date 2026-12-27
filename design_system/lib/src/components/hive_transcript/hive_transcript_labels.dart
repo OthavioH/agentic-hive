@@ -15,6 +15,7 @@ class HiveTranscriptLabels {
     required this.showAll,
     this.emptyLabel,
     this.copyCode,
+    this.mermaid,
   });
 
   /// Localized name of the transcript region, such as `Transcript`.
@@ -47,4 +48,8 @@ class HiveTranscriptLabels {
   /// Label of the copy button of fenced code, such as `Copy code`; null
   /// hides the button.
   final String? copyCode;
+
+  /// Labels that draw closed `mermaid` fences as diagrams; null keeps them as
+  /// code blocks.
+  final HiveMermaidLabels? mermaid;
 }
