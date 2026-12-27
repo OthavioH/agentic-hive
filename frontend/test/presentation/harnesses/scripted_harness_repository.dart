@@ -36,6 +36,19 @@ final class ScriptedHarnessRepository implements HarnessRepository {
   Completer<Result<HarnessInfo>>? pendingInstallMcp;
   Completer<Result<HarnessInfo>>? pendingInstallSkill;
   Completer<Result<HarnessInfo>>? pendingRemoveSkill;
+  Map<HarnessId, HarnessMcpConfigListResponse> mcpServersByHarness =
+      <HarnessId, HarnessMcpConfigListResponse>{};
+  Result<HarnessMcpConfigListResponse>? nextAddMcpServerResult;
+  Result<HarnessMcpConfigListResponse>? nextUpdateMcpServerResult;
+  Result<HarnessMcpConfigListResponse>? nextRemoveMcpServerResult;
+  Result<HarnessMcpConfigListResponse>? listMcpServersError;
+  final List<({HarnessId id, SaveMcpServerRequest request})> addMcpServerCalls =
+      <({HarnessId id, SaveMcpServerRequest request})>[];
+  final List<({HarnessId id, String name, SaveMcpServerRequest request})>
+  updateMcpServerCalls =
+      <({HarnessId id, String name, SaveMcpServerRequest request})>[];
+  final List<({HarnessId id, String name})> removeMcpServerCalls =
+      <({HarnessId id, String name})>[];
 
   Result<List<HarnessInfo>> getResult = const Success(<HarnessInfo>[]);
   Result<List<HarnessInfo>> refreshAllResult = const Success(<HarnessInfo>[]);
@@ -99,6 +112,52 @@ final class ScriptedHarnessRepository implements HarnessRepository {
     removeSkillCalls.add(id);
     return pendingRemoveSkill?.future ??
         Future<Result<HarnessInfo>>.value(removeSkillResult);
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(
+    HarnessId id,
+  ) async {
+    if (listMcpServersError case final err?) return err;
+    return Success(
+      mcpServersByHarness[id] ??
+          HarnessMcpConfigListResponse(
+            harnessId: id,
+            supported: false,
+            reach: McpServerReach.allFolders,
+          ),
+    );
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) async {
+    addMcpServerCalls.add((id: id, request: request));
+    return nextAddMcpServerResult ??
+        const FailureResult(UnexpectedFailure('not scripted'));
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) async {
+    updateMcpServerCalls.add((id: id, name: serverName, request: request));
+    return nextUpdateMcpServerResult ??
+        const FailureResult(UnexpectedFailure('not scripted'));
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) async {
+    removeMcpServerCalls.add((id: id, name: serverName));
+    return nextRemoveMcpServerResult ??
+        const FailureResult(UnexpectedFailure('not scripted'));
   }
 
   @override

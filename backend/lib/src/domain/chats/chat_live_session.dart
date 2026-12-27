@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// A running ACP agent process and the state of its session.
 final class ChatLiveSession {
   /// Creates a live session around a started [process].
   new({
+    required this.harnessId,
     required this.process,
     required this.client,
     required this.stderrDone,
@@ -19,6 +21,9 @@ final class ChatLiveSession {
 
   /// How long to wait for the streams of an exited process to drain.
   static const Duration drainTimeout = Duration(seconds: 2);
+
+  /// Harness driving this session.
+  final HarnessId harnessId;
 
   /// The harness process.
   final DuplexProcess process;

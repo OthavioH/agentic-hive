@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/mcp_config_crud_helpers.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/mcp_config_helpers.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
@@ -29,6 +30,9 @@ final class CodexMcpManager implements HarnessMcpManager {
   final String? _configPathOverride;
   final p.Context _path;
 
+  static const List<McpServerTransport> _supportedTransports =
+      <McpServerTransport>[McpServerTransport.stdio, McpServerTransport.http];
+
   @override
   HarnessId get id => HarnessId.codex;
 
@@ -36,7 +40,254 @@ final class CodexMcpManager implements HarnessMcpManager {
   McpServerReach get defaultReach => McpServerReach.allFolders;
 
   @override
+  List<McpServerTransport> get supportedTransports => _supportedTransports;
+
+  @override
   String? get configPath => _resolveConfigPath();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() async {
+    final path = _resolveConfigPath();
+    if (path == null) {
+      return Success(
+        HarnessMcpConfigListResponse(
+          harnessId: id,
+          supported: true,
+          reach: McpServerReach.allFolders,
+          supportedTransports: _supportedTransports,
+          message: 'Could not locate user home directory for Codex.',
+        ),
+      );
+    }
+    final file = File(path);
+    if (!file.existsSync()) {
+      return Success(
+        HarnessMcpConfigListResponse(
+          harnessId: id,
+          supported: true,
+          reach: McpServerReach.allFolders,
+          supportedTransports: _supportedTransports,
+        ),
+      );
+    }
+    try {
+      final parsed = parseTomlMcpCrud(await file.readAsString());
+      return Success(
+        HarnessMcpConfigListResponse(
+          harnessId: id,
+          supported: true,
+          reach: McpServerReach.allFolders,
+          supportedTransports: _supportedTransports,
+          servers: parsed.configs,
+        ),
+      );
+    } on FileSystemException {
+      return Success(
+        HarnessMcpConfigListResponse(
+          harnessId: id,
+          supported: true,
+          reach: McpServerReach.allFolders,
+          supportedTransports: _supportedTransports,
+          message: 'Could not read Codex config.toml.',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> addServer({required SaveMcpServerRequest request}) =>
+      _writeServer(request: request);
+
+  @override
+  Future<Result<void>> updateServer({
+    required String serverName,
+    required SaveMcpServerRequest request,
+  }) => _writeServer(existingServerName: serverName, request: request);
+
+  @override
+  Future<Result<void>> removeServer({required String serverName}) async {
+    final validName = validateMcpServerName(serverName);
+    if (validName case FailureResult<String>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final path = _resolveConfigPath();
+    if (path == null) {
+      return const FailureResult(
+        HarnessMcpInstallFailure(
+          'Could not locate user home directory for Codex config.toml.',
+        ),
+      );
+    }
+    final file = File(path);
+    if (!file.existsSync()) {
+      return FailureResult(
+        NotFoundFailure(
+          'MCP server "$serverName" was not found in Codex config.toml.',
+        ),
+      );
+    }
+
+    final String original;
+    try {
+      original = await file.readAsString();
+    } on FileSystemException catch (e) {
+      return FailureResult(
+        HarnessMcpInstallFailure(
+          sanitizeMcpReason('Failed to read Codex config.toml: ${e.message}') ??
+              'Failed to read Codex config.toml.',
+        ),
+      );
+    }
+
+    final parsed = parseTomlMcpCrud(original);
+    if (parsed.inlineNames.contains(serverName)) {
+      return FailureResult(
+        ValidationFailure(
+          'MCP server "$serverName" uses inline TOML syntax and cannot be '
+          'removed safely from Agentic Hive.',
+        ),
+      );
+    }
+    final updated = removeTomlMcpServer(original, name: serverName);
+    if (updated == null) {
+      return FailureResult(
+        NotFoundFailure(
+          'MCP server "$serverName" was not found in Codex config.toml.',
+        ),
+      );
+    }
+    try {
+      await writeFileAtomicallyWithBackup(path, updated);
+      return const Success<void>(null);
+    } on FileSystemException catch (e) {
+      return FailureResult(
+        HarnessMcpInstallFailure(
+          sanitizeMcpReason(
+                'Failed to update Codex config.toml: ${e.message}',
+                secrets: parsed.secrets,
+              ) ??
+              'Failed to update Codex config.toml.',
+        ),
+      );
+    }
+  }
+
+  Future<Result<void>> _writeServer({
+    required SaveMcpServerRequest request,
+    String? existingServerName,
+  }) async {
+    final isCreate = existingServerName == null;
+    final path = _resolveConfigPath();
+    if (path == null) {
+      return const FailureResult(
+        HarnessMcpInstallFailure(
+          'Could not locate user home directory for Codex config.toml.',
+        ),
+      );
+    }
+    final file = File(path);
+    String original;
+    if (!file.existsSync()) {
+      if (!isCreate) {
+        return const FailureResult(
+          NotFoundFailure('Codex config.toml not found.'),
+        );
+      }
+      original = '';
+    } else {
+      try {
+        original = await file.readAsString();
+      } on FileSystemException catch (e) {
+        return FailureResult(
+          HarnessMcpInstallFailure(
+            sanitizeMcpReason(
+                  'Failed to read Codex config.toml: ${e.message}',
+                ) ??
+                'Failed to read Codex config.toml.',
+          ),
+        );
+      }
+    }
+
+    final parsed = parseTomlMcpCrud(original);
+    final secrets = <String>{...parsed.secrets};
+    ExistingMcpServerData? existingData;
+    if (!isCreate) {
+      final validName = validateMcpServerName(existingServerName);
+      if (validName case FailureResult<String>(:final failure)) {
+        return FailureResult(failure);
+      }
+      if (parsed.inlineNames.contains(existingServerName)) {
+        return FailureResult(
+          ValidationFailure(
+            'MCP server "$existingServerName" uses inline TOML syntax and '
+            'cannot be edited safely from Agentic Hive.',
+          ),
+        );
+      }
+      existingData = parsed.existingByName[existingServerName];
+      if (existingData == null) {
+        return FailureResult(
+          NotFoundFailure(
+            'MCP server "$existingServerName" was not found in Codex '
+            'config.toml.',
+          ),
+        );
+      }
+    }
+
+    final validated = validateAndResolveMcpServerRequest(
+      request: request,
+      supportedTransports: _supportedTransports,
+      pathServerName: existingServerName,
+      existing: existingData,
+    );
+    if (validated
+        case FailureResult<({String name, ResolvedMcpServerData data})>(
+          :final failure,
+        )) {
+      return FailureResult(failure);
+    }
+    final (:name, :data) = validated.valueOrNull!;
+    if (isCreate &&
+        (parsed.existingByName.containsKey(name) ||
+            parsed.inlineNames.contains(name))) {
+      return FailureResult(
+        ConflictFailure('MCP server "$name" already exists in Codex.'),
+      );
+    }
+
+    secrets
+      ..addAll(data.env.values)
+      ..addAll(data.headers.values);
+    if (data.url != null) collectSecretsFromUrl(data.url!, secrets);
+
+    final updated = isCreate
+        ? addTomlMcpServer(original, name: name, data: data)
+        : updateTomlMcpServer(original, name: name, data: data);
+    if (updated == null) {
+      return FailureResult(
+        NotFoundFailure(
+          'MCP server "$name" was not found in Codex config.toml.',
+        ),
+      );
+    }
+
+    try {
+      await writeFileAtomicallyWithBackup(path, updated);
+      return const Success<void>(null);
+    } on FileSystemException catch (e) {
+      return FailureResult(
+        HarnessMcpInstallFailure(
+          sanitizeMcpReason(
+                'Failed to write Codex config.toml: ${e.message}',
+                secrets: secrets,
+              ) ??
+              'Failed to write Codex config.toml.',
+        ),
+      );
+    }
+  }
 
   @override
   Future<Result<HarnessMcpServersResponse>> listServers({

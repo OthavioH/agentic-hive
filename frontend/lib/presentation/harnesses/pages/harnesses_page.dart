@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harness_mcp_servers_controller.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harnesses_controller.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_card.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_mcp_servers_section.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_skill_dialogs.dart';
 import 'package:agentic_hive_frontend/presentation/skills/controllers/outdated_tools_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -153,6 +155,7 @@ class HarnessesPage extends ConsumerWidget {
     if (!context.mounted) return;
     switch (result) {
       case Success<void>():
+        ref.invalidate(harnessMcpServersControllerProvider(harness.id));
         HiveToast.show(
           context,
           message: l10n.harnessesMcpInstallSuccess(harness.displayName),
@@ -387,6 +390,13 @@ class _HarnessesGrid extends StatelessWidget {
                     onRecheck: () => onRecheck(harness.id),
                     onCopyPath: onCopyPath,
                     onInstallMcp: () => onInstallMcp(harness),
+                    mcpServersSection: HarnessMcpServersSection(
+                      harness: harness,
+                      isCardBusy:
+                          state.isRefreshingAll ||
+                          state.refreshingIds.contains(harness.id),
+                      onHiveServerChanged: () => onRecheck(harness.id),
+                    ),
                     onInstallSkill: () => onInstallSkill(harness),
                     onUpdateSkill: () => onUpdateSkill(harness),
                     onRemoveSkill: () => onRemoveSkill(harness),

@@ -115,6 +115,7 @@ final class ChatSessionOpener {
 
     live =
         ChatLiveSession(
+            harnessId: chat.harnessId,
             process: process,
             client: client,
             stderrDone: stderrDone,

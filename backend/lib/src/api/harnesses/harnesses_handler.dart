@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
+import 'package:agentic_hive_backend/src/http/request_context.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:shelf/shelf.dart';
 
@@ -13,6 +17,9 @@ final class HarnessesHandler {
   /// Query parameter controlling whether hand-edited skill files are
   /// overwritten during `POST /api/v1/harnesses/<id>/skill/install`.
   static const overwriteModifiedQueryParameter = 'overwriteModified';
+
+  /// Maximum body size accepted for MCP server create/update requests.
+  static const int maxMcpServerBodyBytes = 256 * 1024;
 
   final HarnessService _harnessService;
 
@@ -125,5 +132,177 @@ final class HarnessesHandler {
       onSuccess: (harness) => jsonResponse(200, harness),
       onFailure: (failure) => failureResponse(request, failure),
     );
+  }
+
+  /// `GET /api/v1/harnesses/<id>/mcp/servers`: lists user-level MCP servers
+  /// for one harness with secrets masked.
+  Future<Response> listMcpServers(Request request, String rawId) async {
+    final id = HarnessId.tryParse(rawId);
+    if (id == null) {
+      return failureResponse(
+        request,
+        NotFoundFailure('Unknown harness "$rawId".'),
+      );
+    }
+    final result = await _harnessService.listMcpServers(id);
+    return result.fold<Response>(
+      onSuccess: (response) => jsonResponse(200, response),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
+
+  /// `POST /api/v1/harnesses/<id>/mcp/servers`: adds an MCP server to one
+  /// harness's user configuration.
+  Future<Response> addMcpServer(Request request, String rawId) async {
+    final id = HarnessId.tryParse(rawId);
+    if (id == null) {
+      return failureResponse(
+        request,
+        NotFoundFailure('Unknown harness "$rawId".'),
+      );
+    }
+    final parsed = await _readSaveMcpServerRequest(request);
+    if (parsed.error != null) return parsed.error!;
+    final result = await _harnessService.addMcpServer(id, parsed.value!);
+    return result.fold<Response>(
+      onSuccess: (response) => jsonResponse(201, response),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
+
+  /// `PUT /api/v1/harnesses/<id>/mcp/servers/<name>`: updates an MCP server
+  /// in one harness's user configuration.
+  Future<Response> updateMcpServer(
+    Request request,
+    String rawId,
+    String rawName,
+  ) async {
+    final id = HarnessId.tryParse(rawId);
+    if (id == null) {
+      return failureResponse(
+        request,
+        NotFoundFailure('Unknown harness "$rawId".'),
+      );
+    }
+    final name = decodePathSegment(rawName);
+    if (name == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Invalid MCP server name encoding.',
+      );
+    }
+    final parsed = await _readSaveMcpServerRequest(request);
+    if (parsed.error != null) return parsed.error!;
+    final result = await _harnessService.updateMcpServer(
+      id,
+      name,
+      parsed.value!,
+    );
+    return result.fold<Response>(
+      onSuccess: (response) => jsonResponse(200, response),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
+
+  /// `DELETE /api/v1/harnesses/<id>/mcp/servers/<name>`: removes an MCP server
+  /// from one harness's user configuration.
+  Future<Response> removeMcpServer(
+    Request request,
+    String rawId,
+    String rawName,
+  ) async {
+    final id = HarnessId.tryParse(rawId);
+    if (id == null) {
+      return failureResponse(
+        request,
+        NotFoundFailure('Unknown harness "$rawId".'),
+      );
+    }
+    final name = decodePathSegment(rawName);
+    if (name == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Invalid MCP server name encoding.',
+      );
+    }
+    final result = await _harnessService.removeMcpServer(id, name);
+    return result.fold<Response>(
+      onSuccess: (response) => jsonResponse(200, response),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
+
+  Future<({SaveMcpServerRequest? value, Response? error})>
+  _readSaveMcpServerRequest(Request request) async {
+    final contentLength = request.contentLength;
+    if (contentLength != null && contentLength > maxMcpServerBodyBytes) {
+      return (
+        value: null,
+        error: errorResponse(
+          request,
+          400,
+          code: ApiErrorCode.badRequest,
+          message: 'Request body exceeds $maxMcpServerBodyBytes bytes.',
+        ),
+      );
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in request.read()) {
+      if (builder.length + chunk.length > maxMcpServerBodyBytes) {
+        return (
+          value: null,
+          error: errorResponse(
+            request,
+            400,
+            code: ApiErrorCode.badRequest,
+            message: 'Request body exceeds $maxMcpServerBodyBytes bytes.',
+          ),
+        );
+      }
+      builder.add(chunk);
+    }
+    final String raw;
+    try {
+      raw = utf8.decode(builder.takeBytes());
+    } on FormatException {
+      return (
+        value: null,
+        error: errorResponse(
+          request,
+          400,
+          code: ApiErrorCode.badRequest,
+          message: 'Request body must be valid UTF-8 JSON.',
+        ),
+      );
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, Object?>) {
+        return (
+          value: null,
+          error: errorResponse(
+            request,
+            400,
+            code: ApiErrorCode.badRequest,
+            message: 'Request body must be a JSON object.',
+          ),
+        );
+      }
+      return (value: SaveMcpServerRequest.fromJson(decoded), error: null);
+    } on FormatException {
+      return (
+        value: null,
+        error: errorResponse(
+          request,
+          400,
+          code: ApiErrorCode.badRequest,
+          message: 'Invalid MCP server request payload.',
+        ),
+      );
+    }
   }
 }
