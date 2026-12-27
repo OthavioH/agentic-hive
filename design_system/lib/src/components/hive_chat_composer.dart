@@ -98,6 +98,7 @@ class HiveChatComposer extends StatefulWidget {
     this.focusNode,
     this.enabled = true,
     this.attachments = const <HiveAttachmentCard>[],
+    this.mentions = const <Widget>[],
     this.toolbar = const <Widget>[],
     this.footer,
     this.overlay,
@@ -125,6 +126,9 @@ class HiveChatComposer extends StatefulWidget {
 
   /// Attached files, shown above the text area.
   final List<HiveAttachmentCard> attachments;
+
+  /// Removable mention chips, shown above the text area.
+  final List<Widget> mentions;
 
   /// Leading toolbar controls (typically [HiveToolChip]), laid out in one row.
   ///
@@ -300,6 +304,14 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                           children: widget.attachments,
                         ),
                         SizedBox(height: spacing.space2),
+                      ],
+                      if (widget.mentions.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: spacing.space1,
+                          runSpacing: spacing.space1,
+                          children: widget.mentions,
+                        ),
+                        SizedBox(height: spacing.space1),
                       ],
                       MergeSemantics(
                         child: Semantics(

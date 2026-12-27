@@ -148,6 +148,23 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.getHarnessCommands(harnessId, workspaceId: workspaceId);
 
   @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) => _remoteDataSource.searchMentions(id, query: query);
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) => _remoteDataSource.searchWorkspaceMentions(
+    workspaceId: workspaceId,
+    worktreeId: worktreeId,
+    query: query,
+  );
+
+  @override
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) =>
       _remoteDataSource.listMcpServers(id);
 
