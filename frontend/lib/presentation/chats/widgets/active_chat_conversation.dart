@@ -55,6 +55,7 @@ class ActiveChatConversation extends ConsumerWidget {
                 pendingPermissions: state.pendingPermissions,
                 pendingQuestions: state.pendingQuestions,
                 getAttachment: ref.watch(getChatAttachmentProvider),
+                getToolCallImage: ref.watch(getToolCallImageProvider),
                 answeringIds: state.answeringIds,
                 onAnswerPermission: (requestId, optionId) =>
                     unawaited(notifier.answerPermission(requestId, optionId)),

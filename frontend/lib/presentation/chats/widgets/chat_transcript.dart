@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/agent_message_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_block_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_permission_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_question_block.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_tool_image_preview.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_author_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_outcome_block.dart';
@@ -42,6 +44,7 @@ class ChatTranscript extends StatefulWidget {
     required this.pendingPermissions,
     required this.pendingQuestions,
     required this.getAttachment,
+    required this.getToolCallImage,
     required this.onRetry,
     this.answeringIds = const <String>{},
     this.onAnswerPermission,
@@ -62,6 +65,9 @@ class ChatTranscript extends StatefulWidget {
 
   /// Fetches the images sent in the chat.
   final GetChatAttachment getAttachment;
+
+  /// Fetches images belonging to this chat's tool calls.
+  final GetToolCallImage getToolCallImage;
 
   /// Request/question IDs currently submitting an answer.
   final Set<String> answeringIds;
@@ -191,6 +197,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
     final scope = ChatTranscriptScope(
       l10n: l10n,
+      chatId: detail.chat.id,
       activeTurnIds: <String>{
         for (final turn in detail.turns)
           if (turn.status.isActive) turn.id,
@@ -198,6 +205,10 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       locale: locale,
       attachmentsByBlock: attachmentsByBlock,
       getAttachment: widget.getAttachment,
+      getToolCallImage: widget.getToolCallImage,
+      onOpenToolImage: (fileName, image) => unawaited(
+        showChatToolImagePreview(context, fileName: fileName, image: image),
+      ),
       onCopy: _copy,
       openBlockId: workingTurn == null ? null : openBlock?.id,
       diffsByTurn: diffsByTurn,

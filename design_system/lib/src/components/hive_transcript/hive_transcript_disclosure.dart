@@ -6,6 +6,7 @@ class _Disclosure extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     this.body,
+    this.belowHeader,
     this.icon,
     this.subtitle,
     this.subtitleStyle,
@@ -26,6 +27,9 @@ class _Disclosure extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
   final Widget? body;
+
+  /// Content shown directly under the header even while collapsed.
+  final Widget? belowHeader;
   final bool dense;
 
   /// Whether a spinner takes the place of [icon].
@@ -170,6 +174,16 @@ class _Disclosure extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           header,
+          if (belowHeader != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                spacing.space2,
+                0,
+                spacing.space2,
+                expanded && body != null ? spacing.space1 : spacing.space2,
+              ),
+              child: belowHeader,
+            ),
           if (expanded && body != null)
             Padding(
               padding: EdgeInsets.fromLTRB(

@@ -11,6 +11,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -40,9 +41,11 @@ final class ChatService {
     required this._agentPrompts,
     this._commands,
     this._mcpManagers,
+    p.Context? pathContext,
     String Function()? generateId,
     DateTime Function()? now,
-  }) : _generateId = generateId ?? randomId,
+  }) : _path = pathContext ?? p.context,
+       _generateId = generateId ?? randomId,
        _now = now ?? _utcNow;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
@@ -58,6 +61,7 @@ final class ChatService {
   final AgentPromptResolver _agentPrompts;
   final ChatCommandsService? _commands;
   final HarnessMcpManagerRegistry? _mcpManagers;
+  final p.Context _path;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -748,6 +752,48 @@ final class ChatService {
       );
     }
     return Success((attachment: att, path: path));
+  }
+
+  /// Resolves and validates an image belonging to tool call block [blockId] in
+  /// chat [chatId].
+  ///
+  /// Only serves images recorded on that chat's persisted tool call blocks:
+  /// inline tool-result images from `<chatsDir>/<chatId>/tool_images/`, or
+  /// image files whose symlink-resolved real path is strictly inside the chat's
+  /// target folder.
+  Future<Result<ServedToolImage>> toolCallImage(
+    String chatId,
+    String blockId,
+    String imageId,
+  ) async {
+    final detailResult = await _chats.getDetail(chatId);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final detail = detailResult.valueOrNull!;
+    final block = detail.blocks
+        .whereType<ChatBlockToolCall>()
+        .where((b) => b.id == blockId)
+        .firstOrNull;
+    if (block == null) {
+      return const FailureResult(NotFoundFailure('Tool image not found.'));
+    }
+    final image = block.images.where((img) => img.id == imageId).firstOrNull;
+    if (image == null) {
+      return const FailureResult(NotFoundFailure('Tool image not found.'));
+    }
+    if (image.path case final filePath?) {
+      return await readValidatedToolImageFile(
+        filePath,
+        allowedRoot: detail.chat.targetPath,
+        pathContext: _path,
+      );
+    }
+    return await readStoredInlineToolImage(
+      _folders.toolImagesDir(chatId),
+      image.id,
+      pathContext: _path,
+    );
   }
 
   /// Best-effort startup sweep that deletes `<chatsDir>/<id>` folders for

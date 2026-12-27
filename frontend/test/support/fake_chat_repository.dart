@@ -58,6 +58,10 @@ final class FakeChatRepository implements ChatRepository {
   /// Attachment bytes returned by [getAttachment], by attachment id.
   final Map<String, Uint8List> attachmentBytes = <String, Uint8List>{};
 
+  /// Tool-call image bytes returned by [getToolCallImage], keyed by
+  /// `'$chatId/$blockId/$imageId'`.
+  final Map<String, Uint8List> toolCallImageBytes = <String, Uint8List>{};
+
   /// Slash commands returned by [getCommands], by chat id.
   final Map<String, List<ChatAvailableCommand>> commandsByChat =
       <String, List<ChatAvailableCommand>>{};
@@ -109,6 +113,8 @@ final class FakeChatRepository implements ChatRepository {
   answerQuestionCalls =
       <({String id, String questionId, List<String> answers})>[];
   final List<String> getAttachmentCalls = <String>[];
+  final List<({String chatId, String blockId, String imageId})>
+  getToolCallImageCalls = <({String chatId, String blockId, String imageId})>[];
   final List<String> getCommandsCalls = <String>[];
   final List<({HarnessId harnessId, String? workspaceId})>
   getHarnessCommandsCalls = <({HarnessId harnessId, String? workspaceId})>[];
@@ -327,6 +333,19 @@ final class FakeChatRepository implements ChatRepository {
     final bytes = attachmentBytes[attachmentId];
     return bytes == null
         ? FailureResult(NotFoundFailure('Attachment $attachmentId not found'))
+        : Success(bytes);
+  }
+
+  @override
+  Future<Result<Uint8List>> getToolCallImage(
+    String id,
+    String blockId,
+    String imageId,
+  ) async {
+    getToolCallImageCalls.add((chatId: id, blockId: blockId, imageId: imageId));
+    final bytes = toolCallImageBytes['$id/$blockId/$imageId'];
+    return bytes == null
+        ? FailureResult(NotFoundFailure('Tool image $imageId not found'))
         : Success(bytes);
   }
 
