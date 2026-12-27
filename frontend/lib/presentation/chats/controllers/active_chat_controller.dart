@@ -20,6 +20,7 @@ final class ActiveChatState {
     this.pendingPermissions = const <String, ChatEventPermissionRequested>{},
     this.pendingQuestions = const <String, ChatEventQuestionRequested>{},
     this.answeringIds = const <String>{},
+    this.stoppingShellIds = const <String>{},
     this.availableCommands,
     this.isSending = false,
     this.isStopping = false,
@@ -37,6 +38,9 @@ final class ActiveChatState {
 
   /// Request/question IDs whose answer call is currently in flight.
   final Set<String> answeringIds;
+
+  /// Background shell IDs whose stop call is currently in flight.
+  final Set<String> stoppingShellIds;
 
   /// Latest slash commands announced over WebSocket, or `null` before any
   /// live update arrives.
@@ -66,12 +70,19 @@ final class ActiveChatState {
   /// Whether the chat is read-only because its folder is missing.
   bool get readOnly => detail.chat.folderMissing;
 
+  /// Background shells currently running in this chat.
+  List<ChatBackgroundShell> get runningBackgroundShells => [
+    for (final shell in detail.backgroundShells)
+      if (shell.status.isRunning) shell,
+  ];
+
   /// Returns a copy with updated fields.
   ActiveChatState copyWith({
     ChatDetail? detail,
     Map<String, ChatEventPermissionRequested>? pendingPermissions,
     Map<String, ChatEventQuestionRequested>? pendingQuestions,
     Set<String>? answeringIds,
+    Set<String>? stoppingShellIds,
     List<ChatAvailableCommand>? Function()? availableCommands,
     bool? isSending,
     bool? isStopping,
@@ -81,6 +92,7 @@ final class ActiveChatState {
     pendingPermissions: pendingPermissions ?? this.pendingPermissions,
     pendingQuestions: pendingQuestions ?? this.pendingQuestions,
     answeringIds: answeringIds ?? this.answeringIds,
+    stoppingShellIds: stoppingShellIds ?? this.stoppingShellIds,
     availableCommands: availableCommands != null
         ? availableCommands()
         : this.availableCommands,
@@ -302,6 +314,51 @@ class ActiveChatController extends _$ActiveChatController {
     }
   }
 
+  /// Requests stopping background shell [shellId].
+  Future<void> stopBackgroundShell(String shellId) async {
+    final current = state.asData?.value;
+    if (current == null || current.stoppingShellIds.contains(shellId)) return;
+
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(
+        stoppingShellIds: <String>{...current.stoppingShellIds, shellId},
+        sendError: () => null,
+      ),
+    );
+
+    final result = await ref.read(stopChatBackgroundShellProvider)(
+      chatId,
+      shellId,
+    );
+    if (!ref.mounted) return;
+
+    final latest = state.asData?.value;
+    if (latest == null) return;
+    final nextStopping = Set<String>.of(latest.stoppingShellIds)
+      ..remove(shellId);
+
+    switch (result) {
+      case Success<ChatBackgroundShell>(:final value):
+        final nextDetail = applyChatEvent(
+          latest.detail,
+          ChatEventPayload.backgroundShellUpserted(
+            chatId: chatId,
+            shell: value,
+          ),
+        );
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(detail: nextDetail, stoppingShellIds: nextStopping),
+        );
+      case FailureResult<ChatBackgroundShell>(:final failure):
+        state = AsyncData<ActiveChatState>(
+          latest.copyWith(
+            stoppingShellIds: nextStopping,
+            sendError: () => failure,
+          ),
+        );
+    }
+  }
+
   /// Retries the latest failed turn.
   Future<void> retry() async {
     final current = state.asData?.value;
@@ -458,6 +515,11 @@ class ActiveChatController extends _$ActiveChatController {
           current.copyWith(pendingQuestions: next),
         );
       case ChatEventContextUsageUpdated():
+        state = AsyncData<ActiveChatState>(
+          current.copyWith(detail: applyChatEvent(current.detail, event)),
+        );
+      case ChatEventBackgroundShellUpserted() ||
+          ChatEventBackgroundShellOutputDelta():
         state = AsyncData<ActiveChatState>(
           current.copyWith(detail: applyChatEvent(current.detail, event)),
         );

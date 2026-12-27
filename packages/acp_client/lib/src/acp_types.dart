@@ -11,10 +11,12 @@ final class AcpAgentCapabilities {
     this.resumeSession = false,
     this.promptImage = false,
     this.promptEmbeddedContext = false,
+    this.asyncTasks = false,
   });
 
-  /// Parses `agentCapabilities`. Never throws; invalid values default to false.
-  factory fromJson(Map<String, Object?> json) {
+  /// Parses `agentCapabilities` and optional top-level `initialize` `_meta`.
+  /// Never throws; invalid values default to false.
+  factory fromJson(Map<String, Object?> json, {Object? rootMeta}) {
     final sessionCaps = json['sessionCapabilities'];
     final promptCaps = json['promptCapabilities'];
     return AcpAgentCapabilities(
@@ -23,7 +25,19 @@ final class AcpAgentCapabilities {
       promptImage: promptCaps is Map && promptCaps['image'] == true,
       promptEmbeddedContext:
           promptCaps is Map && promptCaps['embeddedContext'] == true,
+      asyncTasks:
+          _hasAirCapability(rootMeta, 'asyncTasks') ||
+          _hasAirCapability(json['_meta'], 'asyncTasks'),
     );
+  }
+
+  static bool _hasAirCapability(Object? meta, String name) {
+    if (meta case {
+      'jetbrains': {'air': {'capabilities': final List<Object?> caps}},
+    }) {
+      return caps.contains(name);
+    }
+    return false;
   }
 
   /// Whether `session/load` is supported.
@@ -37,6 +51,10 @@ final class AcpAgentCapabilities {
 
   /// Whether `session/prompt` accepts embedded resource blocks.
   final bool promptEmbeddedContext;
+
+  /// Whether the adapter advertises JetBrains Air `asyncTasks` (background
+  /// shells).
+  final bool asyncTasks;
 }
 
 /// Result of `initialize`.
@@ -61,7 +79,10 @@ final class AcpInitializeResult {
     return AcpInitializeResult(
       protocolVersion: version.toInt(),
       agentCapabilities: agentCapabilities,
-      capabilities: AcpAgentCapabilities.fromJson(agentCapabilities),
+      capabilities: AcpAgentCapabilities.fromJson(
+        agentCapabilities,
+        rootMeta: json['_meta'],
+      ),
       raw: json,
     );
   }
@@ -469,6 +490,28 @@ sealed class AcpSessionUpdate {
           raw: update,
           commands: _commands(update['availableCommands']),
         ),
+        'async_task_spawned' => AcpAsyncTaskSpawned._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          name: _optionalString(update, 'name') ?? '',
+          taskType: _optionalString(update, 'taskType'),
+          description: _optionalString(update, 'description'),
+          canStop: update['canStop'] == true,
+          toolCallId: _optionalString(update, 'toolCallId'),
+        ),
+        'async_task_progress' => AcpAsyncTaskProgress._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          outputFilePath: _optionalString(update, 'outputFilePath'),
+        ),
+        'async_task_state_update' => AcpAsyncTaskStateUpdate._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          state: _requireString(update, 'state'),
+        ),
         _ => null,
       };
       if (parsed != null) return parsed;
@@ -797,6 +840,72 @@ final class AcpAvailableCommand {
 
   /// Optional skill file path from `_meta.jetbrains.air.skillPath`.
   final String? skillPath;
+}
+
+/// `async_task_spawned`: an asynchronous task (such as a background shell) was
+/// started by the adapter.
+final class AcpAsyncTaskSpawned extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    required this.name,
+    required this.canStop,
+    this.taskType,
+    this.description,
+    this.toolCallId,
+  }) : super._();
+
+  /// Unique identifier of the async task within the session.
+  final String asyncTaskId;
+
+  /// Human-readable task name.
+  final String name;
+
+  /// Kind of task, such as `shell` or `turn`.
+  final String? taskType;
+
+  /// Optional longer description.
+  final String? description;
+
+  /// Whether the adapter accepts `_session/async_task/stop` for this task.
+  final bool canStop;
+
+  /// Associated tool call id, when the task originated from a tool call.
+  final String? toolCallId;
+}
+
+/// `async_task_progress`: progress metadata for a running async task, such as
+/// the file path where Claude Code writes background shell output.
+final class AcpAsyncTaskProgress extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    this.outputFilePath,
+  }) : super._();
+
+  /// Identifier of the async task.
+  final String asyncTaskId;
+
+  /// Path to the file receiving live output, when the adapter reports one.
+  final String? outputFilePath;
+}
+
+/// `async_task_state_update`: lifecycle state transition for an async task.
+final class AcpAsyncTaskStateUpdate extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    required this.state,
+  }) : super._();
+
+  /// Identifier of the async task.
+  final String asyncTaskId;
+
+  /// New state, such as `completed`, `stopped`, or `failed`.
+  final String state;
 }
 
 /// Any update this client does not type, including a known kind whose fields

@@ -43,6 +43,7 @@ final class FakeChatRepository implements ChatRepository {
   Result<Chat>? updateSettingsResult;
   Result<ChatTurn>? sendResult;
   Result<ChatTurn>? stopResult;
+  Result<ChatBackgroundShell>? stopBackgroundShellResult;
   Result<ChatTurn>? retryResult;
   Result<void>? answerPermissionResult;
   Result<void>? answerQuestionResult;
@@ -103,6 +104,9 @@ final class FakeChatRepository implements ChatRepository {
   /// Optional completer to hold [stopTurn] in flight.
   Completer<Result<ChatTurn>>? stopCompleter;
 
+  /// Optional completer to hold [stopBackgroundShell] in flight.
+  Completer<Result<ChatBackgroundShell>>? stopBackgroundShellCompleter;
+
   /// Optional completer to hold [setMcpServerEnabled] in flight.
   Completer<Result<HarnessMcpServersResponse>>? setMcpServerCompleter;
 
@@ -120,6 +124,8 @@ final class FakeChatRepository implements ChatRepository {
   final List<List<ChatAttachmentPayload>> sendAttachmentsCalls =
       <List<ChatAttachmentPayload>>[];
   final List<String> stopCalls = <String>[];
+  final List<({String chatId, String shellId})> stopBackgroundShellCalls =
+      <({String chatId, String shellId})>[];
   final List<String> retryCalls = <String>[];
   final List<({String id, String requestId, String optionId})>
   answerPermissionCalls = <({String id, String requestId, String optionId})>[];
@@ -299,6 +305,36 @@ final class FakeChatRepository implements ChatRepository {
       startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
     );
     return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  ) async {
+    stopBackgroundShellCalls.add((chatId: id, shellId: shellId));
+    if (stopBackgroundShellCompleter != null) {
+      return await stopBackgroundShellCompleter!.future;
+    }
+    if (stopBackgroundShellResult != null) return stopBackgroundShellResult!;
+    final existing = details[id]?.backgroundShells
+        .where((s) => s.id == shellId)
+        .firstOrNull;
+    final stopped =
+        (existing ??
+                ChatBackgroundShell(
+                  id: shellId,
+                  name: shellId,
+                  command: shellId,
+                  status: ChatBackgroundShellStatus.running,
+                  startedAt: DateTime.utc(2026, 12, 7, 10),
+                ))
+            .copyWith(
+              status: ChatBackgroundShellStatus.stopped,
+              finishedAt: DateTime.utc(2026, 12, 7, 10, 1),
+              canStop: false,
+            );
+    return Success<ChatBackgroundShell>(stopped);
   }
 
   @override

@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_background_shells_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -80,6 +81,17 @@ class ActiveChatConversation extends ConsumerWidget {
                 tone: HiveFeedbackTone.danger,
                 density: HiveBannerDensity.compact,
                 title: failure.message,
+              ),
+            ],
+            if (state.runningBackgroundShells.isNotEmpty) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              ChatBackgroundShellsBar(
+                chatId: state.detail.chat.id,
+                shells: state.runningBackgroundShells,
+                stoppingShellIds: state.stoppingShellIds,
+                offline: offline,
+                onStopShell: (shellId) =>
+                    unawaited(notifier.stopBackgroundShell(shellId)),
               ),
             ],
             SizedBox(height: spacing.space2),

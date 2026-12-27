@@ -64,6 +64,12 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.stopTurn(id);
 
   @override
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  ) => _remoteDataSource.stopBackgroundShell(id, shellId);
+
+  @override
   Future<Result<ChatTurn>> retryTurn(String id) =>
       _remoteDataSource.retryTurn(id);
 

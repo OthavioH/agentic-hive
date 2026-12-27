@@ -6731,5 +6731,123 @@
         "type": "int"
       }
     }
+  },
+  "chatDividerBackgroundShellCompleted": "Background shell finished · {name}",
+  "@chatDividerBackgroundShellCompleted": {
+    "description": "Transcript divider label when a background shell finishes normally.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerBackgroundShellStopped": "Background shell stopped · {name}",
+  "@chatDividerBackgroundShellStopped": {
+    "description": "Transcript divider label when a background shell is stopped.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerBackgroundShellFailed": "Background shell failed · {name}",
+  "@chatDividerBackgroundShellFailed": {
+    "description": "Transcript divider label when a background shell exits with a failure.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellsPillLabel": "{count, plural, =1{1 background shell} other{{count} background shells}}",
+  "@chatBackgroundShellsPillLabel": {
+    "description": "Label of the pill above the composer counting running background shells.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatBackgroundShellsPillSemantic": "Background shells",
+  "@chatBackgroundShellsPillSemantic": {
+    "description": "Accessibility label for the background shells pill above the composer."
+  },
+  "chatBackgroundShellStop": "Stop",
+  "@chatBackgroundShellStop": {
+    "description": "Action label to stop a running background shell."
+  },
+  "chatBackgroundShellStopSemantic": "Stop {name}",
+  "@chatBackgroundShellStopSemantic": {
+    "description": "Accessibility label for the stop button of a specific background shell.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellOpenSemantic": "Open background shell {name}, running for {elapsed}",
+  "@chatBackgroundShellOpenSemantic": {
+    "description": "Accessibility label for a background shell row in the list above the composer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellCommandLabel": "Command",
+  "@chatBackgroundShellCommandLabel": {
+    "description": "Header label for the full command code block in the background shell dialog."
+  },
+  "chatBackgroundShellOutputSemantic": "Background shell output",
+  "@chatBackgroundShellOutputSemantic": {
+    "description": "Accessibility label for the live output viewer in the background shell dialog."
+  },
+  "chatBackgroundShellOutputEmpty": "No output yet",
+  "@chatBackgroundShellOutputEmpty": {
+    "description": "Placeholder text when a background shell has not emitted any output yet."
+  },
+  "chatBackgroundShellOutputTruncated": "Showing the latest output.",
+  "@chatBackgroundShellOutputTruncated": {
+    "description": "Note shown when older output of a background shell was trimmed."
+  },
+  "chatBackgroundShellStatusRunning": "Running",
+  "@chatBackgroundShellStatusRunning": {
+    "description": "Status badge label for a running background shell."
+  },
+  "chatBackgroundShellStatusCompleted": "Finished",
+  "@chatBackgroundShellStatusCompleted": {
+    "description": "Status badge label for a completed background shell."
+  },
+  "chatBackgroundShellStatusStopped": "Stopped",
+  "@chatBackgroundShellStatusStopped": {
+    "description": "Status badge label for a stopped background shell."
+  },
+  "chatBackgroundShellStatusFailed": "Failed",
+  "@chatBackgroundShellStatusFailed": {
+    "description": "Status badge label for a failed background shell."
+  },
+  "chatBackgroundShellExitCode": "Exit {code}",
+  "@chatBackgroundShellExitCode": {
+    "description": "Badge label showing the exit code of a background shell.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "chatBackgroundShellJumpToBottom": "Jump to bottom",
+  "@chatBackgroundShellJumpToBottom": {
+    "description": "Button label to scroll to the latest line of background shell output."
+  },
+  "chatBackgroundShellStderrLabel": "Error",
+  "@chatBackgroundShellStderrLabel": {
+    "description": "Screen-reader prefix for stderr lines in the background shell output viewer."
+  },
+  "chatBackgroundShellClose": "Close",
+  "@chatBackgroundShellClose": {
+    "description": "Button label to close the background shell detail dialog."
   }
 }

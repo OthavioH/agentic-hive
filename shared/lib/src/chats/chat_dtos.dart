@@ -1,5 +1,6 @@
 import 'package:agentic_hive_shared/src/chats/chat.dart';
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
+import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
@@ -95,6 +96,8 @@ sealed class ChatDetail with _$ChatDetail {
     required List<ChatBlock> blocks,
     required List<ChatAttachment> attachments,
     @Default(<ChatEventPayload>[]) List<ChatEventPayload> pendingRequests,
+    @Default(<ChatBackgroundShell>[])
+    List<ChatBackgroundShell> backgroundShells,
   }) = _ChatDetail;
 
   /// Decodes a chat detail response; throws a [FormatException] on a bad shape.

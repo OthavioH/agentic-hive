@@ -84,6 +84,7 @@ final class ChatService {
           ..._sessions.pendingRequests(id),
           ?restoredChatQuestion(detail),
         ],
+        backgroundShells: _sessions.backgroundShells(id),
       ),
     );
   }
@@ -591,6 +592,18 @@ final class ChatService {
       return FailureResult(failure);
     }
     return await _sessions.stop(id);
+  }
+
+  /// Stops a running background shell [shellId] in chat [id].
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  ) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return await _sessions.stopBackgroundShell(id, shellId);
   }
 
   /// Retries the latest failed turn in chat [id] with the same user message.
