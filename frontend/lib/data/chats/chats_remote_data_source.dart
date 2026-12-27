@@ -60,6 +60,18 @@ abstract interface class ChatsRemoteDataSource {
   /// (`GET /api/v1/chats/:id/attachments/:attachmentId`).
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
+  /// Lists MCP servers configured in chat [id]'s harness
+  /// (`GET /api/v1/chats/:id/mcp/servers`).
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
+
+  /// Enables or disables [serverName] in chat [id]'s harness configuration
+  /// (`PUT /api/v1/chats/:id/mcp/servers/:name`).
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName,
+    SetMcpServerEnabledRequest request,
+  );
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -218,6 +230,32 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
         '$_basePath/${Uri.encodeComponent(id)}'
         '/attachments/${Uri.encodeComponent(attachmentId)}',
       );
+
+  @override
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'GET',
+      '$_basePath/$encodedId/mcp/servers',
+    );
+    return _decode(result, HarnessMcpServersResponse.fromJson);
+  }
+
+  @override
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName,
+    SetMcpServerEnabledRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedName = Uri.encodeComponent(serverName);
+    final result = await _client.sendJsonRequest(
+      'PUT',
+      '$_basePath/$encodedId/mcp/servers/$encodedName',
+      body: request.toJson(),
+    );
+    return _decode(result, HarnessMcpServersResponse.fromJson);
+  }
 
   @override
   Future<Result<void>> deleteChat(String id) async {

@@ -11,6 +11,7 @@ class ChatHeader extends StatelessWidget {
     required this.workspaceName,
     required this.onRename,
     required this.onDelete,
+    this.onOpenTools,
     super.key,
   });
 
@@ -25,6 +26,9 @@ class ChatHeader extends StatelessWidget {
 
   /// Called when the user clicks Delete.
   final VoidCallback onDelete;
+
+  /// Called when the user clicks Tools to view and switch MCP servers.
+  final VoidCallback? onOpenTools;
 
   @override
   Widget build(BuildContext context) {
@@ -43,55 +47,105 @@ class ChatHeader extends StatelessWidget {
             ' · ${l10n.chatWorktreeLabel}',
     };
 
+    final deleteButton = HiveIconButton(
+      key: const Key('chat_header_delete'),
+      icon: HiveIcons.delete,
+      semanticLabel: l10n.chatDeleteAction,
+      onPressed: onDelete,
+    );
+
     return Padding(
       padding: EdgeInsets.only(bottom: spacing.space3),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < spacing.space8 * 8;
+          final Widget? toolsControl = onOpenTools == null
+              ? null
+              : compact
+              ? HiveTooltip(
+                  message: l10n.chatToolsTooltip,
+                  child: HiveIconButton(
+                    key: const Key('chat_header_tools'),
+                    icon: HiveIcons.mcpServer,
+                    size: HiveButtonSize.small,
+                    semanticLabel: l10n.chatToolsButton,
+                    onPressed: onOpenTools,
+                  ),
+                )
+              : HiveToolChip(
+                  key: const Key('chat_header_tools'),
+                  icon: HiveIcons.mcpServer,
+                  label: l10n.chatToolsButton,
+                  tooltip: l10n.chatToolsTooltip,
+                  semanticLabel: l10n.chatToolsButton,
+                  showChevron: false,
+                  onPressed: onOpenTools,
+                );
+
+          return Row(
+            crossAxisAlignment: compact
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Flexible(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: typography.title.copyWith(
-                            color: colors.onSurface,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Flexible(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: typography.title.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        SizedBox(width: spacing.spaceHalf),
+                        HiveIconButton(
+                          key: const Key('chat_header_rename'),
+                          icon: HiveIcons.edit,
+                          size: HiveButtonSize.small,
+                          semanticLabel: l10n.chatRenameAction,
+                          onPressed: onRename,
+                        ),
+                      ],
                     ),
-                    SizedBox(width: spacing.spaceHalf),
-                    HiveIconButton(
-                      key: const Key('chat_header_rename'),
-                      icon: HiveIcons.edit,
-                      size: HiveButtonSize.small,
-                      semanticLabel: l10n.chatRenameAction,
-                      onPressed: onRename,
+                    SizedBox(height: spacing.spaceHalf),
+                    Text(
+                      targetLabel,
+                      style: typography.body.copyWith(
+                        color: colors.onSurfaceMuted,
+                      ),
                     ),
                   ],
                 ),
-                SizedBox(height: spacing.spaceHalf),
-                Text(
-                  targetLabel,
-                  style: typography.body.copyWith(color: colors.onSurfaceMuted),
-                ),
+              ),
+              SizedBox(width: spacing.space1),
+              if (compact && toolsControl != null)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    deleteButton,
+                    SizedBox(height: spacing.spaceHalf),
+                    toolsControl,
+                  ],
+                )
+              else ...<Widget>[
+                if (toolsControl != null) ...<Widget>[
+                  toolsControl,
+                  SizedBox(width: spacing.space1),
+                ],
+                deleteButton,
               ],
-            ),
-          ),
-          SizedBox(width: spacing.space1),
-          HiveIconButton(
-            key: const Key('chat_header_delete'),
-            icon: HiveIcons.delete,
-            semanticLabel: l10n.chatDeleteAction,
-            onPressed: onDelete,
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

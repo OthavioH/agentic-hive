@@ -19,6 +19,7 @@ import 'package:agentic_hive_backend/src/domain/chats/updates/plan_handler.dart'
 import 'package:agentic_hive_backend/src/domain/chats/updates/thought_chunk_handler.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/tool_call_handler.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/harness_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -38,6 +39,8 @@ final class ChatSessionManager {
     this._idleTimeout = const Duration(minutes: 30),
     this._cancelGrace = const Duration(seconds: 10),
     this._hiveMcpServer,
+    this._mcpManagers,
+    this._harnessExecutablePath,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -54,6 +57,8 @@ final class ChatSessionManager {
   final Duration _idleTimeout;
   final Duration _cancelGrace;
   final AcpStdioMcpServer? Function(String chatId)? _hiveMcpServer;
+  final HarnessMcpManagerRegistry? _mcpManagers;
+  final String? Function(HarnessId harnessId)? _harnessExecutablePath;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -66,6 +71,8 @@ final class ChatSessionManager {
     _timeline,
     _folders,
     _hiveMcpServer,
+    mcpManagers: _mcpManagers,
+    harnessExecutablePath: _harnessExecutablePath,
   );
   late final ChatPermissionRequests _permissions = ChatPermissionRequests(
     _timeline,

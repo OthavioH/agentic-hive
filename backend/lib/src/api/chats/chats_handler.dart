@@ -27,6 +27,8 @@ final class ChatsHandler {
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
       ..get('/<id>/attachments/<attachmentId>', _attachment)
+      ..get('/<id>/mcp/servers', _listMcpServers)
+      ..put('/<id>/mcp/servers/<name>', _setMcpServerEnabled)
       ..delete('/<id>', _delete);
   }
 
@@ -177,6 +179,58 @@ final class ChatsHandler {
       ) =>
         failureResponse(request, failure),
     };
+  }
+
+  Future<Response> _listMcpServers(Request request, String id) async =>
+      _mapResult(request, await _service.listMcpServers(id), 200);
+
+  Future<Response> _setMcpServerEnabled(
+    Request request,
+    String id,
+    String name,
+  ) async {
+    final decodedName = _decodePathSegment(name);
+    if (decodedName == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Invalid MCP server name encoding.',
+      );
+    }
+    final parsed = await _readBody(
+      request,
+      SetMcpServerEnabledRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.setMcpServerEnabled(id, decodedName, parsed.value!),
+      200,
+    );
+  }
+
+  static String? _decodePathSegment(String raw) {
+    final bytes = <int>[];
+    for (var i = 0; i < raw.length; i++) {
+      final code = raw.codeUnitAt(i);
+      if (code == 0x25) {
+        if (i + 2 >= raw.length) return null;
+        final value = int.tryParse(raw.substring(i + 1, i + 3), radix: 16);
+        if (value == null) return null;
+        bytes.add(value);
+        i += 2;
+      } else if (code <= 0x7F) {
+        bytes.add(code);
+      } else {
+        bytes.addAll(utf8.encode(raw[i]));
+      }
+    }
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<Response> _delete(Request request, String id) async {

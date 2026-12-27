@@ -5612,5 +5612,141 @@
         "type": "int"
       }
     }
+  },
+  "chatToolsButton": "Tools",
+  "@chatToolsButton": {
+    "description": "Chat header button that opens the harness tools and MCP servers dialog."
+  },
+  "chatToolsTooltip": "MCP servers and switches",
+  "@chatToolsTooltip": {
+    "description": "Tooltip for the Tools button in the chat header."
+  },
+  "chatMcpSectionTitle": "MCP servers",
+  "@chatMcpSectionTitle": {
+    "description": "Section title for the list of MCP servers owned by the chat's harness."
+  },
+  "chatMcpSearchHint": "Search MCP servers",
+  "@chatMcpSearchHint": {
+    "description": "Hint and accessible label for the MCP server search input."
+  },
+  "chatMcpRefresh": "Refresh",
+  "@chatMcpRefresh": {
+    "description": "Action label to re-check MCP server states."
+  },
+  "chatMcpClose": "Close",
+  "@chatMcpClose": {
+    "description": "Button label to close the MCP servers dialog."
+  },
+  "chatMcpLoading": "Checking MCP servers…",
+  "@chatMcpLoading": {
+    "description": "Progress label shown while loading MCP servers for a chat."
+  },
+  "chatMcpErrorTitle": "Couldn't load MCP servers",
+  "@chatMcpErrorTitle": {
+    "description": "Title shown when loading MCP servers fails."
+  },
+  "chatMcpUnsupported": "MCP server controls are not available for {harness}.",
+  "@chatMcpUnsupported": {
+    "description": "Empty-state message when a harness has no MCP server manager.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpEmpty": "No MCP servers configured for {harness}.",
+  "@chatMcpEmpty": {
+    "description": "Empty-state message when a harness has no configured MCP servers.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpSearchEmpty": "No MCP servers match \"{query}\".",
+  "@chatMcpSearchEmpty": {
+    "description": "Shown when the MCP server search matches no entries.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpReachThisFolder": "Changes apply to this folder only.",
+  "@chatMcpReachThisFolder": {
+    "description": "Explains that toggling an MCP server saves the state for the current folder."
+  },
+  "chatMcpReachAllFolders": "Changes apply to all folders.",
+  "@chatMcpReachAllFolders": {
+    "description": "Explains that toggling an MCP server saves the state globally across every folder."
+  },
+  "chatMcpNextMessageNote": "Changes take effect on the next message without losing this chat.",
+  "@chatMcpNextMessageNote": {
+    "description": "Explains when an MCP server switch takes effect."
+  },
+  "chatMcpHiveBadge": "Hive",
+  "@chatMcpHiveBadge": {
+    "description": "Badge marking the hive MCP server in the list."
+  },
+  "chatMcpHiveWarning": "Turning this off disables questions from the agent.",
+  "@chatMcpHiveWarning": {
+    "description": "Warning shown on the hive MCP server row."
+  },
+  "chatMcpStatusConnected": "Connected",
+  "@chatMcpStatusConnected": {
+    "description": "MCP server status when live connection succeeded."
+  },
+  "chatMcpStatusFailed": "Failed",
+  "@chatMcpStatusFailed": {
+    "description": "MCP server status when connection failed."
+  },
+  "chatMcpStatusWaitingForSignIn": "Waiting for sign-in",
+  "@chatMcpStatusWaitingForSignIn": {
+    "description": "MCP server status when authentication is required."
+  },
+  "chatMcpStatusOff": "Off",
+  "@chatMcpStatusOff": {
+    "description": "MCP server status when disabled in the harness configuration."
+  },
+  "chatMcpStatusUnknown": "Unknown",
+  "@chatMcpStatusUnknown": {
+    "description": "MCP server status when live state could not be checked."
+  },
+  "chatMcpTransportStdio": "stdio",
+  "@chatMcpTransportStdio": {
+    "description": "Badge label for a local stdio MCP server."
+  },
+  "chatMcpTransportHttp": "HTTP",
+  "@chatMcpTransportHttp": {
+    "description": "Badge label for a remote HTTP MCP server."
+  },
+  "chatMcpTransportSse": "SSE",
+  "@chatMcpTransportSse": {
+    "description": "Badge label for a remote SSE MCP server."
+  },
+  "chatMcpToggleLabel": "Enable {name}",
+  "@chatMcpToggleLabel": {
+    "description": "Accessible label for toggling an MCP server switch.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpLockedTurnRunning": "Stop the running turn before changing MCP servers.",
+  "@chatMcpLockedTurnRunning": {
+    "description": "Reason MCP switches are disabled while a turn runs."
+  },
+  "chatMcpLockedFolderMissing": "This chat's folder no longer exists.",
+  "@chatMcpLockedFolderMissing": {
+    "description": "Reason MCP switches are disabled when the chat folder is missing."
+  },
+  "chatMcpLockedOffline": "Reconnect to change MCP servers.",
+  "@chatMcpLockedOffline": {
+    "description": "Reason MCP switches are disabled while offline."
+  },
+  "chatMcpToggleUnsupported": "Switch this server in the harness configuration.",
+  "@chatMcpToggleUnsupported": {
+    "description": "Reason a specific MCP server switch is disabled."
   }
 }
