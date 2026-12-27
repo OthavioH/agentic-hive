@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,6 +125,239 @@ void main() {
         codeRender.size.height,
         lessThanOrEqualTo(bodyHeight + 2 * hairline + 0.5),
       );
+    });
+
+    group('fenced code', () {
+      const fence = '```dart\nclass A {}\n```';
+
+      Color? colorOf(WidgetTester tester, String word) {
+        final paragraph = tester.widget<RichText>(
+          find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText().contains(word),
+          ),
+        );
+        Color? found;
+        void visit(InlineSpan span, Color? inherited) {
+          if (span is! TextSpan) return;
+          final color = span.style?.color ?? inherited;
+          if (span.text == word) found = color;
+          for (final child in span.children ?? const <InlineSpan>[]) {
+            visit(child, color);
+          }
+        }
+
+        visit(paragraph.text, null);
+        return found;
+      }
+
+      for (final entry in <String, ThemeData>{
+        'dark': HiveTheme.dark(),
+        'light': HiveTheme.light(),
+      }.entries) {
+        testWidgets('shows language and syntax colors (${entry.key})', (
+          tester,
+        ) async {
+          await tester.pumpWidget(
+            hiveTestApp(
+              theme: entry.value,
+              child: const HiveMarkdownView(data: fence, copyCodeLabel: 'Copy'),
+            ),
+          );
+          final syntax = HiveSyntaxColors.from(
+            entry.value.extension<HiveColors>()!,
+          );
+
+          expect(find.text('dart'), findsOneWidget);
+          expect(colorOf(tester, 'class'), syntax.keyword);
+        });
+      }
+
+      testWidgets('unknown or missing language shows plain code', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const HiveMarkdownView(
+              data: '```nope\nclass A {}\n```\n\n```\nclass B {}\n```',
+              copyCodeLabel: 'Copy',
+            ),
+          ),
+        );
+        final plain = HiveSyntaxColors.from(HiveColors.dark).plain;
+
+        expect(find.text('nope'), findsOneWidget);
+        expect(find.text('class A {}', findRichText: true), findsOneWidget);
+        expect(find.text('class B {}', findRichText: true), findsOneWidget);
+        expect(colorOf(tester, 'class A {}'), plain);
+      });
+
+      testWidgets('copy button copies the code and confirms', (tester) async {
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const HiveMarkdownView(data: fence, copyCodeLabel: 'Copy'),
+          ),
+        );
+
+        await tester.tap(find.bySemanticsLabel('Copy'));
+        await tester.pump();
+
+        expect(copied, 'class A {}');
+        expect(
+          tester
+              .widgetList<HiveIconButton>(find.byType(HiveIconButton))
+              .single
+              .icon,
+          HiveIcons.check,
+        );
+        await tester.pump(const Duration(seconds: 3));
+        expect(
+          tester
+              .widgetList<HiveIconButton>(find.byType(HiveIconButton))
+              .single
+              .icon,
+          HiveIcons.copy,
+        );
+      });
+
+      testWidgets('an incomplete fence streams as a code block', (
+        tester,
+      ) async {
+        Future<void> show(String data) => tester.pumpWidget(
+          hiveTestApp(
+            child: HiveMarkdownView(data: data, copyCodeLabel: 'Copy'),
+          ),
+        );
+
+        await show('Text\n\n```dart\nclass A {');
+        expect(find.text('dart'), findsOneWidget);
+        expect(colorOf(tester, 'class'), isNotNull);
+
+        await show('Text\n\n```dart\nclass A {\n  int x = 1;');
+        expect(tester.takeException(), isNull);
+        expect(find.text('dart'), findsOneWidget);
+        expect(find.byType(SelectionArea), findsOneWidget);
+      });
+    });
+
+    group('tables', () {
+      final wide = '| a | b |\n| - | - |\n| ${'x' * 120} | ${'y' * 120} |';
+
+      testWidgets('a wide table scrolls with a visible scrollbar and keys', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          hiveTestApp(child: HiveMarkdownView(data: wide)),
+        );
+        final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+        expect(scrollbar.thumbVisibility, isTrue);
+        final scrollable = tester.state<ScrollableState>(
+          find.byType(Scrollable),
+        );
+        expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+        // The first stop is the selection area, the second the table.
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        expect(scrollable.position.pixels, greaterThan(0));
+      }, variant: TargetPlatformVariant.desktop());
+
+      testWidgets('focus shows the ring and the scrollbar gets room', (
+        tester,
+      ) async {
+        Future<void> show(String data) =>
+            tester.pumpWidget(hiveTestApp(child: HiveMarkdownView(data: data)));
+        Finder ring() => find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              (w.foregroundDecoration as BoxDecoration?)?.border != null,
+        );
+        const narrow = '| a | b |\n| - | - |\n| 1 | 2 |';
+        await show(narrow);
+        await tester.pump();
+        final narrowHeight = tester.getSize(find.byType(Table)).height;
+        final narrowScroll = tester.getSize(find.byType(Scrollable)).height;
+        expect(narrowScroll, narrowHeight);
+
+        await show(wide);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(ring(), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(Scrollable)).height,
+          greaterThan(tester.getSize(find.byType(Table)).height),
+        );
+      }, variant: TargetPlatformVariant.desktop());
+
+      testWidgets('content that fits is not a tab stop and reacts to width', (
+        tester,
+      ) async {
+        Future<void> show(double width) => tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: const HiveMarkdownView(
+                  data: '```dart\nint a = 1234567890123456789;\n```',
+                ),
+              ),
+            ),
+          ),
+        );
+        bool focusable() => tester
+            .widgetList<Focus>(
+              find.descendant(
+                of: find.byType(Scrollable),
+                matching: find.byType(Focus),
+              ),
+            )
+            .any((f) => f.canRequestFocus && f.onFocusChange != null);
+
+        await show(600);
+        await tester.pumpAndSettle();
+        expect(focusable(), isFalse);
+        await show(80);
+        await tester.pumpAndSettle();
+        expect(focusable(), isTrue);
+        await show(600);
+        await tester.pumpAndSettle();
+        expect(focusable(), isFalse);
+      });
+
+      testWidgets('a narrow table does not scroll', (tester) async {
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: const HiveMarkdownView(
+              data: '| a | b |\n| - | - |\n| 1 | 2 |',
+            ),
+          ),
+        );
+        final scrollable = tester.state<ScrollableState>(
+          find.byType(Scrollable),
+        );
+        expect(scrollable.position.maxScrollExtent, 0);
+      });
     });
   });
 }

@@ -14,6 +14,7 @@ class HiveTranscriptLabels {
     required this.showLess,
     required this.showAll,
     this.emptyLabel,
+    this.copyCode,
   });
 
   /// Localized name of the transcript region, such as `Transcript`.
@@ -42,4 +43,8 @@ class HiveTranscriptLabels {
 
   /// Muted text shown while there are no entries.
   final String? emptyLabel;
+
+  /// Label of the copy button of fenced code, such as `Copy code`; null
+  /// hides the button.
+  final String? copyCode;
 }

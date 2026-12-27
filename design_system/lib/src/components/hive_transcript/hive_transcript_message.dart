@@ -15,8 +15,11 @@ final class HiveTranscriptMessage extends HiveTranscriptBlock {
       showAll: scope.isShowAll(id),
       labels: scope.labels,
       onToggleShowAll: () => scope.toggleShowAll(id),
-      builder: (context, visible) =>
-          HiveMarkdownView(data: visible, selectable: false),
+      builder: (context, visible) => HiveMarkdownView(
+        data: visible,
+        selectable: false,
+        copyCodeLabel: scope.labels.copyCode,
+      ),
     );
   }
 }
