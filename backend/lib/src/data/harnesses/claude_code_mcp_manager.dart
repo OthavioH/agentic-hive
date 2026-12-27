@@ -51,17 +51,37 @@ final class ClaudeCodeMcpManager implements HarnessMcpManager {
   List<McpServerTransport> get supportedTransports => _supportedTransports;
 
   @override
+  bool get supportsSignIn => true;
+
+  @override
+  String? get signInInstructions => null;
+
+  @override
+  List<String>? signInArguments(String serverName) => <String>[
+    'mcp',
+    'login',
+    serverName,
+  ];
+
+  @override
   String? get configPath => _resolveConfigPath();
 
   @override
-  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() =>
-      readJsonMcpServerConfigs(
-        harnessId: id,
-        displayName: id.displayName,
-        configPath: _resolveConfigPath(),
-        supportedTransports: _supportedTransports,
-        readEnabledFlag: false,
-      );
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() async {
+    final result = await readJsonMcpServerConfigs(
+      harnessId: id,
+      displayName: id.displayName,
+      configPath: _resolveConfigPath(),
+      supportedTransports: _supportedTransports,
+      readEnabledFlag: false,
+    );
+    return result.map(
+      (response) => response.copyWith(
+        supportsSignIn: supportsSignIn,
+        signInInstructions: signInInstructions,
+      ),
+    );
+  }
 
   @override
   Future<Result<void>> addServer({required SaveMcpServerRequest request}) =>
@@ -109,6 +129,8 @@ final class ClaudeCodeMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: config.error,
         ),
       );
@@ -180,6 +202,8 @@ final class ClaudeCodeMcpManager implements HarnessMcpManager {
         defaultReach: defaultReach,
         supported: true,
         servers: sortMcpServers(items),
+        supportsSignIn: supportsSignIn,
+        signInInstructions: signInInstructions,
         message: resolvedProbeNote,
       ),
     );

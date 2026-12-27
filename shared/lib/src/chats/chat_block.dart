@@ -48,6 +48,27 @@ sealed class ChatFileDiff with _$ChatFileDiff {
   factory fromJson(JsonMap json) => parseJson(json, _$ChatFileDiffFromJson);
 }
 
+/// An image read or returned by a tool call.
+///
+/// Inline tool-result images are stored under the chat's backend-managed
+/// folder and served by [id] (with [path] null). Image files referenced in the
+/// chat's folder keep [path] so the backend re-validates containment, file
+/// type, size, and image magic bytes on every read. Raw bytes are never stored
+/// in the block.
+@freezed
+sealed class ChatToolImage with _$ChatToolImage {
+  /// Creates metadata for a tool call image.
+  const factory({
+    required String id,
+    required String fileName,
+    String? mimeType,
+    String? path,
+  }) = _ChatToolImage;
+
+  /// Decodes a tool call image; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatToolImageFromJson);
+}
+
 /// One step inside a [ChatBlockPlan].
 @freezed
 sealed class ChatPlanItem with _$ChatPlanItem {
@@ -127,6 +148,7 @@ sealed class ChatBlock with _$ChatBlock {
     @Default(false) bool outputTruncated,
     @Default(<String>[]) List<String> paths,
     @Default(<ChatFileDiff>[]) List<ChatFileDiff> diffs,
+    @Default(<ChatToolImage>[]) List<ChatToolImage> images,
   }) = ChatBlockToolCall;
 
   /// A plan emitted by the harness.

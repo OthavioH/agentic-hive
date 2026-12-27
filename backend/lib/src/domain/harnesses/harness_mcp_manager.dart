@@ -141,6 +141,17 @@ abstract interface class HarnessMcpManager {
   /// Transport kinds this harness supports for user-level MCP server CRUD.
   List<McpServerTransport> get supportedTransports;
 
+  /// Whether this harness's CLI offers a browser sign-in command for MCP
+  /// servers.
+  bool get supportsSignIn;
+
+  /// Non-secret user guidance shown when [supportsSignIn] is `false`.
+  String? get signInInstructions;
+
+  /// Builds the CLI arguments that launch browser sign-in for [serverName],
+  /// or returns `null` when [supportsSignIn] is `false`.
+  List<String>? signInArguments(String serverName);
+
   /// User-level configuration file path managed directly, or `null` when the
   /// harness CLI owns storage opaquely.
   String? get configPath;

@@ -60,6 +60,14 @@ abstract interface class ChatsRemoteDataSource {
   /// (`GET /api/v1/chats/:id/attachments/:attachmentId`).
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
+  /// Fetches the bytes of a tool-call image
+  /// (`GET /api/v1/chats/:id/tool-calls/:blockId/images/:imageId`).
+  Future<Result<Uint8List>> getToolCallImage(
+    String id,
+    String blockId,
+    String imageId,
+  );
+
   /// Fetches slash commands for an existing chat
   /// (`GET /api/v1/chats/:id/commands`).
   Future<Result<List<ChatAvailableCommand>>> getCommands(String id);
@@ -255,6 +263,17 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
         '$_basePath/${Uri.encodeComponent(id)}'
         '/attachments/${Uri.encodeComponent(attachmentId)}',
       );
+
+  @override
+  Future<Result<Uint8List>> getToolCallImage(
+    String id,
+    String blockId,
+    String imageId,
+  ) => _client.getBytes(
+    '$_basePath/${Uri.encodeComponent(id)}'
+    '/tool-calls/${Uri.encodeComponent(blockId)}'
+    '/images/${Uri.encodeComponent(imageId)}',
+  );
 
   @override
   Future<Result<List<ChatAvailableCommand>>> getCommands(String id) async {

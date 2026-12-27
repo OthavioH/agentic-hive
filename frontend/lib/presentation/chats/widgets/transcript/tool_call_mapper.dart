@@ -1,4 +1,5 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/attachments/tool_call_image_provider.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_block_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_tool_action.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
@@ -71,6 +72,24 @@ final class ToolCallMapper extends ChatBlockMapper<ChatBlockToolCall> {
             path: d.path,
             diff: formatChatDiff(d.oldText, d.newText),
           ),
+      ],
+      images: <HiveTranscriptToolImage>[
+        for (final image in block.images)
+          () {
+            final provider = ToolCallImageProvider(
+              chatId: scope.chatId,
+              blockId: block.id,
+              imageId: image.id,
+              getToolCallImage: scope.getToolCallImage,
+            );
+            return HiveTranscriptToolImage(
+              fileName: image.fileName,
+              image: provider,
+              semanticLabel: l10n.chatToolImageOpen(image.fileName),
+              errorSemanticLabel: l10n.chatToolImageUnavailable(image.fileName),
+              onOpen: () => scope.onOpenToolImage(image.fileName, provider),
+            );
+          }(),
       ],
       result: output == null || output.isEmpty ? null : output,
       resultNote: hasResult

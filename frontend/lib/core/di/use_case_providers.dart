@@ -44,6 +44,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dar
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_diff.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_commands.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
@@ -55,6 +56,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/add_harness_mcp_server_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/cancel_mcp_sign_in_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_efforts_use_case.dart';
@@ -62,13 +64,16 @@ import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/list_harness_mcp_servers_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/list_mcp_sign_in_states_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_usage_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/start_mcp_sign_in_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/update_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_mcp_sign_in_updates_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_model_catalog_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_updates_use_case.dart';
@@ -274,6 +279,26 @@ UpdateHarnessMcpServerUseCase updateHarnessMcpServerUseCase(Ref ref) =>
 @riverpod
 RemoveHarnessMcpServerUseCase removeHarnessMcpServerUseCase(Ref ref) =>
     RemoveHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListMcpSignInStatesUseCase].
+@riverpod
+ListMcpSignInStatesUseCase listMcpSignInStatesUseCase(Ref ref) =>
+    ListMcpSignInStatesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [StartMcpSignInUseCase].
+@riverpod
+StartMcpSignInUseCase startMcpSignInUseCase(Ref ref) =>
+    StartMcpSignInUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [CancelMcpSignInUseCase].
+@riverpod
+CancelMcpSignInUseCase cancelMcpSignInUseCase(Ref ref) =>
+    CancelMcpSignInUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [WatchMcpSignInUpdatesUseCase].
+@riverpod
+WatchMcpSignInUpdatesUseCase watchMcpSignInUpdatesUseCase(Ref ref) =>
+    WatchMcpSignInUpdatesUseCase(ref.watch(harnessRepositoryProvider));
 
 /// Provides [WatchHarnessUpdatesUseCase].
 @riverpod
@@ -626,6 +651,11 @@ GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
 @riverpod
 GetChatAttachment getChatAttachment(Ref ref) =>
     GetChatAttachment(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetToolCallImage].
+@riverpod
+GetToolCallImage getToolCallImage(Ref ref) =>
+    GetToolCallImage(ref.watch(chatRepositoryProvider));
 
 /// Provides [GetChatCommands].
 @riverpod

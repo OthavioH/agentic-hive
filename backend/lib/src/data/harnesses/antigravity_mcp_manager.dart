@@ -28,6 +28,9 @@ final class AntigravityMcpManager implements HarnessMcpManager {
 
   static const List<McpServerTransport> _supportedTransports =
       <McpServerTransport>[McpServerTransport.stdio, McpServerTransport.http];
+  static const String _signInGuidance =
+      'Antigravity CLI has no MCP sign-in command. Sign in to this server '
+      'directly in Antigravity (its IDE or CLI settings).';
 
   final ProcessRunner _processRunner;
   final Duration _listTimeout;
@@ -45,17 +48,33 @@ final class AntigravityMcpManager implements HarnessMcpManager {
   List<McpServerTransport> get supportedTransports => _supportedTransports;
 
   @override
+  bool get supportsSignIn => false;
+
+  @override
+  String? get signInInstructions => _signInGuidance;
+
+  @override
+  List<String>? signInArguments(String serverName) => null;
+
+  @override
   String? get configPath => _resolveConfigPath();
 
   @override
-  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() =>
-      readJsonMcpServerConfigs(
-        harnessId: id,
-        displayName: id.displayName,
-        configPath: _resolveConfigPath(),
-        supportedTransports: _supportedTransports,
-        readEnabledFlag: true,
-      );
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() async {
+    final result = await readJsonMcpServerConfigs(
+      harnessId: id,
+      displayName: id.displayName,
+      configPath: _resolveConfigPath(),
+      supportedTransports: _supportedTransports,
+      readEnabledFlag: true,
+    );
+    return result.map(
+      (response) => response.copyWith(
+        supportsSignIn: supportsSignIn,
+        signInInstructions: signInInstructions,
+      ),
+    );
+  }
 
   @override
   Future<Result<void>> addServer({required SaveMcpServerRequest request}) =>
@@ -109,6 +128,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Antigravity CLI is not installed.',
         ),
       );
@@ -125,6 +146,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Timed out checking Antigravity MCP servers.',
         ),
       );
@@ -136,6 +159,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: sanitizeMcpReason(
             'Failed to run Antigravity CLI: ${result.launchError}',
           ),
@@ -149,6 +174,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Antigravity MCP list failed (exit ${result.exitCode}).',
         ),
       );
@@ -162,6 +189,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
           defaultReach: defaultReach,
           supported: true,
           servers: const <McpServerInfo>[],
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Could not parse Antigravity MCP list output.',
         ),
       );
@@ -173,6 +202,8 @@ final class AntigravityMcpManager implements HarnessMcpManager {
         defaultReach: defaultReach,
         supported: true,
         servers: sortMcpServers(parsed),
+        supportsSignIn: supportsSignIn,
+        signInInstructions: signInInstructions,
       ),
     );
   }

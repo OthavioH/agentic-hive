@@ -5505,6 +5505,28 @@
   "@chatToolOutputCut": {
     "description": "Shown above a tool call result that was cut to its last part."
   },
+  "chatToolImageOpen": "Open {fileName}",
+  "@chatToolImageOpen": {
+    "description": "Accessibility label for a tool-call image thumbnail button that opens the image larger.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageUnavailable": "Image unavailable: {fileName}",
+  "@chatToolImageUnavailable": {
+    "description": "Accessibility label shown when a tool-call image is missing or unreadable and falls back to its file name.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageClose": "Close image preview",
+  "@chatToolImageClose": {
+    "description": "Accessibility label and tooltip for closing the enlarged tool-call image preview dialog."
+  },
   "chatEditedFilesTitle": "Edited files",
   "@chatEditedFilesTitle": {
     "description": "Header label for the edited files block in the chat transcript."
@@ -6340,6 +6362,65 @@
   "chatContextPercentLessThanPointOne": "<0.1%",
   "@chatContextPercentLessThanPointOne": {
     "description": "Percentage label when used tokens are greater than zero but below 0.05 percent of the limit."
+  },
+  "mcpSignInButton": "Sign in",
+  "@mcpSignInButton": {
+    "description": "Button label to launch browser sign-in for an MCP server."
+  },
+  "mcpSignInTooltip": "Sign in to {name}",
+  "@mcpSignInTooltip": {
+    "description": "Accessibility label for signing in to an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCancelButton": "Cancel",
+  "@mcpSignInCancelButton": {
+    "description": "Button label to cancel an in-progress MCP server sign-in."
+  },
+  "mcpSignInWaiting": "Waiting for browser sign-in...",
+  "@mcpSignInWaiting": {
+    "description": "Status message shown while the harness CLI waits for the user to finish signing in in their browser."
+  },
+  "mcpSignInCancelling": "Stopping sign-in...",
+  "@mcpSignInCancelling": {
+    "description": "Status message shown while the backend stops the sign-in subprocess tree and confirms exit."
+  },
+  "mcpSignInSucceeded": "Signed in to {name}.",
+  "@mcpSignInSucceeded": {
+    "description": "Success message shown after an MCP server sign-in exits cleanly.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCancelled": "Sign-in cancelled.",
+  "@mcpSignInCancelled": {
+    "description": "Status message shown after cancellation confirms the sign-in process tree exited."
+  },
+  "mcpSignInCancelUncertain": "Could not confirm that the sign-in process stopped.",
+  "@mcpSignInCancelUncertain": {
+    "description": "Warning shown when cancellation or timeout could not confirm process-tree exit."
+  },
+  "mcpSignInFailedFallback": "MCP sign-in failed. Try again.",
+  "@mcpSignInFailedFallback": {
+    "description": "Fallback error message shown when MCP sign-in fails without a detail message."
+  },
+  "mcpSignInUnsupportedFallback": "Sign in to MCP servers directly in {harness}.",
+  "@mcpSignInUnsupportedFallback": {
+    "description": "Fallback explanation when a harness has no CLI sign-in command.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCliNotInstalled": "Install this harness CLI before signing in.",
+  "@mcpSignInCliNotInstalled": {
+    "description": "Tooltip shown when Sign in is disabled because the harness CLI is not installed."
   },
   "chatReviewButton": "Changes",
   "@chatReviewButton": {

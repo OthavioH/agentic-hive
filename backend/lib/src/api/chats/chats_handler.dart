@@ -33,6 +33,7 @@ final class ChatsHandler {
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
       ..get('/<id>/attachments/<attachmentId>', _attachment)
+      ..get('/<id>/tool-calls/<blockId>/images/<imageId>', _toolCallImage)
       ..get('/<id>/mcp/servers', _listMcpServers)
       ..put('/<id>/mcp/servers/<name>', _setMcpServerEnabled)
       ..delete('/<id>', _delete);
@@ -283,6 +284,28 @@ final class ChatsHandler {
       FailureResult<({ChatAttachment attachment, String path})>(
         :final failure,
       ) =>
+        failureResponse(request, failure),
+    };
+  }
+
+  Future<Response> _toolCallImage(
+    Request request,
+    String id,
+    String blockId,
+    String imageId,
+  ) async {
+    final result = await _service.toolCallImage(id, blockId, imageId);
+    return switch (result) {
+      Success<({Uint8List bytes, String mimeType})>(:final value) =>
+        Response.ok(
+          value.bytes,
+          headers: {
+            'content-type': value.mimeType,
+            'content-length': '${value.bytes.length}',
+            'x-content-type-options': 'nosniff',
+          },
+        ),
+      FailureResult<({Uint8List bytes, String mimeType})>(:final failure) =>
         failureResponse(request, failure),
     };
   }

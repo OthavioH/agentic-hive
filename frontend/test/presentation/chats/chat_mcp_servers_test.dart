@@ -428,10 +428,49 @@ final class _FakeSelectionStore implements WorkspaceSelectionStore {
 final class _FakeHarnessRepo implements HarnessRepository {
   new(this._harnesses);
   final List<HarnessInfo> _harnesses;
+  final StreamController<McpSignInState> signInUpdates =
+      StreamController<McpSignInState>.broadcast();
+  final List<({HarnessId id, String name, String? chatId})> startSignInCalls =
+      <({HarnessId id, String name, String? chatId})>[];
+  final List<({HarnessId id, String name})> cancelSignInCalls =
+      <({HarnessId id, String name})>[];
+  Result<McpSignInState>? nextStartSignInResult;
+  Result<McpSignInState>? nextCancelSignInResult;
 
   @override
   Future<Result<List<HarnessInfo>>> getHarnesses() async =>
       Success<List<HarnessInfo>>(_harnesses);
+
+  @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(
+    HarnessId id,
+  ) async => const Success(<McpSignInState>[]);
+
+  @override
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  }) async {
+    startSignInCalls.add((id: id, name: serverName, chatId: chatId));
+    return nextStartSignInResult ??
+        const FailureResult(UnexpectedFailure('not scripted'));
+  }
+
+  @override
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  ) async {
+    cancelSignInCalls.add((id: id, name: serverName));
+    return nextCancelSignInResult ??
+        const FailureResult(UnexpectedFailure('not scripted'));
+  }
+
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() => signInUpdates.stream;
+
+  Future<void> dispose() => signInUpdates.close();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

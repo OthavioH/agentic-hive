@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/widgets/mcp_sign_in_status.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,10 @@ class McpServersList extends StatelessWidget {
     required this.onQueryChanged,
     required this.onToggleServer,
     this.togglingServers = const <String>{},
+    this.signInStates = const <String, McpSignInState>{},
+    this.signInErrors = const <String, Failure>{},
+    this.onStartSignIn,
+    this.onCancelSignIn,
     this.isRefreshing = false,
     this.actionError,
     this.lockedReason,
@@ -39,6 +44,18 @@ class McpServersList extends StatelessWidget {
 
   /// Server names whose switch request is currently in flight.
   final Set<String> togglingServers;
+
+  /// Active or latest completed sign-in states keyed by server name.
+  final Map<String, McpSignInState> signInStates;
+
+  /// Latest sign-in request failures keyed by server name.
+  final Map<String, Failure> signInErrors;
+
+  /// Starts browser sign-in for the given server name.
+  final ValueChanged<String>? onStartSignIn;
+
+  /// Cancels an active sign-in for the given server name.
+  final ValueChanged<String>? onCancelSignIn;
 
   /// Whether a background refresh is in flight.
   final bool isRefreshing;
@@ -189,11 +206,22 @@ class McpServersList extends StatelessWidget {
               itemBuilder: (context, index) {
                 final server = filtered[index];
                 return _McpServerRow(
+                  harnessName: response.harnessId.displayName,
+                  supportsSignIn: response.supportsSignIn,
+                  signInInstructions: response.signInInstructions,
                   server: server,
+                  signInState: signInStates[server.name],
+                  signInError: signInErrors[server.name],
                   toggling: togglingServers.contains(server.name),
                   lockedReason: lockedReason,
                   onToggle: (next) =>
                       onToggleServer(server.name, enabled: next),
+                  onStartSignIn: onStartSignIn == null
+                      ? null
+                      : () => onStartSignIn!(server.name),
+                  onCancelSignIn: onCancelSignIn == null
+                      ? null
+                      : () => onCancelSignIn!(server.name),
                 );
               },
             ),
@@ -220,16 +248,30 @@ class McpServersList extends StatelessWidget {
 
 class _McpServerRow extends StatelessWidget {
   const new({
+    required this.harnessName,
+    required this.supportsSignIn,
+    required this.signInInstructions,
     required this.server,
+    required this.signInState,
+    required this.signInError,
     required this.toggling,
     required this.lockedReason,
     required this.onToggle,
+    required this.onStartSignIn,
+    required this.onCancelSignIn,
   });
 
+  final String harnessName;
+  final bool supportsSignIn;
+  final String? signInInstructions;
   final McpServerInfo server;
+  final McpSignInState? signInState;
+  final Failure? signInError;
   final bool toggling;
   final String? lockedReason;
   final ValueChanged<bool> onToggle;
+  final VoidCallback? onStartSignIn;
+  final VoidCallback? onCancelSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -262,103 +304,139 @@ class _McpServerRow extends StatelessWidget {
 
     return HiveInsetPanel(
       key: Key('chat_mcp_row_${server.name}'),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Wrap(
-                  spacing: spacing.space1,
-                  runSpacing: spacing.spaceHalf,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      server.name,
-                      style: typography.label.copyWith(color: colors.onSurface),
-                    ),
-                    if (server.isHive)
-                      HiveBadge(
-                        key: const Key('chat_mcp_hive_badge'),
-                        label: l10n.chatMcpHiveBadge,
-                        tone: HiveBadgeTone.warning,
-                        icon: HiveIcons.alert,
-                      ),
-                    if (transportLabel != null)
-                      HiveBadge(label: transportLabel),
-                  ],
-                ),
-                SizedBox(height: spacing.spaceHalf),
-                Wrap(
-                  spacing: spacing.space1,
-                  runSpacing: spacing.spaceHalf,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    HiveTooltip(
-                      key: Key('chat_mcp_status_${server.name}'),
-                      message: tooltipMessage,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          HiveStatusDot(
-                            status: _statusDot(server.status),
-                            semanticLabel: '$statusLabel: $tooltipMessage',
+                    Wrap(
+                      spacing: spacing.space1,
+                      runSpacing: spacing.spaceHalf,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          server.name,
+                          style: typography.label.copyWith(
+                            color: colors.onSurface,
                           ),
-                          SizedBox(width: spacing.spaceHalf),
+                        ),
+                        if (server.isHive)
+                          HiveBadge(
+                            key: const Key('chat_mcp_hive_badge'),
+                            label: l10n.chatMcpHiveBadge,
+                            tone: HiveBadgeTone.warning,
+                            icon: HiveIcons.alert,
+                          ),
+                        if (transportLabel != null)
+                          HiveBadge(label: transportLabel),
+                      ],
+                    ),
+                    SizedBox(height: spacing.spaceHalf),
+                    Wrap(
+                      spacing: spacing.space1,
+                      runSpacing: spacing.spaceHalf,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        HiveTooltip(
+                          key: Key('chat_mcp_status_${server.name}'),
+                          message: tooltipMessage,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              HiveStatusDot(
+                                status: _statusDot(server.status),
+                                semanticLabel: '$statusLabel: $tooltipMessage',
+                              ),
+                              SizedBox(width: spacing.spaceHalf),
+                              Text(
+                                statusLabel,
+                                style: typography.bodySmall.copyWith(
+                                  color: colors.onSurfaceMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (server.host case final host?)
                           Text(
-                            statusLabel,
-                            style: typography.bodySmall.copyWith(
+                            host,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: typography.mono.copyWith(
                               color: colors.onSurfaceMuted,
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                    if (server.host case final host?)
+                    if (server.isHive) ...<Widget>[
+                      SizedBox(height: spacing.spaceHalf),
                       Text(
-                        host,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.mono.copyWith(
+                        l10n.chatMcpHiveWarning,
+                        style: typography.bodySmall.copyWith(
                           color: colors.onSurfaceMuted,
                         ),
                       ),
+                    ],
                   ],
                 ),
-                if (server.isHive) ...<Widget>[
-                  SizedBox(height: spacing.spaceHalf),
-                  Text(
-                    l10n.chatMcpHiveWarning,
-                    style: typography.bodySmall.copyWith(
-                      color: colors.onSurfaceMuted,
+              ),
+              SizedBox(width: spacing.space2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (toggling) ...<Widget>[
+                    Semantics(
+                      label: l10n.chatMcpLoading,
+                      child: HiveSpinner(
+                        size: spacing.space2,
+                        color: colors.onSurfaceMuted,
+                      ),
                     ),
-                  ),
+                    SizedBox(width: spacing.space1),
+                  ],
+                  if (!switchEnabled && disabledReason != null)
+                    HiveTooltip(message: disabledReason, child: toggle)
+                  else
+                    toggle,
                 ],
-              ],
-            ),
-          ),
-          SizedBox(width: spacing.space2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (toggling) ...<Widget>[
-                Semantics(
-                  label: l10n.chatMcpLoading,
-                  child: HiveSpinner(
-                    size: spacing.space2,
-                    color: colors.onSurfaceMuted,
-                  ),
-                ),
-                SizedBox(width: spacing.space1),
-              ],
-              if (!switchEnabled && disabledReason != null)
-                HiveTooltip(message: disabledReason, child: toggle)
-              else
-                toggle,
+              ),
             ],
           ),
+          if (server.status == McpServerStatus.waitingForSignIn &&
+              !supportsSignIn) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            McpSignInUnsupportedNote(
+              widgetKey: Key('chat_mcp_sign_in_unsupported_${server.name}'),
+              harnessName: harnessName,
+              instructions: signInInstructions,
+            ),
+          ] else if (supportsSignIn &&
+              (server.status == McpServerStatus.waitingForSignIn ||
+                  signInState != null ||
+                  signInError != null)) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            McpSignInStatusStrip(
+              keyPrefix: 'chat_mcp',
+              serverName: server.name,
+              signInState: signInState,
+              actionError: signInError,
+              showSignInButton:
+                  server.status == McpServerStatus.waitingForSignIn &&
+                  (signInState == null ||
+                      signInState!.status == McpSignInStatus.failed ||
+                      signInState!.status == McpSignInStatus.cancelled),
+              disabledReason: lockedReason,
+              onStart: onStartSignIn,
+              onCancel: onCancelSignIn,
+            ),
+          ],
         ],
       ),
     );

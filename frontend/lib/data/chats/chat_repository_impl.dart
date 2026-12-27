@@ -94,6 +94,13 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.getAttachment(id, attachmentId);
 
   @override
+  Future<Result<Uint8List>> getToolCallImage(
+    String id,
+    String blockId,
+    String imageId,
+  ) => _remoteDataSource.getToolCallImage(id, blockId, imageId);
+
+  @override
   Future<Result<List<ChatAvailableCommand>>> getCommands(String id) =>
       _remoteDataSource.getCommands(id);
 

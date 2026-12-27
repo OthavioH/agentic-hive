@@ -87,6 +87,8 @@ sealed class HarnessMcpConfigListResponse with _$HarnessMcpConfigListResponse {
     @Default(<McpServerTransport>[])
     List<McpServerTransport> supportedTransports,
     @Default(<McpServerConfig>[]) List<McpServerConfig> servers,
+    @Default(false) bool supportsSignIn,
+    String? signInInstructions,
     String? message,
   }) = _HarnessMcpConfigListResponse;
 

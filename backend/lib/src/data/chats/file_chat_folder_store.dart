@@ -41,6 +41,39 @@ final class FileChatFolderStore implements ChatFolderStore {
   @override
   String mcpDir(String chatId) => _path.join(_chatsDir, chatId, 'mcp');
 
+  @override
+  String toolImagesDir(String chatId) =>
+      _path.join(_chatsDir, chatId, 'tool_images');
+
+  @override
+  Future<Result<String>> writeToolImage(
+    String chatId, {
+    required String imageId,
+    required String extension,
+    required Uint8List bytes,
+  }) async {
+    final storedFileName = '$imageId.$extension';
+    if (!_isSafeStoredName(imageId) || !_isSafeStoredName(storedFileName)) {
+      return const FailureResult(
+        ValidationFailure('Invalid tool image filename.'),
+      );
+    }
+    final dirPath = toolImagesDir(chatId);
+    try {
+      await Directory(dirPath).create(recursive: true);
+      final filePath = _path.join(dirPath, storedFileName);
+      await File(filePath).writeAsBytes(bytes, flush: true);
+      return Success(filePath);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to write tool image for chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
   Future<Result<String>> _createDir(
     String path,
     String kind,

@@ -27,6 +27,7 @@ final class WsGateway {
     required this._pingInterval,
     required this._serverVersion,
     Stream<HarnessInfo>? harnessStatusUpdates,
+    Stream<McpSignInState>? harnessMcpSignInUpdates,
     Stream<AppSettings>? settingsUpdates,
     Stream<RunEvent>? runEvents,
     Stream<RunOutputPayload>? runOutputs,
@@ -43,6 +44,9 @@ final class WsGateway {
        _chatSessions = chatSessions {
     _harnessUpdatesSubscription = harnessStatusUpdates?.listen(
       _broadcastHarnessStatus,
+    );
+    _mcpSignInUpdatesSubscription = harnessMcpSignInUpdates?.listen(
+      _broadcastMcpSignInState,
     );
     _settingsUpdatesSubscription = settingsUpdates?.listen(
       _broadcastSettingsUpdated,
@@ -81,6 +85,7 @@ final class WsGateway {
   final ChatSessionManager? _chatSessions;
   final String Function() _generateId;
   StreamSubscription<HarnessInfo>? _harnessUpdatesSubscription;
+  StreamSubscription<McpSignInState>? _mcpSignInUpdatesSubscription;
   StreamSubscription<AppSettings>? _settingsUpdatesSubscription;
   StreamSubscription<RunEvent>? _runEventsSubscription;
   StreamSubscription<RunOutputPayload>? _runOutputsSubscription;
@@ -133,6 +138,8 @@ final class WsGateway {
   Future<void> close() async {
     await _harnessUpdatesSubscription?.cancel();
     _harnessUpdatesSubscription = null;
+    await _mcpSignInUpdatesSubscription?.cancel();
+    _mcpSignInUpdatesSubscription = null;
     await _settingsUpdatesSubscription?.cancel();
     _settingsUpdatesSubscription = null;
     await _runEventsSubscription?.cancel();
@@ -166,6 +173,16 @@ final class WsGateway {
         type: WsMessageType.harnessStatusUpdated,
         id: _generateId(),
         payload: HarnessStatusUpdatedPayload(harness: harness).toJson(),
+      ),
+    );
+  }
+
+  void _broadcastMcpSignInState(McpSignInState state) {
+    _registry.broadcast(
+      WsEnvelope(
+        type: WsMessageType.mcpSignInUpdated,
+        id: _generateId(),
+        payload: state.toJson(),
       ),
     );
   }

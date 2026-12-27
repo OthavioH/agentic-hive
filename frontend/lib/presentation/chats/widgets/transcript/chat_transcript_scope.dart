@@ -1,7 +1,9 @@
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/painting.dart';
 import 'package:intl/intl.dart';
 
 /// What the parts of a chat transcript need besides the entry they draw.
@@ -9,10 +11,13 @@ final class ChatTranscriptScope {
   /// Creates the scope of one transcript sync.
   const new({
     required this.l10n,
+    required this.chatId,
     required this.activeTurnIds,
     required this.locale,
     required this.attachmentsByBlock,
     required this.getAttachment,
+    required this.getToolCallImage,
+    required this.onOpenToolImage,
     required this.onCopy,
     this.openBlockId,
     this.diffsByTurn = const <String?, Map<String, List<ChatFileDiff>>>{},
@@ -21,6 +26,9 @@ final class ChatTranscriptScope {
 
   /// Localized strings.
   final AppLocalizations l10n;
+
+  /// Identifier of the chat whose transcript is shown.
+  final String chatId;
 
   /// Turns that have not ended.
   final Set<String> activeTurnIds;
@@ -33,6 +41,12 @@ final class ChatTranscriptScope {
 
   /// Fetches the images among them.
   final GetChatAttachment getAttachment;
+
+  /// Fetches images belonging to this chat's tool calls.
+  final GetToolCallImage getToolCallImage;
+
+  /// Opens a tool-call image larger.
+  final void Function(String fileName, ImageProvider image) onOpenToolImage;
 
   /// Copies a message's text to the clipboard.
   final void Function(String text) onCopy;
