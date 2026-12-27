@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
@@ -52,6 +53,9 @@ class ActiveChatComposer extends ConsumerWidget {
           harnessId: chat.harnessId,
           section: ChatToolsSection.skills,
         ),
+      ),
+      onOpenChanges: () => unawaited(
+        ref.read(chatReviewControllerProvider(chat.id).notifier).open(),
       ),
       onNewChat: () => const NewChatRoute().go(context),
       workspaceRow: ChatWorkspaceMenu.readOnly(

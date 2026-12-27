@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
@@ -13,8 +14,8 @@ import 'package:shelf_router/shelf_router.dart';
 
 /// HTTP handler for the `/api/v1/chats` routes.
 final class ChatsHandler {
-  /// Creates a handler backed by [_service].
-  new({required this._service, Handler? notFound}) {
+  /// Creates a handler backed by [_service] and optional [_reviewService].
+  new({required this._service, this._reviewService, Handler? notFound}) {
     _router = (notFound == null ? Router() : Router(notFoundHandler: notFound))
       ..get('/', _list)
       ..get('/preset', _preset)
@@ -22,6 +23,8 @@ final class ChatsHandler {
       ..post('/', _create)
       ..get('/<id>', _getById)
       ..get('/<id>/commands', _commandsForChat)
+      ..get('/<id>/review', _getReview)
+      ..get('/<id>/review/diff', _getReviewDiff)
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
@@ -45,6 +48,7 @@ final class ChatsHandler {
       (ChatAttachmentLimits.maxTotalBytes + 2) ~/ 3 * 4 + 1024 * 1024;
 
   final ChatService _service;
+  final ChatReviewService? _reviewService;
   late final Router _router;
 
   /// Dispatches one request under `/api/v1/chats`.
@@ -97,6 +101,79 @@ final class ChatsHandler {
 
   Future<Response> _commandsForChat(Request request, String id) async =>
       _mapResult(request, await _service.listCommands(id), 200);
+
+  Future<Response> _getReview(Request request, String id) async {
+    final reviewService = _reviewService;
+    if (reviewService == null) {
+      return errorResponse(
+        request,
+        404,
+        code: ApiErrorCode.notFound,
+        message: 'Review panel is not enabled.',
+      );
+    }
+    final source = _parseReviewSource(request);
+    if (source.error != null) return source.error!;
+    return _mapResult(
+      request,
+      await reviewService.getSummary(id, source: source.value!),
+      200,
+    );
+  }
+
+  Future<Response> _getReviewDiff(Request request, String id) async {
+    final reviewService = _reviewService;
+    if (reviewService == null) {
+      return errorResponse(
+        request,
+        404,
+        code: ApiErrorCode.notFound,
+        message: 'Review panel is not enabled.',
+      );
+    }
+    final source = _parseReviewSource(request);
+    if (source.error != null) return source.error!;
+    final path = _optionalQuery(request, 'path');
+    if (path == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Query parameter "path" is required.',
+      );
+    }
+    return _mapResult(
+      request,
+      await reviewService.getFileDiff(
+        id,
+        path: path,
+        oldPath: _optionalQuery(request, 'oldPath'),
+        source: source.value!,
+      ),
+      200,
+    );
+  }
+
+  ({ChatReviewSource? value, Response? error}) _parseReviewSource(
+    Request request,
+  ) {
+    final raw = _optionalQuery(request, 'source');
+    if (raw == null) {
+      return (value: ChatReviewSource.uncommitted, error: null);
+    }
+    for (final value in ChatReviewSource.values) {
+      if (value.name == raw) return (value: value, error: null);
+    }
+    return (
+      value: null,
+      error: errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Query parameter "source" is invalid.',
+      ),
+    );
+  }
 
   Future<Response> _create(Request request) async {
     final parsed = await _readBody(request, CreateChatRequest.fromJson);

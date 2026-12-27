@@ -1,0 +1,355 @@
+import 'dart:async';
+
+import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:flutter/foundation.dart' show immutable;
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'chat_review_controller.g.dart';
+
+/// Immutable UI state for a chat's review panel.
+@immutable
+final class ChatReviewState {
+  /// Creates a [ChatReviewState].
+  const new({
+    this.isOpen = false,
+    this.splitFraction = 0.40,
+    this.treeSplitFraction = 0.37,
+    this.source = ChatReviewSource.uncommitted,
+    this.summary,
+    this.summaryLoading = false,
+    this.isRefreshing = false,
+    this.summaryError,
+    this.selectedPath,
+    this.selectedOldPath,
+    this.diff,
+    this.diffLoading = false,
+    this.diffError,
+    this.searchQuery = '',
+    this.collapsedDirs = const <String>{},
+  });
+
+  /// Whether the review panel is currently visible.
+  final bool isOpen;
+
+  /// Horizontal split fraction allocated to the chat pane when side by side.
+  final double splitFraction;
+
+  /// Split fraction allocated to the file tree inside the review panel.
+  final double treeSplitFraction;
+
+  /// Active review source (default [ChatReviewSource.uncommitted]).
+  final ChatReviewSource source;
+
+  /// Latest summary loaded from the backend, or `null` before first load.
+  final ChatReviewSummary? summary;
+
+  /// Whether the initial summary load is in flight.
+  final bool summaryLoading;
+
+  /// Whether a subsequent refresh is in flight while showing previous data.
+  final bool isRefreshing;
+
+  /// Latest summary fetch failure, if any.
+  final Failure? summaryError;
+
+  /// Currently selected file path, if any.
+  final String? selectedPath;
+
+  /// Previous path for the currently selected renamed file, if any.
+  final String? selectedOldPath;
+
+  /// Loaded diff for [selectedPath], or `null` when unavailable/loading.
+  final ChatReviewFileDiff? diff;
+
+  /// Whether the selected file's diff is currently loading.
+  final bool diffLoading;
+
+  /// Latest diff load failure for [selectedPath], if any.
+  final Failure? diffError;
+
+  /// Current case-insensitive substring filter applied to the file tree.
+  final String searchQuery;
+
+  /// Folder paths manually collapsed by the user.
+  final Set<String> collapsedDirs;
+
+  /// Returns a copy with updated fields.
+  ChatReviewState copyWith({
+    bool? isOpen,
+    double? splitFraction,
+    double? treeSplitFraction,
+    ChatReviewSource? source,
+    ChatReviewSummary? Function()? summary,
+    bool? summaryLoading,
+    bool? isRefreshing,
+    Failure? Function()? summaryError,
+    String? Function()? selectedPath,
+    String? Function()? selectedOldPath,
+    ChatReviewFileDiff? Function()? diff,
+    bool? diffLoading,
+    Failure? Function()? diffError,
+    String? searchQuery,
+    Set<String>? collapsedDirs,
+  }) => ChatReviewState(
+    isOpen: isOpen ?? this.isOpen,
+    splitFraction: splitFraction ?? this.splitFraction,
+    treeSplitFraction: treeSplitFraction ?? this.treeSplitFraction,
+    source: source ?? this.source,
+    summary: summary != null ? summary() : this.summary,
+    summaryLoading: summaryLoading ?? this.summaryLoading,
+    isRefreshing: isRefreshing ?? this.isRefreshing,
+    summaryError: summaryError != null ? summaryError() : this.summaryError,
+    selectedPath: selectedPath != null ? selectedPath() : this.selectedPath,
+    selectedOldPath: selectedOldPath != null
+        ? selectedOldPath()
+        : this.selectedOldPath,
+    diff: diff != null ? diff() : this.diff,
+    diffLoading: diffLoading ?? this.diffLoading,
+    diffError: diffError != null ? diffError() : this.diffError,
+    searchQuery: searchQuery ?? this.searchQuery,
+    collapsedDirs: collapsedDirs ?? this.collapsedDirs,
+  );
+}
+
+/// Manages open/close, sizing, search, file selection, diff loading, and
+/// live filesystem refresh for one chat's review panel.
+@riverpod
+class ChatReviewController extends _$ChatReviewController {
+  bool _refreshInFlight = false;
+  bool _refreshQueued = false;
+  int _diffRequestSeq = 0;
+
+  @override
+  ChatReviewState build(String chatId) {
+    final watchEvents = ref.watch(watchChatEventsProvider);
+    final sub = watchEvents().listen(_onChatEvent);
+    ref.onDispose(() => unawaited(sub.cancel()));
+    return const ChatReviewState();
+  }
+
+  /// Opens the review panel and refreshes its data.
+  Future<void> open() async {
+    if (!state.isOpen) {
+      state = state.copyWith(isOpen: true);
+    }
+    await refresh();
+  }
+
+  /// Closes the review panel without losing scroll/split/filter preferences.
+  void close() {
+    if (!state.isOpen) return;
+    state = state.copyWith(isOpen: false);
+  }
+
+  /// Toggles the review panel open or closed.
+  Future<void> toggle() async {
+    if (state.isOpen) {
+      close();
+    } else {
+      await open();
+    }
+  }
+
+  /// Remembers the chat/review split fraction (0..1).
+  void setSplitFraction(double fraction) {
+    if (fraction == state.splitFraction) return;
+    state = state.copyWith(splitFraction: fraction.clamp(0.15, 0.85));
+  }
+
+  /// Remembers the internal file-tree/diff split fraction (0..1).
+  void setTreeSplitFraction(double fraction) {
+    if (fraction == state.treeSplitFraction) return;
+    state = state.copyWith(treeSplitFraction: fraction.clamp(0.15, 0.75));
+  }
+
+  /// Changes the review source (`#618` plugs `branch` and `thisChat` in here).
+  Future<void> setSource(ChatReviewSource source) async {
+    if (source == state.source) return;
+    _diffRequestSeq++;
+    state = state.copyWith(
+      source: source,
+      summary: () => null,
+      selectedPath: () => null,
+      selectedOldPath: () => null,
+      diff: () => null,
+      diffError: () => null,
+      diffLoading: false,
+      summaryError: () => null,
+    );
+    await refresh();
+  }
+
+  /// Updates the file tree search filter.
+  void setSearchQuery(String query) {
+    if (query == state.searchQuery) return;
+    state = state.copyWith(searchQuery: query);
+  }
+
+  /// Toggles a directory's collapsed state in the file tree.
+  void toggleDir(String dirPath) {
+    final next = Set<String>.of(state.collapsedDirs);
+    if (!next.remove(dirPath)) {
+      next.add(dirPath);
+    }
+    state = state.copyWith(collapsedDirs: next);
+  }
+
+  /// Reloads the review summary and refreshes the active file's diff.
+  ///
+  /// Concurrent calls coalesce cleanly so rapid watcher events never apply
+  /// stale results over newer state.
+  Future<void> refresh() async {
+    if (_refreshInFlight) {
+      _refreshQueued = true;
+      return;
+    }
+    _refreshInFlight = true;
+    try {
+      do {
+        _refreshQueued = false;
+        await _runRefreshOnce();
+      } while (_refreshQueued && ref.mounted && state.isOpen);
+    } finally {
+      _refreshInFlight = false;
+    }
+  }
+
+  Future<void> _runRefreshOnce() async {
+    if (!ref.mounted) return;
+    final hasSummary = state.summary != null;
+    state = state.copyWith(
+      summaryLoading: !hasSummary,
+      isRefreshing: hasSummary,
+      summaryError: () => null,
+    );
+
+    final source = state.source;
+    final result = await ref.read(getChatReviewProvider)(
+      chatId,
+      source: source,
+    );
+    if (!ref.mounted) return;
+
+    switch (result) {
+      case FailureResult<ChatReviewSummary>(:final failure):
+        state = state.copyWith(
+          summaryLoading: false,
+          isRefreshing: false,
+          summaryError: () => failure,
+        );
+      case Success<ChatReviewSummary>(:final value):
+        final prevSelected = state.selectedPath;
+        ChatReviewFile? nextSelected;
+        if (value.isGitRepo && !value.folderMissing && value.files.isNotEmpty) {
+          if (prevSelected != null) {
+            for (final file in value.files) {
+              if (file.path == prevSelected) {
+                nextSelected = file;
+                break;
+              }
+            }
+          }
+          nextSelected ??= value.files.first;
+        }
+
+        state = state.copyWith(
+          summary: () => value,
+          summaryLoading: false,
+          isRefreshing: false,
+          summaryError: () => null,
+          selectedPath: () => nextSelected?.path,
+          selectedOldPath: () => nextSelected?.oldPath,
+          diff: nextSelected == null ? () => null : null,
+          diffError: nextSelected == null ? () => null : null,
+          diffLoading: nextSelected != null && state.diff == null,
+        );
+
+        if (nextSelected != null) {
+          await _loadDiff(
+            path: nextSelected.path,
+            oldPath: nextSelected.oldPath,
+            source: source,
+            preserveCurrent: prevSelected == nextSelected.path,
+          );
+        } else {
+          _diffRequestSeq++;
+        }
+    }
+  }
+
+  /// Selects [file] and loads its unified diff.
+  Future<void> selectFile(ChatReviewFile file) async {
+    final alreadySelected =
+        state.selectedPath == file.path &&
+        state.selectedOldPath == file.oldPath &&
+        state.diff != null &&
+        state.diffError == null;
+    if (alreadySelected) return;
+
+    state = state.copyWith(
+      selectedPath: () => file.path,
+      selectedOldPath: () => file.oldPath,
+      diff: () => null,
+      diffError: () => null,
+      diffLoading: true,
+    );
+    await _loadDiff(
+      path: file.path,
+      oldPath: file.oldPath,
+      source: state.source,
+      preserveCurrent: false,
+    );
+  }
+
+  /// Retries loading the currently selected file's diff.
+  Future<void> retryDiff() async {
+    final path = state.selectedPath;
+    if (path == null) return;
+    await _loadDiff(
+      path: path,
+      oldPath: state.selectedOldPath,
+      source: state.source,
+      preserveCurrent: false,
+    );
+  }
+
+  Future<void> _loadDiff({
+    required String path,
+    required String? oldPath,
+    required ChatReviewSource source,
+    required bool preserveCurrent,
+  }) async {
+    final seq = ++_diffRequestSeq;
+    if (!preserveCurrent) {
+      state = state.copyWith(diffLoading: true, diffError: () => null);
+    }
+
+    final result = await ref.read(getChatReviewDiffProvider)(
+      chatId,
+      path: path,
+      oldPath: oldPath,
+      source: source,
+    );
+    if (!ref.mounted || seq != _diffRequestSeq) return;
+
+    switch (result) {
+      case Success<ChatReviewFileDiff>(:final value):
+        state = state.copyWith(
+          diff: () => value,
+          diffLoading: false,
+          diffError: () => null,
+        );
+      case FailureResult<ChatReviewFileDiff>(:final failure):
+        state = state.copyWith(diffLoading: false, diffError: () => failure);
+    }
+  }
+
+  void _onChatEvent(ChatEventPayload event) {
+    if (!state.isOpen) return;
+    if (event is ChatEventReviewChanged && event.chatId == chatId) {
+      unawaited(refresh());
+    }
+  }
+}

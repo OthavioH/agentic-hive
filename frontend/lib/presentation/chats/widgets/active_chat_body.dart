@@ -4,11 +4,13 @@ import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_list_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_conversation.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_dialogs.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_header.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_loading_skeleton.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_panel.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -71,6 +73,11 @@ class ActiveChatBody extends ConsumerWidget {
           }
         }
 
+        final reviewState = ref.watch(chatReviewControllerProvider(chatId));
+        final reviewNotifier = ref.read(
+          chatReviewControllerProvider(chatId).notifier,
+        );
+
         final userMessageCount = state.detail.blocks
             .whereType<ChatBlockUserMessage>()
             .length;
@@ -80,36 +87,72 @@ class ActiveChatBody extends ConsumerWidget {
         final turnCount = state.detail.turns.length;
 
         return LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              ChatHeader(
-                chat: chat,
-                workspaceName: workspace?.name,
-                userMessageCount: userMessageCount,
-                agentMessageCount: agentMessageCount,
-                turnCount: turnCount,
-                onRename: () =>
-                    unawaited(_handleRename(context, notifier, chat)),
-                onDelete: () => unawaited(_handleDelete(context, ref, chat)),
-                onOpenTools: () => unawaited(
-                  showChatToolsDialog(
-                    context,
-                    chatId: chat.id,
-                    harnessId: chat.harnessId,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: ActiveChatConversation(
+          builder: (context, constraints) {
+            final spacing = context.hiveSpacing;
+            final wideEnoughForSplit =
+                constraints.maxWidth >= spacing.space8 * 16;
+
+            Widget buildConversation(BoxConstraints paneConstraints) =>
+                ActiveChatConversation(
                   state: state,
                   workspace: workspace,
                   offline: offline,
-                  constraints: constraints,
+                  constraints: paneConstraints,
+                );
+
+            final Widget body;
+            if (!reviewState.isOpen) {
+              body = buildConversation(constraints);
+            } else if (wideEnoughForSplit) {
+              body = HiveSplitter(
+                key: ValueKey<String>('chat_review_splitter:$chatId'),
+                initialPosition: reviewState.splitFraction,
+                minFirst: spacing.space8 * 5 + spacing.space6,
+                minSecond: spacing.space8 * 6,
+                semanticLabel: l10n.chatReviewResizeLabel,
+                onChanged: reviewNotifier.setSplitFraction,
+                first: LayoutBuilder(
+                  builder: (context, leftConstraints) =>
+                      buildConversation(leftConstraints),
                 ),
-              ),
-            ],
-          ),
+                second: ChatReviewPanel(chatId: chatId),
+              );
+            } else {
+              body = Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  buildConversation(constraints),
+                  Positioned.fill(child: ChatReviewPanel(chatId: chatId)),
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                ChatHeader(
+                  chat: chat,
+                  workspaceName: workspace?.name,
+                  userMessageCount: userMessageCount,
+                  agentMessageCount: agentMessageCount,
+                  turnCount: turnCount,
+                  reviewOpen: reviewState.isOpen,
+                  onToggleReview: () => unawaited(reviewNotifier.toggle()),
+                  onRename: () =>
+                      unawaited(_handleRename(context, notifier, chat)),
+                  onDelete: () => unawaited(_handleDelete(context, ref, chat)),
+                  onOpenTools: () => unawaited(
+                    showChatToolsDialog(
+                      context,
+                      chatId: chat.id,
+                      harnessId: chat.harnessId,
+                    ),
+                  ),
+                ),
+                Expanded(child: body),
+              ],
+            );
+          },
         );
       },
     );
