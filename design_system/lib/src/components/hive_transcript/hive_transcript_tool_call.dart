@@ -44,11 +44,16 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
     this.resultNote,
     this.status = HiveTranscriptToolStatus.none,
     this.statusLabel,
+    this.statusBadge,
     this.depth = 0,
     this.nestedLabel,
   }) : assert(
          status == HiveTranscriptToolStatus.none || statusLabel != null,
          'A status needs a label.',
+       ),
+       assert(
+         statusBadge == null || status == HiveTranscriptToolStatus.failed,
+         'A status badge is only for a failed call.',
        ),
        assert(
          arguments == null || argumentsLabel != null,
@@ -94,8 +99,13 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// How the call ended.
   final HiveTranscriptToolStatus status;
 
-  /// Localized text of [status], such as `Failed`; shown even without an icon.
+  /// Localized text of [status], such as `Failed`; shown even without an icon,
+  /// and used as the screen-reader value when [statusBadge] replaces it
+  /// visually.
   final String? statusLabel;
+
+  /// Optional red badge shown for a failed call, such as `Exit 1`.
+  final String? statusBadge;
 
   /// How many calls this one is nested in, inside a
   /// [HiveTranscriptToolGroup].
@@ -191,24 +201,12 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
           style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
         ),
       if (result != null)
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface2,
-            borderRadius: context.hiveRadii.control,
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(spacing.space1),
-            child: _CutText(
-              text: result,
-              showAll: scope.isShowAll('$id#result'),
-              labels: scope.labels,
-              onToggleShowAll: () => scope.toggleShowAll('$id#result'),
-              builder: (context, visible) => Text(
-                visible,
-                style: typography.mono.copyWith(color: colors.onSurface),
-              ),
-            ),
-          ),
+        _CutText(
+          text: result,
+          showAll: scope.isShowAll('$id#result'),
+          labels: scope.labels,
+          onToggleShowAll: () => scope.toggleShowAll('$id#result'),
+          builder: (context, visible) => _ToolResultWell(text: visible),
         ),
     ];
 
@@ -221,7 +219,7 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
       semanticNote: nestedLabel,
       status: statusLabel == null
           ? null
-          : _ToolStatus(status: status, label: statusLabel),
+          : _ToolStatus(status: status, label: statusLabel, badge: statusBadge),
       expanded: scope.isExpanded(id),
       onToggle: () => scope.toggleExpanded(id),
       body: Column(
@@ -304,15 +302,17 @@ final class HiveTranscriptToolGroup extends HiveTranscriptBlock {
 
 /// The state of a tool row at the end of its header, always with its text.
 class _ToolStatus extends StatelessWidget {
-  const new({required this.status, required this.label});
+  const new({required this.status, required this.label, this.badge});
 
   final HiveTranscriptToolStatus status;
   final String label;
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
+    final badge = this.badge;
     final icon = switch (status) {
       HiveTranscriptToolStatus.none => null,
       HiveTranscriptToolStatus.running => HiveSpinner(
@@ -328,14 +328,119 @@ class _ToolStatus extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (icon != null) ...<Widget>[icon, SizedBox(width: spacing.spaceHalf)],
-        Text(
-          label,
-          style: context.hiveTypography.bodySmall.copyWith(
-            color: colors.onSurfaceMuted,
+        if (icon != null) ...<Widget>[
+          icon,
+          SizedBox(width: badge == null ? spacing.spaceHalf : spacing.space1),
+        ],
+        if (badge != null)
+          HiveBadge(label: badge, tone: HiveBadgeTone.danger)
+        else
+          Text(
+            label,
+            style: context.hiveTypography.bodySmall.copyWith(
+              color: colors.onSurfaceMuted,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Scrolling `surface2` output well capped at `space8 * 4` so long command
+/// output scrolls inside its card without expanding the transcript.
+class _ToolResultWell extends StatefulWidget {
+  const new({required this.text});
+
+  final String text;
+
+  @override
+  State<_ToolResultWell> createState() => _ToolResultWellState();
+}
+
+class _ToolResultWellState extends State<_ToolResultWell> {
+  final ScrollController _controller = ScrollController();
+  bool _overflows = false;
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    final overflows = notification.metrics.maxScrollExtent > 0;
+    if (overflows != _overflows) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _overflows = overflows);
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final radius = context.hiveRadii.control;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: _onMetrics,
+      child: HiveFocusRing(
+        focused: _focused && _overflows,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface2,
+            borderRadius: radius,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: spacing.space8 * 4),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: ScrollbarTheme(
+                data: ScrollbarThemeData(
+                  thumbColor: WidgetStateProperty.resolveWith<Color>(
+                    (states) => states.contains(WidgetState.dragged)
+                        ? colors.onSurface
+                        : states.contains(WidgetState.hovered)
+                        ? colors.onSurfaceMuted
+                        : colors.borderStrong,
+                  ),
+                  radius: context.hiveRadii.pill.topLeft,
+                  thickness: WidgetStatePropertyAll<double>(spacing.spaceHalf),
+                  crossAxisMargin: spacing.spaceHalf,
+                  mainAxisMargin: spacing.space1,
+                ),
+                child: Scrollbar(
+                  controller: _controller,
+                  thumbVisibility: _overflows,
+                  child: SingleChildScrollView(
+                    controller: _controller,
+                    primary: false,
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      spacing.space1,
+                      spacing.space1,
+                      _overflows ? spacing.space2 : spacing.space1,
+                      spacing.space1,
+                    ),
+                    child: Focus(
+                      canRequestFocus: _overflows,
+                      onFocusChange: (focused) =>
+                          setState(() => _focused = focused),
+                      child: Text(
+                        widget.text,
+                        style: context.hiveTypography.mono.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

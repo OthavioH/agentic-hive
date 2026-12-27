@@ -5468,6 +5468,15 @@
       }
     }
   },
+  "chatToolExitBadge": "Exit {code}",
+  "@chatToolExitBadge": {
+    "description": "Red badge shown on a failed command with its non-zero exit code.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
   "chatToolInput": "Input",
   "@chatToolInput": {
     "description": "Label of the arguments a tool call was given."
