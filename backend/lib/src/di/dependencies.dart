@@ -63,6 +63,7 @@ import 'package:agentic_hive_backend/src/data/runs/process_tree_killer_factory.d
 import 'package:agentic_hive_backend/src/data/settings/drift_settings_repository.dart';
 import 'package:agentic_hive_backend/src/data/settings/file_workspace_settings_store.dart';
 import 'package:agentic_hive_backend/src/data/settings/os_executable_validator.dart';
+import 'package:agentic_hive_backend/src/data/skills/local_agents_skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/data/skills/located_bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/data/skills/metadata_skill_auto_install_mark_store.dart';
 import 'package:agentic_hive_backend/src/data/workflows/drift_workflow_repository.dart';
@@ -151,6 +152,7 @@ import 'package:agentic_hive_backend/src/domain/settings/workspace_settings_stor
 import 'package:agentic_hive_backend/src/domain/skills/bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_mark_store.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_service.dart';
+import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_events.dart';
@@ -571,8 +573,15 @@ Future<void> registerDependencies(
         onSessionCatalog: offerSessionCatalog,
       ),
     ])
+    ..registerSingleton<SkillDiscoveryService>(
+      LocalAgentsSkillDiscoveryService(platformPaths: platformPaths),
+    )
     ..registerSingleton<ChatCommandsService>(
-      DefaultChatCommandsService(profiles: di<List<AcpHarnessProfile>>()),
+      DefaultChatCommandsService(
+        profiles: di<List<AcpHarnessProfile>>(),
+        skillDiscovery: di<SkillDiscoveryService>(),
+        pathContext: platformPaths.context,
+      ),
       dispose: (service) => service.dispose(),
     )
     ..registerSingletonWithDependencies<ChatSessionManager>(
@@ -580,9 +589,11 @@ Future<void> registerDependencies(
         chats: di<ChatRepository>(),
         folders: di<ChatFolderStore>(),
         commands: di<ChatCommandsService>(),
+        skills: di<SkillDiscoveryService>(),
         mcpManagers: di<HarnessMcpManagerRegistry>(),
         harnessExecutablePath: (id) =>
             di<HarnessService>().cachedInfo(id)?.executablePath,
+        pathContext: platformPaths.context,
         hiveMcpServer: (chatId) {
           final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
           if (cmd == null) return null;
