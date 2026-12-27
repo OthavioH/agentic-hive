@@ -273,7 +273,7 @@ void main() {
     expect(find.text('/agent'), findsOneWidget);
     expect(find.text('/new'), findsOneWidget);
     expect(find.text('/skills'), findsNothing);
-    expect(find.text('/changes'), findsNothing);
+    expect(find.text('/changes'), findsOneWidget);
     expect(find.text('Harness MCP should be shadowed'), findsNothing);
     expect(find.text('Harness model should be shadowed'), findsNothing);
     expect(find.text('/compact'), findsOneWidget);
@@ -295,6 +295,9 @@ void main() {
     await tester.enterText(field, '/rev');
     await tester.pumpAndSettle();
     expect(find.text('/review'), findsOneWidget);
+    // /changes also matches "review" in its description and sits above /review.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(field).controller?.text, '/review ');

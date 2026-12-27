@@ -554,6 +554,8 @@ class ActiveChatController extends _$ActiveChatController {
         state = AsyncData<ActiveChatState>(
           current.copyWith(availableCommands: () => commands),
         );
+      case ChatEventReviewChanged():
+        break;
     }
   }
 
