@@ -33,6 +33,8 @@ import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_res
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/data/chats/fs_chat_review_watcher.dart';
+import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
@@ -69,6 +71,7 @@ import 'package:agentic_hive_backend/src/data/settings/os_executable_validator.d
 import 'package:agentic_hive_backend/src/data/skills/local_agents_skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/data/skills/located_bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/data/skills/metadata_skill_auto_install_mark_store.dart';
+import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/data/workflows/drift_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/file_workspace_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/workspace_workflow_watcher.dart';
@@ -87,6 +90,9 @@ import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositor
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
@@ -594,6 +600,19 @@ Future<void> registerDependencies(
       ),
       dispose: (service) => service.dispose(),
     )
+    ..registerSingleton<ChatReviewReader>(
+      GitChatReviewReader(
+        processRunner: di<ProcessRunner>(),
+        pathContext: platformPaths.context,
+      ),
+    )
+    ..registerSingleton<ChatReviewWatcher>(
+      FsChatReviewWatcher(
+        tree: currentFolderTreeWatcher(processRunner: di<ProcessRunner>()),
+        pathContext: platformPaths.context,
+      ),
+      dispose: (watcher) => watcher.close(),
+    )
     ..registerSingletonWithDependencies<ChatSessionManager>(
       () => ChatSessionManager(
         chats: di<ChatRepository>(),
@@ -604,6 +623,7 @@ Future<void> registerDependencies(
         harnessExecutablePath: (id) =>
             di<HarnessService>().cachedInfo(id)?.executablePath,
         pathContext: platformPaths.context,
+        onChatNoViewers: di<ChatReviewWatcher>().stopChat,
         hiveMcpServer: (chatId) {
           final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
           if (cmd == null) return null;
@@ -1044,9 +1064,20 @@ Future<void> registerDependencies(
         ChatSessionManager,
       ],
     )
+    ..registerSingletonWithDependencies<ChatReviewService>(
+      () => ChatReviewService(
+        chats: di<ChatRepository>(),
+        reader: di<ChatReviewReader>(),
+        watcher: di<ChatReviewWatcher>(),
+      ),
+      dependsOn: [ChatRepository],
+    )
     ..registerSingletonWithDependencies<ChatsHandler>(
-      () => ChatsHandler(service: di<ChatService>()),
-      dependsOn: [ChatService],
+      () => ChatsHandler(
+        service: di<ChatService>(),
+        reviewService: di<ChatReviewService>(),
+      ),
+      dependsOn: [ChatService, ChatReviewService],
     )
     ..registerSingletonWithDependencies<WorkspaceAgentWatchers>(
       () => WorkspaceAgentWatchers(
@@ -1204,6 +1235,7 @@ Future<void> registerDependencies(
         runOutputs: di<RunTranscriptService>().outputs,
         ptySessions: di<PtySessionRegistry>(),
         chatSessions: di<ChatSessionManager>(),
+        reviewEvents: di<ChatReviewWatcher>().events,
         pauseCreated: di<DriftPauseRepository>().created,
         pauseResolved: di<DriftPauseRepository>().resolved,
         skillAutoInstalls: di<SkillAutoInstallService>().notices,

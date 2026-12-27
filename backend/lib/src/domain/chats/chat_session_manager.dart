@@ -50,6 +50,7 @@ final class ChatSessionManager {
     this._mcpManagers,
     this._harnessExecutablePath,
     this._pathContext,
+    this._onChatNoViewers,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -71,6 +72,7 @@ final class ChatSessionManager {
   final HarnessMcpManagerRegistry? _mcpManagers;
   final String? Function(HarnessId harnessId)? _harnessExecutablePath;
   final p.Context? _pathContext;
+  final void Function(String chatId)? _onChatNoViewers;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -531,6 +533,7 @@ final class ChatSessionManager {
         }
       }
       _viewers.remove(chatId);
+      _onChatNoViewers?.call(chatId);
       return const Success<void>(null);
     } finally {
       _closing.remove(chatId);
@@ -549,6 +552,7 @@ final class ChatSessionManager {
     set.remove(viewerId);
     if (set.isEmpty) {
       _viewers.remove(chatId);
+      _onChatNoViewers?.call(chatId);
       _maybeEndIdleSession(chatId);
     }
   }
@@ -563,6 +567,7 @@ final class ChatSessionManager {
     }
     for (final chatId in emptied) {
       _viewers.remove(chatId);
+      _onChatNoViewers?.call(chatId);
       _maybeEndIdleSession(chatId);
     }
   }

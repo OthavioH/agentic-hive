@@ -92,6 +92,20 @@ abstract interface class ChatsRemoteDataSource {
     SetMcpServerEnabledRequest request,
   );
 
+  /// Fetches the review panel summary (`GET /api/v1/chats/:id/review`).
+  Future<Result<ChatReviewSummary>> getReview(
+    String id, {
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
+  /// Fetches the diff for one file (`GET /api/v1/chats/:id/review/diff`).
+  Future<Result<ChatReviewFileDiff>> getReviewFileDiff(
+    String id, {
+    required String path,
+    String? oldPath,
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -320,6 +334,40 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
       body: request.toJson(),
     );
     return _decode(result, HarnessMcpServersResponse.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewSummary>> getReview(
+    String id, {
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final path = Uri(
+      path: '$_basePath/$encodedId/review',
+      queryParameters: <String, String>{'source': source.name},
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatReviewSummary.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewFileDiff>> getReviewFileDiff(
+    String id, {
+    required String path,
+    String? oldPath,
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final requestPath = Uri(
+      path: '$_basePath/$encodedId/review/diff',
+      queryParameters: <String, String>{
+        'source': source.name,
+        'path': path,
+        if (oldPath != null && oldPath.isNotEmpty) 'oldPath': oldPath,
+      },
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', requestPath);
+    return _decode(result, ChatReviewFileDiff.fromJson);
   }
 
   @override

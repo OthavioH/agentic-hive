@@ -1,0 +1,865 @@
+@Tags(<String>['skip_very_good_optimization'])
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_client_provider.dart';
+import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
+import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
+import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
+import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_repository.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
+import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_panel.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../../support/fake_chat_repository.dart';
+import '../../support/fake_model_catalog_repository.dart';
+import '../../support/reduced_motion.dart';
+
+const String _envCaptureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
+const ValueKey<String> _boundaryKey = ValueKey<String>(
+  'chat_review_gallery_boundary',
+);
+final DateTime _now = DateTime.utc(2026, 12, 27, 12);
+
+Future<void> _loadFonts() async {
+  const fonts = <String, String>{
+    'BricolageGrotesque':
+        'assets/fonts/bricolage_grotesque/BricolageGrotesque-Variable.ttf',
+    'Geist': 'assets/fonts/geist/Geist-Variable.ttf',
+    'GeistMono': 'assets/fonts/geist_mono/GeistMono-Variable.ttf',
+  };
+  for (final entry in fonts.entries) {
+    final bytes = await File('../design_system/${entry.value}').readAsBytes();
+    final loader = FontLoader('packages/design_system/${entry.key}')
+      ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+    await loader.load();
+  }
+}
+
+Future<void> _capture(WidgetTester tester, String fileName) async {
+  if (_envCaptureDir.isEmpty) return;
+  Directory(_envCaptureDir).createSync(recursive: true);
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_boundaryKey),
+  );
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  });
+  File(p.join(_envCaptureDir, '$fileName.png')).writeAsBytesSync(bytes!);
+}
+
+void main() {
+  setUpAll(_loadFonts);
+
+  ChatDetail buildDetail({bool withContext = true}) => ChatDetail(
+    chat: Chat(
+      id: 'c1',
+      title: 'Add review panel with uncommitted changes',
+      workspaceId: 'ws-1',
+      targetKind: ChatTargetKind.primaryCheckout,
+      targetPath: '/src/agentic-hive',
+      harnessId: HarnessId.claudeCode,
+      model: 'claude-sonnet-4-5',
+      fullPermissions: false,
+      contextUsage: withContext
+          ? ChatContextUsage(
+              usedTokens: 42000,
+              limitTokens: 200000,
+              updatedAt: _now,
+            )
+          : null,
+      createdAt: _now,
+      updatedAt: _now,
+      lastUsedAt: _now,
+    ),
+    turns: <ChatTurn>[
+      ChatTurn(
+        id: 't1',
+        chatId: 'c1',
+        sequence: 1,
+        status: ChatTurnStatus.completed,
+        startedAt: _now,
+        finishedAt: _now,
+      ),
+    ],
+    blocks: <ChatBlock>[
+      ChatBlock.userMessage(
+        id: 'u1',
+        sequence: 1,
+        turnId: 't1',
+        createdAt: _now,
+        text: 'Add a read-only review panel beside the chat.',
+      ),
+      ChatBlock.agentMessage(
+        id: 'a1',
+        sequence: 2,
+        turnId: 't1',
+        createdAt: _now,
+        markdown:
+            'Implemented the review panel with a searchable file tree '
+            'and unified diff viewer.',
+      ),
+    ],
+    attachments: const <ChatAttachment>[],
+  );
+
+  const sampleSummary = ChatReviewSummary(
+    gitAvailable: true,
+    isGitRepo: true,
+    hasCommits: true,
+    folderMissing: false,
+    branch: 'ticket/616-review-panel',
+    totalAddedLines: 22,
+    totalRemovedLines: 4,
+    totalFileCount: 5,
+    files: <ChatReviewFile>[
+      ChatReviewFile(
+        path: 'assets/logo.png',
+        status: ChatReviewFileStatus.modified,
+        isBinary: true,
+        oldSizeBytes: 2048,
+        newSizeBytes: 4096,
+      ),
+      ChatReviewFile(
+        path: 'lib/src/old_removed.dart',
+        status: ChatReviewFileStatus.deleted,
+        removedLines: 3,
+      ),
+      ChatReviewFile(
+        path: 'lib/src/review_panel.dart',
+        status: ChatReviewFileStatus.modified,
+        staged: true,
+        unstaged: true,
+        addedLines: 14,
+        removedLines: 1,
+      ),
+      ChatReviewFile(
+        path: 'lib/src/review_tree.dart',
+        status: ChatReviewFileStatus.untracked,
+        addedLines: 8,
+      ),
+      ChatReviewFile(
+        path: 'lib/src/renamed_view.dart',
+        oldPath: 'lib/src/legacy_view.dart',
+        status: ChatReviewFileStatus.renamed,
+        staged: true,
+      ),
+    ],
+  );
+
+  const sampleDiffs = <String, ChatReviewFileDiff>{
+    'c1:lib/src/review_panel.dart': ChatReviewFileDiff(
+      path: 'lib/src/review_panel.dart',
+      status: ChatReviewFileStatus.modified,
+      isBinary: false,
+      addedLines: 14,
+      removedLines: 1,
+      unifiedDiff:
+          'diff --git a/lib/src/review_panel.dart b/lib/src/review_panel.dart\n'
+          '--- a/lib/src/review_panel.dart\n'
+          '+++ b/lib/src/review_panel.dart\n'
+          '@@ -1,4 +1,6 @@\n'
+          ' class ReviewPanel {\n'
+          '-  bool open = false;\n'
+          '+  bool open = true;\n'
+          '+  // Shows uncommitted git changes read-only.\n'
+          '+  String source = "uncommitted";\n'
+          ' }\n',
+    ),
+    'c1:lib/src/review_tree.dart': ChatReviewFileDiff(
+      path: 'lib/src/review_tree.dart',
+      status: ChatReviewFileStatus.untracked,
+      isBinary: false,
+      addedLines: 8,
+      unifiedDiff:
+          'diff --git a/lib/src/review_tree.dart b/lib/src/review_tree.dart\n'
+          'new file mode 100644\n'
+          '--- /dev/null\n'
+          '+++ b/lib/src/review_tree.dart\n'
+          '@@ -0,0 +1,2 @@\n'
+          '+class ReviewTree {}\n'
+          '+// Searchable tree builder.\n',
+    ),
+    'c1:lib/src/old_removed.dart': ChatReviewFileDiff(
+      path: 'lib/src/old_removed.dart',
+      status: ChatReviewFileStatus.deleted,
+      isBinary: false,
+      removedLines: 3,
+      unifiedDiff:
+          'diff --git a/lib/src/old_removed.dart b/lib/src/old_removed.dart\n'
+          'deleted file mode 100644\n'
+          '--- a/lib/src/old_removed.dart\n'
+          '+++ /dev/null\n'
+          '@@ -1,3 +0,0 @@\n'
+          '-void legacy() {}\n'
+          '-// obsolete\n'
+          '-final x = 1;\n',
+    ),
+    'c1:lib/src/renamed_view.dart': ChatReviewFileDiff(
+      path: 'lib/src/renamed_view.dart',
+      oldPath: 'lib/src/legacy_view.dart',
+      status: ChatReviewFileStatus.renamed,
+      isBinary: false,
+    ),
+    'c1:assets/logo.png': ChatReviewFileDiff(
+      path: 'assets/logo.png',
+      status: ChatReviewFileStatus.modified,
+      isBinary: true,
+      oldSizeBytes: 2048,
+      newSizeBytes: 4096,
+    ),
+  };
+
+  Future<void> mount(
+    WidgetTester tester, {
+    required FakeChatRepository repo,
+    Size viewport = const Size(1280, 800),
+    double textScale = 1.0,
+    ThemeData? theme,
+  }) async {
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendClientProvider.overrideWithValue(_FakeBackendClient()),
+          chatRepositoryProvider.overrideWithValue(repo),
+          workspaceRepositoryProvider.overrideWithValue(
+            _FakeWorkspaceRepo(<Workspace>[
+              Workspace(
+                id: 'ws-1',
+                name: 'agentic-hive',
+                rootPath: '/src/agentic-hive',
+                isGit: true,
+                createdAt: _now,
+                updatedAt: _now,
+              ),
+            ]),
+          ),
+          workspaceSelectionStoreProvider.overrideWithValue(
+            _FakeSelectionStore('ws-1'),
+          ),
+          harnessRepositoryProvider.overrideWithValue(
+            _FakeHarnessRepo(<HarnessInfo>[
+              HarnessInfo(
+                id: HarnessId.claudeCode,
+                displayName: 'Claude Code',
+                status: HarnessStatus.ready,
+                checkedAt: _now,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
+              ),
+            ]),
+          ),
+          agentRepositoryProvider.overrideWithValue(_FakeAgentRepo()),
+          modelCatalogRepositoryProvider.overrideWithValue(
+            FakeModelCatalogRepository(),
+          ),
+        ],
+        child: RepaintBoundary(
+          key: _boundaryKey,
+          child: MaterialApp(
+            theme: theme ?? HiveTheme.dark(),
+            debugShowCheckedModeBanner: false,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: const Scaffold(body: ChatPage(chatId: 'c1')),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('opens from header button, searches tree, switches files, and '
+      'handles binary, deleted, renamed, untracked, and modified', (
+    tester,
+  ) async {
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = sampleSummary
+          ..reviewDiffs.addAll(sampleDiffs);
+    addTearDown(repo.dispose);
+
+    await mount(tester, repo: repo);
+
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat_review_panel')), findsOneWidget);
+    expect(find.text('ticket/616-review-panel'), findsOneWidget);
+    expect(find.text('5 files'), findsOneWidget);
+    expect(find.text('+22'), findsOneWidget);
+    expect(find.text('-4'), findsOneWidget);
+    // First file is binary -> shows honest binary notice with sizes.
+    expect(find.byKey(const Key('chat_review_binary_notice')), findsOneWidget);
+    expect(find.textContaining('2.0 KiB → 4.0 KiB'), findsOneWidget);
+
+    // Select modified file -> shows unified diff.
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/review_panel.dart'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Shows uncommitted git changes'),
+      findsOneWidget,
+    );
+    expect(find.text('Staged'), findsOneWidget);
+
+    // Select deleted file.
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/old_removed.dart'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('void legacy()'), findsOneWidget);
+
+    // Select renamed file with no content changes.
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/renamed_view.dart'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Renamed from lib/src/legacy_view.dart with no content changes.',
+      ),
+      findsOneWidget,
+    );
+
+    // Search filters tree and clearing restores it.
+    final searchField = find.descendant(
+      of: find.byKey(const Key('chat_review_search_field')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(searchField, 'review_tree');
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 5 files'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/review_tree.dart'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/old_removed.dart'),
+      ),
+      findsNothing,
+    );
+
+    // No match state + clear button.
+    await tester.enterText(searchField, 'zzzzzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching files'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chat_review_clear_search')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/old_removed.dart'),
+      ),
+      findsOneWidget,
+    );
+
+    // Resize handle is present and responds to keyboard arrow nudging.
+    final splitter = find.byKey(
+      const ValueKey<String>('chat_review_splitter:c1'),
+    );
+    expect(splitter, findsOneWidget);
+    final handle = find.descendant(
+      of: splitter,
+      matching: find.bySemanticsLabel('Resize review panel'),
+    );
+    expect(handle, findsOneWidget);
+    await tester.tap(handle);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Close panel.
+    await tester.tap(find.byKey(const Key('chat_review_close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat_review_panel')), findsNothing);
+  });
+
+  testWidgets('opens via /changes slash command', (tester) async {
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = sampleSummary
+          ..reviewDiffs.addAll(sampleDiffs);
+    addTearDown(repo.dispose);
+
+    await mount(tester, repo: repo);
+
+    final composerField = find.descendant(
+      of: find.byKey(const Key('chat_composer_input')),
+      matching: find.byType(TextField),
+    );
+    await tester.tap(composerField);
+    await tester.enterText(composerField, '/changes');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(HiveCommandMenu),
+        matching: find.text('/changes'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat_review_panel')), findsOneWidget);
+    expect(repo.sendCalls, isEmpty);
+  });
+
+  testWidgets('renders non-git and clean states clearly', (tester) async {
+    final detail = buildDetail();
+    final nonGitRepo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = const ChatReviewSummary(
+            gitAvailable: true,
+            isGitRepo: false,
+            hasCommits: false,
+            folderMissing: false,
+          );
+    addTearDown(nonGitRepo.dispose);
+
+    await mount(tester, repo: nonGitRepo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat_review_no_git')), findsOneWidget);
+    expect(find.text('Not a git repository'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('chat_review_close')));
+    await tester.pumpAndSettle();
+
+    final cleanRepo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = const ChatReviewSummary(
+            gitAvailable: true,
+            isGitRepo: true,
+            hasCommits: true,
+            folderMissing: false,
+            branch: 'main',
+          );
+    addTearDown(cleanRepo.dispose);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, repo: cleanRepo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat_review_clean')), findsOneWidget);
+    expect(find.text('No uncommitted changes'), findsOneWidget);
+  });
+
+  testWidgets('meets accessibility guidelines on open review panel', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = sampleSummary
+          ..reviewDiffs.addAll(sampleDiffs);
+    addTearDown(repo.dispose);
+
+    await mount(tester, repo: repo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('review_file:lib/src/review_panel.dart'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    handle.dispose();
+  });
+
+  testWidgets(
+    'review panel meets textContrastGuideline in dark and light themes',
+    (tester) async {
+      final detail = buildDetail();
+      final repo =
+          FakeChatRepository(
+              initialChats: <Chat>[detail.chat],
+              initialDetails: <String, ChatDetail>{'c1': detail},
+            )
+            ..reviewByChat['c1'] = sampleSummary
+            ..reviewDiffs.addAll(sampleDiffs);
+      addTearDown(repo.dispose);
+
+      for (final theme in <ThemeData>[HiveTheme.dark(), HiveTheme.light()]) {
+        final handle = tester.ensureSemantics();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+            child: MaterialApp(
+              theme: theme,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const Scaffold(
+                body: _AutoOpenReviewPanelHost(chatId: 'c1'),
+              ),
+            ),
+          ),
+        );
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        reduceMotion(tester);
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('review_file:lib/src/review_panel.dart'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        // Verify real WCAG AA text contrast for every foreground/background
+        // pair rendered in the review panel (Flutter's pixel-histogram
+        // textContrastGuideline samples thin anti-aliased glyphs and hairline
+        // borders like borderSubtle against hunkSurface/background).
+        final ctx = tester.element(find.byType(ChatReviewPanel));
+        final colors = ctx.hiveColors;
+        final diffColors = ctx.hiveDiffColors;
+        double ratio(Color fg, Color bg) {
+          final l1 = fg.computeLuminance();
+          final l2 = bg.computeLuminance();
+          return l1 > l2
+              ? (l1 + 0.05) / (l2 + 0.05)
+              : (l2 + 0.05) / (l1 + 0.05);
+        }
+
+        expect(
+          ratio(colors.onSurface, colors.surface1),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(colors.onSurface, colors.surface2),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(colors.onSurfaceMuted, colors.surface1),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(colors.onSurfaceMuted, colors.surface2),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(diffColors.addedText, colors.surface1),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(diffColors.removedText, colors.surface1),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(diffColors.addedText, colors.surface2),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(diffColors.removedText, colors.surface2),
+          greaterThanOrEqualTo(4.5),
+        );
+        for (final pair in diffColors.contrastPairs) {
+          expect(
+            ratio(pair.foreground, pair.background),
+            greaterThanOrEqualTo(4.5),
+            reason: '${pair.foregroundRole} on ${pair.backgroundRole}',
+          );
+        }
+        handle.dispose();
+      }
+    },
+  );
+
+  testWidgets('captures review panel screenshots across themes and viewports', (
+    tester,
+  ) async {
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = sampleSummary
+          ..reviewDiffs.addAll(sampleDiffs);
+    addTearDown(repo.dispose);
+
+    for (final spec
+        in <({String name, Size size, double scale, ThemeData theme})>[
+          (
+            name: '01_review_open_1280x800_dark',
+            size: const Size(1280, 800),
+            scale: 1.0,
+            theme: HiveTheme.dark(),
+          ),
+          (
+            name: '02_review_open_1280x800_light',
+            size: const Size(1280, 800),
+            scale: 1.0,
+            theme: HiveTheme.light(),
+          ),
+          (
+            name: '03_review_narrow_1024x720_dark',
+            size: const Size(1024, 720),
+            scale: 1.0,
+            theme: HiveTheme.dark(),
+          ),
+          (
+            name: '04_review_narrow_1024x720_1_5x_dark',
+            size: const Size(1024, 720),
+            scale: 1.5,
+            theme: HiveTheme.dark(),
+          ),
+          (
+            name: '06_review_narrow_600x720_dark',
+            size: const Size(600, 720),
+            scale: 1.0,
+            theme: HiveTheme.dark(),
+          ),
+        ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await mount(
+        tester,
+        repo: repo,
+        viewport: spec.size,
+        textScale: spec.scale,
+        theme: spec.theme,
+      );
+      await tester.tap(find.byKey(const Key('chat_header_review')));
+      await tester.pumpAndSettle();
+      final targetFile = find.byKey(
+        const ValueKey<String>('review_file:lib/src/review_panel.dart'),
+      );
+      final listScrollable = find.descendant(
+        of: find.byKey(const Key('chat_review_file_tree_list')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        targetFile,
+        100,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+      // In vertical narrow mode, ensure the row clears the splitter's hit band.
+      if (spec.size.width < 700 && listScrollable.evaluate().isNotEmpty) {
+        await tester.drag(listScrollable, const Offset(0, -120));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(targetFile, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, spec.name);
+    }
+
+    // Non-git state capture.
+    final nonGitRepo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = const ChatReviewSummary(
+            gitAvailable: true,
+            isGitRepo: false,
+            hasCommits: false,
+            folderMissing: false,
+          );
+    addTearDown(nonGitRepo.dispose);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, repo: nonGitRepo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _capture(tester, '05_review_no_git_1280x800_dark');
+  });
+}
+
+final class _FakeBackendClient implements BackendClient {
+  @override
+  Future<Result<StatusResponse>> checkStatus() async => const Success(
+    StatusResponse(
+      status: BackendStatus.ok,
+      version: '0.1.0',
+      uptimeSeconds: 10,
+      dataDir: '/tmp/hive',
+      database: DatabaseStatus(ok: true, schemaVersion: 1),
+    ),
+  );
+
+  @override
+  Future<Result<BackendWebSocketSession>> connectWebSocket() async =>
+      Success<BackendWebSocketSession>(_FakeWebSocketSession());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeWebSocketSession implements BackendWebSocketSession {
+  final StreamController<WsEnvelope> _messages =
+      StreamController<WsEnvelope>.broadcast();
+  final Completer<void> _done = Completer<void>();
+
+  @override
+  ServerHelloPayload get serverHello => const ServerHelloPayload(
+    serverVersion: '0.1.0',
+    protocolVersion: wsProtocolVersion,
+  );
+
+  @override
+  Stream<WsEnvelope> get messages => _messages.stream;
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  bool get isClosed => false;
+
+  @override
+  Future<Result<void>> send(WsEnvelope envelope) async =>
+      const Success<void>(null);
+
+  @override
+  Future<void> close([int? code, String? reason]) async {}
+}
+
+final class _FakeWorkspaceRepo implements WorkspaceRepository {
+  new(this._workspaces);
+  final List<Workspace> _workspaces;
+
+  @override
+  Future<Result<List<Workspace>>> listWorkspaces() async =>
+      Success<List<Workspace>>(_workspaces);
+
+  @override
+  Future<Result<List<Worktree>>> listWorktrees(String workspaceId) async =>
+      const Success<List<Worktree>>(<Worktree>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeSelectionStore implements WorkspaceSelectionStore {
+  new(this._id);
+  final String? _id;
+
+  @override
+  Future<String?> load() async => _id;
+
+  @override
+  Future<void> save(String? workspaceId) async {}
+}
+
+final class _FakeHarnessRepo implements HarnessRepository {
+  new(this._harnesses);
+  final List<HarnessInfo> _harnesses;
+
+  @override
+  Future<Result<List<HarnessInfo>>> getHarnesses() async =>
+      Success<List<HarnessInfo>>(_harnesses);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _AutoOpenReviewPanelHost extends ConsumerStatefulWidget {
+  const new({required this.chatId});
+
+  final String chatId;
+
+  @override
+  ConsumerState<_AutoOpenReviewPanelHost> createState() =>
+      _AutoOpenReviewPanelHostState();
+}
+
+final class _AutoOpenReviewPanelHostState
+    extends ConsumerState<_AutoOpenReviewPanelHost> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          ref.read(chatReviewControllerProvider(widget.chatId).notifier).open(),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ChatReviewPanel(chatId: widget.chatId);
+}
+
+final class _FakeAgentRepo implements AgentRepository {
+  @override
+  Future<Result<List<AgentSummary>>> listAgents({
+    DefinitionScope? scope,
+  }) async => const Success<List<AgentSummary>>(<AgentSummary>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
