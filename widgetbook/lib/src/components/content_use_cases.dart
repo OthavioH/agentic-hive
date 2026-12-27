@@ -5,6 +5,85 @@ import 'package:widgetbook/widgetbook.dart';
 
 void _noop() {}
 
+const HiveMermaidLabels _mermaidLabels = HiveMermaidLabels(
+  diagram: 'Diagram',
+  showSource: 'Show source',
+  showDiagram: 'Show diagram',
+);
+
+const String _mermaidDiagrams = '''
+Every common diagram type, drawn natively:
+
+```mermaid
+flowchart TD
+  A[Start] --> B{Works?}
+  B -->|yes| C[Ship it]
+  B -->|no| D[Fix]
+  D --> A
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Agent
+  U->>A: Ask
+  A-->>U: Answer
+```
+
+```mermaid
+classDiagram
+  class Animal {
+    +String name
+    +eat()
+  }
+  Animal <|-- Dog
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Running: start
+  Running --> [*]: stop
+```
+
+```mermaid
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ ITEM : contains
+```
+
+```mermaid
+gantt
+  title Plan
+  dateFormat YYYY-MM-DD
+  section A
+  Task one :a1, 2026-01-01, 10d
+  Task two :after a1, 5d
+```
+
+```mermaid
+pie title Pets
+  "Dogs" : 40
+  "Cats" : 30
+  "Fish" : 20
+```
+''';
+
+const String _mermaidFallback = '''
+An invalid diagram shows its source:
+
+```mermaid
+flowchart TD
+  A -->
+```
+
+A diagram that is still streaming (no closing fence yet) is a code block:
+
+```mermaid
+flowchart TD
+  A[Start] --> B[Done]
+''';
+
 const String _codeAndTables = '''
 A Dart sample, a script with an unknown language and a streaming-style
 unfinished fence:
@@ -268,6 +347,40 @@ WidgetbookComponent markdownViewComponent() {
               child: const HiveMarkdownView(
                 data: _codeAndTables,
                 copyCodeLabel: 'Copy code',
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Mermaid diagrams',
+        builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.all(context.hiveSpacing.space4),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: context.hiveSpacing.space8 * 10,
+              child: const HiveMarkdownView(
+                data: _mermaidDiagrams,
+                copyCodeLabel: 'Copy code',
+                mermaidLabels: _mermaidLabels,
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Mermaid fallback',
+        builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.all(context.hiveSpacing.space4),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: context.hiveSpacing.space8 * 10,
+              child: const HiveMarkdownView(
+                data: _mermaidFallback,
+                copyCodeLabel: 'Copy code',
+                mermaidLabels: _mermaidLabels,
               ),
             ),
           ),

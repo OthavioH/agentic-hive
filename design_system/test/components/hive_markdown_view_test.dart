@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mermaid_flutter/mermaid_flutter.dart';
 
 import '../helpers/hive_test_harness.dart';
 
@@ -252,6 +253,188 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('dart'), findsOneWidget);
         expect(find.byType(SelectionArea), findsOneWidget);
+      });
+    });
+
+    group('mermaid', () {
+      const source = 'flowchart TD\n  A[Start] --> B[Done]';
+      const closed = '```mermaid\n$source\n```';
+      const labels = HiveMermaidLabels(
+        diagram: 'Diagram',
+        showSource: 'Show source',
+        showDiagram: 'Show diagram',
+      );
+
+      Future<void> show(
+        WidgetTester tester,
+        String data, {
+        HiveMermaidLabels? mermaidLabels = labels,
+        ThemeData? theme,
+      }) => tester.pumpWidget(
+        hiveTestApp(
+          theme: theme,
+          child: HiveMarkdownView(
+            data: data,
+            copyCodeLabel: 'Copy',
+            mermaidLabels: mermaidLabels,
+          ),
+        ),
+      );
+
+      Finder sourceText() =>
+          find.textContaining('flowchart TD', findRichText: true);
+
+      for (final entry in <String, ThemeData>{
+        'dark': HiveTheme.dark(),
+        'light': HiveTheme.light(),
+      }.entries) {
+        testWidgets('draws a closed fence as a diagram (${entry.key})', (
+          tester,
+        ) async {
+          await show(tester, closed, theme: entry.value);
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(MermaidDiagram), findsOneWidget);
+          expect(find.bySemanticsLabel('Diagram'), findsOneWidget);
+          expect(find.text('mermaid'), findsOneWidget);
+        });
+      }
+
+      testWidgets('the diagram keeps its source as the semantics value', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        await show(tester, closed);
+
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Diagram')).value,
+          source,
+        );
+        handle.dispose();
+      });
+
+      testWidgets('without labels a fence stays a code block', (tester) async {
+        await show(tester, closed, mermaidLabels: null);
+
+        expect(find.byType(MermaidDiagram), findsNothing);
+        expect(sourceText(), findsOneWidget);
+      });
+
+      testWidgets('a streaming (unclosed) fence is a code block until closed', (
+        tester,
+      ) async {
+        await show(tester, 'Text\n\n```mermaid\n$source');
+        expect(find.byType(MermaidDiagram), findsNothing);
+        expect(sourceText(), findsOneWidget);
+
+        await show(tester, 'Text\n\n```mermaid\n$source\n```');
+        expect(find.byType(MermaidDiagram), findsOneWidget);
+
+        await show(tester, 'Text\n\n```mermaid\n$source\n```\n\nAfter');
+        expect(find.byType(MermaidDiagram), findsOneWidget);
+      });
+
+      testWidgets('an invalid diagram shows its source without an error', (
+        tester,
+      ) async {
+        await show(tester, '```mermaid\nflowchart TD\n  A --> \n```');
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(MermaidDiagram), findsNothing);
+        expect(sourceText(), findsOneWidget);
+        expect(find.bySemanticsLabel('Show source'), findsNothing);
+      });
+
+      testWidgets('an unsupported diagram type shows its source', (
+        tester,
+      ) async {
+        await show(tester, '```mermaid\nnotADiagram\n  x\n```');
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(MermaidDiagram), findsNothing);
+        expect(
+          find.textContaining('notADiagram', findRichText: true),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('switches between diagram and source and copies it', (
+        tester,
+      ) async {
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        await show(tester, closed);
+
+        await tester.tap(find.bySemanticsLabel('Show source'));
+        await tester.pump();
+        expect(find.byType(MermaidDiagram), findsNothing);
+        expect(sourceText(), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('Copy'));
+        await tester.pump();
+        expect(copied, source);
+
+        await tester.tap(find.bySemanticsLabel('Show diagram'));
+        await tester.pump();
+        expect(find.byType(MermaidDiagram), findsOneWidget);
+      });
+
+      testWidgets('streamed text elsewhere does not draw the diagram again', (
+        tester,
+      ) async {
+        await show(tester, '$closed\n\nFirst');
+        final before = tester.widget<MermaidDiagram>(
+          find.byType(MermaidDiagram),
+        );
+
+        await show(tester, '$closed\n\nFirst chunk and more');
+
+        expect(
+          identical(
+            tester.widget<MermaidDiagram>(find.byType(MermaidDiagram)),
+            before,
+          ),
+          isTrue,
+        );
+      });
+
+      testWidgets('a tall diagram stays within a bounded height', (
+        tester,
+      ) async {
+        final tall = [
+          'flowchart TD',
+          for (var i = 0; i < 40; i++) '  N$i --> N${i + 1}',
+        ].join('\n');
+        await show(tester, '```mermaid\n$tall\n```');
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .getSize(
+                find.ancestor(
+                  of: find.byType(MermaidDiagram),
+                  matching: find.byType(FittedBox),
+                ),
+              )
+              .height,
+          lessThanOrEqualTo(HiveSpacing.standard.space8 * 8),
+        );
       });
     });
 

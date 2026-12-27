@@ -99,7 +99,7 @@ MermaidTheme hiveMermaidTheme(HiveColors colors, HiveTypography typography) {
     pie12: chart[11],
     pieStrokeColor: surface2,
     pieOuterStrokeColor: surface2,
-    pieSectionTextColor: onChart,
+    pieSectionTextColor: colors.brightness == Brightness.dark ? onChart : text,
     pieLegendTextColor: text,
     pieTitleTextColor: text,
     git0: chart[0],

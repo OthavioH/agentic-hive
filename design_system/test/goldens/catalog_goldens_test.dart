@@ -1475,6 +1475,34 @@ void main() {
         );
       });
 
+      testWidgets('HiveMarkdownView mermaid diagram', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_mermaid',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              copyCodeLabel: 'Copy code',
+              mermaidLabels: HiveMermaidLabels(
+                diagram: 'Diagram',
+                showSource: 'Show source',
+                showDiagram: 'Show diagram',
+              ),
+              data:
+                  '```mermaid\n'
+                  'flowchart TD\n'
+                  '  A[Start] --> B{Works?}\n'
+                  '  B -->|yes| C[Ship it]\n'
+                  '  B -->|no| D[Fix]\n'
+                  '  D --> A\n'
+                  '```\n\n'
+                  '```mermaid\nflowchart TD\n  A -->\n```',
+            ),
+          ),
+          size: const Size(560, 760),
+        );
+      });
+
       testWidgets('HiveMarkdownView code and tables', (tester) async {
         await pumpAndMatch(
           tester,
