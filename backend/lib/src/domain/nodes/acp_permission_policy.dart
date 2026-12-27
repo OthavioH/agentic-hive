@@ -38,6 +38,7 @@ Map<String, Object?>? answerPermission(
   }
   final allow =
       fullPermissions ||
+      _isHiveCall(request.toolCall) ||
       (!isCommand &&
           (_isHiveTool(title) ||
               _writesOnlyInto(request.toolCall, resultsDir))) ||
@@ -106,6 +107,20 @@ final RegExp _toolName = RegExp(r'^[\w.:/-]+$');
 final RegExp _hiveTool = RegExp(
   r'^(mcp__hive__\w+|(hive[./:])?(report_result|ask_human))$',
 );
+
+/// Name of the hive MCP server in an Antigravity session (ADR 0049).
+const String antigravityHiveServer = 'hive_session';
+
+/// Whether the harness itself names a hive tool, whatever the title says.
+bool _isHiveCall(Map<String, Object?> toolCall) => switch (toolCall) {
+  {'name': final String name} when name.startsWith('mcp__hive__') => true,
+  {
+    'name': 'call_mcp_tool',
+    'rawInput': {'ServerName': antigravityHiveServer},
+  } =>
+    true,
+  _ => false,
+};
 
 bool _isHiveTool(Object? title) => title is String && _hiveTool.hasMatch(title);
 

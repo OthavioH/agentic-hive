@@ -22,6 +22,10 @@ abstract interface class ChatFolderStore {
   /// path.
   Future<Result<String>> createAttachmentsDir(String chatId);
 
+  /// Returns `<chatsDir>/<chatId>/mcp`, for the MCP configuration of the
+  /// chat's harness process. Not created.
+  String mcpDir(String chatId);
+
   /// Writes [files] under `<chatsDir>/<chatId>/attachments` with `flush: true`.
   ///
   /// On failure, deletes only the files written by this call and returns a

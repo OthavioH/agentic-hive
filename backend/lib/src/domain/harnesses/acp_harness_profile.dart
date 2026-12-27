@@ -2,6 +2,15 @@ import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
+/// How the hive MCP server reaches one harness process: extra launch
+/// arguments and environment of the process, and the servers to send in
+/// `session/new`.
+typedef HiveMcpLaunch = ({
+  List<String> arguments,
+  Map<String, String> environment,
+  List<AcpStdioMcpServer> sessionServers,
+});
+
 /// Launch and session-configuration profile for an ACP harness.
 abstract interface class AcpHarnessProfile {
   /// Harness identifier for this profile.
@@ -21,6 +30,21 @@ abstract interface class AcpHarnessProfile {
     String? resultsDir,
     String? attachmentsDir,
   });
+
+  /// Gives [server] to one harness process so that an unanswered `ask_human`
+  /// never times out (ADR 0049).
+  ///
+  /// [configDir] is a hive-owned folder of that process for harnesses that
+  /// need a file. Never writes to the workspace or to the user's own
+  /// configuration.
+  Future<HiveMcpLaunch> prepareHiveMcp(
+    AcpStdioMcpServer server, {
+    required String configDir,
+  });
+
+  /// Tells the agent how to ask the human, naming the server given by
+  /// [prepareHiveMcp].
+  String get askHumanNote;
 
   /// Folders sent as `session/new` `additionalDirectories`.
   List<String> buildAdditionalDirectories({

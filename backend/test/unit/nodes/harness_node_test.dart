@@ -443,6 +443,49 @@ void main() {
       );
     });
 
+    test('CodexNode gives the hive server and its limit to codex exec', () {
+      final node = CodexNode(
+        processRunner: processRunner,
+        resultContract: resultContract,
+        agentPromptResolver: agentResolver,
+      );
+
+      expect(node.buildHiveMcpArgs(r'C:\hive\mcp.exe', ['--run-id', "o'r"]), [
+        '-c',
+        r"mcp_servers.hive.command='C:\hive\mcp.exe'",
+        '-c',
+        """mcp_servers.hive.args=['--run-id',"o'r"]""",
+        '-c',
+        'mcp_servers.hive.enabled=true',
+        '-c',
+        'mcp_servers.hive.tool_timeout_sec=31536000',
+        '-c',
+        "features.code_mode.direct_only_tool_namespaces=['mcp__hive']",
+      ]);
+    });
+
+    test('headless runs lift the tool-call limits of the harness', () async {
+      await CodexNode(
+        processRunner: processRunner,
+        resultContract: resultContract,
+        agentPromptResolver: agentResolver,
+      ).execute(_context());
+      expect(
+        processRunner.lastInvocation!.arguments,
+        contains('mcp_servers.hive.tool_timeout_sec=31536000'),
+      );
+
+      await ClaudeCodeNode(
+        processRunner: processRunner,
+        resultContract: resultContract,
+        agentPromptResolver: agentResolver,
+      ).execute(_context());
+      expect(
+        processRunner.lastInvocation!.environment,
+        containsPair('CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT', '0'),
+      );
+    });
+
     test('GeminiCliNode invokes gemini -p with prompt via stdin', () async {
       final node = GeminiCliNode(
         processRunner: processRunner,

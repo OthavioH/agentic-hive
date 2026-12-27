@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
@@ -15,6 +16,7 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Note appended to the first prompt of ACP sessions instructing the agent to
 /// use `ask_human` on the `hive` MCP server instead of native question tools.
@@ -129,6 +131,9 @@ abstract base class AcpHarnessNode extends HarnessNode
     String? resultsDir,
     String? attachmentsDir,
   });
+
+  @override
+  String get askHumanNote => acpAskHumanNote;
 
   /// Folders sent as `session/new` `additionalDirectories`; empty when the
   /// launch arguments already grant them (`--add-dir`).
@@ -483,6 +488,27 @@ abstract base class AcpHarnessNode extends HarnessNode
     }
     final config = HarnessNodeConfig.fromJson(context.config);
     final directories = accessDirectories(context, resultFilePath);
+    final HiveMcpLaunch? hiveMcp;
+    try {
+      hiveMcp = mcpCommand == null || mcpConfigPath == null
+          ? null
+          : await prepareHiveMcp(
+              AcpStdioMcpServer(
+                name: 'hive',
+                command: mcpCommand,
+                args: mcpArguments,
+                env: environment,
+              ),
+              configDir: p.dirname(mcpConfigPath),
+            );
+    } on FileSystemException catch (error) {
+      return FailureResult(
+        NodeExecutionFailure(
+          'Could not prepare the hive MCP server: ${error.message}',
+          cause: error,
+        ),
+      );
+    }
     final started = await processLauncher.start(
       ProcessInvocation(
         executable: executable,
@@ -491,10 +517,11 @@ abstract base class AcpHarnessNode extends HarnessNode
             resultsDir: directories.resultsDir,
             attachmentsDir: directories.attachmentsDir,
           ),
+          ...?hiveMcp?.arguments,
           ...config.extraArgs,
         ],
         workingDirectory: workingDirectory,
-        environment: environment,
+        environment: <String, String>{...environment, ...?hiveMcp?.environment},
         runId: context.runId,
         nodeId: context.nodeId,
       ),
@@ -584,16 +611,8 @@ abstract base class AcpHarnessNode extends HarnessNode
             client: client,
             process: process,
             workingDirectory: workingDirectory,
-            prompt: '$prompt\n\n$acpAskHumanNote',
-            mcpServers: <AcpStdioMcpServer>[
-              if (mcpCommand != null)
-                AcpStdioMcpServer(
-                  name: 'hive',
-                  command: mcpCommand,
-                  args: mcpArguments,
-                  env: environment,
-                ),
-            ],
+            prompt: '$prompt\n\n$askHumanNote',
+            mcpServers: hiveMcp?.sessionServers ?? const <AcpStdioMcpServer>[],
             additionalDirectories: buildAdditionalDirectories(
               resultsDir: directories.resultsDir,
               attachmentsDir: directories.attachmentsDir,

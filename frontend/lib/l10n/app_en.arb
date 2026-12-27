@@ -239,6 +239,15 @@
   "@harnessGuidanceUnavailable": {
     "description": "Actionable guidance shown when a harness probe fails."
   },
+  "harnessQuestionLimitNotice": "Questions expire: {name} stops waiting for your answer after 10 minutes and goes on without it.",
+  "@harnessQuestionLimitNotice": {
+    "description": "Known gap shown on the card of a harness whose limit on an unanswered question cannot be lifted.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "harnessesMcpStatusInstalled": "MCP installed",
   "@harnessesMcpStatusInstalled": {
     "description": "Badge label when the Hive MCP server is installed and current for a harness."

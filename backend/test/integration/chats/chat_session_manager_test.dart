@@ -19,6 +19,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -70,6 +71,12 @@ void main() {
     chats: chatRepo,
     folders: folderStore,
     profiles: [
+      AntigravityNode(
+        processLauncher: launcher,
+        resultContract: const FileResultContract(),
+        agentPromptResolver: const ToolAgentResolver(),
+        onSessionCatalog: onSessionCatalog,
+      ),
       ClaudeCodeAcpNode(
         processLauncher: launcher,
         resultContract: const FileResultContract(),
@@ -135,6 +142,7 @@ void main() {
     String? workspaceId,
     Directory? targetDir,
     bool fullPermissions = false,
+    HarnessId harnessId = HarnessId.claudeCode,
   }) async {
     final target =
         targetDir?.path ??
@@ -147,7 +155,7 @@ void main() {
           ? ChatTargetKind.scratch
           : ChatTargetKind.primaryCheckout,
       targetPath: target,
-      harnessId: HarnessId.claudeCode,
+      harnessId: harnessId,
       fullPermissions: fullPermissions,
       createdAt: now,
       updatedAt: now,
@@ -2053,10 +2061,61 @@ void main() {
           envList.where((e) => (e! as Map)['name'] == 'HIVE_RUN_ID'),
           isEmpty,
         );
+        expect(
+          launcher.invocations.single.environment,
+          containsPair('CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT', '0'),
+        );
 
         await mgr.end(chat.id);
       },
     );
+
+    test('6b: an Antigravity chat reads its hive server from the chat folder '
+        'and is told its name', () async {
+      final chat = await insertChat(harnessId: HarnessId.antigravity);
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': <Object?>[
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(
+        launcher,
+        hiveMcpServer: (chatId) => AcpStdioMcpServer(
+          name: 'hive',
+          command: 'hive-mcp',
+          args: ['--chat-id', chatId],
+        ),
+      )..viewed(chat.id, 'v-1');
+      final finished = mgr.events.firstWhere(
+        (event) => event is ChatEventTurnFinished,
+      );
+
+      await mgr.send(chat, 'Hello');
+      await finished;
+
+      final mcpDir = p.join(chatsDir.path, chat.id, 'mcp');
+      expect(
+        launcher.invocations.single.arguments,
+        containsAllInOrder(['--add-dir', mcpDir]),
+      );
+      final config = jsonDecode(
+        File(p.join(mcpDir, '.agents', 'mcp_config.json')).readAsStringSync(),
+      ) as Map<String, Object?>;
+      final server =
+          (config['mcpServers']! as Map<String, Object?>)['hive_session']!
+              as Map<String, Object?>;
+      expect(server['args'], ['--chat-id', chat.id]);
+      expect(server['timeoutSeconds'], -1);
+      expect(
+        File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+        contains('`hive_session`'),
+      );
+      await mgr.end(chat.id);
+    });
 
     test(
       '7: bypass session respawns when fullPermissions is turned off',

@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
@@ -104,6 +105,116 @@ void main() {
     ),
   ];
 
+  Future<({Map<String, String> environment, List<Object?> servers})> launch(
+    _Adapter adapter,
+  ) async {
+    launcher = RedirectingDuplexLauncher(
+      writeScenario(side, {
+        'steps': [_report, _respond],
+      }),
+    );
+    final node = adapter.build(
+      processLauncher: launcher,
+      resultContract: const FileResultContract(),
+      agentPromptResolver: const ToolAgentResolver(),
+    );
+    final result = await node.execute(
+      NodeExecutionContext(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        targetFolder: workspace.path,
+        resultJsonPath: p.join(side.path, 'results', 'r.json'),
+        config: const {'agentId': 'dev', 'additionalInstructions': 'x'},
+      ),
+    );
+    expect(result.isSuccess, isTrue);
+    return (
+      environment: launcher.invocations.single.environment,
+      servers:
+          (recorded('session_new.json')! as Map)['mcpServers']!
+              as List<Object?>,
+    );
+  }
+
+  test('Claude Code gets the hive server and no tool-call limit', () async {
+    final (:environment, :servers) = await launch(adapters.first);
+
+    expect(environment, {
+      'HIVE_TEST_RUN_ID': 'run-1',
+      'CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT': '0',
+      'MCP_TOOL_TIMEOUT': '2000000000',
+      'CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS': '0',
+    });
+    expect((servers.single! as Map)['name'], 'hive');
+  });
+
+  test('Codex gets the hive server with its limit in CODEX_CONFIG', () async {
+    final (:environment, :servers) = await launch(adapters.last);
+
+    // The machine may have its own CODEX_CONFIG, so only the hive part counts.
+    final config = jsonDecode(environment['CODEX_CONFIG']!) as Map;
+    expect((config['mcp_servers']! as Map)['hive'], {
+      'command': 'hive-mcp',
+      'args': ['--run-id', 'r'],
+      'env': {'HIVE_TEST_RUN_ID': 'run-1'},
+      'enabled': true,
+      'tool_timeout_sec': 31536000,
+    });
+    // Codex would skip it when the user's own config has a `hive` entry.
+    expect(servers, isEmpty);
+  });
+
+  group('CODEX_CONFIG of the user', () {
+    const server = AcpStdioMcpServer(name: 'hive', command: 'hive-mcp');
+
+    test('is kept, and only the hive server is replaced', () {
+      final merged = CodexAcpNode.mergeCodexConfig(
+        jsonEncode({
+          'model': 'm',
+          'mcp_servers': {
+            'docs': {'command': 'docs'},
+            'hive': {'command': 'broken', 'cwd': '/gone'},
+          },
+          'features': {
+            'other': true,
+            'code_mode': {
+              'enabled': true,
+              'direct_only_tool_namespaces': ['mcp__docs'],
+            },
+          },
+        }),
+        server,
+      );
+
+      expect(jsonDecode(merged), {
+        'model': 'm',
+        'mcp_servers': {
+          'docs': {'command': 'docs'},
+          'hive': {
+            'command': 'hive-mcp',
+            'args': <Object?>[],
+            'env': <String, Object?>{},
+            'enabled': true,
+            'tool_timeout_sec': 31536000,
+          },
+        },
+        'features': {
+          'other': true,
+          'code_mode': {
+            'enabled': true,
+            'direct_only_tool_namespaces': ['mcp__docs', 'mcp__hive'],
+          },
+        },
+      });
+    });
+
+    test('is passed on unchanged when it is not a JSON object', () {
+      for (final broken in ['{oops', '[]']) {
+        expect(CodexAcpNode.mergeCodexConfig(broken, server), broken);
+      }
+    });
+  });
+
   for (final adapter in adapters) {
     group(adapter.name, () {
       Future<Result<NodeOutcome>> run(
@@ -193,8 +304,6 @@ void main() {
             p.join(side.path, 'results'),
             p.dirname(attachment),
           ]);
-          final server = (created['mcpServers']! as List).single as Map;
-          expect(server['name'], 'hive');
         },
       );
 

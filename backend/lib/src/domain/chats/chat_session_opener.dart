@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
@@ -46,13 +47,31 @@ final class ChatSessionOpener {
     if (attDirResult case FailureResult<String>(:final failure)) {
       throw ChatSpawnFailed(failure.message);
     }
+    final server = _resolveHiveMcp(chat.id);
+    final HiveMcpLaunch? hiveMcp;
+    try {
+      hiveMcp = server == null
+          ? null
+          : await profile.prepareHiveMcp(
+              server,
+              configDir: _folders.mcpDir(chat.id),
+            );
+    } on FileSystemException catch (error) {
+      throw ChatSpawnFailed(
+        'Could not prepare the hive MCP server: ${error.message}',
+      );
+    }
     final started = await profile.processLauncher.start(
       ProcessInvocation(
         executable: profile.executable,
-        arguments: profile.buildLaunchArguments(
-          attachmentsDir: attDirResult.valueOrNull,
-        ),
+        arguments: <String>[
+          ...profile.buildLaunchArguments(
+            attachmentsDir: attDirResult.valueOrNull,
+          ),
+          ...?hiveMcp?.arguments,
+        ],
         workingDirectory: chat.targetPath,
+        environment: hiveMcp?.environment ?? const <String, String>{},
         runId: 'chat:${chat.id}',
         nodeId: 'chat',
       ),
@@ -90,6 +109,9 @@ final class ChatSessionOpener {
             stderrDone: stderrDone,
             fullPermissions: chat.fullPermissions,
             tools: tools,
+            hiveMcpServers:
+                hiveMcp?.sessionServers ?? const <AcpStdioMcpServer>[],
+            hasHiveMcp: hiveMcp != null,
           )
           ..updatesSub = client.updates.listen((update) {
             if (live.discardUpdates) return;
@@ -147,8 +169,7 @@ final class ChatSessionOpener {
     final additionalDirs = profile.buildAdditionalDirectories(
       attachmentsDir: _folders.attachmentsDir(chat.id),
     );
-    final mcpServers = _resolveMcpServers(chat.id);
-    session.hasHiveMcp = mcpServers.isNotEmpty;
+    final mcpServers = session.hiveMcpServers;
     final storedId = (await _timeline.chats.getExternalSessionId(chat.id))
         .valueOrNull;
     var usedNew = false;
@@ -244,9 +265,9 @@ final class ChatSessionOpener {
     return replay;
   }
 
-  List<AcpStdioMcpServer> _resolveMcpServers(String chatId) {
+  AcpStdioMcpServer? _resolveHiveMcp(String chatId) {
     final factory = _hiveMcpServer;
-    if (factory == null) return const <AcpStdioMcpServer>[];
+    if (factory == null) return null;
     final server = factory(chatId);
     if (server == null) {
       _log.warning(
@@ -260,9 +281,8 @@ final class ChatSessionOpener {
           },
         ),
       );
-      return const <AcpStdioMcpServer>[];
     }
-    return <AcpStdioMcpServer>[server];
+    return server;
   }
 }
 

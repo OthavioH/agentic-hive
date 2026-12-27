@@ -1,16 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_trace.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_harness_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/acp_permission_policy.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/acp_transcript.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/antigravity_model_listing.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/transcript_interpreter.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Antigravity CLI harness, driven over ACP (`agy acp`).
 final class AntigravityNode extends AcpHarnessNode {
@@ -68,6 +73,50 @@ final class AntigravityNode extends AcpHarnessNode {
     if (resultsDir != null) ...<String>['--add-dir', resultsDir],
     if (attachmentsDir != null) ...<String>['--add-dir', attachmentsDir],
   ];
+
+  // Antigravity reads `timeoutSeconds` only from a file, and the user's global
+  // `hive` entry (ADR 0020) wins over a file entry of the same name.
+  @override
+  Future<HiveMcpLaunch> prepareHiveMcp(
+    AcpStdioMcpServer server, {
+    required String configDir,
+  }) async {
+    final file = File(p.join(configDir, '.agents', 'mcp_config.json'));
+    await file.parent.create(recursive: true);
+    await file.writeAsString(
+      jsonEncode(<String, Object?>{
+        'mcpServers': <String, Object?>{
+          antigravityHiveServer: <String, Object?>{
+            'command': server.command,
+            'args': server.args,
+            'env': server.env,
+            // Negative: no limit (ADR 0049).
+            'timeoutSeconds': -1,
+          },
+        },
+      }),
+    );
+    return (
+      arguments: <String>['--add-dir', configDir],
+      // The global `hive` server inherits the process environment. Without an
+      // identity it refuses a question at once instead of losing it after
+      // 180 s.
+      environment: const <String, String>{
+        'HIVE_RUN_ID': '',
+        'HIVE_NODE_ID': '',
+        'HIVE_ATTEMPT': '',
+        'HIVE_CHAT_ID': '',
+      },
+      sessionServers: const <AcpStdioMcpServer>[],
+    );
+  }
+
+  @override
+  String get askHumanNote =>
+      '${acpAskHumanNote.replaceAll('`hive`', '`$antigravityHiveServer`')}\n'
+      'In this session the `hive` MCP server is named '
+      '`$antigravityHiveServer`. Call `ask_human` and `report_result` only '
+      'there; on a server named `hive` they do not work.';
 
   // shortcut: unverified mode ids, update from the #339 findings.
   @override
