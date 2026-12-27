@@ -50,6 +50,7 @@ export 'src/components/hive_toast.dart';
 export 'src/components/hive_tool_chip.dart';
 export 'src/components/hive_transcript_view.dart';
 export 'src/components/hive_tree_item.dart';
+export 'src/components/hive_workspace_row.dart';
 export 'src/foundation/hive_feedback_tone.dart';
 export 'src/foundation/hive_field_frame.dart';
 export 'src/foundation/hive_interaction.dart';

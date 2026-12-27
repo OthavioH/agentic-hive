@@ -86,5 +86,18 @@ void main() {
       expect(decoded.kind, WorktreeChangeKind.removed);
       expect(decoded.worktree, isNull);
     });
+
+    test('an update round-trips without a worktree', () {
+      const payload = WorktreesChangedPayload(
+        kind: WorktreeChangeKind.updated,
+        workspaceId: 'ws-1',
+        worktreeId: primaryWorktreeId,
+      );
+      final decoded = WorktreesChangedPayload.fromJson(
+        _overTheWire(payload.toJson()),
+      );
+      expect(decoded, payload);
+      expect(decoded.worktree, isNull);
+    });
   });
 }

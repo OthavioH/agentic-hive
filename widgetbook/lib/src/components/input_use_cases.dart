@@ -771,8 +771,134 @@ WidgetbookComponent chatComposerComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Composer · With workspace row',
+        builder: (context) => UseCaseFrame(
+          child: _StaticComposer(
+            hintText: 'Ask anything…',
+            toolbar: _composerToolbar().take(4).toList(),
+            footer: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.folder,
+                workspaceName: 'agentic-hive',
+                branch: 'feat/workspace-row',
+                branchDetail: 'from main',
+                semanticLabel: 'Workspace',
+                onPressed: _noop,
+              ),
+              path: '/Users/developer/src/agentic-hive',
+            ),
+            action: const HiveChatComposerSend(
+              semanticLabel: 'Send',
+              tooltip: 'Send message',
+              onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Composer · Interactive',
         builder: (context) => const UseCaseFrame(child: _InteractiveComposer()),
+      ),
+    ],
+  );
+}
+
+/// `HiveWorkspaceRow`: git, new worktree, non-git, global, read-only, and
+/// narrow truncated states.
+WidgetbookComponent workspaceRowComponent() {
+  return WidgetbookComponent(
+    name: 'HiveWorkspaceRow',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Workspace row · Git',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 10,
+            child: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.folder,
+                workspaceName: 'agentic-hive',
+                branch: 'main',
+                semanticLabel: 'Workspace',
+                onPressed: _noop,
+              ),
+              path: '/Users/developer/src/agentic-hive',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Workspace row · New worktree',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 10,
+            child: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.folder,
+                workspaceName: 'agentic-hive',
+                branch: 'feat/workspace-row',
+                branchDetail: 'from main',
+                semanticLabel: 'Workspace',
+                onPressed: _noop,
+              ),
+              path: '/Users/developer/src/agentic-hive',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Workspace row · No git',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 10,
+            child: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.folder,
+                workspaceName: 'notes',
+                semanticLabel: 'Workspace',
+                onPressed: _noop,
+              ),
+              path: '/Users/developer/Documents/notes',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Workspace row · Global',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 10,
+            child: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.global,
+                workspaceName: 'Global',
+                semanticLabel: 'Workspace',
+                onPressed: _noop,
+              ),
+              path: 'No repository',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Workspace row · Read-only long path',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 6,
+            child: const HiveWorkspaceRow(
+              leading: HiveWorkspaceButton(
+                workspaceIcon: HiveIcons.folder,
+                workspaceName: 'agentic-hive',
+                branch: 'main',
+                semanticLabel: 'A chat stays in its folder',
+                tooltip: 'A chat stays in its folder',
+              ),
+              path:
+                  '/Users/developer/work/organizations/acme/projects/'
+                  'agentic-hive',
+            ),
+          ),
+        ),
       ),
     ],
   );
@@ -786,6 +912,7 @@ class _StaticComposer extends StatefulWidget {
     this.enabled = true,
     this.attachments = const <HiveAttachmentCard>[],
     this.toolbar = const <Widget>[],
+    this.footer,
   });
 
   final String initialText;
@@ -793,6 +920,7 @@ class _StaticComposer extends StatefulWidget {
   final bool enabled;
   final List<HiveAttachmentCard> attachments;
   final List<Widget> toolbar;
+  final Widget? footer;
   final HiveChatComposerAction action;
 
   @override
@@ -823,6 +951,7 @@ class _StaticComposerState extends State<_StaticComposer> {
       enabled: widget.enabled,
       attachments: widget.attachments,
       toolbar: widget.toolbar,
+      footer: widget.footer,
       action: widget.action,
     );
   }

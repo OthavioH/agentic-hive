@@ -719,7 +719,9 @@ void main() {
       addTearDown(repo.dispose);
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       final chip = find.byWidgetPredicate(
-        (w) => w is HiveToolChip && w.tooltip == 'A chat stays in its folder',
+        (w) =>
+            w is HiveWorkspaceButton &&
+            w.tooltip == 'A chat stays in its folder',
       );
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: Offset.zero);

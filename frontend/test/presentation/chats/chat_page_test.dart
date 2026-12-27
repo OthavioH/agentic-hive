@@ -1140,7 +1140,9 @@ void main() {
         await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
         final chipFinder = find.byWidgetPredicate(
-          (w) => w is HiveToolChip && w.tooltip == 'A chat stays in its folder',
+          (w) =>
+              w is HiveWorkspaceButton &&
+              w.tooltip == 'A chat stays in its folder',
         );
         expect(chipFinder, findsOneWidget);
 

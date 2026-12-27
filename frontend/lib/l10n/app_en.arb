@@ -5557,6 +5557,19 @@
   "@chatNewWorktreeBranchLabel": {
     "description": "Label for the optional branch name field in the new worktree dialog."
   },
+  "chatWorktreeNewBranch": "New branch",
+  "@chatWorktreeNewBranch": {
+    "description": "Fallback branch label shown below the composer when a new worktree has no custom branch name yet."
+  },
+  "chatBranchFromBase": "from {base}",
+  "@chatBranchFromBase": {
+    "description": "Suffix shown after a new worktree branch below the composer to indicate its base branch.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
   "chatCreate": "Create",
   "@chatCreate": {
     "description": "Confirm button label in the new worktree dialog."

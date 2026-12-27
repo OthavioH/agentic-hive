@@ -171,6 +171,14 @@ void main() {
                 worktrees ??
                 const <Worktree>[
                   Worktree(
+                    id: primaryWorktreeId,
+                    name: 'agentic-hive',
+                    path: '/Users/ots/src/agentic-hive',
+                    branch: 'main',
+                    isPrimary: true,
+                    hasUncommittedChanges: false,
+                  ),
+                  Worktree(
                     id: 'wt-1',
                     name: 'wt-1',
                     path: '/tmp/wt-1',
@@ -627,9 +635,13 @@ void main() {
               offline: false,
               readOnly: false,
               hintText: 'Message…',
-              workspaceChip: const ChatWorkspaceMenu.readOnly(
+              workspaceRow: const ChatWorkspaceMenu.readOnly(
+                workspaceId: 'ws-1',
                 workspaceName: 'agentic-hive',
-                rootPath: '/Users/ots/src/agentic-hive',
+                isGit: true,
+                targetPath:
+                    '/Users/ots/development/organizations/acme/projects/'
+                    'agentic-hive',
               ),
               onHarnessChanged: (_) {},
               onModelEffortChanged: (_, _) {},
@@ -775,13 +787,16 @@ void main() {
       final modelY = tester
           .getCenter(find.byKey(const Key('chat_model_chip')))
           .dy;
-      final wsY = tester
-          .getCenter(find.byKey(const Key('chat_workspace_chip')))
+      final wsTop = tester
+          .getTopLeft(find.byKey(const Key('chat_workspace_chip')))
           .dy;
       final sendY = tester.getCenter(find.byType(HiveIconButton).last).dy;
+      final sendBottom = tester
+          .getBottomLeft(find.byType(HiveIconButton).last)
+          .dy;
       expect((attachY - modelY).abs(), lessThan(1.0));
-      expect((modelY - wsY).abs(), lessThan(1.0));
-      expect((wsY - sendY).abs(), lessThan(1.0));
+      expect((modelY - sendY).abs(), lessThan(1.0));
+      expect(wsTop, greaterThan(sendBottom));
 
       for (final chipKey in const <Key>[
         Key('chat_model_chip'),
@@ -805,6 +820,92 @@ void main() {
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       handle.dispose();
     });
+
+    for (final entry in <(String, ThemeData)>[
+      ('dark', HiveTheme.dark()),
+      ('light', HiveTheme.light()),
+    ]) {
+      testWidgets('workspace row states ${entry.$1}', (tester) async {
+        // 32: new worktree showing branch and "from <base>"
+        final c = await mountScene(
+          tester,
+          size: const Size(1280, 800),
+          theme: entry.$2,
+        );
+        await tester.pumpAndSettle();
+        c
+            .read(newChatControllerProvider.notifier)
+            .setNewWorktreeBranch('feat/workspace-row');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await _capture(tester, '32_workspace_row_new_worktree_${entry.$1}');
+
+        // 33: non-git workspace (no branch)
+        await mountScene(
+          tester,
+          size: const Size(1280, 800),
+          theme: entry.$2,
+          workspaces: <Workspace>[
+            Workspace(
+              id: 'ws-1',
+              name: 'plain-notes',
+              rootPath: '/Users/ots/Documents/plain-notes',
+              isGit: false,
+              createdAt: _now,
+              updatedAt: _now,
+            ),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await _capture(tester, '33_workspace_row_no_git_${entry.$1}');
+
+        // 34: narrow viewport with long path cut at start
+        await mountScene(
+          tester,
+          size: const Size(640, 720),
+          theme: entry.$2,
+          home: Center(
+            child: Padding(
+              padding: EdgeInsets.all(HiveSpacing.standard.space2),
+              child: ChatComposerBar(
+                chatKey: 'c1',
+                workspaceId: 'ws-1',
+                harnessId: HarnessId.claudeCode,
+                model: 'claude-sonnet-4-6',
+                effort: 'high',
+                agentId: null,
+                fullPermissions: false,
+                locked: false,
+                isTurnActive: false,
+                isSending: false,
+                isStopping: false,
+                offline: false,
+                readOnly: false,
+                hintText: 'Message…',
+                workspaceRow: const ChatWorkspaceMenu.readOnly(
+                  workspaceId: 'ws-1',
+                  workspaceName: 'agentic-hive',
+                  isGit: true,
+                  targetPath:
+                      '/Users/ots/development/organizations/acme/projects/'
+                      'agentic-hive',
+                ),
+                onHarnessChanged: (_) {},
+                onModelEffortChanged: (_, _) {},
+                onAgentChanged: (_) {},
+                onFullPermissionsChanged: (_) {},
+                onSend: (_, _) {},
+                onStop: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await _capture(tester, '34_workspace_row_narrow_${entry.$1}');
+      });
+    }
 
     for (final entry in <(String, ThemeData)>[
       ('dark', HiveTheme.dark()),
