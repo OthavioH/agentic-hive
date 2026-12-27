@@ -1395,9 +1395,11 @@ void main() {
                   '}\n'
                   '```\n\n'
                   '```mystery\nplain text, no colors\n```\n\n'
-                  '| Node | Status | Started | Finished | Duration | Harness |\n'
+                  '| Node | Status | Started | Finished | Duration | '
+                  'Harness |\n'
                   '| --- | --- | --- | --- | --- | --- |\n'
-                  '| checkout | done | 10:02:11 | 10:02:19 | 8 s | Claude Code |',
+                  '| checkout | done | 10:02:11 | 10:02:19 | 8 s | '
+                  'Claude Code |',
             ),
           ),
           size: const Size(560, 420),

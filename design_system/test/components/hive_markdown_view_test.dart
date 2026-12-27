@@ -272,12 +272,78 @@ void main() {
         expect(scrollable.position.maxScrollExtent, greaterThan(0));
 
         // The first stop is the selection area, the second the table.
+        await tester.pumpAndSettle();
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         await tester.pump();
         expect(scrollable.position.pixels, greaterThan(0));
       }, variant: TargetPlatformVariant.desktop());
+
+      testWidgets('focus shows the ring and the scrollbar gets room', (
+        tester,
+      ) async {
+        Future<void> show(String data) =>
+            tester.pumpWidget(hiveTestApp(child: HiveMarkdownView(data: data)));
+        Finder ring() => find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              (w.foregroundDecoration as BoxDecoration?)?.border != null,
+        );
+        const narrow = '| a | b |\n| - | - |\n| 1 | 2 |';
+        await show(narrow);
+        await tester.pump();
+        final narrowHeight = tester.getSize(find.byType(Table)).height;
+        final narrowScroll = tester.getSize(find.byType(Scrollable)).height;
+        expect(narrowScroll, narrowHeight);
+
+        await show(wide);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(ring(), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(Scrollable)).height,
+          greaterThan(tester.getSize(find.byType(Table)).height),
+        );
+      }, variant: TargetPlatformVariant.desktop());
+
+      testWidgets('content that fits is not a tab stop and reacts to width', (
+        tester,
+      ) async {
+        Future<void> show(double width) => tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: const HiveMarkdownView(
+                  data: '```dart\nint a = 1234567890123456789;\n```',
+                ),
+              ),
+            ),
+          ),
+        );
+        bool focusable() => tester
+            .widgetList<Focus>(
+              find.descendant(
+                of: find.byType(Scrollable),
+                matching: find.byType(Focus),
+              ),
+            )
+            .any((f) => f.canRequestFocus && f.onFocusChange != null);
+
+        await show(600);
+        await tester.pumpAndSettle();
+        expect(focusable(), isFalse);
+        await show(80);
+        await tester.pumpAndSettle();
+        expect(focusable(), isTrue);
+        await show(600);
+        await tester.pumpAndSettle();
+        expect(focusable(), isFalse);
+      });
 
       testWidgets('a narrow table does not scroll', (tester) async {
         await tester.pumpWidget(

@@ -687,13 +687,16 @@ class _CodeFenceViewState extends State<_CodeFenceView> {
   }
 }
 
-/// A horizontal scroll view with a visible scrollbar whose content can take
-/// keyboard focus, so the arrow keys scroll it.
+/// A horizontal scroll view with a visible scrollbar.
+///
+/// Only when the content overflows does it take keyboard focus (so the arrow
+/// keys scroll it, with a focus ring) and reserve room under the content for
+/// the scrollbar; content that fits keeps its size and is not a tab stop.
 class _HorizontalScroll extends StatefulWidget {
-  const new({required this.child, this.padding});
+  const new({required this.child, this.padding = EdgeInsets.zero});
 
   final Widget child;
-  final EdgeInsetsGeometry? padding;
+  final EdgeInsets padding;
 
   @override
   State<_HorizontalScroll> createState() => _HorizontalScrollState();
@@ -701,6 +704,8 @@ class _HorizontalScroll extends StatefulWidget {
 
 class _HorizontalScrollState extends State<_HorizontalScroll> {
   final ScrollController _controller = ScrollController();
+  bool _overflows = false;
+  bool _focused = false;
 
   @override
   void dispose() {
@@ -708,16 +713,47 @@ class _HorizontalScrollState extends State<_HorizontalScroll> {
     super.dispose();
   }
 
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    final overflows = notification.metrics.maxScrollExtent > 0;
+    if (overflows != _overflows) {
+      // Metrics arrive during layout; rebuild after it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _overflows = overflows);
+      });
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scrollbar(
-      controller: _controller,
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        controller: _controller,
-        scrollDirection: Axis.horizontal,
-        padding: widget.padding,
-        child: Focus(child: widget.child),
+    final colors = context.hiveColors;
+    final room = _overflows ? context.hiveSpacing.space1 : 0.0;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: _onMetrics,
+      child: Container(
+        foregroundDecoration: BoxDecoration(
+          borderRadius: context.hiveRadii.control,
+          border: _focused && _overflows
+              ? Border.all(
+                  color: colors.focusRing,
+                  width: context.hiveElevation.focusRingWidth,
+                )
+              : null,
+        ),
+        child: Scrollbar(
+          controller: _controller,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            padding: widget.padding + EdgeInsets.only(bottom: room),
+            child: Focus(
+              canRequestFocus: _overflows,
+              onFocusChange: (focused) => setState(() => _focused = focused),
+              child: widget.child,
+            ),
+          ),
+        ),
       ),
     );
   }
