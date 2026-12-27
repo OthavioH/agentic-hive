@@ -655,6 +655,9 @@ final class ChatSessionManager {
       if (cutByShutdown) return;
       _resolvePending(chat.id, activeTurn);
       await _timeline.endOpenText(chat.id, activeTurn);
+      for (final handler in _updateHandlers) {
+        await handler.endTurn(chat.id, activeTurn);
+      }
       if (activeTurn.editedFilePaths.isNotEmpty) {
         final editedBlock = ChatBlockEditedFiles(
           id: _generateId(),

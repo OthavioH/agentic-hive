@@ -95,6 +95,18 @@ sealed class ChatBlock with _$ChatBlock {
   }) = ChatBlockThought;
 
   /// A tool invocation emitted by the harness.
+  ///
+  /// [toolName] is the harness's own name of the tool; [mcpServer] and
+  /// [mcpTool] are set on MCP calls. [parentToolCallId] is the `toolCallId` of
+  /// the subagent call that made this one. [status] is `failed` when a command
+  /// ended with a non-zero [exitCode].
+  ///
+  /// [input] is the call's arguments as readable text, null when none were
+  /// recorded or the other fields already show them; [inputTruncated] says only
+  /// its start was kept.
+  ///
+  /// [output] is the call's result as plain text, null while it was not
+  /// recorded; [outputTruncated] says only its end was kept.
   const factory toolCall({
     required String id,
     required int sequence,
@@ -104,6 +116,15 @@ sealed class ChatBlock with _$ChatBlock {
     String? turnId,
     String? kind,
     String? status,
+    String? toolName,
+    String? mcpServer,
+    String? mcpTool,
+    String? parentToolCallId,
+    int? exitCode,
+    String? input,
+    @Default(false) bool inputTruncated,
+    String? output,
+    @Default(false) bool outputTruncated,
     @Default(<String>[]) List<String> paths,
     @Default(<ChatFileDiff>[]) List<ChatFileDiff> diffs,
   }) = ChatBlockToolCall;

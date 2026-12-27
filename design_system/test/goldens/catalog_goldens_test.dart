@@ -1502,6 +1502,108 @@ void main() {
         );
       });
 
+      testWidgets('HiveTranscriptView tool group expanded', (tester) async {
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptToolGroup(
+              id: 'group',
+              title: 'Edited 1 file · Ran 2 commands · Used 1 other tool',
+              statusLabel: '1 failed',
+              calls: <HiveTranscriptToolCall>[
+                HiveTranscriptToolCall(
+                  id: 'edit',
+                  icon: HiveIcons.edit,
+                  name: 'Edit',
+                  target: 'scheduler.dart',
+                  input: '',
+                  diffs: <HiveTranscriptDiff>[
+                    HiveTranscriptDiff(
+                      path: '/src/lib/engine/scheduler.dart',
+                      diff:
+                          '- await process.kill();\n'
+                          '+ await process.killAndWait();',
+                    ),
+                  ],
+                ),
+                HiveTranscriptToolCall(
+                  id: 'failed',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'dart test backend/test/engine',
+                  input: 'dart test backend/test/engine',
+                  status: HiveTranscriptToolStatus.failed,
+                  statusLabel: 'Failed · exit code 1',
+                  resultNote: 'This is the end of the output.',
+                  result:
+                      '00:03 +41 -1: stops the tree [E]\n'
+                      '  Expected: true\n'
+                      '    Actual: false',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'agent',
+                  name: 'Agent',
+                  target: 'Check the callers',
+                  input: 'Check the callers',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'nested',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'git grep killTree',
+                  input: 'git grep killTree',
+                  resultNote: 'Output not recorded',
+                  depth: 1,
+                  nestedLabel: 'Called by a subagent',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(600, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: SizedBox(
+                width: 560,
+                height: 440,
+                child: HiveTranscriptView(
+                  controller: controller,
+                  framed: false,
+                  labels: HiveTranscriptLabels(
+                    semanticLabel: 'Transcript',
+                    jumpToBottom: 'Jump to bottom',
+                    thinking: 'Thinking',
+                    toolResult: 'Tool result',
+                    error: 'Error',
+                    stderr: 'Error',
+                    showLess: 'Show less',
+                    showAll: (lines) => 'Show all ($lines lines)',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final view = tester.state<HiveTranscriptViewState>(
+          find.byType(HiveTranscriptView),
+        );
+        for (final id in const <String>['group', 'edit', 'failed', 'nested']) {
+          view.setBlockExpanded(id, expanded: true);
+        }
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_tool_group_$themeName.png',
+          ),
+        );
+      });
+
       testWidgets('HiveTranscriptView thin tool call expanded', (tester) async {
         const longPath =
             'packages/very_long_feature_module/lib/src/presentation/'
