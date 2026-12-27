@@ -1,217 +1,176 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:agentic_hive_backend/src/config/platform_paths.dart';
-import 'package:agentic_hive_backend/src/core/failure.dart';
-import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/directory_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/skills/skill_scan_helpers.dart';
-import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_manager.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// [HarnessSkillManager] for Claude Code.
+/// Skills of Claude Code.
 ///
-/// Discovers workspace `.agents/skills`, global `.agents/skills`,
-/// `~/.claude/skills`, and installed plugins from
-/// `~/.claude/plugins/installed_plugins.json` (read-only).
-///
-/// Verified against Claude Code 2.1.347: `settings.json` has no per-skill
-/// enable/disable toggle (`claude plugin disable` turns off entire plugins,
-/// including MCP servers and rules), so [canToggle] is `false`.
-final class ClaudeCodeSkillManager implements HarnessSkillManager {
+/// Claude Code reads `.claude/skills` and switches a skill with
+/// `skillOverrides` in its settings files, keyed by the skill's folder name.
+/// The switch of a chat goes to `.claude/settings.local.json`, where Claude
+/// Code's own `/skills` menu saves it, so it applies to that folder only. The
+/// one on the Harnesses page goes to the user settings. Plugin skills ignore
+/// `skillOverrides`. Verified with Claude Code 2.1.347.
+final class ClaudeCodeSkillManager extends DirectorySkillManager {
   /// Creates a Claude Code skill manager.
-  const new({
-    required this._platformPaths,
-    this._maxSkillFileBytes = defaultMaxSkillFileBytes,
-  });
+  const new({required super.platformPaths, super.maxSkillFileBytes});
 
-  static const String _unsupportedReason =
-      'Claude Code has no per-skill switch. Manage skills or plugins directly '
-      'in Claude Code.';
-
-  final PlatformPaths _platformPaths;
-  final int _maxSkillFileBytes;
+  static const _overridesKey = 'skillOverrides';
 
   @override
   HarnessId get id => HarnessId.claudeCode;
 
   @override
-  bool get canToggle => false;
+  bool get allowMissingName => true;
 
   @override
-  Future<Result<HarnessSkillsResponse>> listSkills({
-    required String? executablePath,
-    String? folderPath,
-  }) async {
-    final context = _platformPaths.context;
-    final found = <ScannedSkill>[];
-    String? message;
-
-    final workspace = folderPath?.trim();
-    if (workspace != null && workspace.isNotEmpty) {
-      found.addAll(
-        scanSkillsRoot(
-          context.join(workspace, '.agents', 'skills'),
-          SkillOrigin.workspace,
-          context,
-          maxSkillFileBytes: _maxSkillFileBytes,
-        ),
-      );
-    }
-
-    final home = _resolveHomeDir();
-    if (home != null && home.isNotEmpty) {
-      found
-        ..addAll(
-          scanSkillsRoot(
-            context.join(home, '.agents', 'skills'),
-            SkillOrigin.global,
-            context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        )
-        ..addAll(
-          scanSkillsRoot(
-            context.join(home, '.claude', 'skills'),
-            SkillOrigin.global,
-            context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        );
-      final pluginRead = await _scanPlugins(home);
-      found.addAll(pluginRead.skills);
-      message = pluginRead.warning;
-    }
-
-    final deduped = deduplicateScannedSkills(found, context);
-    final items = sortSkills([
-      for (final skill in deduped)
-        SkillInfo(
-          id: skillIdForPath(skill.skillFilePath, context),
-          name: skill.name,
-          description: skill.description,
-          origin: skill.origin,
-          pluginName: skill.pluginName,
-          enabled: skill.pluginEnabled,
-          canToggle: false,
-          directoryPath: skill.directoryPath,
-          skillFilePath: skill.skillFilePath,
-          toggleDisabledReason: _unsupportedReason,
-        ),
-    ]);
-
-    return Success(
-      HarnessSkillsResponse(
-        harnessId: id,
-        canToggle: false,
-        skills: items,
-        toggleUnsupportedReason: _unsupportedReason,
-        message: message,
-      ),
-    );
-  }
+  String displayNameOf(ScannedSkill skill) =>
+      skill.origin == SkillOrigin.plugin ? skill.name : skill.folderName;
 
   @override
-  Future<Result<void>> setSkillEnabled({
-    required SkillInfo skill,
-    required bool enabled,
-    String? folderPath,
-  }) async => const FailureResult(ValidationFailure(_unsupportedReason));
+  String identityOf(ScannedSkill skill) => skill.folderName.toLowerCase();
 
-  Future<({List<ScannedSkill> skills, String? warning})> _scanPlugins(
-    String home,
-  ) async {
-    final context = _platformPaths.context;
-    final installedFile = File(
-      context.join(home, '.claude', 'plugins', 'installed_plugins.json'),
-    );
-    if (!installedFile.existsSync()) {
-      return (skills: const <ScannedSkill>[], warning: null);
-    }
-
-    final enabledPlugins = await _readEnabledPlugins(home);
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(await installedFile.readAsString());
-    } on FormatException {
-      return (
-        skills: const <ScannedSkill>[],
-        warning: 'Could not parse Claude Code installed_plugins.json.',
-      );
-    } on FileSystemException {
-      return (
-        skills: const <ScannedSkill>[],
-        warning: 'Could not read Claude Code installed_plugins.json.',
-      );
-    }
-
-    if (decoded is! Map<String, Object?>) {
-      return (skills: const <ScannedSkill>[], warning: null);
-    }
-    final rawPlugins = decoded['plugins'];
-    if (rawPlugins is! Map<String, Object?>) {
-      return (skills: const <ScannedSkill>[], warning: null);
-    }
-
-    final cacheRoot = context.join(home, '.claude', 'plugins', 'cache');
-    final skills = <ScannedSkill>[];
-    for (final entry in rawPlugins.entries) {
-      final pluginId = entry.key;
-      final pluginDisplayName = pluginId.split('@').first;
-      final pluginEnabled = enabledPlugins[pluginId] ?? true;
-      final rawInstalls = entry.value;
-      if (rawInstalls is! List<Object?>) continue;
-
-      String? installPath;
-      for (final item in rawInstalls) {
-        if (item is! Map<String, Object?>) continue;
-        final candidate = item['installPath'];
-        if (candidate is! String || candidate.trim().isEmpty) continue;
-        if (item['scope'] == 'user') {
-          installPath = candidate.trim();
-          break;
-        }
-        installPath ??= candidate.trim();
-      }
-      if (installPath == null) continue;
-
-      skills.addAll(
-        scanPluginSkills(
-          pluginDirPath: installPath,
-          allowedRootPath: cacheRoot,
-          pluginName: pluginDisplayName,
-          pluginEnabled: pluginEnabled,
-          context: context,
-          maxSkillFileBytes: _maxSkillFileBytes,
-        ),
-      );
-    }
-    return (skills: skills, warning: null);
-  }
-
-  Future<Map<String, bool>> _readEnabledPlugins(String home) async {
-    final file = File(_platformPaths.context.join(home, '.claude', 'settings.json'));
-    if (!file.existsSync()) return const <String, bool>{};
-    try {
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, Object?>) return const <String, bool>{};
-      final raw = decoded['enabledPlugins'];
-      if (raw is! Map<String, Object?>) return const <String, bool>{};
-      return <String, bool>{
-        for (final entry in raw.entries)
-          if (entry.value is bool) entry.key: entry.value! as bool,
+  @override
+  McpServerReach? reachOf(ScannedSkill skill, SkillScope scope) =>
+      switch (skill.origin) {
+        SkillOrigin.plugin => null,
+        _ when scope.workspaces.isEmpty => McpServerReach.allFolders,
+        _ => McpServerReach.thisFolder,
       };
-    } on FormatException {
-      return const <String, bool>{};
-    } on FileSystemException {
-      return const <String, bool>{};
+
+  @override
+  List<SkillRoot> skillRoots(SkillScope scope) => <SkillRoot>[
+    if (scope.home case final home?)
+      (
+        path: context.join(home, '.claude', 'skills'),
+        origin: SkillOrigin.global,
+        loaded: true,
+      ),
+    for (final workspace in scope.workspaces)
+      (
+        path: context.join(workspace, '.claude', 'skills'),
+        origin: SkillOrigin.workspace,
+        loaded: true,
+      ),
+    if (scope.workspaces.firstOrNull case final folder?)
+      (
+        path: context.join(folder, '.agents', 'skills'),
+        origin: SkillOrigin.workspace,
+        loaded: false,
+      ),
+    if (scope.home case final home?)
+      (
+        path: context.join(home, '.agents', 'skills'),
+        origin: SkillOrigin.global,
+        loaded: false,
+      ),
+  ];
+
+  /// Settings files from the strongest to the weakest.
+  List<String> _settingsPaths(SkillScope scope) => <String>[
+    if (scope.workspaces.firstOrNull case final folder?) ...<String>[
+      context.join(folder, '.claude', 'settings.local.json'),
+      context.join(folder, '.claude', 'settings.json'),
+    ],
+    if (scope.home case final home?)
+      context.join(home, '.claude', 'settings.json'),
+  ];
+
+  static Object? _firstValue(
+    List<Map<String, Object?>> layers,
+    String section,
+    String key,
+  ) {
+    for (final layer in layers) {
+      final values = layer[section];
+      if (values is Map<String, Object?> && values.containsKey(key)) {
+        return values[key];
+      }
     }
+    return null;
   }
 
-  String? _resolveHomeDir() {
-    try {
-      return _platformPaths.homeDir();
-    } on Object {
-      return null;
+  @override
+  SkillSwitches readSwitches(SkillScope scope) {
+    final layers = _settingsPaths(scope).map(readJsonConfig).toList();
+    return (skill) =>
+        skill.origin == SkillOrigin.plugin ||
+        _firstValue(layers, _overridesKey, skill.folderName) != 'off';
+  }
+
+  @override
+  Future<void> writeSwitch(
+    ScannedSkill skill, {
+    required bool enabled,
+    required SkillScope scope,
+  }) {
+    final paths = _settingsPaths(scope);
+    if (paths.isEmpty) {
+      throw const FileSystemException('The home folder is unknown.');
     }
+    final weaker = paths.skip(1).map(readJsonConfig).toList();
+    return updateJsonConfig(paths.first, (root) {
+      final overrides = jsonSection(root, _overridesKey, paths.first);
+      if (!enabled) {
+        overrides[skill.folderName] = 'off';
+      } else if (_firstValue(weaker, _overridesKey, skill.folderName) ==
+          'off') {
+        overrides[skill.folderName] = 'on';
+      } else {
+        overrides.remove(skill.folderName);
+      }
+    });
+  }
+
+  @override
+  Future<List<ScannedSkill>> scanPlugins(
+    SkillScope scope,
+    String? executablePath,
+  ) async {
+    final home = scope.home;
+    if (home == null) return const <ScannedSkill>[];
+    final Map<String, Object?> installed;
+    final List<Map<String, Object?>> layers;
+    try {
+      installed = readJsonConfig(
+        context.join(home, '.claude', 'plugins', 'installed_plugins.json'),
+      );
+      layers = _settingsPaths(scope).map(readJsonConfig).toList();
+    } on FormatException {
+      return const <ScannedSkill>[];
+    } on FileSystemException {
+      return const <ScannedSkill>[];
+    }
+    final plugins = installed['plugins'];
+    if (plugins is! Map<String, Object?>) return const <ScannedSkill>[];
+    return <ScannedSkill>[
+      for (final MapEntry(key: pluginId, value: installs) in plugins.entries)
+        if (_installPath(installs, scope) case final path?)
+          ...scanPluginSkills(
+            pluginDirectory: path,
+            manifestPaths: const <String>['.claude-plugin/plugin.json'],
+            pluginName: pluginId.split('@').first,
+            pluginEnabled:
+                _firstValue(layers, 'enabledPlugins', pluginId) != false,
+            context: context,
+            maxSkillFileBytes: maxSkillFileBytes,
+          ),
+    ];
+  }
+
+  /// Folder of the install that applies here: a plugin can be installed for
+  /// the user and again for single projects.
+  String? _installPath(Object? installs, SkillScope scope) {
+    if (installs is! List<Object?>) return null;
+    for (final install in installs.whereType<Map<String, Object?>>()) {
+      final path = install['installPath'];
+      final project = install['projectPath'];
+      final applies =
+          project is! String ||
+          scope.workspaces.any((folder) => context.equals(folder, project));
+      if (path is String && applies) return path;
+    }
+    return null;
   }
 }

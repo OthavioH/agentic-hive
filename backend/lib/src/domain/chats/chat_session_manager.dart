@@ -655,7 +655,10 @@ final class ChatSessionManager {
             }
             promptText = resolveSkillPromptText(
               text: text,
-              skills: skills.discover(workspaceDirectory: chat.targetPath),
+              skills: skills.discover(
+                workspaceDirectory: chat.targetPath,
+                harnessId: chat.harnessId,
+              ),
               harnessCommands:
                   session.harnessCommands ??
                   _commands?.cachedHarnessCommands(
@@ -834,6 +837,7 @@ final class ChatSessionManager {
       final merged = session != null && _commands != null
           ? _commands.merge(
               rawCommands,
+              harnessId: session.harnessId,
               workingDirectory: session.workingDirectory,
             )
           : session != null && _skills != null
@@ -841,6 +845,7 @@ final class ChatSessionManager {
               harnessCommands: rawCommands,
               skills: _skills.discover(
                 workspaceDirectory: session.workingDirectory,
+                harnessId: session.harnessId,
               ),
               pathContext: _pathContext,
             )

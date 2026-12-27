@@ -33,6 +33,9 @@ final class ChatsHandler {
       ..get('/<id>/tool-calls/<blockId>/images/<imageId>', _toolCallImage)
       ..get('/<id>/mcp/servers', _listMcpServers)
       ..put('/<id>/mcp/servers/<name>', _setMcpServerEnabled)
+      ..get('/<id>/skills', _listSkills)
+      ..put('/<id>/skills/<skillId>', _setSkillEnabled)
+      ..post('/<id>/skills/<skillId>/open', _openSkill)
       ..delete('/<id>', _delete);
   }
 
@@ -260,6 +263,36 @@ final class ChatsHandler {
       await _service.setMcpServerEnabled(id, decodedName, parsed.value!),
       200,
     );
+  }
+
+  Future<Response> _listSkills(Request request, String id) async =>
+      _mapResult(request, await _service.listSkills(id), 200);
+
+  Future<Response> _setSkillEnabled(
+    Request request,
+    String id,
+    String skillId,
+  ) async {
+    final parsed = await _readBody(request, SetSkillEnabledRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.setSkillEnabled(id, skillId, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _openSkill(
+    Request request,
+    String id,
+    String skillId,
+  ) async {
+    final parsed = await _readBody(request, OpenSkillRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return switch (await _service.openSkill(id, skillId, parsed.value!)) {
+      Success<void>() => jsonResponse(200, {'opened': true}),
+      FailureResult<void>(:final failure) => failureResponse(request, failure),
+    };
   }
 
   Future<Response> _delete(Request request, String id) async {

@@ -1,33 +1,37 @@
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// Discovers and switches skills owned by a single CLI harness (ADR 0047).
+/// Lists and switches the skills of a single CLI harness (ADR 0047).
 ///
-/// One implementation exists per harness; callers look up managers through
+/// One implementation exists per harness; callers look managers up through
 /// [HarnessSkillManagerRegistry] rather than switching on [HarnessId].
 abstract interface class HarnessSkillManager {
-  /// The harness identifier this manager handles.
+  /// The harness this manager handles.
   HarnessId get id;
 
-  /// Whether this harness genuinely supports enabling/disabling individual
-  /// skills without deleting or modifying skill files.
-  bool get canToggle;
-
-  /// Lists discovered skills (`workspace`, `global`, `plugin`) for [id] and
-  /// optional [folderPath].
+  /// Lists the skills found on disk for [folderPath], or only the user's own
+  /// skills when it is `null`.
   Future<Result<HarnessSkillsResponse>> listSkills({
     required String? executablePath,
     String? folderPath,
   });
 
-  /// Enables or disables [skill] in this harness's own configuration,
+  /// Switches the skill [skillId] in the harness's own configuration,
   /// preserving everything else in it.
   ///
-  /// Only invoked after the caller resolves [skill] from the current
-  /// discovered list for [folderPath].
+  /// [skillId] is resolved against freshly discovered skills.
   Future<Result<void>> setSkillEnabled({
-    required SkillInfo skill,
+    required String skillId,
     required bool enabled,
+    required String? executablePath,
+    String? folderPath,
+  });
+
+  /// Returns [skills] without the ones switched off in this harness, so the
+  /// `/` menu does not offer them again.
+  List<DiscoveredSkill> withoutSwitchedOff(
+    List<DiscoveredSkill> skills, {
     String? folderPath,
   });
 }

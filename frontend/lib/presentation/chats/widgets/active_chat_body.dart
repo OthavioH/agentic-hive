@@ -8,7 +8,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_con
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_dialogs.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_header.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_loading_skeleton.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/mcp/chat_mcp_servers_dialog.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -93,7 +93,7 @@ class ActiveChatBody extends ConsumerWidget {
                     unawaited(_handleRename(context, notifier, chat)),
                 onDelete: () => unawaited(_handleDelete(context, ref, chat)),
                 onOpenTools: () => unawaited(
-                  showChatMcpServersDialog(
+                  showChatToolsDialog(
                     context,
                     chatId: chat.id,
                     harnessId: chat.harnessId,

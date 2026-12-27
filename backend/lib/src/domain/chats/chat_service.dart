@@ -14,6 +14,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart'
 import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
@@ -41,6 +42,7 @@ final class ChatService {
     required this._agentPrompts,
     this._commands,
     this._mcpManagers,
+    this._skills,
     p.Context? pathContext,
     String Function()? generateId,
     DateTime Function()? now,
@@ -61,6 +63,7 @@ final class ChatService {
   final AgentPromptResolver _agentPrompts;
   final ChatCommandsService? _commands;
   final HarnessMcpManagerRegistry? _mcpManagers;
+  final HarnessSkillService? _skills;
   final p.Context _path;
   final String Function() _generateId;
   final DateTime Function() _now;
@@ -867,6 +870,7 @@ final class ChatService {
           ? (_sessions.liveCommands(id) ?? liveHarness)
           : commands.merge(
               liveHarness,
+              harnessId: chat.harnessId,
               workingDirectory: chat.folderMissing ? null : chat.targetPath,
             );
       return Success(ChatCommandsResponse(commands: merged));
@@ -891,6 +895,7 @@ final class ChatService {
         ChatCommandsResponse(
           commands: commands.merge(
             cachedRaw,
+            harnessId: chat.harnessId,
             workingDirectory: chat.targetPath,
           ),
         ),
@@ -1033,6 +1038,80 @@ final class ChatService {
       executablePath: executablePath,
       folderPath: chat.targetPath,
     );
+  }
+
+  static const Failure _skillsUnavailable = ConflictFailure(
+    'Skills are not available.',
+  );
+
+  /// Lists the skills chat [id]'s harness has for its folder (ADR 0047).
+  Future<Result<HarnessSkillsResponse>> listSkills(String id) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.list(
+        chat.harnessId,
+        folderPath: chat.targetPath,
+      ),
+    };
+  }
+
+  /// Switches the skill [skillId] in chat [id]'s harness configuration. The
+  /// idle session ends so that the next message resumes it with the change.
+  Future<Result<HarnessSkillsResponse>> setSkillEnabled(
+    String id,
+    String skillId,
+    SetSkillEnabledRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    final chatResult = (await _chats.getById(id)).flatMap(requireFolder);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = chatResult.valueOrNull!;
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change skills while a turn is running.'),
+      );
+    }
+    final updated = await skills.setEnabled(
+      chat.harnessId,
+      skillId,
+      enabled: request.enabled,
+      folderPath: chat.targetPath,
+    );
+    if (updated.isSuccess) {
+      final ended = await _sessions.endSession(id);
+      if (ended case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+    return updated;
+  }
+
+  /// Opens the folder or the `SKILL.md` of the skill [skillId] of chat [id].
+  Future<Result<void>> openSkill(
+    String id,
+    String skillId,
+    OpenSkillRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.open(
+        chat.harnessId,
+        skillId,
+        request.target,
+        folderPath: chat.targetPath,
+      ),
+    };
   }
 
   Future<String?> _resolveHarnessExecutable(HarnessId harnessId) async {

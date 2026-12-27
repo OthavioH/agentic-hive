@@ -1,249 +1,144 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agentic_hive_backend/src/config/platform_paths.dart';
-import 'package:agentic_hive_backend/src/core/failure.dart';
-import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/directory_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/skills/skill_scan_helpers.dart';
-import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
-/// [HarnessSkillManager] for Antigravity CLI (`agy`).
+/// Skills of Antigravity CLI.
 ///
-/// Discovers workspace `.agents/skills`, global `.agents/skills`,
-/// `~/.gemini/antigravity-cli/skills`, and installed plugins reported by
-/// `agy plugin list --json` (falling back to local plugin folders when the CLI
-/// is unavailable).
-///
-/// Verified against Antigravity CLI 1.6.4: there is no per-skill
-/// enable/disable CLI command or `settings.json` toggle (`agy plugin disable`
-/// toggles entire plugins, and we never rewrite user `SKILL.md` frontmatter),
-/// so [canToggle] is `false`.
-final class AntigravitySkillManager implements HarnessSkillManager {
+/// A skill is switched off by listing its folder name under `exclude` in
+/// `~/.gemini/config/skills.json`, for every folder. Verified over
+/// `agy acp` 1.6.4, where the list also hides the CLI-only folders
+/// (`~/.gemini/antigravity-cli/skills` and `~/.gemini/skills`). Plugins are
+/// switched as a whole with `agy plugin`.
+final class AntigravitySkillManager extends DirectorySkillManager {
   /// Creates an Antigravity skill manager.
   const new({
-    required this._platformPaths,
+    required super.platformPaths,
     required this._processRunner,
-    this._listTimeout = const Duration(seconds: 10),
-    this._maxSkillFileBytes = defaultMaxSkillFileBytes,
+    super.maxSkillFileBytes,
   });
 
-  static const String _unsupportedReason =
-      'Antigravity CLI has no per-skill switch. Manage skills or plugins '
-      'directly in Antigravity.';
+  static const _excludeKey = 'exclude';
 
-  final PlatformPaths _platformPaths;
   final ProcessRunner _processRunner;
-  final Duration _listTimeout;
-  final int _maxSkillFileBytes;
 
   @override
   HarnessId get id => HarnessId.antigravity;
 
   @override
-  bool get canToggle => false;
+  bool get allowMissingName => true;
 
   @override
-  Future<Result<HarnessSkillsResponse>> listSkills({
-    required String? executablePath,
-    String? folderPath,
-  }) async {
-    final context = _platformPaths.context;
-    final found = <ScannedSkill>[];
+  String identityOf(ScannedSkill skill) => skill.folderName.toLowerCase();
 
-    final workspace = folderPath?.trim();
-    if (workspace != null && workspace.isNotEmpty) {
-      found.addAll(
-        scanSkillsRoot(
-          context.join(workspace, '.agents', 'skills'),
-          SkillOrigin.workspace,
-          context,
-          maxSkillFileBytes: _maxSkillFileBytes,
+  @override
+  McpServerReach? reachOf(ScannedSkill skill, SkillScope scope) =>
+      skill.origin == SkillOrigin.plugin ? null : McpServerReach.allFolders;
+
+  @override
+  List<SkillRoot> skillRoots(SkillScope scope) {
+    SkillRoot global(String home, List<String> parts) => (
+      path: context.joinAll(<String>[home, ...parts]),
+      origin: SkillOrigin.global,
+      loaded: true,
+    );
+    final home = scope.home;
+    return <SkillRoot>[
+      if (home != null) ...<SkillRoot>[
+        global(home, const <String>['.gemini', 'antigravity-cli', 'skills']),
+        global(home, const <String>['.gemini', 'skills']),
+      ],
+      for (final workspace in scope.workspaces)
+        (
+          path: context.join(workspace, '.agents', 'skills'),
+          origin: SkillOrigin.workspace,
+          loaded: true,
         ),
-      );
+      if (home != null) ...<SkillRoot>[
+        global(home, const <String>['.gemini', 'config', 'skills']),
+        global(home, const <String>['.agents', 'skills']),
+      ],
+    ];
+  }
+
+  String _manifestPath(SkillScope scope) {
+    final home = scope.home;
+    if (home == null) {
+      throw const FileSystemException('The home folder is unknown.');
     }
+    return context.join(home, '.gemini', 'config', 'skills.json');
+  }
 
-    final home = _resolveHomeDir();
-    if (home != null && home.isNotEmpty) {
-      found
-        ..addAll(
-          scanSkillsRoot(
-            context.join(home, '.agents', 'skills'),
-            SkillOrigin.global,
-            context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        )
-        ..addAll(
-          scanSkillsRoot(
-            context.join(home, '.gemini', 'antigravity-cli', 'skills'),
-            SkillOrigin.global,
-            context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        )
-        ..addAll(await _scanPlugins(home, executablePath));
-    }
+  // shortcut: a repository's own .agents/skills.json is not read, so skills it
+  // adds or excludes show as the user's settings leave them. Read it when
+  // repositories start to rely on it.
+  @override
+  SkillSwitches readSwitches(SkillScope scope) {
+    final excluded = readJsonConfig(_manifestPath(scope))[_excludeKey];
+    return (skill) =>
+        skill.origin == SkillOrigin.plugin ||
+        excluded is! List<Object?> ||
+        !excluded.contains(skill.folderName);
+  }
 
-    final deduped = deduplicateScannedSkills(found, context);
-    final items = sortSkills([
-      for (final skill in deduped)
-        SkillInfo(
-          id: skillIdForPath(skill.skillFilePath, context),
-          name: skill.name,
-          description: skill.description,
-          origin: skill.origin,
-          pluginName: skill.pluginName,
-          enabled: skill.pluginEnabled,
-          canToggle: false,
-          directoryPath: skill.directoryPath,
-          skillFilePath: skill.skillFilePath,
-          toggleDisabledReason: _unsupportedReason,
-        ),
-    ]);
-
-    return Success(
-      HarnessSkillsResponse(
-        harnessId: id,
-        canToggle: false,
-        skills: items,
-        toggleUnsupportedReason: _unsupportedReason,
+  @override
+  Future<void> writeSwitch(
+    ScannedSkill skill, {
+    required bool enabled,
+    required SkillScope scope,
+  }) {
+    final path = _manifestPath(scope);
+    return updateJsonConfig(
+      path,
+      (root) => setInJsonList(
+        root,
+        _excludeKey,
+        skill.folderName,
+        path,
+        present: !enabled,
       ),
     );
   }
 
   @override
-  Future<Result<void>> setSkillEnabled({
-    required SkillInfo skill,
-    required bool enabled,
-    String? folderPath,
-  }) async => const FailureResult(ValidationFailure(_unsupportedReason));
-
-  Future<List<ScannedSkill>> _scanPlugins(
-    String home,
+  Future<List<ScannedSkill>> scanPlugins(
+    SkillScope scope,
     String? executablePath,
   ) async {
-    final context = _platformPaths.context;
-    final allowedRoots = <String>[
-      context.join(home, '.gemini', 'config', 'plugins'),
-      context.join(home, '.gemini', 'antigravity-cli', 'plugins'),
-    ];
-    final cliPlugins = executablePath == null
-        ? null
-        : await _readPluginsFromCli(executablePath);
-    if (cliPlugins != null) {
-      final skills = <ScannedSkill>[];
-      for (final plugin in cliPlugins) {
-        final allowedRoot = allowedRoots.firstWhere(
-          (root) => _isWithinOrEqual(plugin.path, root),
-          orElse: () => '',
-        );
-        if (allowedRoot.isEmpty) continue;
-        skills.addAll(
-          scanPluginSkills(
-            pluginDirPath: plugin.path,
-            allowedRootPath: allowedRoot,
-            pluginName: plugin.name,
-            pluginEnabled: plugin.enabled,
-            context: context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        );
-      }
-      return skills;
-    }
-
-    final skills = <ScannedSkill>[];
-    for (final rootPath in allowedRoots) {
-      final rootDir = Directory(rootPath);
-      if (!rootDir.existsSync()) continue;
-      final List<FileSystemEntity> entries;
-      try {
-        entries = rootDir.listSync(followLinks: false);
-      } on FileSystemException {
-        continue;
-      }
-      entries.sort(
-        (a, b) => context.basename(a.path).compareTo(context.basename(b.path)),
-      );
-      for (final entry in entries) {
-        final pluginName = context.basename(entry.path);
-        if (pluginName.startsWith('.')) continue;
-        if (FileSystemEntity.typeSync(entry.path, followLinks: false) !=
-            FileSystemEntityType.directory) {
-          continue;
-        }
-        skills.addAll(
-          scanPluginSkills(
-            pluginDirPath: entry.path,
-            allowedRootPath: rootPath,
-            pluginName: pluginName,
-            pluginEnabled: true,
-            context: context,
-            maxSkillFileBytes: _maxSkillFileBytes,
-          ),
-        );
-      }
-    }
-    return skills;
-  }
-
-  Future<List<({String name, String path, bool enabled})>?> _readPluginsFromCli(
-    String executablePath,
-  ) async {
-    final result = await _processRunner.run(
-      executablePath,
-      const <String>['plugin', 'list', '--json'],
-      timeout: _listTimeout,
-    );
+    if (executablePath == null) return const <ScannedSkill>[];
+    final result = await _processRunner.run(executablePath, const <String>[
+      'plugin',
+      'list',
+      '--json',
+    ], timeout: const Duration(seconds: 10));
     if (result.timedOut || result.launchError != null || result.exitCode != 0) {
-      return null;
+      return const <ScannedSkill>[];
     }
+    final Object? plugins;
     try {
-      final decoded = jsonDecode(result.stdout);
-      if (decoded is! List<Object?>) return null;
-      final plugins = <({String name, String path, bool enabled})>[];
-      for (final item in decoded) {
-        if (item is! Map<String, Object?>) continue;
-        final name = item['name'];
-        final path = item['path'];
-        if (name is! String || name.trim().isEmpty) continue;
-        if (path is! String || path.trim().isEmpty) continue;
-        plugins.add((
-          name: name.trim(),
-          path: path.trim(),
-          enabled: item['enabled'] != false,
-        ));
-      }
-      return plugins;
+      plugins = jsonDecode(result.stdout);
     } on FormatException {
-      return null;
+      return const <ScannedSkill>[];
     }
-  }
-
-  bool _isWithinOrEqual(String candidatePath, String rootPath) {
-    final context = _platformPaths.context;
-    try {
-      final rootDir = Directory(rootPath);
-      final candidateDir = Directory(candidatePath);
-      if (!rootDir.existsSync() || !candidateDir.existsSync()) return false;
-      final resolvedRoot = context.normalize(rootDir.resolveSymbolicLinksSync());
-      final resolvedCandidate = context.normalize(
-        candidateDir.resolveSymbolicLinksSync(),
-      );
-      return context.equals(resolvedRoot, resolvedCandidate) ||
-          context.isWithin(resolvedRoot, resolvedCandidate);
-    } on FileSystemException {
-      return false;
-    }
-  }
-
-  String? _resolveHomeDir() {
-    try {
-      return _platformPaths.homeDir();
-    } on Object {
-      return null;
-    }
+    if (plugins is! List<Object?>) return const <ScannedSkill>[];
+    return <ScannedSkill>[
+      for (final plugin in plugins)
+        if (plugin case {'name': final String name, 'path': final String path})
+          ...scanPluginSkills(
+            pluginDirectory: path,
+            manifestPaths: const <String>[
+              'plugin.json',
+              '.antigravity-plugin/plugin.json',
+              '.gemini-plugin/plugin.json',
+            ],
+            pluginName: name,
+            pluginEnabled: plugin['enabled'] != false,
+            context: context,
+            maxSkillFileBytes: maxSkillFileBytes,
+          ),
+    ];
   }
 }

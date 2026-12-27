@@ -272,7 +272,7 @@ void main() {
     expect(find.text('/effort'), findsOneWidget);
     expect(find.text('/agent'), findsOneWidget);
     expect(find.text('/new'), findsOneWidget);
-    expect(find.text('/skills'), findsNothing);
+    expect(find.text('/skills'), findsOneWidget);
     expect(find.text('/changes'), findsNothing);
     expect(find.text('Harness MCP should be shadowed'), findsNothing);
     expect(find.text('Harness model should be shadowed'), findsNothing);

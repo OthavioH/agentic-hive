@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agentic_hive_backend/src/core/failure.dart';
-import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -11,23 +9,19 @@ import 'package:yaml/yaml.dart';
 /// Default upper bound for reading a `SKILL.md` file during discovery.
 const int defaultMaxSkillFileBytes = 1024 * 1024;
 
-/// Maximum folder nesting depth scanned inside a plugin directory.
-const int defaultMaxPluginScanDepth = 4;
-
 final RegExp _openFrontmatterPattern = RegExp(r'^---[ \t]*(?:\r?\n|$)');
 final RegExp _closeFrontmatterPattern = RegExp(
   r'^---[ \t]*(?:\r?\n|$)',
   multiLine: true,
 );
 final RegExp _validSkillNamePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
-final RegExp _validSkillIdPattern = RegExp(r'^[a-f0-9]{64}$');
 
-/// A validated skill discovered on disk before harness-specific toggle state
-/// is applied.
+/// A skill found on disk, before a harness's switches are applied.
 final class ScannedSkill {
   /// Creates a [ScannedSkill].
   const new({
     required this.name,
+    required this.folderName,
     required this.description,
     required this.directoryPath,
     required this.skillFilePath,
@@ -36,428 +30,205 @@ final class ScannedSkill {
     this.pluginEnabled = true,
   });
 
-  /// Validated skill name from `SKILL.md` frontmatter.
+  /// Name from the `SKILL.md` frontmatter.
   final String name;
 
-  /// Trimmed description from `SKILL.md` frontmatter (`''` when absent).
+  /// Name of the entry inside the skills root. It can differ from the last
+  /// part of [directoryPath] when the entry is a symlink.
+  final String folderName;
+
+  /// Trimmed description from the frontmatter (`''` when absent).
   final String description;
 
-  /// Canonical path of the skill directory on disk.
+  /// Canonical path of the skill directory.
   final String directoryPath;
 
-  /// Canonical path of the skill's `SKILL.md` file on disk.
+  /// Canonical path of `SKILL.md`.
   final String skillFilePath;
 
-  /// Origin category (`workspace`, `global`, or `plugin`).
+  /// Where the skill came from.
   final SkillOrigin origin;
 
-  /// Plugin name when [origin] is [SkillOrigin.plugin].
+  /// Plugin that ships the skill, if any.
   final String? pluginName;
 
-  /// Whether the owning plugin is enabled (`true` for non-plugin skills).
+  /// Whether that plugin is enabled (`true` for other skills).
   final bool pluginEnabled;
 }
 
-/// Computes a deterministic opaque identifier for a canonical [skillFilePath].
-String skillIdForPath(String skillFilePath, p.Context context) {
-  var normalized = context.normalize(skillFilePath);
-  if (context.style == p.Style.windows) {
-    normalized = normalized.replaceAll(r'\', '/').toLowerCase();
-  }
-  return sha256.convert(utf8.encode(normalized)).toString();
-}
+/// Opaque and stable identifier for the canonical [skillFilePath].
+String skillIdForPath(String skillFilePath, p.Context context) =>
+    sha256.convert(utf8.encode(context.canonicalize(skillFilePath))).toString();
 
-/// Validates that [rawId] is a server-issued 64-char lowercase hex skill id.
-Result<String> validateSkillId(String rawId) {
-  if (!_validSkillIdPattern.hasMatch(rawId)) {
-    return const FailureResult(ValidationFailure('Invalid skill identifier.'));
-  }
-  return Success(rawId);
-}
-
-/// Parses YAML frontmatter (`name` and optional `description`) from `SKILL.md`
-/// bytes. Returns `null` when missing or invalid.
-({String name, String description})? parseSkillMarkdown(List<int> bytes) {
-  final raw = utf8.decode(bytes);
-  final text = raw.startsWith('\uFEFF') ? raw.substring(1) : raw;
-  final openMatch = _openFrontmatterPattern.firstMatch(text);
-  if (openMatch == null) return null;
-
-  final afterOpen = text.substring(openMatch.end);
-  final closeMatch = _closeFrontmatterPattern.firstMatch(afterOpen);
-  if (closeMatch == null) return null;
-
-  final yamlDoc = loadYaml(afterOpen.substring(0, closeMatch.start));
-  if (yamlDoc is! YamlMap) return null;
-
-  final rawName = yamlDoc['name'];
-  if (rawName is! String) return null;
-  final name = rawName.trim();
-  if (!_isValidSkillName(name)) return null;
-
-  final rawDescription = yamlDoc['description'];
-  if (rawDescription != null && rawDescription is! String) return null;
-  final description = (rawDescription as String?)?.trim() ?? '';
-
-  return (name: name, description: description);
-}
-
-bool _isValidSkillName(String name) =>
-    name.isNotEmpty &&
-    name.length <= 128 &&
-    !name.contains('..') &&
-    _validSkillNamePattern.hasMatch(name);
-
-/// Scans direct child folders of [skillsRoot] for valid `SKILL.md` skills,
-/// rejecting hidden entries and symlinks that escape [skillsRoot] or the skill
-/// directory.
+/// Reads the skills directly inside [skillsRoot].
+///
+/// A symlinked skill is accepted only when its target stays inside
+/// [skillsRoot] or one of [linkTargets]. Hidden, malformed, oversized and
+/// unreadable entries are skipped. A skill without a valid frontmatter name is
+/// skipped too, unless [allowMissingName] lets its folder name stand in.
 List<ScannedSkill> scanSkillsRoot(
-  String skillsRoot,
-  SkillOrigin origin,
-  p.Context context, {
-  int maxSkillFileBytes = defaultMaxSkillFileBytes,
-  bool includeDotSystem = false,
-}) {
-  final String resolvedRoot;
-  final List<FileSystemEntity> entries;
-  try {
-    final rootDir = Directory(skillsRoot);
-    if (!rootDir.existsSync()) return const <ScannedSkill>[];
-    resolvedRoot = context.normalize(rootDir.resolveSymbolicLinksSync());
-    entries = rootDir.listSync(followLinks: false);
-  } on FileSystemException {
-    return const <ScannedSkill>[];
-  }
-
-  entries.sort(
-    (a, b) => context.basename(a.path).compareTo(context.basename(b.path)),
-  );
-
-  final found = <ScannedSkill>[];
-  for (final entry in entries) {
-    final baseName = context.basename(entry.path);
-    if (includeDotSystem && baseName == '.system') {
-      found.addAll(
-        scanSkillsRoot(
-          entry.path,
-          origin,
-          context,
-          maxSkillFileBytes: maxSkillFileBytes,
-        ),
-      );
-      continue;
-    }
-    final skill = _readSkillEntry(
-      entry: entry,
-      resolvedRoot: resolvedRoot,
-      origin: origin,
-      context: context,
-      maxSkillFileBytes: maxSkillFileBytes,
-    );
-    if (skill != null) found.add(skill);
-  }
-  return found;
-}
-
-/// Scans a plugin installation directory at [pluginDirPath] (contained within
-/// [allowedRootPath]) for `SKILL.md` files under `skills/` (or nested agent
-/// `skills/` directories), bounded by [maxDepth].
-List<ScannedSkill> scanPluginSkills({
-  required String pluginDirPath,
-  required String allowedRootPath,
-  required String pluginName,
-  required bool pluginEnabled,
-  required p.Context context,
-  int maxSkillFileBytes = defaultMaxSkillFileBytes,
-  int maxDepth = defaultMaxPluginScanDepth,
-}) {
-  final String resolvedAllowed;
-  final String resolvedPlugin;
-  try {
-    final allowedDir = Directory(allowedRootPath);
-    final pluginDir = Directory(pluginDirPath);
-    if (!allowedDir.existsSync() || !pluginDir.existsSync()) {
-      return const <ScannedSkill>[];
-    }
-    resolvedAllowed = context.normalize(allowedDir.resolveSymbolicLinksSync());
-    resolvedPlugin = context.normalize(pluginDir.resolveSymbolicLinksSync());
-    if (!context.equals(resolvedAllowed, resolvedPlugin) &&
-        !context.isWithin(resolvedAllowed, resolvedPlugin)) {
-      return const <ScannedSkill>[];
-    }
-    if (FileSystemEntity.typeSync(resolvedPlugin, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      return const <ScannedSkill>[];
-    }
-  } on FileSystemException {
-    return const <ScannedSkill>[];
-  }
-
-  final found = <ScannedSkill>[];
-  final visitedDirs = <String>{};
-
-  void walk(String dirPath, int depth) {
-    if (depth > maxDepth) return;
-    if (!visitedDirs.add(dirPath)) return;
-
-    final List<FileSystemEntity> entries;
-    try {
-      entries = Directory(dirPath).listSync(followLinks: false);
-    } on FileSystemException {
-      return;
-    }
-    entries.sort(
-      (a, b) => context.basename(a.path).compareTo(context.basename(b.path)),
-    );
-
-    final directSkill = _readSkillFileInsideDir(
-      resolvedDir: dirPath,
-      origin: SkillOrigin.plugin,
-      context: context,
-      maxSkillFileBytes: maxSkillFileBytes,
-      pluginName: pluginName,
-      pluginEnabled: pluginEnabled,
-    );
-    if (directSkill != null) {
-      found.add(directSkill);
-      return;
-    }
-
-    for (final entry in entries) {
-      final baseName = context.basename(entry.path);
-      if (baseName.isEmpty ||
-          baseName.contains('..') ||
-          baseName.contains('\u0000')) {
-        continue;
-      }
-      // Allow `.agents` inside plugins (e.g. dart-flutter) and skip other
-      // hidden/cache folders like `.git` or `.trash`.
-      if (baseName.startsWith('.') && baseName != '.agents') {
-        continue;
-      }
-      if (baseName == 'node_modules') continue;
-      try {
-        final entityType = FileSystemEntity.typeSync(
-          entry.path,
-          followLinks: false,
-        );
-        if (entityType != FileSystemEntityType.directory &&
-            entityType != FileSystemEntityType.link) {
-          continue;
-        }
-        final resolvedChild = context.normalize(
-          entry.resolveSymbolicLinksSync(),
-        );
-        if (!context.isWithin(resolvedPlugin, resolvedChild)) continue;
-        if (FileSystemEntity.typeSync(resolvedChild, followLinks: false) !=
-            FileSystemEntityType.directory) {
-          continue;
-        }
-        walk(resolvedChild, depth + 1);
-      } on FileSystemException {
-        continue;
-      }
-    }
-  }
-
-  walk(resolvedPlugin, 0);
-  return found;
-}
-
-/// Validates that a discovered [skill]'s target still exists as a canonical
-/// directory or contained regular `SKILL.md` file before passing it to the OS
-/// opener.
-Result<String> resolveSafeOpenPath(
-  SkillInfo skill,
-  SkillOpenTarget target,
-  p.Context context,
-) {
-  try {
-    final resolvedDir = context.normalize(
-      Directory(skill.directoryPath).resolveSymbolicLinksSync(),
-    );
-    if (!context.equals(context.normalize(skill.directoryPath), resolvedDir)) {
-      return const FailureResult(
-        ValidationFailure('Skill directory changed on disk; refresh skills.'),
-      );
-    }
-    if (FileSystemEntity.typeSync(resolvedDir, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      return const FailureResult(
-        NotFoundFailure('Skill directory no longer exists.'),
-      );
-    }
-
-    if (target == SkillOpenTarget.folder) {
-      return Success(resolvedDir);
-    }
-
-    final resolvedFile = context.normalize(
-      File(skill.skillFilePath).resolveSymbolicLinksSync(),
-    );
-    if (!context.equals(context.normalize(skill.skillFilePath), resolvedFile)) {
-      return const FailureResult(
-        ValidationFailure('SKILL.md changed on disk; refresh skills.'),
-      );
-    }
-    if (!context.isWithin(resolvedDir, resolvedFile)) {
-      return const FailureResult(
-        ValidationFailure('SKILL.md must stay inside its skill directory.'),
-      );
-    }
-    if (context.basename(resolvedFile) != 'SKILL.md') {
-      return const FailureResult(
-        ValidationFailure('Only SKILL.md files may be opened.'),
-      );
-    }
-    if (FileSystemEntity.typeSync(resolvedFile, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return const FailureResult(NotFoundFailure('SKILL.md no longer exists.'));
-    }
-    return Success(resolvedFile);
-  } on FileSystemException {
-    return const FailureResult(
-      NotFoundFailure('Skill path is missing or inaccessible.'),
-    );
-  }
-}
-
-/// Orders skills case-insensitively by name, then origin (`workspace`,
-/// `global`, `plugin`), then plugin name.
-List<SkillInfo> sortSkills(Iterable<SkillInfo> skills) {
-  final list = skills.toList(growable: false)
-    ..sort((a, b) {
-      final byLower = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      if (byLower != 0) return byLower;
-      final byOrigin = a.origin.index.compareTo(b.origin.index);
-      if (byOrigin != 0) return byOrigin;
-      final byPlugin = (a.pluginName ?? '').compareTo(b.pluginName ?? '');
-      if (byPlugin != 0) return byPlugin;
-      return a.name.compareTo(b.name);
-    });
-  return List<SkillInfo>.unmodifiable(list);
-}
-
-/// Deduplicates [skills] preserving `workspace > global` precedence by
-/// lowercase name, and deduplicating plugin skills by `(pluginName, name)` or
-/// canonical `skillFilePath`.
-List<ScannedSkill> deduplicateScannedSkills(
-  Iterable<ScannedSkill> skills,
-  p.Context context,
-) {
-  final ordered = skills.toList(growable: false)
-    ..sort((a, b) => a.origin.index.compareTo(b.origin.index));
-  final seenNames = <String>{};
-  final seenPluginKeys = <String>{};
-  final seenPaths = <String>{};
-  final out = <ScannedSkill>[];
-
-  for (final skill in ordered) {
-    final pathKey = skillIdForPath(skill.skillFilePath, context);
-    if (!seenPaths.add(pathKey)) continue;
-    if (skill.origin == SkillOrigin.plugin) {
-      final pluginKey =
-          '${(skill.pluginName ?? '').toLowerCase()}::'
-          '${skill.name.toLowerCase()}';
-      if (!seenPluginKeys.add(pluginKey)) continue;
-    } else if (!seenNames.add(skill.name.toLowerCase())) {
-      continue;
-    }
-    out.add(skill);
-  }
-  return out;
-}
-
-ScannedSkill? _readSkillEntry({
-  required FileSystemEntity entry,
-  required String resolvedRoot,
+  String skillsRoot, {
   required SkillOrigin origin,
   required p.Context context,
-  required int maxSkillFileBytes,
-}) {
-  final baseName = context.basename(entry.path);
-  if (baseName.isEmpty ||
-      baseName.startsWith('.') ||
-      baseName.contains('..') ||
-      baseName.contains('\u0000')) {
-    return null;
-  }
-
-  try {
-    final entityType = FileSystemEntity.typeSync(
-      entry.path,
-      followLinks: false,
-    );
-    if (entityType != FileSystemEntityType.directory &&
-        entityType != FileSystemEntityType.link) {
-      return null;
-    }
-
-    final resolvedDir = context.normalize(entry.resolveSymbolicLinksSync());
-    if (!context.isWithin(resolvedRoot, resolvedDir)) {
-      return null;
-    }
-    if (FileSystemEntity.typeSync(resolvedDir, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      return null;
-    }
-
-    return _readSkillFileInsideDir(
-      resolvedDir: resolvedDir,
-      origin: origin,
-      context: context,
-      maxSkillFileBytes: maxSkillFileBytes,
-    );
-  } on FileSystemException {
-    return null;
-  }
-}
-
-ScannedSkill? _readSkillFileInsideDir({
-  required String resolvedDir,
-  required SkillOrigin origin,
-  required p.Context context,
-  required int maxSkillFileBytes,
+  int maxSkillFileBytes = defaultMaxSkillFileBytes,
+  Iterable<String> linkTargets = const <String>[],
+  bool allowMissingName = false,
   String? pluginName,
   bool pluginEnabled = true,
 }) {
+  final List<FileSystemEntity> entries;
   try {
-    final skillFileCandidate = context.join(resolvedDir, 'SKILL.md');
-    final skillFileType = FileSystemEntity.typeSync(
-      skillFileCandidate,
-      followLinks: false,
-    );
-    if (skillFileType != FileSystemEntityType.file &&
-        skillFileType != FileSystemEntityType.link) {
-      return null;
-    }
+    final directory = Directory(skillsRoot);
+    if (!directory.existsSync()) return const <ScannedSkill>[];
+    entries = directory.listSync(followLinks: false);
+  } on FileSystemException {
+    return const <ScannedSkill>[];
+  }
+  entries.sort(
+    (a, b) => context.basename(a.path).compareTo(context.basename(b.path)),
+  );
+  final allowedRoots = <String>[
+    for (final root in <String>[skillsRoot, ...linkTargets])
+      ?_resolveDirectory(root, context),
+  ];
+  return <ScannedSkill>[
+    for (final entry in entries)
+      if (!context.basename(entry.path).startsWith('.'))
+        ?_readSkill(
+          entry.path,
+          allowedRoots: allowedRoots,
+          origin: origin,
+          context: context,
+          maxSkillFileBytes: maxSkillFileBytes,
+          allowMissingName: allowMissingName,
+          pluginName: pluginName,
+          pluginEnabled: pluginEnabled,
+        ),
+  ];
+}
 
-    final resolvedSkillFile = context.normalize(
-      File(skillFileCandidate).resolveSymbolicLinksSync(),
-    );
-    if (!context.isWithin(resolvedDir, resolvedSkillFile)) {
-      return null;
-    }
-    if (context.basename(resolvedSkillFile) != 'SKILL.md') {
-      return null;
-    }
-    final canonicalFile = File(resolvedSkillFile);
-    if (FileSystemEntity.typeSync(resolvedSkillFile, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return null;
-    }
-    if (canonicalFile.statSync().size > maxSkillFileBytes) {
-      return null;
-    }
+/// Reads the skills a plugin installed at [pluginDirectory] declares: the ones
+/// in `skills/`, plus the `skills` paths of the first manifest found among
+/// [manifestPaths]. Nothing outside the plugin folder is read.
+List<ScannedSkill> scanPluginSkills({
+  required String pluginDirectory,
+  required List<String> manifestPaths,
+  required String pluginName,
+  required bool pluginEnabled,
+  required p.Context context,
+  required int maxSkillFileBytes,
+}) {
+  final pluginRoot = _resolveDirectory(pluginDirectory, context);
+  if (pluginRoot == null) return const <ScannedSkill>[];
 
-    final parsed = parseSkillMarkdown(canonicalFile.readAsBytesSync());
+  final found = <String, ScannedSkill>{};
+  for (final relative in <String>{
+    'skills',
+    ..._declaredSkillPaths(pluginRoot, manifestPaths, context),
+  }) {
+    final path = _resolveDirectory(context.join(pluginRoot, relative), context);
+    if (path == null || !context.isWithin(pluginRoot, path)) continue;
+    final direct = _readSkill(
+      path,
+      allowedRoots: <String>[pluginRoot],
+      origin: SkillOrigin.plugin,
+      context: context,
+      maxSkillFileBytes: maxSkillFileBytes,
+      allowMissingName: true,
+      pluginName: pluginName,
+      pluginEnabled: pluginEnabled,
+    );
+    final skills = direct != null
+        ? <ScannedSkill>[direct]
+        : scanSkillsRoot(
+            path,
+            origin: SkillOrigin.plugin,
+            context: context,
+            maxSkillFileBytes: maxSkillFileBytes,
+            linkTargets: <String>[pluginRoot],
+            allowMissingName: true,
+            pluginName: pluginName,
+            pluginEnabled: pluginEnabled,
+          );
+    for (final skill in skills) {
+      found.putIfAbsent(skill.skillFilePath, () => skill);
+    }
+  }
+  return found.values.toList();
+}
+
+List<String> _declaredSkillPaths(
+  String pluginRoot,
+  List<String> manifestPaths,
+  p.Context context,
+) {
+  for (final manifestPath in manifestPaths) {
+    try {
+      final file = File(context.join(pluginRoot, manifestPath));
+      if (!file.existsSync()) continue;
+      final manifest = jsonDecode(file.readAsStringSync());
+      if (manifest is! Map<String, Object?>) return const <String>[];
+      return switch (manifest['skills']) {
+        final String path => <String>[path],
+        final List<Object?> paths => paths.whereType<String>().toList(),
+        _ => const <String>[],
+      };
+    } on FileSystemException {
+      return const <String>[];
+    } on FormatException {
+      return const <String>[];
+    }
+  }
+  return const <String>[];
+}
+
+String? _resolveDirectory(String path, p.Context context) {
+  try {
+    final resolved = context.normalize(
+      Directory(path).resolveSymbolicLinksSync(),
+    );
+    return FileSystemEntity.isDirectorySync(resolved) ? resolved : null;
+  } on FileSystemException {
+    return null;
+  }
+}
+
+ScannedSkill? _readSkill(
+  String entryPath, {
+  required List<String> allowedRoots,
+  required SkillOrigin origin,
+  required p.Context context,
+  required int maxSkillFileBytes,
+  required bool allowMissingName,
+  required String? pluginName,
+  required bool pluginEnabled,
+}) {
+  try {
+    final directory = _resolveDirectory(entryPath, context);
+    if (directory == null ||
+        !allowedRoots.any((root) => context.isWithin(root, directory))) {
+      return null;
+    }
+    final candidate = File(context.join(directory, 'SKILL.md'));
+    if (!candidate.existsSync()) return null;
+    final skillFile = context.normalize(candidate.resolveSymbolicLinksSync());
+    // The name check keeps a symlink from passing another file off as text.
+    if (!context.isWithin(directory, skillFile) ||
+        context.basename(skillFile).toLowerCase() != 'skill.md' ||
+        File(skillFile).lengthSync() > maxSkillFileBytes) {
+      return null;
+    }
+    final parsed = _parseSkillMarkdown(File(skillFile).readAsBytesSync());
     if (parsed == null) return null;
-
+    final folderName = context.basename(entryPath);
+    final name = parsed.name ?? (allowMissingName ? folderName : null);
+    if (name == null) return null;
     return ScannedSkill(
-      name: parsed.name,
+      name: name,
+      folderName: folderName,
       description: parsed.description,
-      directoryPath: resolvedDir,
-      skillFilePath: resolvedSkillFile,
+      directoryPath: directory,
+      skillFilePath: skillFile,
       origin: origin,
       pluginName: pluginName,
       pluginEnabled: pluginEnabled,
@@ -468,3 +239,33 @@ ScannedSkill? _readSkillFileInsideDir({
     return null;
   }
 }
+
+/// Reads the frontmatter. The name is `null` when absent or not valid.
+({String? name, String description})? _parseSkillMarkdown(List<int> bytes) {
+  final raw = utf8.decode(bytes);
+  final text = raw.startsWith('﻿') ? raw.substring(1) : raw;
+  final openMatch = _openFrontmatterPattern.firstMatch(text);
+  if (openMatch == null) return null;
+
+  final afterOpen = text.substring(openMatch.end);
+  final closeMatch = _closeFrontmatterPattern.firstMatch(afterOpen);
+  if (closeMatch == null) return null;
+
+  final yamlDoc = loadYaml(afterOpen.substring(0, closeMatch.start));
+  if (yamlDoc is! YamlMap) return null;
+
+  final rawDescription = yamlDoc['description'];
+  if (rawDescription != null && rawDescription is! String) return null;
+  final rawName = yamlDoc['name'];
+  final name = rawName is String ? rawName.trim() : '';
+  return (
+    name: _isValidSkillName(name) ? name : null,
+    description: (rawDescription as String?)?.trim() ?? '',
+  );
+}
+
+bool _isValidSkillName(String name) =>
+    name.isNotEmpty &&
+    name.length <= 128 &&
+    !name.contains('..') &&
+    _validSkillNamePattern.hasMatch(name);

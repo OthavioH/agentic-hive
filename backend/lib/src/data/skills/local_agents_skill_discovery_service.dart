@@ -1,5 +1,6 @@
 import 'package:agentic_hive_backend/src/config/platform_paths.dart';
 import 'package:agentic_hive_backend/src/data/skills/skill_scan_helpers.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_manager.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -12,14 +13,19 @@ final class LocalAgentsSkillDiscoveryService implements SkillDiscoveryService {
   /// Creates a local `.agents/skills` discovery service.
   const new({
     required this._platformPaths,
+    this._managers,
     this._maxSkillFileBytes = defaultMaxSkillFileBytes,
   });
 
   final PlatformPaths _platformPaths;
+  final HarnessSkillManagerRegistry? _managers;
   final int _maxSkillFileBytes;
 
   @override
-  List<DiscoveredSkill> discover({String? workspaceDirectory}) {
+  List<DiscoveredSkill> discover({
+    String? workspaceDirectory,
+    HarnessId? harnessId,
+  }) {
     final context = _platformPaths.context;
     final seen = <String>{};
     final skills = <DiscoveredSkill>[];
@@ -32,8 +38,8 @@ final class LocalAgentsSkillDiscoveryService implements SkillDiscoveryService {
       };
       for (final skill in scanSkillsRoot(
         skillsRoot,
-        scannedOrigin,
-        context,
+        origin: scannedOrigin,
+        context: context,
         maxSkillFileBytes: _maxSkillFileBytes,
       )) {
         if (seen.add(skill.name.toLowerCase())) {
@@ -64,7 +70,11 @@ final class LocalAgentsSkillDiscoveryService implements SkillDiscoveryService {
       final byLower = a.name.toLowerCase().compareTo(b.name.toLowerCase());
       return byLower != 0 ? byLower : a.name.compareTo(b.name);
     });
-    return List<DiscoveredSkill>.unmodifiable(skills);
+    final manager = harnessId == null ? null : _managers?[harnessId];
+    return List<DiscoveredSkill>.unmodifiable(
+      manager?.withoutSwitchedOff(skills, folderPath: workspaceDirectory) ??
+          skills,
+    );
   }
 
   String? _resolveHomeDir() {

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/mcp/chat_mcp_servers_dialog.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,10 +39,18 @@ class ActiveChatComposer extends ConsumerWidget {
       chatId: chat.id,
       workspaceId: chat.workspaceId,
       onOpenMcp: () => unawaited(
-        showChatMcpServersDialog(
+        showChatToolsDialog(
           context,
           chatId: chat.id,
           harnessId: chat.harnessId,
+        ),
+      ),
+      onOpenSkills: () => unawaited(
+        showChatToolsDialog(
+          context,
+          chatId: chat.id,
+          harnessId: chat.harnessId,
+          section: ChatToolsSection.skills,
         ),
       ),
       onNewChat: () => const NewChatRoute().go(context),
