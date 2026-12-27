@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_agent_scope.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_tree_changes_source.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -74,9 +77,18 @@ Future<ChatOptions> chatOptions(Ref ref, {String? workspaceId}) async {
   );
 }
 
-/// Loads git worktrees for [workspaceId], returning an empty list on failure.
+/// Loads git worktrees for [workspaceId] and refreshes when worktree,
+/// workspace, or reconnect events arrive.
 @riverpod
 Future<List<Worktree>> chatWorktrees(Ref ref, String workspaceId) async {
+  final sub = ref.watch(watchWorkspaceTreeChangesProvider)().listen((change) {
+    if (change == WorkspaceTreeChange.worktree ||
+        change == WorkspaceTreeChange.workspace ||
+        change == WorkspaceTreeChange.resync) {
+      ref.invalidateSelf();
+    }
+  });
+  ref.onDispose(() => unawaited(sub.cancel()));
   final result = await ref.watch(listWorktreesProvider)(workspaceId);
   return switch (result) {
     Success<List<Worktree>>(:final value) => value,

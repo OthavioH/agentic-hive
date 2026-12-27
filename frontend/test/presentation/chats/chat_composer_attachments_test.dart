@@ -600,19 +600,6 @@ void main() {
           );
         }
 
-        // -> Workspace chip
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        expect(
-          tester
-              .widget<HiveToolChip>(
-                find.byKey(const Key('chat_workspace_chip')),
-              )
-              .focusNode!
-              .hasFocus,
-          isTrue,
-        );
-
         // -> Send button
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
@@ -626,6 +613,19 @@ void main() {
             ),
           ),
           findsWidgets,
+        );
+
+        // -> Workspace button below the composer
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          tester
+              .widget<HiveWorkspaceButton>(
+                find.byKey(const Key('chat_workspace_chip')),
+              )
+              .focusNode!
+              .hasFocus,
+          isTrue,
         );
       },
     );
@@ -679,11 +679,14 @@ void main() {
       final modelY = tester
           .getCenter(find.byKey(const Key('chat_model_chip')))
           .dy;
-      final wsY = tester
-          .getCenter(find.byKey(const Key('chat_workspace_chip')))
+      final wsTop = tester
+          .getTopLeft(find.byKey(const Key('chat_workspace_chip')))
+          .dy;
+      final attachBottom = tester
+          .getBottomLeft(find.byKey(const Key('chat_attach_button')))
           .dy;
       expect((attachY - modelY).abs(), lessThan(1.0));
-      expect((modelY - wsY).abs(), lessThan(1.0));
+      expect(wsTop, greaterThan(attachBottom));
 
       final handle = tester.ensureSemantics();
       await expectLater(tester, meetsGuideline(textContrastGuideline));

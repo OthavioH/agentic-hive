@@ -807,5 +807,74 @@ void main() {
         expect(cardRing().focused, isFalse);
       },
     );
+
+    testWidgets(
+      '(p) footer aligns horizontally with text field and sits below card',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        final fieldFocus = FocusNode();
+        addTearDown(fieldFocus.dispose);
+        final workspaceFocus = FocusNode();
+        addTearDown(workspaceFocus.dispose);
+
+        await tester.binding.setSurfaceSize(const Size(1200, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: HiveChatComposer(
+              controller: controller,
+              focusNode: fieldFocus,
+              semanticLabel: 'Message input',
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: _noop,
+              ),
+              footer: HiveWorkspaceRow(
+                leading: HiveWorkspaceButton(
+                  workspaceIcon: HiveIcons.folder,
+                  workspaceName: 'agentic-hive',
+                  branch: 'main',
+                  semanticLabel: 'Workspace',
+                  focusNode: workspaceFocus,
+                  onPressed: _noop,
+                ),
+                path: '/Users/developer/src/agentic-hive',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final fieldRect = tester.getRect(find.byType(TextField));
+        final cardRect = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(HiveChatComposer),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        final btnRect = tester.getRect(find.byType(HiveWorkspaceButton));
+        final pathRect = tester.getRect(
+          find.text('/Users/developer/src/agentic-hive'),
+        );
+
+        expect(btnRect.top, greaterThan(cardRect.bottom));
+        expect(btnRect.left, closeTo(fieldRect.left, 0.5));
+        expect(pathRect.right, closeTo(fieldRect.right, 0.5));
+
+        // Tab: text area -> Send -> workspace button.
+        fieldFocus.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(workspaceFocus.hasFocus, isTrue);
+      },
+    );
   });
 }

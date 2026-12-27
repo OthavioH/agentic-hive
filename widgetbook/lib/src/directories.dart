@@ -75,6 +75,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           textFieldComponent(),
           textAreaComponent(),
           chatComposerComponent(),
+          workspaceRowComponent(),
           chipComponent(),
           attachmentCardComponent(),
           segmentedControlComponent(),

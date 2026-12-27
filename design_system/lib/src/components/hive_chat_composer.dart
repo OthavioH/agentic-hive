@@ -99,6 +99,7 @@ class HiveChatComposer extends StatefulWidget {
     this.enabled = true,
     this.attachments = const <HiveAttachmentCard>[],
     this.toolbar = const <Widget>[],
+    this.footer,
     super.key,
   });
 
@@ -128,6 +129,10 @@ class HiveChatComposer extends StatefulWidget {
   /// When space is short, the controls wrapped in [HiveToolbarCollapsible]
   /// shrink before any other control truncates its label.
   final List<Widget> toolbar;
+
+  /// Optional borderless row rendered below the card, aligned horizontally
+  /// with the text field.
+  final Widget? footer;
 
   @override
   State<HiveChatComposer> createState() => _HiveChatComposerState();
@@ -179,98 +184,112 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
       side: BorderSide(color: colors.borderSubtle, width: elevation.hairline),
     );
 
+    final card = HiveFocusRing(
+      focused: _focusNode.hasFocus,
+      shape: RoundedRectangleBorder(borderRadius: radii.card),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(color: colors.surface1, shape: cardShape),
+        child: Padding(
+          padding: EdgeInsets.all(spacing.space2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (widget.attachments.isNotEmpty) ...<Widget>[
+                Wrap(
+                  spacing: spacing.space1,
+                  runSpacing: spacing.space1,
+                  children: widget.attachments,
+                ),
+                SizedBox(height: spacing.space2),
+              ],
+              MergeSemantics(
+                child: Semantics(
+                  label: widget.semanticLabel,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: spacing.space8),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: TextField(
+                        controller: widget.controller,
+                        focusNode: _focusNode,
+                        enabled: widget.enabled,
+                        minLines: 1,
+                        // Keeps max 8 lines so the bottom-pinned
+                        // composer never pushes the transcript away.
+                        maxLines: 8,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        cursorColor: colors.onSurface,
+                        style: typography.body.copyWith(
+                          color: colors.onSurface,
+                        ),
+                        decoration: InputDecoration.collapsed(
+                          hintText: widget.hintText,
+                          hintStyle: typography.body.copyWith(
+                            color: colors.onSurfaceMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: spacing.space1),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SizedBox(
+                      height: spacing.space5,
+                      child: CustomMultiChildLayout(
+                        delegate: _ToolbarLayout(
+                          collapsible: <bool>[
+                            for (final tool in widget.toolbar)
+                              tool is HiveToolbarCollapsible,
+                          ],
+                          gap: spacing.space1,
+                          iconWidth: spacing.space4,
+                        ),
+                        children: <Widget>[
+                          for (final (i, tool) in widget.toolbar.indexed)
+                            LayoutId(id: i, child: tool),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: spacing.space2),
+                  _ActionButton(action: widget.action),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final footer = widget.footer;
     return Material(
       type: MaterialType.transparency,
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxCardWidth),
           child: FocusTraversalGroup(
-            child: HiveFocusRing(
-              focused: _focusNode.hasFocus,
-              shape: RoundedRectangleBorder(borderRadius: radii.card),
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: colors.surface1,
-                  shape: cardShape,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(spacing.space2),
-                  child: Column(
+            child: footer == null
+                ? card
+                : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      if (widget.attachments.isNotEmpty) ...<Widget>[
-                        Wrap(
-                          spacing: spacing.space1,
-                          runSpacing: spacing.space1,
-                          children: widget.attachments,
-                        ),
-                        SizedBox(height: spacing.space2),
-                      ],
-                      ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: spacing.space8),
-                        child: Align(
-                          alignment: Alignment.topLeft,
-                          child: MergeSemantics(
-                            child: Semantics(
-                              label: widget.semanticLabel,
-                              child: TextField(
-                                controller: widget.controller,
-                                focusNode: _focusNode,
-                                enabled: widget.enabled,
-                                minLines: 1,
-                                // Keeps max 8 lines so the bottom-pinned
-                                // composer never pushes the transcript away.
-                                maxLines: 8,
-                                keyboardType: TextInputType.multiline,
-                                textInputAction: TextInputAction.newline,
-                                cursorColor: colors.onSurface,
-                                style: typography.body.copyWith(
-                                  color: colors.onSurface,
-                                ),
-                                decoration: InputDecoration.collapsed(
-                                  hintText: widget.hintText,
-                                  hintStyle: typography.body.copyWith(
-                                    color: colors.onSurfaceMuted,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      card,
                       SizedBox(height: spacing.space1),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: SizedBox(
-                              height: spacing.space5,
-                              child: CustomMultiChildLayout(
-                                delegate: _ToolbarLayout(
-                                  collapsible: <bool>[
-                                    for (final tool in widget.toolbar)
-                                      tool is HiveToolbarCollapsible,
-                                  ],
-                                  gap: spacing.space1,
-                                  iconWidth: spacing.space4,
-                                ),
-                                children: <Widget>[
-                                  for (final (i, tool)
-                                      in widget.toolbar.indexed)
-                                    LayoutId(id: i, child: tool),
-                                ],
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: spacing.space2),
-                          _ActionButton(action: widget.action),
-                        ],
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: spacing.space2,
+                        ),
+                        child: footer,
                       ),
                     ],
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       ),
