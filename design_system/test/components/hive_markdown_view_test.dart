@@ -437,7 +437,7 @@ void main() {
 
         await tester.pumpAndSettle();
         // The scrollbar gets room under the diagram, like under a table.
-        final space = HiveSpacing.standard;
+        const space = HiveSpacing.standard;
         expect(
           tester.getSize(scroll).height,
           diagram.height + space.space2 * 2 + space.space1,
