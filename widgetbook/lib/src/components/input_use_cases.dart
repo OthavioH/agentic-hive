@@ -457,18 +457,40 @@ class _PromptViewToggleState extends State<_PromptViewToggle> {
 }
 
 List<Widget> _composerToolbar() => <Widget>[
-  const HiveToolChip(
-    label: 'Attach',
-    semanticLabel: 'Attach',
-    icon: HiveIcons.add,
-    showChevron: false,
-    onPressed: _noop,
+  const HiveTooltip(
+    message: 'Attach files',
+    child: HiveIconButton(
+      icon: HiveIcons.add,
+      semanticLabel: 'Attach files',
+      variant: HiveButtonVariant.secondary,
+      size: HiveButtonSize.small,
+      onPressed: _noop,
+    ),
   ),
   const HiveToolChip(
-    label: 'Claude Code · Opus 4.6 · High',
-    semanticLabel: 'Model',
-    icon: HiveIcons.model,
+    label: 'Opus 4.6',
+    semanticLabel: 'Model settings',
+    icon: HiveIcons.harnessClaudeCode,
+    capped: false,
     onPressed: _noop,
+  ),
+  const HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'High',
+      semanticLabel: 'Effort',
+      tooltip: 'Effort',
+      icon: HiveIcons.effort,
+      onPressed: _noop,
+    ),
+  ),
+  const HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'Agent',
+      semanticLabel: 'Agent',
+      tooltip: 'Agent',
+      icon: HiveIcons.agents,
+      onPressed: _noop,
+    ),
   ),
   const HiveToolChip(
     label: 'agentic-hive',
@@ -478,8 +500,8 @@ List<Widget> _composerToolbar() => <Widget>[
   ),
 ];
 
-/// `HiveChatComposer`: empty, ready, attachments, sending, stop, stopping,
-/// offline, 1.5x text scale, and interactive states.
+/// `HiveChatComposer`: empty, ready, narrow, attachments, sending, stop,
+/// stopping, offline, 1.5x text scale, and interactive states.
 WidgetbookComponent chatComposerComponent() {
   return WidgetbookComponent(
     name: 'HiveChatComposer',
@@ -509,6 +531,23 @@ WidgetbookComponent chatComposerComponent() {
               semanticLabel: 'Send',
               tooltip: 'Send message',
               onPressed: _noop,
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Composer · Narrow',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 6,
+            child: _StaticComposer(
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar(),
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: _noop,
+              ),
             ),
           ),
         ),
