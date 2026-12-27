@@ -1,3 +1,9 @@
+import 'package:agentic_hive_shared/agentic_hive_shared.dart'
+    show plainTerminalText;
+
+export 'package:agentic_hive_shared/agentic_hive_shared.dart'
+    show plainTerminalText;
+
 /// Most characters of one tool call's output stored with a chat.
 ///
 /// It holds the longest output Claude Code returns by default (30,000
@@ -59,23 +65,3 @@ final class ToolOutput {
     );
   }
 }
-
-/// CSI, OSC and other string sequences, then two-character escapes.
-final RegExp _escapeSequence = RegExp(
-  r'\x1b\[[0-?]*[ -/]*[@-~]'
-  r'|\x1b[\]PX^_][^\x07\x1b\n]*(?:\x07|\x1b\\)?'
-  r'|\x1b[ -/]*[0-~]?',
-);
-final RegExp _controlCharacter = RegExp(
-  r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]',
-);
-final RegExp _overwritten = RegExp(r'^[^\n]*\r(?=[^\n])', multiLine: true);
-
-/// [text] as a terminal would leave it on screen, without escape sequences:
-/// a line redrawn after a carriage return keeps only its last version.
-String plainTerminalText(String text) => text
-    .replaceAll(_escapeSequence, '')
-    .replaceAll('\r\n', '\n')
-    .replaceAll(_overwritten, '')
-    .replaceAll('\r', '')
-    .replaceAll(_controlCharacter, '');

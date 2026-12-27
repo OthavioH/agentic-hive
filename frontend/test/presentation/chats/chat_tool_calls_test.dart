@@ -1,3 +1,7 @@
+// Isolates textContrastGuideline from FontLoader calls in other bundled tests.
+@Tags(<String>['skip_very_good_optimization'])
+library;
+
 import 'dart:ui' show Tristate;
 
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
@@ -77,10 +81,11 @@ void main() {
     WidgetTester tester,
     List<ChatBlock> blocks, {
     ChatTurnStatus status = ChatTurnStatus.completed,
+    ThemeData? theme,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: HiveTheme.dark(),
+        theme: theme ?? HiveTheme.dark(),
         localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
@@ -226,22 +231,145 @@ void main() {
     expect(find.text('echo:hi'), findsOneWidget);
   });
 
-  testWidgets('only the failed call has a red icon, with its exit code', (
+  testWidgets('only the failed call has a red icon, with its exit code badge', (
     tester,
   ) async {
     await pump(tester, <ChatBlock>[
-      _call('npm ci'),
+      _call('npm ci', exitCode: 0),
       _call('npm test', status: 'failed', exitCode: 3, output: '1 failing'),
       _call('probe: fail', status: 'failed', mcpServer: 'p', mcpTool: 'fail'),
+      _call('bad launch', status: 'failed', exitCode: 0, output: 'not found'),
     ]);
-    expect(find.text('2 failed'), findsOneWidget);
+    expect(find.text('3 failed'), findsOneWidget);
     expect(redIcons(tester), findsNothing);
 
-    await open(tester, 'Ran 2 commands · Called 1 MCP tool');
-    expect(redIcons(tester), findsNWidgets(2));
-    expect(find.text('Failed · exit code 3'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
+    await open(tester, 'Ran 3 commands · Called 1 MCP tool');
+    expect(redIcons(tester), findsNWidgets(3));
+    final badge = tester.widget<HiveBadge>(find.byType(HiveBadge));
+    expect(badge.label, 'Exit 3');
+    expect(badge.tone, HiveBadgeTone.danger);
+    expect(find.text('Exit 0'), findsNothing);
+    expect(find.text('Failed'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'succeeded command is monospaced, collapsed until opened, and uncolored',
+    (tester) async {
+      await pump(tester, <ChatBlock>[
+        _call('git status --short', exitCode: 0, output: 'M lib/app.dart'),
+      ]);
+
+      final commandText = tester.widget<Text>(find.text('git status --short'));
+      expect(commandText.style?.fontFamily, endsWith(HiveFontFamilies.mono));
+      expect(find.text('M lib/app.dart'), findsNothing);
+      expect(find.byType(HiveBadge), findsNothing);
+      expect(redIcons(tester), findsNothing);
+
+      await open(tester, 'git status --short');
+      expect(find.text('M lib/app.dart'), findsOneWidget);
+    },
+  );
+
+  testWidgets('failed command shows output even with diffs and strips ANSI', (
+    tester,
+  ) async {
+    await pump(tester, <ChatBlock>[
+      _call(
+        'dart test',
+        status: 'failed',
+        exitCode: 2,
+        input: '\x1b[32mdart test\x1b[0m',
+        output:
+            '\x1b[31mFAIL\x1b[0m \x9b33mwarn\x9b0m\r\n'
+            '\x1b]0;shell title\x07done',
+        diffs: const <ChatFileDiff>[
+          ChatFileDiff(path: 'a.dart', oldText: 'a', newText: 'b'),
+        ],
+      ),
+    ]);
+
+    expect(find.widgetWithText(HiveBadge, 'Exit 2'), findsOneWidget);
+    await open(tester, 'dart test');
+    expect(find.text('FAIL warn\ndone'), findsOneWidget);
+    expect(find.textContaining('\x1b'), findsNothing);
+    expect(find.textContaining('31m'), findsNothing);
+    expect(find.textContaining('33m'), findsNothing);
+    expect(find.textContaining('shell title'), findsNothing);
+  });
+
+  testWidgets('long command output scrolls inside its card', (tester) async {
+    final longOutput = <String>[
+      for (var i = 1; i <= 40; i++) 'line $i of command output',
+    ].join('\n');
+    await pump(tester, <ChatBlock>[
+      _call(
+        'dart test --reporter expanded',
+        status: 'failed',
+        exitCode: 1,
+        output: longOutput,
+      ),
+    ]);
+
+    expect(find.textContaining('line 1 of command output'), findsNothing);
+    await open(tester, 'dart test --reporter expanded');
+
+    final innerScroll = find.byType(SingleChildScrollView);
+    expect(innerScroll, findsOneWidget);
+    expect(
+      tester.getRect(innerScroll).height,
+      lessThanOrEqualTo(HiveSpacing.standard.space8 * 4),
+    );
+    final innerPosition = tester
+        .state<ScrollableState>(
+          find.descendant(of: innerScroll, matching: find.byType(Scrollable)),
+        )
+        .position;
+    final outerPosition = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(HiveTranscriptView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    expect(innerPosition.maxScrollExtent, greaterThan(0));
+    final outerBefore = outerPosition.pixels;
+
+    await tester.drag(innerScroll, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(innerPosition.pixels, greaterThan(0));
+    expect(outerPosition.pixels, outerBefore);
+  });
+
+  for (final entry in <String, ThemeData>{
+    'dark': HiveTheme.dark(),
+    'light': HiveTheme.light(),
+  }.entries) {
+    testWidgets('command states meet accessibility (${entry.key})', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await pump(tester, <ChatBlock>[
+          _call('git status', exitCode: 0, output: 'clean'),
+          _call(
+            'dart test',
+            status: 'failed',
+            exitCode: 1,
+            output: '1 failing',
+          ),
+        ], theme: entry.value);
+        await open(tester, 'Ran 2 commands');
+        await open(tester, 'dart test');
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      } finally {
+        handle.dispose();
+      }
+    });
+  }
 
   testWidgets('an open row shows its input above the result', (tester) async {
     await pump(tester, <ChatBlock>[

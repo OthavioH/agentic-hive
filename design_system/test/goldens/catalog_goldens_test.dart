@@ -1576,6 +1576,7 @@ void main() {
                   input: 'dart test backend/test/engine',
                   status: HiveTranscriptToolStatus.failed,
                   statusLabel: 'Failed · exit code 1',
+                  statusBadge: 'Exit 1',
                   resultNote: 'This is the end of the output.',
                   result:
                       '00:03 +41 -1: stops the tree [E]\n'
@@ -1643,6 +1644,89 @@ void main() {
           find.byType(HiveSurface),
           matchesGoldenFile(
             'goldens/hive_transcript_view_tool_group_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveTranscriptView command output', (tester) async {
+        final longOutput = <String>[
+          for (var i = 1; i <= 24; i++)
+            '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+          'Expected: <0>',
+          '  Actual: <1>',
+        ].join('\n');
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            const HiveTranscriptToolCall(
+              id: 'cmd-ok',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'git status --short',
+              input: 'git status --short',
+              result: 'M frontend/lib/app.dart',
+            ),
+            const HiveTranscriptToolCall(
+              id: 'cmd-fail-closed',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart analyze --fatal-infos',
+              input: 'dart analyze --fatal-infos',
+              status: HiveTranscriptToolStatus.failed,
+              statusLabel: 'Failed · exit code 2',
+              statusBadge: 'Exit 2',
+              result: 'info - Unused import.',
+            ),
+            HiveTranscriptToolCall(
+              id: 'cmd-fail-open',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart test backend',
+              input: 'dart test backend',
+              status: HiveTranscriptToolStatus.failed,
+              statusLabel: 'Failed · exit code 1',
+              statusBadge: 'Exit 1',
+              result: longOutput,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(600, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: SizedBox(
+                width: 560,
+                height: 440,
+                child: HiveTranscriptView(
+                  controller: controller,
+                  framed: false,
+                  labels: HiveTranscriptLabels(
+                    semanticLabel: 'Transcript',
+                    jumpToBottom: 'Jump to bottom',
+                    thinking: 'Thinking',
+                    toolResult: 'Tool result',
+                    error: 'Error',
+                    stderr: 'Error',
+                    showLess: 'Show less',
+                    showAll: (lines) => 'Show all ($lines lines)',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        tester
+            .state<HiveTranscriptViewState>(find.byType(HiveTranscriptView))
+            .setBlockExpanded('cmd-fail-open', expanded: true);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_command_output_$themeName.png',
           ),
         );
       });

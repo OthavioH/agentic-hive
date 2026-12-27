@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Most characters of one tool call's input stored with a chat.
