@@ -123,6 +123,9 @@ void main() {
       'ALTER TABLE runs DROP COLUMN paused_duration_ms',
     );
     await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+    await fresh.customStatement(
+      'ALTER TABLE chats DROP COLUMN context_usage_json',
+    );
     await fresh.customStatement('PRAGMA user_version = 23');
     await fresh.close();
 
@@ -155,6 +158,6 @@ void main() {
     expect(rNone.pausedSince, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
   });
 }

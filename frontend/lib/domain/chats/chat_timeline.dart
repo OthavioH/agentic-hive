@@ -40,6 +40,9 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
       turns: _upsertTurn(detail.turns, turn),
       chat: detail.chat.copyWith(latestTurnStatus: turn.status),
     ),
+    ChatEventContextUsageUpdated(:final contextUsage) => detail.copyWith(
+      chat: detail.chat.copyWith(contextUsage: contextUsage),
+    ),
     ChatEventPermissionRequested() ||
     ChatEventPermissionResolved() ||
     ChatEventQuestionRequested() ||

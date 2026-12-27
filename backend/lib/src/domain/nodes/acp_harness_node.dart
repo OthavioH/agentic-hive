@@ -170,6 +170,9 @@ abstract base class AcpHarnessNode extends HarnessNode
   String? get modelCatalogExecutable => executable;
 
   @override
+  String? modelFromUsageUpdate(AcpUsageUpdate update) => null;
+
+  @override
   Future<ModelCatalogResponse> readModelCatalog({
     required String workingDirectory,
     Duration timeout = _probeTimeout,

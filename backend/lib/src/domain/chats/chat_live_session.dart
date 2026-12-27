@@ -69,8 +69,18 @@ final class ChatLiveSession {
   /// Latest configuration options of the session.
   List<AcpConfigOption> configOptions = const [];
 
-  /// Latest slash commands announced by the session, or `null` before the
-  /// first `available_commands_update`.
+  /// Selected model override from the chat, updated when settings change.
+  String? selectedModel;
+
+  /// Latest context window and turn token usage snapshot for this session.
+  ChatContextUsage? contextUsage;
+
+  /// Latest raw slash commands announced by the ACP harness before merging
+  /// `.agents/skills`, or `null` before the first `available_commands_update`.
+  List<ChatAvailableCommand>? harnessCommands;
+
+  /// Latest merged slash commands for the session, or `null` before the first
+  /// `available_commands_update`.
   List<ChatAvailableCommand>? availableCommands;
 
   /// Whether updates are dropped, while an old session is being reloaded.

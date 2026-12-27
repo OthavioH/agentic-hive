@@ -754,6 +754,7 @@ void main() {
       );
       expect(HiveIcons.interface['send'], HiveIcons.send);
       expect(HiveIcons.interface['chat'], HiveIcons.chat);
+      expect(HiveIcons.interface['contextUsage'], HiveIcons.contextUsage);
     });
   });
 }

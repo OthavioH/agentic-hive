@@ -108,7 +108,7 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
   });
 
   test('migrates schemaVersion 24 to 25 adding pending questions that go away '
@@ -116,6 +116,9 @@ void main() {
     final dbFile = databaseFileIn(createTestDir());
     final fresh = AppDatabase.open(dbFile);
     await fresh.customStatement('DROP TABLE chat_pending_questions');
+    await fresh.customStatement(
+      'ALTER TABLE chats DROP COLUMN context_usage_json',
+    );
     await fresh.customStatement('PRAGMA user_version = 24');
     await fresh.close();
 
@@ -169,7 +172,65 @@ void main() {
     expect(await reopened.select(reopened.chatPendingQuestions).get(), isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
+  });
+
+  test('migrates schemaVersion 25 to 26 adding nullable context_usage_json '
+      'column without breaking existing chats', () async {
+    final dir = createTestDir();
+    final dbFile = databaseFileIn(dir);
+    final fresh = AppDatabase.open(dbFile);
+    await fresh
+        .into(fresh.chats)
+        .insert(
+          ChatsCompanion.insert(
+            id: 'chat-legacy',
+            title: 'Legacy',
+            targetKind: 'scratch',
+            targetPath: dir.path,
+            harnessId: 'claude_code',
+            fullPermissions: false,
+            createdAt: '2026-12-26T00:00:00.000Z',
+            updatedAt: '2026-12-26T00:00:00.000Z',
+            lastUsedAt: '2026-12-26T00:00:00.000Z',
+          ),
+        );
+    await fresh.customStatement(
+      'ALTER TABLE chats DROP COLUMN context_usage_json',
+    );
+    await fresh.customStatement('PRAGMA user_version = 25');
+    await fresh.close();
+
+    final reopened = AppDatabase.open(dbFile);
+    final repo = DriftChatRepository(reopened);
+    final loaded = (await repo.getById('chat-legacy')).valueOrNull!;
+    expect(loaded.contextUsage, isNull);
+
+    final usage = ChatContextUsage(
+      usedTokens: 19781,
+      limitTokens: 1048576,
+      inputTokens: 19634,
+      outputTokens: 147,
+      thoughtTokens: 67,
+      model: 'gemini-4-hydrogen',
+      updatedAt: DateTime.utc(2026, 12, 27, 12),
+    );
+    expect(
+      (await repo.setContextUsage('chat-legacy', usage)).isSuccess,
+      isTrue,
+    );
+    expect(
+      (await repo.getById('chat-legacy')).valueOrNull!.contextUsage,
+      usage,
+    );
+    expect((await repo.setContextUsage('chat-legacy', null)).isSuccess, isTrue);
+    expect(
+      (await repo.getById('chat-legacy')).valueOrNull!.contextUsage,
+      isNull,
+    );
+
+    await reopened.close();
+    expect(await readUserVersion(dbFile), 26);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -216,6 +277,9 @@ void main() {
       'ALTER TABLE runs DROP COLUMN paused_duration_ms',
     );
     await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+    await fresh.customStatement(
+      'ALTER TABLE chats DROP COLUMN context_usage_json',
+    );
     await fresh.customStatement('PRAGMA user_version = 20');
     await fresh.close();
 
@@ -255,6 +319,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
   });
 }

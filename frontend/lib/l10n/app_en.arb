@@ -6217,6 +6217,130 @@
   "@harnessesMcpActionErrorFallback": {
     "description": "Fallback error message when an MCP CRUD action fails without details."
   },
+  "chatContextLabel": "Context",
+  "@chatContextLabel": {
+    "description": "Fallback label for the chat header context usage indicator when window usage is not reported."
+  },
+  "chatContextTooltip": "Context window and token usage",
+  "@chatContextTooltip": {
+    "description": "Tooltip for the context use indicator in the chat header."
+  },
+  "chatContextPanelTitle": "CONTEXT",
+  "@chatContextPanelTitle": {
+    "description": "Section header for context window metrics inside the context usage popover."
+  },
+  "chatContextUsedLabel": "Used",
+  "@chatContextUsedLabel": {
+    "description": "Row label for used context tokens inside the context usage popover."
+  },
+  "chatContextLimitLabel": "Limit",
+  "@chatContextLimitLabel": {
+    "description": "Row label for context window limit tokens inside the context usage popover."
+  },
+  "chatContextUsagePercentLabel": "Usage",
+  "@chatContextUsagePercentLabel": {
+    "description": "Row label for context window usage percentage inside the context usage popover."
+  },
+  "chatContextModelLabel": "Model",
+  "@chatContextModelLabel": {
+    "description": "Row label for the reported model inside the context usage popover."
+  },
+  "chatContextTokensSection": "LAST TURN TOKENS",
+  "@chatContextTokensSection": {
+    "description": "Section header for token counts reported by the latest turn result."
+  },
+  "chatContextInputTokensLabel": "Input",
+  "@chatContextInputTokensLabel": {
+    "description": "Row label for input tokens inside the context usage popover."
+  },
+  "chatContextOutputTokensLabel": "Output",
+  "@chatContextOutputTokensLabel": {
+    "description": "Row label for output tokens inside the context usage popover."
+  },
+  "chatContextCachedReadTokensLabel": "Cache read",
+  "@chatContextCachedReadTokensLabel": {
+    "description": "Row label for cache-read tokens inside the context usage popover."
+  },
+  "chatContextCachedWriteTokensLabel": "Cache write",
+  "@chatContextCachedWriteTokensLabel": {
+    "description": "Row label for cache-write tokens inside the context usage popover."
+  },
+  "chatContextThoughtTokensLabel": "Reasoning",
+  "@chatContextThoughtTokensLabel": {
+    "description": "Row label for reasoning/thought tokens inside the context usage popover."
+  },
+  "chatContextTotalTokensLabel": "Total",
+  "@chatContextTotalTokensLabel": {
+    "description": "Row label for total turn tokens inside the context usage popover."
+  },
+  "chatContextMessagesSection": "MESSAGES",
+  "@chatContextMessagesSection": {
+    "description": "Section header for chat message and turn counts inside the context usage popover."
+  },
+  "chatContextUserMessagesLabel": "User",
+  "@chatContextUserMessagesLabel": {
+    "description": "Row label for user message count inside the context usage popover."
+  },
+  "chatContextAgentMessagesLabel": "Agent",
+  "@chatContextAgentMessagesLabel": {
+    "description": "Row label for agent message count inside the context usage popover."
+  },
+  "chatContextTurnsLabel": "Turns",
+  "@chatContextTurnsLabel": {
+    "description": "Row label for turn count inside the context usage popover."
+  },
+  "chatContextCompactChipUsedAndPercent": "{used} · {percent}",
+  "@chatContextCompactChipUsedAndPercent": {
+    "description": "Compact label on the chat header context indicator chip when both used tokens and limit are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextUsedOfLimitRatio": "{used} / {limit}",
+  "@chatContextUsedOfLimitRatio": {
+    "description": "Meter label showing compact used tokens out of compact limit tokens.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextSummaryUsedOfLimit": "Context usage: {used} of {limit} tokens ({percent})",
+  "@chatContextSummaryUsedOfLimit": {
+    "description": "Accessible summary of context usage when both used tokens and limit are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextSummaryUsedOnly": "Context usage: {used} tokens",
+  "@chatContextSummaryUsedOnly": {
+    "description": "Accessible summary of context usage when only used tokens are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextPercentLessThanPointOne": "<0.1%",
+  "@chatContextPercentLessThanPointOne": {
+    "description": "Percentage label when used tokens are greater than zero but below 0.05 percent of the limit."
+  },
   "mcpSignInButton": "Sign in",
   "@mcpSignInButton": {
     "description": "Button label to launch browser sign-in for an MCP server."

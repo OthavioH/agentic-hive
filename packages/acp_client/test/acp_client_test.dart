@@ -698,6 +698,46 @@ void main() {
       expect(usage.size, 200000);
     });
 
+    test('usage_update allows missing size without throwing', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'usage_update',
+        'used': 1200,
+      });
+      final usage = update as AcpUsageUpdate;
+      expect(usage.used, 1200);
+      expect(usage.size, isNull);
+    });
+
+    test('usage_update with bad size becomes AcpUnknownUpdate', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'usage_update',
+        'used': 1200,
+        'size': 'bad',
+      });
+      expect(update, isA<AcpUnknownUpdate>());
+      expect((update as AcpUnknownUpdate).kind, 'usage_update');
+    });
+
+    test('session/prompt usage parses partial counts tolerantly', () async {
+      final result = client.prompt(sessionId: 's1', text: 'hi');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'stopReason': 'end_turn',
+        'usage': {'inputTokens': 120, 'outputTokens': 45},
+      });
+      final promptResult = await result;
+      expect(promptResult.usage, isNotNull);
+      expect(promptResult.usage!.inputTokens, 120);
+      expect(promptResult.usage!.outputTokens, 45);
+      expect(promptResult.usage!.totalTokens, isNull);
+      expect(promptResult.usage!.cachedReadTokens, isNull);
+      expect(promptResult.usage!.cachedWriteTokens, isNull);
+      expect(promptResult.usage!.thoughtTokens, isNull);
+
+      expect(AcpTokenUsage.fromJson(<String, Object?>{}), isNull);
+      expect(AcpTokenUsage.fromJson('not-a-map'), isNull);
+    });
+
     test('available_commands_update lists the commands', () async {
       final update = await nextUpdate({
         'sessionUpdate': 'available_commands_update',

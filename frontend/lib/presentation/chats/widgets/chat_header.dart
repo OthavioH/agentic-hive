@@ -1,4 +1,5 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_context_indicator.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,9 @@ class ChatHeader extends StatelessWidget {
     required this.onRename,
     required this.onDelete,
     this.onOpenTools,
+    this.userMessageCount = 0,
+    this.agentMessageCount = 0,
+    this.turnCount = 0,
     super.key,
   });
 
@@ -29,6 +33,15 @@ class ChatHeader extends StatelessWidget {
 
   /// Called when the user clicks Tools to view and switch MCP servers.
   final VoidCallback? onOpenTools;
+
+  /// Number of user messages recorded in the chat.
+  final int userMessageCount;
+
+  /// Number of agent message blocks recorded in the chat.
+  final int agentMessageCount;
+
+  /// Number of turns recorded in the chat.
+  final int turnCount;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +71,20 @@ class ChatHeader extends StatelessWidget {
       padding: EdgeInsets.only(bottom: spacing.space3),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < spacing.space8 * 8;
+          final compact =
+              constraints.maxWidth <
+              MediaQuery.textScalerOf(context).scale(spacing.space8 * 8);
+          final contextUsage = chat.contextUsage;
+          final Widget? contextControl =
+              (contextUsage != null && contextUsage.hasMetrics)
+              ? ChatContextIndicator(
+                  usage: contextUsage,
+                  userMessageCount: userMessageCount,
+                  agentMessageCount: agentMessageCount,
+                  turnCount: turnCount,
+                  compact: compact,
+                )
+              : null;
           final Widget? toolsControl = onOpenTools == null
               ? null
               : compact
@@ -82,6 +108,9 @@ class ChatHeader extends StatelessWidget {
                   onPressed: onOpenTools,
                 );
 
+          final hasSecondaryControls =
+              toolsControl != null || contextControl != null;
+
           return Row(
             crossAxisAlignment: compact
                 ? CrossAxisAlignment.start
@@ -98,10 +127,15 @@ class ChatHeader extends StatelessWidget {
                         Flexible(
                           child: Semantics(
                             header: true,
-                            child: Text(
-                              title,
-                              style: typography.title.copyWith(
-                                color: colors.onSurface,
+                            child: HiveTooltip(
+                              message: title,
+                              child: Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: typography.title.copyWith(
+                                  color: colors.onSurface,
+                                ),
                               ),
                             ),
                           ),
@@ -127,16 +161,27 @@ class ChatHeader extends StatelessWidget {
                 ),
               ),
               SizedBox(width: spacing.space1),
-              if (compact && toolsControl != null)
+              if (compact && hasSecondaryControls)
                 Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
                     deleteButton,
-                    SizedBox(height: spacing.spaceHalf),
-                    toolsControl,
+                    if (toolsControl != null) ...<Widget>[
+                      SizedBox(height: spacing.spaceHalf),
+                      toolsControl,
+                    ],
+                    if (contextControl != null) ...<Widget>[
+                      SizedBox(height: spacing.spaceHalf),
+                      contextControl,
+                    ],
                   ],
                 )
               else ...<Widget>[
+                if (contextControl != null) ...<Widget>[
+                  contextControl,
+                  SizedBox(width: spacing.space1),
+                ],
                 if (toolsControl != null) ...<Widget>[
                   toolsControl,
                   SizedBox(width: spacing.space1),

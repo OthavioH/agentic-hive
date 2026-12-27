@@ -71,6 +71,14 @@ class ActiveChatBody extends ConsumerWidget {
           }
         }
 
+        final userMessageCount = state.detail.blocks
+            .whereType<ChatBlockUserMessage>()
+            .length;
+        final agentMessageCount = state.detail.blocks
+            .whereType<ChatBlockAgentMessage>()
+            .length;
+        final turnCount = state.detail.turns.length;
+
         return LayoutBuilder(
           builder: (context, constraints) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -78,6 +86,9 @@ class ActiveChatBody extends ConsumerWidget {
               ChatHeader(
                 chat: chat,
                 workspaceName: workspace?.name,
+                userMessageCount: userMessageCount,
+                agentMessageCount: agentMessageCount,
+                turnCount: turnCount,
                 onRename: () =>
                     unawaited(_handleRename(context, notifier, chat)),
                 onDelete: () => unawaited(_handleDelete(context, ref, chat)),

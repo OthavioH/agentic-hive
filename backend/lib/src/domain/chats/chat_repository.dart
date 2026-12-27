@@ -117,4 +117,11 @@ abstract interface class ChatRepository {
 
   /// Stores (or clears with `null`) the ACP session id of chat [chatId].
   Future<Result<void>> setExternalSessionId(String chatId, String? sessionId);
+
+  /// Stores (or clears with `null`) the last reported [contextUsage] of chat
+  /// [chatId].
+  Future<Result<void>> setContextUsage(
+    String chatId,
+    ChatContextUsage? contextUsage,
+  );
 }

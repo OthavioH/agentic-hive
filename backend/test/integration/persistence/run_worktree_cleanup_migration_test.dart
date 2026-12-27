@@ -113,6 +113,6 @@ void main() {
     expect(v18.worktreeCleanup, WorktreeCleanupState.removed);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 25);
+    expect(await readUserVersion(dbFile), 26);
   });
 }

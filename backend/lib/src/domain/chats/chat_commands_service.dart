@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_skill_commands.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 
@@ -34,16 +36,32 @@ abstract interface class ChatCommandsService {
     List<ChatAvailableCommand> commands,
   );
 
-  /// Returns cached commands for [harnessId] and [workingDirectory] when fresh,
-  /// or `null` when missing or expired.
+  /// Returns cached commands for [harnessId] and [workingDirectory] when fresh
+  /// (merged with `.agents/skills`), or `null` when missing or expired.
   List<ChatAvailableCommand>? cached(
     HarnessId harnessId,
     String workingDirectory,
   );
 
+  /// Returns cached raw ACP commands for [harnessId] and [workingDirectory]
+  /// when fresh (before merging `.agents/skills`), or `null` when missing or
+  /// expired.
+  List<ChatAvailableCommand>? cachedHarnessCommands(
+    HarnessId harnessId,
+    String workingDirectory,
+  );
+
+  /// Merges raw ACP [harnessCommands] with discovered `.agents/skills` for
+  /// [workingDirectory] (and the user's home directory).
+  List<ChatAvailableCommand> merge(
+    List<ChatAvailableCommand> harnessCommands, {
+    String? workingDirectory,
+  });
+
   /// Returns available commands for [harnessId] in [workingDirectory] (or a
-  /// temporary directory when `null`), deduplicating concurrent probes and
-  /// caching results briefly so typing `/` never spawns repeatedly.
+  /// temporary directory when `null`), merged with `.agents/skills`,
+  /// deduplicating concurrent probes and caching harness results briefly so
+  /// typing `/` never spawns repeatedly.
   Future<List<ChatAvailableCommand>> read({
     required HarnessId harnessId,
     String? workingDirectory,
@@ -58,6 +76,8 @@ final class DefaultChatCommandsService implements ChatCommandsService {
   /// Creates a commands service over [profiles].
   new({
     required List<AcpHarnessProfile> profiles,
+    this._skillDiscovery,
+    this._pathContext,
     this._cacheTtl = const Duration(minutes: 5),
     this._emptyCacheTtl = const Duration(seconds: 30),
     DateTime Function()? now,
@@ -67,6 +87,8 @@ final class DefaultChatCommandsService implements ChatCommandsService {
   static DateTime _utcNow() => DateTime.now().toUtc();
 
   final Map<HarnessId, AcpHarnessProfile> _profiles;
+  final SkillDiscoveryService? _skillDiscovery;
+  final p.Context? _pathContext;
   final Duration _cacheTtl;
   final Duration _emptyCacheTtl;
   final DateTime Function() _now;
@@ -112,32 +134,60 @@ final class DefaultChatCommandsService implements ChatCommandsService {
     HarnessId harnessId,
     String workingDirectory,
   ) {
+    final raw = cachedHarnessCommands(harnessId, workingDirectory);
+    if (raw == null) return null;
+    return merge(raw, workingDirectory: workingDirectory);
+  }
+
+  @override
+  List<ChatAvailableCommand>? cachedHarnessCommands(
+    HarnessId harnessId,
+    String workingDirectory,
+  ) {
     final entry = _cache[_key(harnessId, workingDirectory)];
     if (entry == null || !_isFresh(entry, _now())) return null;
     return entry.commands;
   }
 
   @override
+  List<ChatAvailableCommand> merge(
+    List<ChatAvailableCommand> harnessCommands, {
+    String? workingDirectory,
+  }) {
+    final discovery = _skillDiscovery;
+    if (discovery == null) return harnessCommands;
+    return mergeCommandsWithSkills(
+      harnessCommands: harnessCommands,
+      skills: discovery.discover(workspaceDirectory: workingDirectory),
+      pathContext: _pathContext,
+    );
+  }
+
+  @override
   Future<List<ChatAvailableCommand>> read({
     required HarnessId harnessId,
     String? workingDirectory,
-  }) {
-    if (_disposed) return Future.value(const <ChatAvailableCommand>[]);
+  }) async {
+    if (_disposed) return const <ChatAvailableCommand>[];
     final profile = _profiles[harnessId];
-    if (profile == null) return Future.value(const <ChatAvailableCommand>[]);
+    if (profile == null) {
+      return merge(
+        const <ChatAvailableCommand>[],
+        workingDirectory: workingDirectory,
+      );
+    }
 
     final key = _key(harnessId, workingDirectory);
     final existing = _cache[key];
     if (existing != null && _isFresh(existing, _now())) {
-      return Future.value(existing.commands);
+      return merge(existing.commands, workingDirectory: workingDirectory);
     }
 
     final pending = _inFlight[key];
-    if (pending != null) return pending;
-
-    final future = _probeAndCache(key, profile, workingDirectory);
-    _inFlight[key] = future;
-    return future;
+    final raw =
+        await (pending ??
+            (_inFlight[key] = _probeAndCache(key, profile, workingDirectory)));
+    return merge(raw, workingDirectory: workingDirectory);
   }
 
   Future<List<ChatAvailableCommand>> _probeAndCache(
