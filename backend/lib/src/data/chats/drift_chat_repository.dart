@@ -309,62 +309,9 @@ final class DriftChatRepository implements ChatRepository {
   @override
   Future<Result<ChatDetail>> getDetail(String id) async {
     try {
-      final chatRow = await (_db.select(
-        _db.chats,
-      )..where((r) => r.id.equals(id))).getSingleOrNull();
-      if (chatRow == null) {
-        return FailureResult(NotFoundFailure('Chat "$id" not found.'));
-      }
-      final turnRows =
-          await (_db.select(_db.chatTurns)
-                ..where((r) => r.chatId.equals(id))
-                ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
-              .get();
-      final blockRows =
-          await (_db.select(_db.chatBlocks)
-                ..where((r) => r.chatId.equals(id))
-                ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
-              .get();
-      final attachmentRows =
-          await (_db.select(_db.chatAttachments)
-                ..where((r) => r.chatId.equals(id))
-                ..orderBy([(r) => OrderingTerm.asc(r.createdAt)]))
-              .get();
-
-      final questionRows =
-          await (_db.select(_db.chatPendingQuestions)
-                ..where((r) => r.chatId.equals(id))
-                ..orderBy([(r) => OrderingTerm.asc(r.rowId)]))
-              .get();
-
-      final turns = [for (final r in turnRows) _turnFromRow(r)];
-      final latestStatus = turns.isEmpty ? null : turns.last.status;
-
-      return Success(
-        ChatDetail(
-          chat: _chatFromRow(chatRow, latestStatus),
-          turns: turns,
-          blocks: [
-            for (final r in blockRows)
-              ChatBlock.fromJson(
-                jsonDecode(r.payloadJson) as Map<String, Object?>,
-              ),
-          ],
-          attachments: [for (final r in attachmentRows) _attachmentFromRow(r)],
-          pendingRequests: [
-            for (final r in questionRows)
-              ChatEventPayload.questionRequested(
-                chatId: r.chatId,
-                turnId: r.turnId,
-                questionId: r.id,
-                questions: [
-                  for (final item in jsonDecode(r.questionsJson) as List)
-                    Question.fromJson(item as Map<String, Object?>),
-                ],
-              ),
-          ],
-        ),
-      );
+      // One snapshot, so a queued message that starts meanwhile is never
+      // missing from both the queue and the blocks.
+      return await _db.transaction(() => _readDetail(id));
     } on Object catch (error) {
       return FailureResult(
         PersistenceFailure(
@@ -373,6 +320,66 @@ final class DriftChatRepository implements ChatRepository {
         ),
       );
     }
+  }
+
+  Future<Result<ChatDetail>> _readDetail(String id) async {
+    final chatRow = await (_db.select(
+      _db.chats,
+    )..where((r) => r.id.equals(id))).getSingleOrNull();
+    if (chatRow == null) {
+      return FailureResult(NotFoundFailure('Chat "$id" not found.'));
+    }
+    final turnRows =
+        await (_db.select(_db.chatTurns)
+              ..where((r) => r.chatId.equals(id))
+              ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
+            .get();
+    final blockRows =
+        await (_db.select(_db.chatBlocks)
+              ..where((r) => r.chatId.equals(id))
+              ..orderBy([(r) => OrderingTerm.asc(r.sequence)]))
+            .get();
+    final attachmentRows =
+        await (_db.select(_db.chatAttachments)
+              ..where((r) => r.chatId.equals(id) & r.queuedMessageId.isNull())
+              ..orderBy([(r) => OrderingTerm.asc(r.createdAt)]))
+            .get();
+
+    final questionRows =
+        await (_db.select(_db.chatPendingQuestions)
+              ..where((r) => r.chatId.equals(id))
+              ..orderBy([(r) => OrderingTerm.asc(r.rowId)]))
+            .get();
+
+    final turns = [for (final r in turnRows) _turnFromRow(r)];
+    final latestStatus = turns.isEmpty ? null : turns.last.status;
+
+    return Success(
+      ChatDetail(
+        chat: _chatFromRow(chatRow, latestStatus),
+        turns: turns,
+        blocks: [
+          for (final r in blockRows)
+            ChatBlock.fromJson(
+              jsonDecode(r.payloadJson) as Map<String, Object?>,
+            ),
+        ],
+        attachments: [for (final r in attachmentRows) _attachmentFromRow(r)],
+        pendingRequests: [
+          for (final r in questionRows)
+            ChatEventPayload.questionRequested(
+              chatId: r.chatId,
+              turnId: r.turnId,
+              questionId: r.id,
+              questions: [
+                for (final item in jsonDecode(r.questionsJson) as List)
+                  Question.fromJson(item as Map<String, Object?>),
+              ],
+            ),
+        ],
+        queue: await _readQueue(id),
+      ),
+    );
   }
 
   @override
@@ -384,6 +391,7 @@ final class DriftChatRepository implements ChatRepository {
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
     String? answeredQuestionId,
+    ChatQueuedMessage? queued,
   }) async {
     try {
       return await _db.transaction(() async {
@@ -406,6 +414,15 @@ final class DriftChatRepository implements ChatRepository {
           return const FailureResult(
             ConflictFailure('A turn is already running in this chat.'),
           );
+        }
+        if (queued != null) {
+          final queue = await _readQueue(chatId);
+          if (queue.pauseReason != null ||
+              queue.messages.firstOrNull != queued) {
+            return const FailureResult(
+              ConflictFailure('The message queue changed.'),
+            );
+          }
         }
         if (answeredQuestionId != null) {
           final answered = await _deleteQuestions(
@@ -452,28 +469,28 @@ final class DriftChatRepository implements ChatRepository {
                 ),
               );
         }
-        for (final (att, storedFileName) in attachments) {
-          await _db
-              .into(_db.chatAttachments)
-              .insert(
-                ChatAttachmentsCompanion.insert(
-                  id: att.id,
-                  chatId: att.chatId,
-                  blockId: Value(att.blockId),
-                  storedFileName: storedFileName,
-                  fileName: att.fileName,
-                  mimeType: att.mimeType,
-                  sizeBytes: att.sizeBytes,
-                  kind: att.kind.name,
-                  createdAt: att.createdAt.toUtc().toIso8601String(),
-                ),
-              );
+        await _insertAttachments(attachments);
+        if (queued != null && userMessage != null) {
+          // Move the attachments out before the delete cascades to them.
+          await (_db.update(
+            _db.chatAttachments,
+          )..where((r) => r.queuedMessageId.equals(queued.id))).write(
+            ChatAttachmentsCompanion(
+              blockId: Value(userMessage.id),
+              queuedMessageId: const Value(null),
+            ),
+          );
+          await (_db.delete(
+            _db.chatQueuedMessages,
+          )..where((r) => r.id.equals(queued.id))).go();
         }
         var derivedTitle = chatRow.title;
         if (derivedTitle.isEmpty && userMessage != null) {
           derivedTitle = chatTitleFromMessage(userMessage.text);
-          if (derivedTitle.isEmpty && attachments.isNotEmpty) {
-            derivedTitle = chatTitleFromMessage(attachments.first.$1.fileName);
+          final firstFile =
+              attachments.firstOrNull?.$1 ?? queued?.attachments.firstOrNull;
+          if (derivedTitle.isEmpty && firstFile != null) {
+            derivedTitle = chatTitleFromMessage(firstFile.fileName);
           }
         }
         await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
@@ -640,24 +657,7 @@ final class DriftChatRepository implements ChatRepository {
   ) async {
     if (items.isEmpty) return const Success<void>(null);
     try {
-      await _db.batch((batch) {
-        for (final (att, storedFileName) in items) {
-          batch.insert(
-            _db.chatAttachments,
-            ChatAttachmentsCompanion.insert(
-              id: att.id,
-              chatId: att.chatId,
-              blockId: Value(att.blockId),
-              storedFileName: storedFileName,
-              fileName: att.fileName,
-              mimeType: att.mimeType,
-              sizeBytes: att.sizeBytes,
-              kind: att.kind.name,
-              createdAt: att.createdAt.toUtc().toIso8601String(),
-            ),
-          );
-        }
-      });
+      await _insertAttachments(items);
       return const Success<void>(null);
     } on Object catch (error) {
       return FailureResult(
@@ -666,20 +666,229 @@ final class DriftChatRepository implements ChatRepository {
     }
   }
 
+  Future<void> _insertAttachments(
+    List<(ChatAttachment attachment, String storedFileName)> items, {
+    String? queuedMessageId,
+  }) => _db.batch((batch) {
+    for (final (att, storedFileName) in items) {
+      batch.insert(
+        _db.chatAttachments,
+        ChatAttachmentsCompanion.insert(
+          id: att.id,
+          chatId: att.chatId,
+          blockId: Value(att.blockId),
+          queuedMessageId: Value(queuedMessageId),
+          storedFileName: storedFileName,
+          fileName: att.fileName,
+          mimeType: att.mimeType,
+          sizeBytes: att.sizeBytes,
+          kind: att.kind.name,
+          createdAt: att.createdAt.toUtc().toIso8601String(),
+        ),
+      );
+    }
+  });
+
+  @override
+  Future<Result<ChatQueue>> getQueue(String chatId) =>
+      _queueTransaction(chatId, () async => Success(await _readQueue(chatId)));
+
+  @override
+  Future<Result<ChatQueue>> enqueueMessage(
+    String chatId,
+    ChatQueuedMessage message, {
+    required List<(ChatAttachment attachment, String storedFileName)>
+    attachments,
+  }) => _queueTransaction(chatId, () async {
+    final chat = await (_db.select(
+      _db.chats,
+    )..where((r) => r.id.equals(chatId))).getSingleOrNull();
+    if (chat == null) {
+      return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+    }
+    final last =
+        await (_db.select(_db.chatQueuedMessages)
+              ..where((r) => r.chatId.equals(chatId))
+              ..orderBy([(r) => OrderingTerm.desc(r.position)])
+              ..limit(1))
+            .getSingleOrNull();
+    await _db
+        .into(_db.chatQueuedMessages)
+        .insert(
+          ChatQueuedMessagesCompanion.insert(
+            id: message.id,
+            chatId: chatId,
+            position: (last?.position ?? 0) + 1,
+            body: message.text,
+            createdAt: message.createdAt.toUtc().toIso8601String(),
+          ),
+        );
+    await _insertAttachments(attachments, queuedMessageId: message.id);
+    if (chat.queuePauseReason == null) {
+      final latest = (await _latestTurnStatuses(chatIds: [chatId]))[chatId];
+      final reason = switch (latest) {
+        ChatTurnStatus.cancelled => ChatQueuePauseReason.stopped,
+        ChatTurnStatus.failed => ChatQueuePauseReason.failed,
+        ChatTurnStatus.interrupted => ChatQueuePauseReason.interrupted,
+        _ => null,
+      };
+      if (reason != null) await _writeQueuePause(chatId, reason);
+    }
+    return Success(await _readQueue(chatId));
+  });
+
+  @override
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String chatId,
+    String messageId,
+    String text,
+  ) => _queueTransaction(chatId, () async {
+    final updated =
+        await (_db.update(_db.chatQueuedMessages)
+              ..where((r) => r.id.equals(messageId) & r.chatId.equals(chatId)))
+            .write(ChatQueuedMessagesCompanion(body: Value(text)));
+    if (updated == 0) return _notQueued(messageId);
+    return Success(await _readQueue(chatId));
+  });
+
+  @override
+  Future<Result<({ChatQueue queue, List<String> storedFileNames})>>
+  removeQueuedMessage(String chatId, String messageId) =>
+      _queueTransaction(chatId, () async {
+        final files = await (_db.select(
+          _db.chatAttachments,
+        )..where((r) => r.queuedMessageId.equals(messageId))).get();
+        final deleted = await (_db.delete(
+          _db.chatQueuedMessages,
+        )..where((r) => r.id.equals(messageId) & r.chatId.equals(chatId))).go();
+        if (deleted == 0) return _notQueued(messageId);
+        final queue = await _readQueue(chatId);
+        if (queue.messages.isEmpty) await _writeQueuePause(chatId, null);
+        return Success((
+          queue: queue,
+          storedFileNames: [for (final f in files) f.storedFileName],
+        ));
+      });
+
+  @override
+  Future<Result<ChatQueue>> reorderQueue(
+    String chatId,
+    List<String> messageIds,
+  ) => _queueTransaction(chatId, () async {
+    final current = {
+      for (final message in (await _readQueue(chatId)).messages) message.id,
+    };
+    final ordered = {...messageIds.where(current.contains), ...current};
+    for (final (index, id) in ordered.indexed) {
+      await (_db.update(_db.chatQueuedMessages)..where((r) => r.id.equals(id)))
+          .write(ChatQueuedMessagesCompanion(position: Value(index + 1)));
+    }
+    return Success(await _readQueue(chatId));
+  });
+
+  @override
+  Future<Result<ChatQueue>> setQueuePause(
+    String chatId,
+    ChatQueuePauseReason? reason,
+  ) => _queueTransaction(chatId, () async {
+    final queue = await _readQueue(chatId);
+    if (reason != null && queue.messages.isEmpty) return Success(queue);
+    await _writeQueuePause(chatId, reason);
+    return Success(queue.copyWith(pauseReason: reason));
+  });
+
+  Future<Result<T>> _queueTransaction<T>(
+    String chatId,
+    Future<Result<T>> Function() action,
+  ) async {
+    try {
+      return await _db.transaction(action);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to access the message queue of chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  static FailureResult<T> _notQueued<T>(String messageId) => FailureResult(
+    NotFoundFailure('Message "$messageId" is no longer queued.'),
+  );
+
+  Future<void> _writeQueuePause(String chatId, ChatQueuePauseReason? reason) =>
+      (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
+        ChatsCompanion(queuePauseReason: Value(reason?.name)),
+      );
+
+  Future<ChatQueue> _readQueue(String chatId) async {
+    final rows =
+        await (_db.select(_db.chatQueuedMessages)
+              ..where((r) => r.chatId.equals(chatId))
+              ..orderBy([(r) => OrderingTerm.asc(r.position)]))
+            .get();
+    if (rows.isEmpty) return const ChatQueue();
+    final files =
+        await (_db.select(_db.chatAttachments)
+              ..where(
+                (r) => r.queuedMessageId.isIn([for (final m in rows) m.id]),
+              )
+              ..orderBy([(r) => OrderingTerm.asc(r.rowId)]))
+            .get();
+    final chat = await (_db.select(
+      _db.chats,
+    )..where((r) => r.id.equals(chatId))).getSingle();
+    final pause = chat.queuePauseReason;
+    return ChatQueue(
+      messages: [
+        for (final row in rows)
+          ChatQueuedMessage(
+            id: row.id,
+            text: row.body,
+            createdAt: DateTime.parse(row.createdAt),
+            attachments: [
+              for (final file in files)
+                if (file.queuedMessageId == row.id) _attachmentFromRow(file),
+            ],
+          ),
+      ],
+      pauseReason: pause == null
+          ? null
+          : ChatQueuePauseReason.values.byName(pause),
+    );
+  }
+
   @override
   Future<Result<int>> markActiveTurnsInterrupted({
     required DateTime now,
   }) async {
     try {
-      final count =
-          await (_db.update(
-            _db.chatTurns,
-          )..where((r) => r.status.isIn(['running', 'waiting']))).write(
-            ChatTurnsCompanion(
-              status: const Value('interrupted'),
-              finishedAt: Value(now.toUtc().toIso8601String()),
-            ),
-          );
+      final count = await _db.transaction(() async {
+        // Every queue, also one caught between two turns, so nothing starts by
+        // itself after a restart.
+        await (_db.update(_db.chats)..where(
+              (r) =>
+                  r.queuePauseReason.isNull() &
+                  r.id.isInQuery(
+                    _db.selectOnly(_db.chatQueuedMessages)
+                      ..addColumns([_db.chatQueuedMessages.chatId]),
+                  ),
+            ))
+            .write(
+              ChatsCompanion(
+                queuePauseReason: Value(ChatQueuePauseReason.interrupted.name),
+              ),
+            );
+        return await (_db.update(
+          _db.chatTurns,
+        )..where((r) => r.status.isIn(['running', 'waiting']))).write(
+          ChatTurnsCompanion(
+            status: const Value('interrupted'),
+            finishedAt: Value(now.toUtc().toIso8601String()),
+          ),
+        );
+      });
       return Success(count);
     } on Object catch (error) {
       return FailureResult(

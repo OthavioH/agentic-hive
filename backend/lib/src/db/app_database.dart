@@ -482,6 +482,10 @@ class Chats extends Table {
   /// Optional JSON-encoded [ChatContextUsage] last reported by the harness.
   TextColumn get contextUsageJson => text().nullable()();
 
+  /// Why the message queue is paused (`stopped`, `failed`, etc.); null while
+  /// it advances by itself.
+  TextColumn get queuePauseReason => text().nullable()();
+
   /// UTC ISO-8601 creation timestamp.
   TextColumn get createdAt => text()();
 
@@ -602,6 +606,33 @@ class ChatPendingQuestions extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Messages of a chat that wait to start the next turn.
+@DataClassName('ChatQueuedMessageRow')
+@TableIndex(
+  name: 'idx_chat_queued_messages_chat_position',
+  columns: {#chatId, #position},
+)
+class ChatQueuedMessages extends Table {
+  /// Unique queued message identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Order within the chat; the lowest starts first.
+  IntColumn get position => integer()();
+
+  /// Message text; may be empty when there are attachments.
+  TextColumn get body => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// File attachments belonging to a chat.
 @DataClassName('ChatAttachmentRow')
 @TableIndex(name: 'idx_chat_attachments_chat_id', columns: {#chatId})
@@ -618,6 +649,13 @@ class ChatAttachments extends Table {
     ChatBlocks,
     #id,
     onDelete: KeyAction.setNull,
+  )();
+
+  /// [ChatQueuedMessages] row that holds this attachment until it is sent.
+  TextColumn get queuedMessageId => text().nullable().references(
+    ChatQueuedMessages,
+    #id,
+    onDelete: KeyAction.cascade,
   )();
 
   /// Backend-only stored filename inside the chat's attachments directory.
@@ -709,6 +747,7 @@ class HarnessUsageSnapshots extends Table {
     ChatBlocks,
     ChatAttachments,
     ChatPendingQuestions,
+    ChatQueuedMessages,
     ModelCatalogs,
     HarnessUsageSnapshots,
   ],
@@ -726,7 +765,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -883,6 +922,14 @@ class AppDatabase extends _$AppDatabase {
       if (from < 26) {
         if (from >= 20) {
           await m.addColumn(chats, chats.contextUsageJson);
+        }
+      }
+      if (from < 27) {
+        await m.createTable(chatQueuedMessages);
+        await m.createIndex(idxChatQueuedMessagesChatPosition);
+        if (from >= 20) {
+          await m.addColumn(chats, chats.queuePauseReason);
+          await m.addColumn(chatAttachments, chatAttachments.queuedMessageId);
         }
       }
     },

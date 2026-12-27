@@ -34,6 +34,31 @@ abstract interface class ChatsRemoteDataSource {
     SendChatMessageRequest request,
   );
 
+  /// Queues a user message (`POST /api/v1/chats/:id/queue`).
+  Future<Result<ChatQueue>> queueMessage(
+    String id,
+    SendChatMessageRequest request,
+  );
+
+  /// Edits a queued message (`PUT /api/v1/chats/:id/queue/:messageId`).
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String id,
+    String messageId,
+    EditQueuedMessageRequest request,
+  );
+
+  /// Removes a queued message (`DELETE /api/v1/chats/:id/queue/:messageId`).
+  Future<Result<ChatQueue>> removeQueuedMessage(String id, String messageId);
+
+  /// Orders the queued messages (`PUT /api/v1/chats/:id/queue`).
+  Future<Result<ChatQueue>> reorderQueue(
+    String id,
+    ReorderChatQueueRequest request,
+  );
+
+  /// Resumes the paused queue (`POST /api/v1/chats/:id/queue/resume`).
+  Future<Result<ChatQueue>> resumeQueue(String id);
+
   /// Requests stopping the active turn (`POST /api/v1/chats/:id/stop`).
   Future<Result<ChatTurn>> stopTurn(String id);
 
@@ -205,6 +230,52 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     );
     return _decode(result, ChatTurn.fromJson);
   }
+
+  @override
+  Future<Result<ChatQueue>> queueMessage(
+    String id,
+    SendChatMessageRequest request,
+  ) => _queueRequest('POST', id, body: request.toJson());
+
+  @override
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String id,
+    String messageId,
+    EditQueuedMessageRequest request,
+  ) => _queueRequest(
+    'PUT',
+    id,
+    path: '/${Uri.encodeComponent(messageId)}',
+    body: request.toJson(),
+  );
+
+  @override
+  Future<Result<ChatQueue>> removeQueuedMessage(String id, String messageId) =>
+      _queueRequest('DELETE', id, path: '/${Uri.encodeComponent(messageId)}');
+
+  @override
+  Future<Result<ChatQueue>> reorderQueue(
+    String id,
+    ReorderChatQueueRequest request,
+  ) => _queueRequest('PUT', id, body: request.toJson());
+
+  @override
+  Future<Result<ChatQueue>> resumeQueue(String id) =>
+      _queueRequest('POST', id, path: '/resume');
+
+  Future<Result<ChatQueue>> _queueRequest(
+    String method,
+    String id, {
+    String path = '',
+    JsonMap? body,
+  }) async => _decode(
+    await _client.sendJsonRequest(
+      method,
+      '$_basePath/${Uri.encodeComponent(id)}/queue$path',
+      body: body,
+    ),
+    ChatQueue.fromJson,
+  );
 
   @override
   Future<Result<ChatTurn>> stopTurn(String id) async {

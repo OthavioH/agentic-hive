@@ -26,6 +26,7 @@ void main() {
       await fresh.customStatement(
         'ALTER TABLE chats DROP COLUMN context_usage_json',
       );
+      await dropMessageQueue(fresh);
       await fresh.customStatement('PRAGMA user_version = 22');
       await fresh.close();
 
@@ -59,7 +60,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 26);
+      expect(await readUserVersion(dbFile), 27);
     },
   );
 }

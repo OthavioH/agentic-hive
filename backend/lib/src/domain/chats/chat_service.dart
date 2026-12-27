@@ -5,15 +5,18 @@ import 'package:agentic_hive_backend/src/api/result_contract/result_contract_han
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_storage.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_message_queue.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
@@ -41,12 +44,30 @@ final class ChatService {
     required this._agentPrompts,
     this._commands,
     this._mcpManagers,
+    this._skills,
     p.Context? pathContext,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _path = pathContext ?? p.context,
        _generateId = generateId ?? randomId,
-       _now = now ?? _utcNow;
+       _now = now ?? _utcNow {
+    _attachments = ChatAttachmentStorage(
+      chats: _chats,
+      folders: _folders,
+      generateId: _generateId,
+      now: _now,
+    );
+    queue = ChatMessageQueue(
+      chats: _chats,
+      folders: _folders,
+      sessions: _sessions,
+      attachments: _attachments,
+      checkFolder: requireFolder,
+      resolveAgent: _resolveAgent,
+      generateId: _generateId,
+      now: _now,
+    );
+  }
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
@@ -61,9 +82,14 @@ final class ChatService {
   final AgentPromptResolver _agentPrompts;
   final ChatCommandsService? _commands;
   final HarnessMcpManagerRegistry? _mcpManagers;
+  final HarnessSkillService? _skills;
   final p.Context _path;
   final String Function() _generateId;
   final DateTime Function() _now;
+  late final ChatAttachmentStorage _attachments;
+
+  /// The messages waiting for their turn.
+  late final ChatMessageQueue queue;
 
   /// Lists chats ordered by `lastUsedAt` descending, optionally filtered to
   /// [workspaceId], with `folderMissing` computed from disk.
@@ -446,13 +472,7 @@ final class ChatService {
     SendChatMessageRequest request, {
     String? answeredQuestionId,
   }) async {
-    if (request.text.trim().isEmpty && request.attachments.isEmpty) {
-      return const FailureResult(
-        ValidationFailure('A message needs text or at least one attachment.'),
-      );
-    }
-
-    final preparedResult = prepareChatAttachments(request.attachments);
+    final preparedResult = prepareChatMessage(request);
     if (preparedResult case FailureResult<List<PreparedChatAttachment>>(
       :final failure,
     )) {
@@ -486,101 +506,23 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    final stamp = _now();
-    final attDir = _folders.attachmentsDir(id);
-    final attDirExistedBefore = Directory(attDir).existsSync();
-    final attachments = <(ChatAttachment, String)>[];
-    final rows = <(ChatAttachment, String)>[];
-    final storedNames = <String>[];
-    var blockTotalBytes = 0;
-
-    Future<void> cleanupStored() async {
-      if (storedNames.isNotEmpty) {
-        await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
-      }
-      if (!attDirExistedBefore) {
-        await _folders.deleteEmptyAttachmentsDirBestEffort(id);
-      }
+    final storedResult = await _attachments.store(id, prepared);
+    if (storedResult case FailureResult<StoredChatAttachments>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
     }
-
-    for (var i = 0; i < prepared.length; i++) {
-      final item = prepared[i];
-      final attId = _generateId();
-      switch (item) {
-        case DecodedChatAttachment():
-          if (blockTotalBytes + item.bytes.length >
-              ChatAttachmentLimits.maxTotalBytes) {
-            await cleanupStored();
-            return const FailureResult(
-              ValidationFailure(
-                'Images, PDF and text attachments exceed 25 MiB in total.',
-              ),
-            );
-          }
-          final storedName = '$attId.${item.extension}';
-          final written = await _folders.writeAttachments(id, [
-            (storedName, item.bytes),
-          ]);
-          if (written case FailureResult<void>(:final failure)) {
-            await cleanupStored();
-            return FailureResult(failure);
-          }
-          final att = ChatAttachment(
-            id: attId,
-            chatId: id,
-            fileName: item.fileName,
-            mimeType: item.mimeType,
-            sizeBytes: item.bytes.length,
-            kind: item.kind,
-            createdAt: stamp,
-          );
-          attachments.add((att, p.join(attDir, storedName)));
-          rows.add((att, storedName));
-          storedNames.add(storedName);
-          blockTotalBytes += item.bytes.length;
-        case DiskChatAttachment():
-          final copied = await _folders.copyAttachment(
-            id,
-            sourcePath: item.path,
-            attachmentId: attId,
-            fileName: item.fileName,
-            blockBytesSoFar: blockTotalBytes,
-            index: i + 1,
-          );
-          if (copied case FailureResult<CopiedChatAttachment>(:final failure)) {
-            await cleanupStored();
-            return FailureResult(failure);
-          }
-          final info = copied.valueOrNull!;
-          final att = ChatAttachment(
-            id: attId,
-            chatId: id,
-            fileName: item.fileName,
-            mimeType: info.mimeType,
-            sizeBytes: info.sizeBytes,
-            kind: info.kind,
-            createdAt: stamp,
-          );
-          attachments.add((att, p.join(attDir, info.storedFileName)));
-          rows.add((att, info.storedFileName));
-          storedNames.add(info.storedFileName);
-          if (info.kind != ChatAttachmentKind.file) {
-            blockTotalBytes += info.sizeBytes;
-          }
-      }
-    }
+    final stored = storedResult.valueOrNull!;
 
     final sent = await _sessions.send(
       chat,
       request.text,
       agent: agentResult.valueOrNull,
-      attachments: attachments,
-      newAttachmentRows: rows,
+      attachments: stored.files,
+      newAttachmentRows: stored.rows,
       answeredQuestionId: answeredQuestionId,
     );
-    if (sent.isFailure && storedNames.isNotEmpty) {
-      await cleanupStored();
-    }
+    if (sent.isFailure) await stored.discard();
     return sent;
   }
 
@@ -645,28 +587,18 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    final attachments = <(ChatAttachment, String)>[];
-    if (message.attachmentIds.isNotEmpty) {
-      final filesResult = await _chats.listAttachmentFiles(id);
-      if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
-        :final failure,
-      )) {
-        return FailureResult(failure);
-      }
-      final wanted = message.attachmentIds.toSet();
-      final attDir = _folders.attachmentsDir(id);
-      for (final (att, storedName) in filesResult.valueOrNull!) {
-        if (wanted.contains(att.id)) {
-          attachments.add((att, p.join(attDir, storedName)));
-        }
-      }
+    final files = await _attachments.find(id, message.attachmentIds);
+    if (files case FailureResult<List<(ChatAttachment, String)>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
     }
 
     return await _sessions.send(
       detail.chat,
       message.text,
       agent: agentResult.valueOrNull,
-      attachments: attachments,
+      attachments: files.valueOrNull!,
       retryOf: (turnId: turnId, message: message),
     );
   }
@@ -878,6 +810,7 @@ final class ChatService {
           ? (_sessions.liveCommands(id) ?? liveHarness)
           : commands.merge(
               liveHarness,
+              harnessId: chat.harnessId,
               workingDirectory: chat.folderMissing ? null : chat.targetPath,
             );
       return Success(ChatCommandsResponse(commands: merged));
@@ -902,6 +835,7 @@ final class ChatService {
         ChatCommandsResponse(
           commands: commands.merge(
             cachedRaw,
+            harnessId: chat.harnessId,
             workingDirectory: chat.targetPath,
           ),
         ),
@@ -1046,6 +980,80 @@ final class ChatService {
     );
   }
 
+  static const Failure _skillsUnavailable = ConflictFailure(
+    'Skills are not available.',
+  );
+
+  /// Lists the skills chat [id]'s harness has for its folder (ADR 0047).
+  Future<Result<HarnessSkillsResponse>> listSkills(String id) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.list(
+        chat.harnessId,
+        folderPath: chat.targetPath,
+      ),
+    };
+  }
+
+  /// Switches the skill [skillId] in chat [id]'s harness configuration. The
+  /// idle session ends so that the next message resumes it with the change.
+  Future<Result<HarnessSkillsResponse>> setSkillEnabled(
+    String id,
+    String skillId,
+    SetSkillEnabledRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    final chatResult = (await _chats.getById(id)).flatMap(requireFolder);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = chatResult.valueOrNull!;
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change skills while a turn is running.'),
+      );
+    }
+    final updated = await skills.setEnabled(
+      chat.harnessId,
+      skillId,
+      enabled: request.enabled,
+      folderPath: chat.targetPath,
+    );
+    if (updated.isSuccess) {
+      final ended = await _sessions.endSession(id);
+      if (ended case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+    return updated;
+  }
+
+  /// Opens the folder or the `SKILL.md` of the skill [skillId] of chat [id].
+  Future<Result<void>> openSkill(
+    String id,
+    String skillId,
+    OpenSkillRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.open(
+        chat.harnessId,
+        skillId,
+        request.target,
+        folderPath: chat.targetPath,
+      ),
+    };
+  }
+
   Future<String?> _resolveHarnessExecutable(HarnessId harnessId) async {
     final cached = _harnesses.cachedInfo(harnessId);
     if (cached != null) return cached.executablePath;
@@ -1067,13 +1075,18 @@ final class ChatService {
     }
     final deleted = await _chats.delete(id);
     if (deleted.isSuccess) {
+      // A turn may have started just before the delete.
+      final late = await _sessions.end(id);
+      if (late case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
       await _folders.deleteChatBestEffort(id);
     }
     return deleted;
   }
 
   /// Marks any `running` or `waiting` turns from a previous backend process as
-  /// `interrupted`.
+  /// `interrupted` and pauses the queues it left.
   Future<Result<int>> markInterruptedTurns() =>
       _chats.markActiveTurnsInterrupted(now: _now());
 

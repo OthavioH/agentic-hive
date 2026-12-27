@@ -51,10 +51,14 @@ abstract interface class ChatCommandsService {
     String workingDirectory,
   );
 
-  /// Merges raw ACP [harnessCommands] with discovered `.agents/skills` for
-  /// [workingDirectory] (and the user's home directory).
+  /// Forgets what [harnessId] announced, after its skills changed.
+  void forget(HarnessId harnessId);
+
+  /// Merges raw ACP [harnessCommands] of [harnessId] with discovered
+  /// `.agents/skills` for [workingDirectory] (and the user's home directory).
   List<ChatAvailableCommand> merge(
     List<ChatAvailableCommand> harnessCommands, {
+    required HarnessId harnessId,
     String? workingDirectory,
   });
 
@@ -136,8 +140,12 @@ final class DefaultChatCommandsService implements ChatCommandsService {
   ) {
     final raw = cachedHarnessCommands(harnessId, workingDirectory);
     if (raw == null) return null;
-    return merge(raw, workingDirectory: workingDirectory);
+    return merge(raw, harnessId: harnessId, workingDirectory: workingDirectory);
   }
+
+  @override
+  void forget(HarnessId harnessId) =>
+      _cache.removeWhere((key, _) => key.$1 == harnessId);
 
   @override
   List<ChatAvailableCommand>? cachedHarnessCommands(
@@ -152,13 +160,17 @@ final class DefaultChatCommandsService implements ChatCommandsService {
   @override
   List<ChatAvailableCommand> merge(
     List<ChatAvailableCommand> harnessCommands, {
+    required HarnessId harnessId,
     String? workingDirectory,
   }) {
     final discovery = _skillDiscovery;
     if (discovery == null) return harnessCommands;
     return mergeCommandsWithSkills(
       harnessCommands: harnessCommands,
-      skills: discovery.discover(workspaceDirectory: workingDirectory),
+      skills: discovery.discover(
+        workspaceDirectory: workingDirectory,
+        harnessId: harnessId,
+      ),
       pathContext: _pathContext,
     );
   }
@@ -173,6 +185,7 @@ final class DefaultChatCommandsService implements ChatCommandsService {
     if (profile == null) {
       return merge(
         const <ChatAvailableCommand>[],
+        harnessId: harnessId,
         workingDirectory: workingDirectory,
       );
     }
@@ -180,14 +193,18 @@ final class DefaultChatCommandsService implements ChatCommandsService {
     final key = _key(harnessId, workingDirectory);
     final existing = _cache[key];
     if (existing != null && _isFresh(existing, _now())) {
-      return merge(existing.commands, workingDirectory: workingDirectory);
+      return merge(
+        existing.commands,
+        harnessId: harnessId,
+        workingDirectory: workingDirectory,
+      );
     }
 
     final pending = _inFlight[key];
     final raw =
         await (pending ??
             (_inFlight[key] = _probeAndCache(key, profile, workingDirectory)));
-    return merge(raw, workingDirectory: workingDirectory);
+    return merge(raw, harnessId: harnessId, workingDirectory: workingDirectory);
   }
 
   Future<List<ChatAvailableCommand>> _probeAndCache(

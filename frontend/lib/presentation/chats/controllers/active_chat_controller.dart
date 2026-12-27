@@ -94,6 +94,9 @@ final class ActiveChatState {
 /// user actions.
 @riverpod
 class ActiveChatController extends _$ActiveChatController {
+  /// The latest send or queue call, so queued messages keep their order.
+  Future<bool> _lastMessage = Future<bool>.value(true);
+
   @override
   Future<ActiveChatState> build(String chatId) async {
     final watchEvents = ref.watch(watchChatEventsProvider);
@@ -232,13 +235,20 @@ class ActiveChatController extends _$ActiveChatController {
   }
 
   /// Sends [text] and optional [attachments] to the chat. Ignores empty input.
-  Future<void> send(
+  /// Returns whether the backend took the message.
+  Future<bool> send(
     String text, {
     List<ChatAttachmentDraft> attachments = const [],
-  }) async {
-    if (text.trim().isEmpty && attachments.isEmpty) return;
+  }) {
+    final sending = _send(text, attachments);
+    _lastMessage = sending;
+    return sending;
+  }
+
+  Future<bool> _send(String text, List<ChatAttachmentDraft> attachments) async {
+    if (text.trim().isEmpty && attachments.isEmpty) return false;
     final current = state.asData?.value;
-    if (current == null || current.isSending || current.readOnly) return;
+    if (current == null || current.isSending || current.readOnly) return false;
 
     state = AsyncData<ActiveChatState>(
       current.copyWith(isSending: true, sendError: () => null),
@@ -249,10 +259,10 @@ class ActiveChatController extends _$ActiveChatController {
       text,
       attachments: [for (final d in attachments) d.toPayload()],
     );
-    if (!ref.mounted) return;
+    if (!ref.mounted) return result.isSuccess;
 
     final latest = state.asData?.value;
-    if (latest == null) return;
+    if (latest == null) return result.isSuccess;
 
     switch (result) {
       case Success<ChatTurn>(:final value):
@@ -266,12 +276,91 @@ class ActiveChatController extends _$ActiveChatController {
       case FailureResult<ChatTurn>(:final failure):
         if (_isFolderMissingFailure(failure)) {
           await _refetchDetail();
-          return;
+          return false;
         }
         state = AsyncData<ActiveChatState>(
           latest.copyWith(isSending: false, sendError: () => failure),
         );
     }
+    return result.isSuccess;
+  }
+
+  /// Queues [text] and [attachments] behind the messages sent or queued
+  /// before. Returns whether the backend took the message.
+  Future<bool> queueMessage(
+    String text, {
+    List<ChatAttachmentDraft> attachments = const [],
+  }) {
+    final queueing = _queueAfter(_lastMessage, text, attachments);
+    _lastMessage = queueing;
+    return queueing;
+  }
+
+  Future<bool> _queueAfter(
+    Future<bool> previous,
+    String text,
+    List<ChatAttachmentDraft> attachments,
+  ) async {
+    await previous;
+    if (!ref.mounted) return false;
+    return await _changeQueue(
+      () => ref.read(queueChatMessageProvider)(
+        chatId,
+        text,
+        attachments: [for (final d in attachments) d.toPayload()],
+      ),
+    );
+  }
+
+  /// Replaces the text of queued message [messageId].
+  Future<bool> editQueuedMessage(String messageId, String text) => _changeQueue(
+    () => ref.read(editQueuedMessageProvider)(chatId, messageId, text),
+  );
+
+  /// Removes queued message [messageId].
+  Future<bool> removeQueuedMessage(String messageId) => _changeQueue(
+    () => ref.read(removeQueuedMessageProvider)(chatId, messageId),
+  );
+
+  /// Moves queued message [messageId] by [delta] places.
+  Future<bool> moveQueuedMessage(String messageId, int delta) async {
+    final ids = <String>[
+      ...?state.asData?.value.detail.queue.messages.map((m) => m.id),
+    ];
+    final from = ids.indexOf(messageId);
+    final to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return false;
+    ids
+      ..removeAt(from)
+      ..insert(to, messageId);
+    return await _changeQueue(
+      () => ref.read(reorderChatQueueProvider)(chatId, ids),
+    );
+  }
+
+  /// Resumes the paused queue.
+  Future<bool> resumeQueue() =>
+      _changeQueue(() => ref.read(resumeChatQueueProvider)(chatId));
+
+  /// Runs [change]. The new queue arrives as an event, which keeps its order
+  /// with the changes of the backend and of other clients.
+  Future<bool> _changeQueue(Future<Result<ChatQueue>> Function() change) async {
+    final result = await change();
+    if (!ref.mounted) return result.isSuccess;
+    final failure = result.failureOrNull;
+    if (failure is NotFoundFailure ||
+        (failure != null && _isFolderMissingFailure(failure))) {
+      // The message was sent or the queue changed meanwhile: show what is left.
+      await _refetchDetail();
+      return false;
+    }
+    final latest = state.asData?.value;
+    if (latest != null) {
+      state = AsyncData<ActiveChatState>(
+        latest.copyWith(sendError: () => failure),
+      );
+    }
+    return result.isSuccess;
   }
 
   /// Requests stopping the active turn.
@@ -459,7 +548,7 @@ class ActiveChatController extends _$ActiveChatController {
         state = AsyncData<ActiveChatState>(
           current.copyWith(pendingQuestions: next),
         );
-      case ChatEventContextUsageUpdated():
+      case ChatEventContextUsageUpdated() || ChatEventQueueUpdated():
         state = AsyncData<ActiveChatState>(
           current.copyWith(detail: applyChatEvent(current.detail, event)),
         );
@@ -470,6 +559,15 @@ class ActiveChatController extends _$ActiveChatController {
       case ChatEventReviewChanged():
         break;
     }
+  }
+
+  /// Drops the announced slash commands, so that they are read again.
+  void forgetCommands() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(availableCommands: () => null),
+    );
   }
 
   static bool _isFolderMissingFailure(Failure failure) =>

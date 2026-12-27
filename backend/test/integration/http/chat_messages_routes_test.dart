@@ -439,6 +439,85 @@ void main() {
     expect(res.statusCode, 403);
   });
 
+  test('queue routes change the queue and broadcast it, and Stop pauses it '
+      'until resume', () async {
+    await startWithScenario({
+      'steps': [
+        {'hangUntilCancel': true},
+      ],
+    });
+    final chat = await createChat();
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+    final base = '/api/v1/chats/${chat.id}';
+
+    Future<ChatQueue> nextQueue() async {
+      while (true) {
+        final env = await ws.next();
+        if (env.type != WsMessageType.chatEvent) continue;
+        final payload = ChatEventPayload.fromJson(env.payload);
+        if (payload is ChatEventQueueUpdated) return payload.queue;
+      }
+    }
+
+    Future<ChatQueue> enqueue(String text) async {
+      final res = await http.post(
+        '$base/queue',
+        body: jsonEncode(SendChatMessageRequest(text: text).toJson()),
+      );
+      expect(res.statusCode, 202);
+      return ChatQueue.fromJson(res.json);
+    }
+
+    await http.post(
+      '$base/messages',
+      body: jsonEncode(const SendChatMessageRequest(text: 'one').toJson()),
+    );
+    final first = await enqueue('two');
+    expect(await nextQueue(), first);
+    final [two, three] = (await enqueue('three')).messages;
+    await nextQueue();
+
+    final reordered = await http.put(
+      '$base/queue',
+      body: jsonEncode(
+        ReorderChatQueueRequest(messageIds: [three.id, two.id]).toJson(),
+      ),
+    );
+    expect(reordered.statusCode, 200);
+    expect((await nextQueue()).messages, [three, two]);
+
+    final edited = await http.put(
+      '$base/queue/${three.id}',
+      body: jsonEncode(const EditQueuedMessageRequest(text: 'new').toJson()),
+    );
+    expect(edited.statusCode, 200);
+    expect((await nextQueue()).messages.first.text, 'new');
+
+    expect((await http.delete('$base/queue/${two.id}')).statusCode, 200);
+    expect((await nextQueue()).messages.single.id, three.id);
+    expect((await http.delete('$base/queue/${two.id}')).statusCode, 404);
+
+    expect((await http.post('$base/stop')).statusCode, 200);
+    expect((await nextQueue()).pauseReason, ChatQueuePauseReason.stopped);
+
+    // The stopped turn may still be closing; resuming then waits for it.
+    expect((await http.post('$base/queue/resume')).statusCode, 200);
+    expect((await nextQueue()).pauseReason, isNull);
+    expect(await nextQueue(), const ChatQueue());
+    expect((await http.post('$base/stop')).statusCode, 200);
+    await collectUntilFinished(ws, chat.id);
+    final detail = ChatDetail.fromJson((await http.get(base)).json);
+    expect(
+      [
+        for (final block in detail.blocks.whereType<ChatBlockUserMessage>())
+          block.text,
+      ],
+      ['one', 'new'],
+    );
+  });
+
   test('POST messages supports attachment-only send and GET attachment serves '
       'bytes', () async {
     await startWithScenario({

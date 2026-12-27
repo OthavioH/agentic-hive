@@ -2,6 +2,7 @@ import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_command.dart';
 import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
+import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/question.dart';
@@ -107,6 +108,13 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String chatId,
     required List<ChatAvailableCommand> commands,
   }) = ChatEventAvailableCommandsUpdated;
+
+  /// The queued messages, their order or the pause changed; [queue] is the
+  /// whole new state.
+  const factory queueUpdated({
+    required String chatId,
+    required ChatQueue queue,
+  }) = ChatEventQueueUpdated;
 
   /// Files in the chat's folder changed so an open review panel can refresh.
   const factory reviewChanged({required String chatId}) =

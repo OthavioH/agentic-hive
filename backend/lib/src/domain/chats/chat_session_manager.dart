@@ -106,8 +106,17 @@ final class ChatSessionManager {
   final Map<String, ChatActiveTurn> _activeTurns = <String, ChatActiveTurn>{};
   final Map<String, Future<void>> _usageQueue = <String, Future<void>>{};
   final Map<String, Set<String>> _viewers = <String, Set<String>>{};
-  final Set<String> _starting = <String>{};
   final Set<String> _closing = <String>{};
+
+  /// Turns being saved by [send], which are not in [_activeTurns] yet.
+  final Map<String, Future<void>> _starting = <String, Future<void>>{};
+
+  /// Calls to [onTurnEnded] in flight.
+  final Map<String, Future<void>> _advancing = <String, Future<void>>{};
+
+  /// Called when a chat becomes free for its next turn. The idle session is
+  /// kept until it completes, so a turn it starts reuses the session.
+  Future<void> Function(String chatId)? onTurnEnded;
   bool _disposed = false;
 
   /// Broadcast stream of chat turn and block events.
@@ -121,7 +130,15 @@ final class ChatSessionManager {
 
   /// Whether [chatId] currently has an active turn in flight.
   bool isTurnActive(String chatId) =>
-      _activeTurns.containsKey(chatId) || _starting.contains(chatId);
+      _activeTurns.containsKey(chatId) || _starting.containsKey(chatId);
+
+  /// Whether [send] would accept a turn in [chatId] now.
+  bool canStartTurn(String chatId) =>
+      !_disposed && !_closing.contains(chatId) && !isTurnActive(chatId);
+
+  /// Tells listeners that the queue of [chatId] is now [queue].
+  void emitQueue(String chatId, ChatQueue queue) =>
+      _emit(ChatEventPayload.queueUpdated(chatId: chatId, queue: queue));
 
   /// Latest merged slash commands for the live session of [chatId], or `null`
   /// when no live session has announced commands yet.
@@ -196,7 +213,7 @@ final class ChatSessionManager {
 
   /// Ends any live ACP process for [chatId] without clearing viewer presence.
   Future<Result<void>> endSession(String chatId) async {
-    if (_activeTurns.containsKey(chatId)) {
+    if (isTurnActive(chatId)) {
       return const FailureResult(
         ConflictFailure('Cannot change chat settings while a turn is running.'),
       );
@@ -213,6 +230,8 @@ final class ChatSessionManager {
       return const Success<void>(null);
     } finally {
       _closing.remove(chatId);
+      // A message queued meanwhile could not start.
+      unawaited(_advance(chatId));
     }
   }
 
@@ -301,7 +320,8 @@ final class ChatSessionManager {
   /// if none is live. Returns once the turn and user message are persisted.
   ///
   /// The turn replaces a question left by a restart; [answeredQuestionId] is
-  /// that question when [text] answers it.
+  /// that question when [text] answers it, and [queued] the queued message this
+  /// turn sends.
   ///
   /// With [retryOf] the turn runs that turn's message again instead of adding
   /// one, and only while that turn is still the last one.
@@ -314,15 +334,50 @@ final class ChatSessionManager {
         const [],
     String? answeredQuestionId,
     ({String turnId, ChatBlockUserMessage message})? retryOf,
+    ChatQueuedMessage? queued,
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
       return const FailureResult(ConflictFailure('Chat session is closing.'));
     }
-    if (_activeTurns.containsKey(chat.id) || _starting.contains(chat.id)) {
+    if (isTurnActive(chat.id)) {
       return const FailureResult(
         ConflictFailure('A turn is already running in this chat.'),
       );
     }
+    final starting = Completer<void>();
+    _starting[chat.id] = starting.future;
+    try {
+      return await _startTurn(
+        chat,
+        text,
+        agent: agent,
+        attachments: attachments,
+        newAttachmentRows: newAttachmentRows,
+        answeredQuestionId: answeredQuestionId,
+        retryOf: retryOf,
+        queued: queued,
+      );
+    } finally {
+      unawaited(_starting.remove(chat.id));
+      starting.complete();
+      if (queued == null && !_activeTurns.containsKey(chat.id)) {
+        // A message queued while this turn failed to start still has to go.
+        unawaited(_advance(chat.id));
+      }
+    }
+  }
+
+  Future<Result<ChatTurn>> _startTurn(
+    Chat chat,
+    String text, {
+    required ResolvedAgent? agent,
+    required List<(ChatAttachment attachment, String path)> attachments,
+    required List<(ChatAttachment attachment, String storedFileName)>
+    newAttachmentRows,
+    required String? answeredQuestionId,
+    required ({String turnId, ChatBlockUserMessage message})? retryOf,
+    required ChatQueuedMessage? queued,
+  }) async {
     final profile = _profiles[chat.harnessId];
     if (profile == null) {
       return FailureResult(
@@ -332,150 +387,151 @@ final class ChatSessionManager {
       );
     }
 
-    _starting.add(chat.id);
-    try {
-      final detailResult = await _chats.getDetail(chat.id);
-      if (detailResult case FailureResult<ChatDetail>(:final failure)) {
-        return FailureResult(failure);
-      }
-      final detail = detailResult.valueOrNull!;
-      if (retryOf != null && detail.turns.lastOrNull?.id != retryOf.turnId) {
-        return const FailureResult(
-          ConflictFailure('Only the last failed turn can be retried.'),
-        );
-      }
-      final priorBlocks = detail.blocks;
-      final nextTurnSeq = detail.turns.isEmpty
-          ? 1
-          : detail.turns
-                    .map((t) => t.sequence)
-                    .reduce((a, b) => a > b ? a : b) +
-                1;
-      var nextBlockSeq = priorBlocks.isEmpty
-          ? 1
-          : priorBlocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) +
-                1;
-      final hasPriorTurns = priorBlocks.any((b) => b.turnId != null);
-      final tools = HarnessNode.resolveToolLists(
-        allowedTools: agent?.allowedTools ?? const <String>[],
-        deniedTools: agent?.deniedTools ?? const <String>[],
-      );
-      final currentSession = _sessions[chat.id];
-      if (currentSession != null) {
-        currentSession
-          ..tools = tools
-          ..fullPermissions = chat.fullPermissions;
-      }
-      final willStartFresh =
-          currentSession == null ||
-          currentSession.killing != null ||
-          (currentSession.bypass && !currentSession.fullPermissions);
-      final restoreSeq = (willStartFresh && hasPriorTurns)
-          ? nextBlockSeq++
-          : null;
-
-      final stamp = _now();
-      final turn = ChatTurn(
-        id: _generateId(),
-        chatId: chat.id,
-        sequence: nextTurnSeq,
-        status: ChatTurnStatus.running,
-        startedAt: stamp,
-        harnessId: chat.harnessId,
-        model: chat.model,
-        effort: chat.effort,
-        agentId: chat.agentId,
-      );
-      final userMessage =
-          retryOf?.message ??
-          ChatBlockUserMessage(
-            id: _generateId(),
-            sequence: nextBlockSeq++,
-            turnId: turn.id,
-            createdAt: stamp,
-            text: text,
-            attachmentIds: [for (final (att, _) in attachments) att.id],
-          );
-
-      final started = await _chats.startTurn(
-        chat.id,
-        turn: turn,
-        userMessage: retryOf == null ? userMessage : null,
-        now: stamp,
-        attachments: [
-          for (final (att, storedFileName) in newAttachmentRows)
-            (att.copyWith(blockId: userMessage.id), storedFileName),
-        ],
-        answeredQuestionId: answeredQuestionId,
-      );
-      if (started case FailureResult<void>(:final failure)) {
-        return FailureResult(failure);
-      }
-
-      final activeTurn = ChatActiveTurn(
-        turn: turn,
-        nextBlockSeq: () => nextBlockSeq++,
-        targetPath: chat.targetPath,
-      );
-      _activeTurns[chat.id] = activeTurn;
-      _sessions[chat.id]?.idleTimer?.cancel();
-      _sessions[chat.id]?.idleTimer = null;
-
-      _log.info(
-        LogEvent(
-          'chat.turn.started',
-          fields: {'chatId': chat.id, 'turnId': turn.id},
-          userContent: text,
-        ),
-      );
-
-      if (restoredChatQuestion(detail) case final question?) {
-        _emit(
-          ChatEventPayload.questionResolved(
-            chatId: chat.id,
-            questionId: question.questionId,
-          ),
-        );
-      }
-      _emit(ChatEventPayload.turnStarted(chatId: chat.id, turn: turn));
-      _emit(
-        ChatEventPayload.blockUpserted(
-          chatId: chat.id,
-          block: userMessage,
-          attachments: [
-            for (final (att, _) in attachments)
-              att.copyWith(blockId: userMessage.id),
-          ],
-        ),
-      );
-
-      unawaited(
-        _runTurn(
-          chat: chat,
-          profile: profile,
-          activeTurn: activeTurn,
-          text: text,
-          agentPrompt: agent?.prompt,
-          tools: tools,
-          attachments: attachments,
-          priorBlocks: [
-            // The prompt already carries the message being retried.
-            for (final block in priorBlocks)
-              if (block.id != retryOf?.message.id) block,
-          ],
-          restoreSeq: restoreSeq,
-        ),
-      );
-
-      return Success(turn);
-    } finally {
-      _starting.remove(chat.id);
+    final detailResult = await _chats.getDetail(chat.id);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
     }
+    final detail = detailResult.valueOrNull!;
+    if (retryOf != null && detail.turns.lastOrNull?.id != retryOf.turnId) {
+      return const FailureResult(
+        ConflictFailure('Only the last failed turn can be retried.'),
+      );
+    }
+    final priorBlocks = detail.blocks;
+    final nextTurnSeq = detail.turns.isEmpty
+        ? 1
+        : detail.turns.map((t) => t.sequence).reduce((a, b) => a > b ? a : b) +
+              1;
+    var nextBlockSeq = priorBlocks.isEmpty
+        ? 1
+        : priorBlocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) +
+              1;
+    final hasPriorTurns = priorBlocks.any((b) => b.turnId != null);
+    final tools = HarnessNode.resolveToolLists(
+      allowedTools: agent?.allowedTools ?? const <String>[],
+      deniedTools: agent?.deniedTools ?? const <String>[],
+    );
+    final currentSession = _sessions[chat.id];
+    if (currentSession != null) {
+      currentSession
+        ..tools = tools
+        ..fullPermissions = chat.fullPermissions;
+    }
+    final willStartFresh =
+        currentSession == null ||
+        currentSession.killing != null ||
+        (currentSession.bypass && !currentSession.fullPermissions);
+    final restoreSeq = (willStartFresh && hasPriorTurns)
+        ? nextBlockSeq++
+        : null;
+
+    final stamp = _now();
+    final turn = ChatTurn(
+      id: _generateId(),
+      chatId: chat.id,
+      sequence: nextTurnSeq,
+      status: ChatTurnStatus.running,
+      startedAt: stamp,
+      harnessId: chat.harnessId,
+      model: chat.model,
+      effort: chat.effort,
+      agentId: chat.agentId,
+    );
+    final userMessage =
+        retryOf?.message ??
+        ChatBlockUserMessage(
+          id: _generateId(),
+          sequence: nextBlockSeq++,
+          turnId: turn.id,
+          createdAt: stamp,
+          text: text,
+          attachmentIds: [for (final (att, _) in attachments) att.id],
+        );
+
+    final started = await _chats.startTurn(
+      chat.id,
+      turn: turn,
+      userMessage: retryOf == null ? userMessage : null,
+      now: stamp,
+      attachments: [
+        for (final (att, storedFileName) in newAttachmentRows)
+          (att.copyWith(blockId: userMessage.id), storedFileName),
+      ],
+      answeredQuestionId: answeredQuestionId,
+      queued: queued,
+    );
+    if (started case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final queue = queued == null
+        ? null
+        : (await _chats.getQueue(chat.id)).valueOrNull;
+
+    final activeTurn = ChatActiveTurn(
+      turn: turn,
+      nextBlockSeq: () => nextBlockSeq++,
+      targetPath: chat.targetPath,
+    );
+    _activeTurns[chat.id] = activeTurn;
+    _sessions[chat.id]?.idleTimer?.cancel();
+    _sessions[chat.id]?.idleTimer = null;
+
+    _log.info(
+      LogEvent(
+        'chat.turn.started',
+        fields: {'chatId': chat.id, 'turnId': turn.id},
+        userContent: text,
+      ),
+    );
+
+    if (restoredChatQuestion(detail) case final question?) {
+      _emit(
+        ChatEventPayload.questionResolved(
+          chatId: chat.id,
+          questionId: question.questionId,
+        ),
+      );
+    }
+    _emit(ChatEventPayload.turnStarted(chatId: chat.id, turn: turn));
+    _emit(
+      ChatEventPayload.blockUpserted(
+        chatId: chat.id,
+        block: userMessage,
+        attachments: [
+          for (final (att, _) in attachments)
+            att.copyWith(blockId: userMessage.id),
+        ],
+      ),
+    );
+    if (queue != null) emitQueue(chat.id, queue);
+
+    unawaited(
+      _runTurn(
+        chat: chat,
+        profile: profile,
+        activeTurn: activeTurn,
+        text: text,
+        agentPrompt: agent?.prompt,
+        tools: tools,
+        attachments: attachments,
+        priorBlocks: [
+          // The prompt already carries the message being retried.
+          for (final block in priorBlocks)
+            if (block.id != retryOf?.message.id) block,
+        ],
+        restoreSeq: restoreSeq,
+      ),
+    );
+
+    return Success(turn);
   }
 
   /// Requests cancellation of the active turn in [chatId], escalating to a
   /// confirmed process tree kill after [_cancelGrace].
+  ///
+  /// A Stop that arrives between two queued turns stops the one that starts.
   Future<Result<ChatTurn>> stop(String chatId) async {
+    if (!_activeTurns.containsKey(chatId)) await _settleStart(chatId);
     final activeTurn = _activeTurns[chatId];
     if (activeTurn == null) {
       return const FailureResult(
@@ -514,7 +570,7 @@ final class ChatSessionManager {
     final targets = <(String, ChatLiveSession)>[
       for (final entry in _sessions.entries)
         if (entry.value.harnessId == harnessId &&
-            !_activeTurns.containsKey(entry.key) &&
+            !isTurnActive(entry.key) &&
             entry.value.killing == null)
           (entry.key, entry.value),
     ];
@@ -528,6 +584,7 @@ final class ChatSessionManager {
   Future<Result<void>> end(String chatId) async {
     _closing.add(chatId);
     try {
+      await _settleStart(chatId);
       if (_activeTurns.containsKey(chatId)) {
         final stopped = await stop(chatId);
         if (stopped case FailureResult<ChatTurn>(:final failure)) {
@@ -584,6 +641,7 @@ final class ChatSessionManager {
   /// Kills all live sessions on backend shutdown.
   Future<void> dispose() async {
     _disposed = true;
+    await Future.wait(_starting.values.toList());
     for (final (chatId, turn) in [
       for (final entry in _activeTurns.entries) (entry.key, entry.value),
     ]) {
@@ -623,6 +681,7 @@ final class ChatSessionManager {
     AcpTokenUsage? promptUsage;
 
     try {
+      if (_disposed) throw Exception('The backend is shutting down.');
       if (session == null) {
         isFreshSession = true;
         session =
@@ -686,7 +745,10 @@ final class ChatSessionManager {
             }
             promptText = resolveSkillPromptText(
               text: text,
-              skills: skills.discover(workspaceDirectory: chat.targetPath),
+              skills: skills.discover(
+                workspaceDirectory: chat.targetPath,
+                harnessId: chat.harnessId,
+              ),
               harnessCommands:
                   session.harnessCommands ??
                   _commands?.cachedHarnessCommands(
@@ -815,6 +877,14 @@ final class ChatSessionManager {
         finishedAt: finishedAt,
         errorMessage: shownError,
       );
+      if (status != ChatTurnStatus.completed) {
+        await _pauseQueue(
+          chat.id,
+          status == ChatTurnStatus.failed
+              ? ChatQueuePauseReason.failed
+              : ChatQueuePauseReason.stopped,
+        );
+      }
       final finishedTurn = activeTurn.turn.copyWith(
         status: status,
         finishedAt: finishedAt,
@@ -842,15 +912,43 @@ final class ChatSessionManager {
       }
     });
 
+    if (activeTurn.stopRequested && status == ChatTurnStatus.completed) {
+      // Stop arrived while the finished turn was being saved.
+      await _pauseQueue(chat.id, ChatQueuePauseReason.stopped);
+    }
     _activeTurns.remove(chat.id);
 
-    if (session != null) {
-      if (killSession) {
-        await _killAndDrop(chat.id, session);
-      } else {
-        _scheduleOrEndIdle(chat.id, session);
+    if (session != null && killSession) await _killAndDrop(chat.id, session);
+    await _advance(chat.id);
+    if (session != null && !killSession && !isTurnActive(chat.id)) {
+      _scheduleOrEndIdle(chat.id, session);
+    }
+  }
+
+  Future<void> _pauseQueue(String chatId, ChatQueuePauseReason reason) async {
+    final paused = await _chats.setQueuePause(chatId, reason);
+    if (paused.valueOrNull case final queue? when queue.messages.isNotEmpty) {
+      emitQueue(chatId, queue);
+    }
+  }
+
+  Future<void> _advance(String chatId) async {
+    final advancing = onTurnEnded?.call(chatId);
+    if (advancing == null) return;
+    _advancing[chatId] = advancing;
+    try {
+      await advancing;
+    } finally {
+      if (identical(_advancing[chatId], advancing)) {
+        unawaited(_advancing.remove(chatId));
       }
     }
+  }
+
+  /// Waits until no turn of [chatId] is about to start.
+  Future<void> _settleStart(String chatId) async {
+    await _advancing[chatId];
+    await _starting[chatId];
   }
 
   void _handleUpdate(
@@ -866,6 +964,7 @@ final class ChatSessionManager {
       final merged = session != null && _commands != null
           ? _commands.merge(
               rawCommands,
+              harnessId: session.harnessId,
               workingDirectory: session.workingDirectory,
             )
           : session != null && _skills != null
@@ -873,6 +972,7 @@ final class ChatSessionManager {
               harnessCommands: rawCommands,
               skills: _skills.discover(
                 workspaceDirectory: session.workingDirectory,
+                harnessId: session.harnessId,
               ),
               pathContext: _pathContext,
             )
@@ -975,7 +1075,7 @@ final class ChatSessionManager {
     }
     session.idleTimer?.cancel();
     session.idleTimer = Timer(_idleTimeout, () {
-      if (_activeTurns.containsKey(chatId)) return;
+      if (isTurnActive(chatId)) return;
       unawaited(_killAndDrop(chatId, session));
     });
   }
@@ -983,7 +1083,7 @@ final class ChatSessionManager {
   void _maybeEndIdleSession(String chatId) {
     final session = _sessions[chatId];
     if (session == null) return;
-    if (_activeTurns.containsKey(chatId)) return;
+    if (isTurnActive(chatId)) return;
     if (_viewers[chatId]?.isNotEmpty ?? false) return;
     unawaited(_killAndDrop(chatId, session));
   }
