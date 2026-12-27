@@ -344,13 +344,11 @@ class RadiusPage extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final radii = context.hiveRadii;
     final uses = <String, String>{
-      'radiusControl':
-          'text buttons, inputs, chips, badges, nav and menu items, '
-          'inline code',
-      'radiusPill':
-          'icon-only buttons, avatars, switches, status dots, meter tracks',
+      'radiusControl': 'text buttons, inputs,\nchips, badges, nav and\nmenu items, inline code',
       'radiusCard': 'cards, menus, toasts',
-      'radiusPanel': 'large containers, dialogs, the side rail',
+      'radiusPanel': 'large containers,\ndialogs, the side rail',
+      'radiusPill':
+          'icon-only buttons,\navatars, switches, status\ndots, meter tracks',
     };
     return ShowcasePage(
       title: 'Radius',

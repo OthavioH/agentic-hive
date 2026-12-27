@@ -48,9 +48,9 @@ class HiveRadii extends ThemeExtension<HiveRadii> {
   /// Every role by token name.
   Map<String, double> get roles => <String, double>{
     'radiusControl': radiusControl,
-    'radiusPill': radiusPill,
     'radiusCard': radiusCard,
     'radiusPanel': radiusPanel,
+    'radiusPill': radiusPill,
   };
 
   @override
