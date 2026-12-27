@@ -5,6 +5,7 @@ import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_live_session.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_permission_requests.dart';
@@ -38,6 +39,7 @@ final class ChatSessionManager {
     this._idleTimeout = const Duration(minutes: 30),
     this._cancelGrace = const Duration(seconds: 10),
     this._hiveMcpServer,
+    this._commands,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -54,6 +56,7 @@ final class ChatSessionManager {
   final Duration _idleTimeout;
   final Duration _cancelGrace;
   final AcpStdioMcpServer? Function(String chatId)? _hiveMcpServer;
+  final ChatCommandsService? _commands;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -97,6 +100,11 @@ final class ChatSessionManager {
 
   /// Whether [chatId] currently has an active turn in flight.
   bool isTurnActive(String chatId) => _activeTurns.containsKey(chatId);
+
+  /// Latest slash commands announced by the live session for [chatId], or
+  /// `null` when no live session has announced commands yet.
+  List<ChatAvailableCommand>? liveCommands(String chatId) =>
+      _sessions[chatId]?.availableCommands;
 
   /// Updates the live full-permissions flag for [chatId], if a session is live.
   void setFullPermissions(String chatId, bool value) {
@@ -719,6 +727,27 @@ final class ChatSessionManager {
   }
 
   void _handleUpdate(String chatId, AcpSessionUpdate update) {
+    if (update is AcpAvailableCommandsUpdate) {
+      final commands = List<ChatAvailableCommand>.unmodifiable([
+        for (final cmd in update.commands) toChatAvailableCommand(cmd),
+      ]);
+      final session = _sessions[chatId];
+      if (session != null) {
+        session.availableCommands = commands;
+        _commands?.record(
+          session.harnessId,
+          session.workingDirectory,
+          commands,
+        );
+      }
+      _emit(
+        ChatEventPayload.availableCommandsUpdated(
+          chatId: chatId,
+          commands: commands,
+        ),
+      );
+      return;
+    }
     final activeTurn = _activeTurns[chatId];
     if (activeTurn != null) {
       for (final handler in _updateHandlers) {

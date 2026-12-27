@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
+import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,7 +35,9 @@ class ActiveChatComposer extends ConsumerWidget {
     final notifier = ref.read(activeChatControllerProvider(chat.id).notifier);
     return ChatComposerBar(
       chatKey: chat.id,
+      chatId: chat.id,
       workspaceId: chat.workspaceId,
+      onNewChat: () => const NewChatRoute().go(context),
       workspaceRow: ChatWorkspaceMenu.readOnly(
         workspaceId: chat.workspaceId,
         workspaceName: workspace?.name,

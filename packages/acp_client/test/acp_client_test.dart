@@ -702,13 +702,40 @@ void main() {
       final update = await nextUpdate({
         'sessionUpdate': 'available_commands_update',
         'availableCommands': [
-          {'name': 'review', 'description': 'Review code'},
-          {'name': 'plain'},
+          {
+            'name': 'review',
+            'description': 'Review code',
+            'input': {'hint': 'PR number'},
+          },
+          {
+            'name': 'my-skill',
+            'description': 'Run skill',
+            'input': null,
+            '_meta': {
+              'jetbrains': {
+                'air': {
+                  'version': 1,
+                  'kind': 'skill',
+                  'skillPath': '/home/u/.claude/skills/my-skill/SKILL.md',
+                },
+              },
+            },
+          },
+          {'name': 'plain', 'input': 'bad', '_meta': 'bad'},
         ],
       });
       final commands = (update as AcpAvailableCommandsUpdate).commands;
-      expect(commands.map((c) => c.name), ['review', 'plain']);
+      expect(commands.map((c) => c.name), ['review', 'my-skill', 'plain']);
+      expect(commands[0].inputHint, 'PR number');
+      expect(commands[0].kind, isNull);
+      expect(commands[0].skillPath, isNull);
+      expect(commands[1].inputHint, isNull);
+      expect(commands[1].kind, 'skill');
+      expect(commands[1].skillPath, '/home/u/.claude/skills/my-skill/SKILL.md');
       expect(commands.last.description, isEmpty);
+      expect(commands.last.inputHint, isNull);
+      expect(commands.last.kind, isNull);
+      expect(commands.last.skillPath, isNull);
     });
 
     test(

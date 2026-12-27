@@ -20,6 +20,7 @@ final class ActiveChatState {
     this.pendingPermissions = const <String, ChatEventPermissionRequested>{},
     this.pendingQuestions = const <String, ChatEventQuestionRequested>{},
     this.answeringIds = const <String>{},
+    this.availableCommands,
     this.isSending = false,
     this.isStopping = false,
     this.sendError,
@@ -36,6 +37,10 @@ final class ActiveChatState {
 
   /// Request/question IDs whose answer call is currently in flight.
   final Set<String> answeringIds;
+
+  /// Latest slash commands announced over WebSocket, or `null` before any
+  /// live update arrives.
+  final List<ChatAvailableCommand>? availableCommands;
 
   /// Whether a send or retry call is currently in flight.
   final bool isSending;
@@ -67,6 +72,7 @@ final class ActiveChatState {
     Map<String, ChatEventPermissionRequested>? pendingPermissions,
     Map<String, ChatEventQuestionRequested>? pendingQuestions,
     Set<String>? answeringIds,
+    List<ChatAvailableCommand>? Function()? availableCommands,
     bool? isSending,
     bool? isStopping,
     Failure? Function()? sendError,
@@ -75,6 +81,9 @@ final class ActiveChatState {
     pendingPermissions: pendingPermissions ?? this.pendingPermissions,
     pendingQuestions: pendingQuestions ?? this.pendingQuestions,
     answeringIds: answeringIds ?? this.answeringIds,
+    availableCommands: availableCommands != null
+        ? availableCommands()
+        : this.availableCommands,
     isSending: isSending ?? this.isSending,
     isStopping: isStopping ?? this.isStopping,
     sendError: sendError != null ? sendError() : this.sendError,
@@ -447,6 +456,10 @@ class ActiveChatController extends _$ActiveChatController {
         )..remove(questionId);
         state = AsyncData<ActiveChatState>(
           current.copyWith(pendingQuestions: next),
+        );
+      case ChatEventAvailableCommandsUpdated(:final commands):
+        state = AsyncData<ActiveChatState>(
+          current.copyWith(availableCommands: () => commands),
         );
     }
   }

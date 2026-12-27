@@ -60,6 +60,17 @@ abstract interface class ChatsRemoteDataSource {
   /// (`GET /api/v1/chats/:id/attachments/:attachmentId`).
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
+  /// Fetches slash commands for an existing chat
+  /// (`GET /api/v1/chats/:id/commands`).
+  Future<Result<List<ChatAvailableCommand>>> getCommands(String id);
+
+  /// Fetches slash commands for a harness before a chat exists
+  /// (`GET /api/v1/chats/commands`).
+  Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
+    HarnessId harnessId, {
+    String? workspaceId,
+  });
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -218,6 +229,40 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
         '$_basePath/${Uri.encodeComponent(id)}'
         '/attachments/${Uri.encodeComponent(attachmentId)}',
       );
+
+  @override
+  Future<Result<List<ChatAvailableCommand>>> getCommands(String id) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'GET',
+      '$_basePath/$encodedId/commands',
+    );
+    return _decode(
+      result,
+      (json) => ChatCommandsResponse.fromJson(json).commands,
+    );
+  }
+
+  @override
+  Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
+    HarnessId harnessId, {
+    String? workspaceId,
+  }) async {
+    final queryParameters = <String, String>{
+      'harnessId': harnessId.wireName,
+      if (workspaceId != null && workspaceId.isNotEmpty)
+        'workspaceId': workspaceId,
+    };
+    final path = Uri(
+      path: '$_basePath/commands',
+      queryParameters: queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(
+      result,
+      (json) => ChatCommandsResponse.fromJson(json).commands,
+    );
+  }
 
   @override
   Future<Result<void>> deleteChat(String id) async {

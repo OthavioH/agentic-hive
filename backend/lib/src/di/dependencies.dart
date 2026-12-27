@@ -77,11 +77,13 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/engine/graph_engine.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/executable_locator.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
@@ -532,10 +534,35 @@ Future<void> registerDependencies(
         pathContext: platformPaths.context,
       ),
     )
+    ..registerSingleton<List<AcpHarnessProfile>>([
+      AntigravityNode(
+        processLauncher: di<DuplexProcessLauncher>(),
+        resultContract: di<ResultContract>(),
+        agentPromptResolver: di<AgentPromptResolver>(),
+        onSessionCatalog: offerSessionCatalog,
+      ),
+      ClaudeCodeAcpNode(
+        processLauncher: di<DuplexProcessLauncher>(),
+        resultContract: di<ResultContract>(),
+        agentPromptResolver: di<AgentPromptResolver>(),
+        onSessionCatalog: offerSessionCatalog,
+      ),
+      CodexAcpNode(
+        processLauncher: di<DuplexProcessLauncher>(),
+        resultContract: di<ResultContract>(),
+        agentPromptResolver: di<AgentPromptResolver>(),
+        onSessionCatalog: offerSessionCatalog,
+      ),
+    ])
+    ..registerSingleton<ChatCommandsService>(
+      DefaultChatCommandsService(profiles: di<List<AcpHarnessProfile>>()),
+      dispose: (service) => service.dispose(),
+    )
     ..registerSingletonWithDependencies<ChatSessionManager>(
       () => ChatSessionManager(
         chats: di<ChatRepository>(),
         folders: di<ChatFolderStore>(),
+        commands: di<ChatCommandsService>(),
         hiveMcpServer: (chatId) {
           final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
           if (cmd == null) return null;
@@ -552,26 +579,7 @@ Future<void> registerDependencies(
             },
           );
         },
-        profiles: [
-          AntigravityNode(
-            processLauncher: di<DuplexProcessLauncher>(),
-            resultContract: di<ResultContract>(),
-            agentPromptResolver: di<AgentPromptResolver>(),
-            onSessionCatalog: offerSessionCatalog,
-          ),
-          ClaudeCodeAcpNode(
-            processLauncher: di<DuplexProcessLauncher>(),
-            resultContract: di<ResultContract>(),
-            agentPromptResolver: di<AgentPromptResolver>(),
-            onSessionCatalog: offerSessionCatalog,
-          ),
-          CodexAcpNode(
-            processLauncher: di<DuplexProcessLauncher>(),
-            resultContract: di<ResultContract>(),
-            agentPromptResolver: di<AgentPromptResolver>(),
-            onSessionCatalog: offerSessionCatalog,
-          ),
-        ],
+        profiles: di<List<AcpHarnessProfile>>(),
       ),
       dependsOn: [ChatRepository],
       dispose: (manager) => manager.dispose(),
@@ -983,6 +991,7 @@ Future<void> registerDependencies(
         executionSettings: di<ExecutionSettingsService>(),
         sessions: di<ChatSessionManager>(),
         agentPrompts: di<AgentPromptResolver>(),
+        commands: di<ChatCommandsService>(),
       ),
       dependsOn: [
         ChatRepository,

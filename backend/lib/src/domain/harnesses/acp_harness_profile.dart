@@ -66,4 +66,16 @@ abstract interface class AcpHarnessProfile {
   /// Reports the model catalog derived from a `session/new` response's
   /// [options], when a model option is present.
   void reportSessionCatalog(List<AcpConfigOption> options);
+
+  /// Opens a short-lived ACP session without sending a prompt and collects the
+  /// commands announced through `available_commands_update`.
+  ///
+  /// Returns an empty list when the harness fails to start, times out, or does
+  /// not announce commands before the first message.
+  Future<List<AcpAvailableCommand>> readAvailableCommands({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 15),
+    Duration waitForCommands = const Duration(seconds: 3),
+    Duration settle = const Duration(milliseconds: 100),
+  });
 }

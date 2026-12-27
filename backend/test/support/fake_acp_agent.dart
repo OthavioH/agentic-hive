@@ -59,13 +59,49 @@ Future<void> main(List<String> args) async {
           await _awaitCancel(lines);
           await Future<void>.delayed(const Duration(minutes: 10));
         }
+        final sessionId = (scenario['sessionId'] as String?) ?? 'sess-1';
+        final beforeCommands =
+            scenario['commandsBeforeSessionNew'] as List<Object?>?;
+        if (beforeCommands != null) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': sessionId,
+              'update': <String, Object?>{
+                'sessionUpdate': 'available_commands_update',
+                'availableCommands': beforeCommands,
+              },
+            },
+          });
+        }
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'sessionId': scenario['sessionId'] ?? 'sess-1',
+            'sessionId': sessionId,
             'configOptions': scenario['configOptions'] ?? <Object?>[],
           },
         });
+        final afterCommands =
+            scenario['commandsAfterSessionNew'] as List<Object?>?;
+        if (afterCommands != null) {
+          final delayMs =
+              (scenario['commandsAfterSessionNewDelayMs'] as int?) ?? 0;
+          if (delayMs > 0) {
+            await Future<void>.delayed(Duration(milliseconds: delayMs));
+          }
+          for (final commands in afterCommands) {
+            await _send(<String, Object?>{
+              'method': 'session/update',
+              'params': <String, Object?>{
+                'sessionId': sessionId,
+                'update': <String, Object?>{
+                  'sessionUpdate': 'available_commands_update',
+                  'availableCommands': commands,
+                },
+              },
+            });
+          }
+        }
       case 'session/resume':
         _append('session_resume.jsonl', params);
         final resumeError = scenario['resumeError'];

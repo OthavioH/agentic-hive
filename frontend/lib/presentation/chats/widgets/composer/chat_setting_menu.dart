@@ -14,6 +14,7 @@ class ChatSettingMenu extends StatelessWidget {
     required this.locked,
     required this.enabled,
     required this.options,
+    this.controller,
     super.key,
   });
 
@@ -41,9 +42,13 @@ class ChatSettingMenu extends StatelessWidget {
   /// The values to choose from.
   final HiveMenuOptions<String?> options;
 
+  /// Optional external menu controller (used by slash commands).
+  final MenuController? controller;
+
   @override
   Widget build(BuildContext context) {
     return HiveMenuPanel(
+      controller: controller,
       builder: (context, open, toggle, focusNode) => HiveToolChip(
         key: chipKey,
         icon: icon,

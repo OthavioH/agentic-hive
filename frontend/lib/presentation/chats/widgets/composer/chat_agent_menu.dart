@@ -13,6 +13,7 @@ Widget chatAgentMenu(
   required bool locked,
   required bool enabled,
   required ValueChanged<String?> onChanged,
+  MenuController? controller,
 }) {
   final l10n = AppLocalizations.of(context)!;
   String? nameOf(String? id) {
@@ -30,6 +31,7 @@ Widget chatAgentMenu(
     noneLabel: l10n.chatNoAgent,
     locked: locked,
     enabled: enabled,
+    controller: controller,
     options: HiveMenuOptions<String?>(
       selected: agentId,
       options: <HiveSelectOption<String?>>[

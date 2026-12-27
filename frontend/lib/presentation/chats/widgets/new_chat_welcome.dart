@@ -96,6 +96,7 @@ class NewChatWelcome extends ConsumerWidget {
                 readOnly: false,
                 hintText: l10n.chatComposerNewChatHint,
                 workspaceRow: ChatWorkspaceMenu(draft: draft),
+                onNewChat: () {},
                 onHarnessChanged: notifier.setHarnessId,
                 onModelEffortChanged: notifier.setModelAndEffort,
                 onAgentChanged: notifier.setAgentId,
