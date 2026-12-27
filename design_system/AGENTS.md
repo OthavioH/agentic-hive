@@ -153,6 +153,10 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveTranscriptToolCall.icon` / `target` (mono, next to the name; null keeps the preview of `input`) / `result` (`surface2` well, cut at 200 lines) / `resultNote` (muted remark such as `Output not recorded`) / `arguments` + `argumentsLabel` (mono, above the result) / `nestedLabel` (screen reader text, required with `depth`) / `status` + `statusLabel`: `failed` is the only red icon of a tool row and always comes with its text.
 - `HiveIcons.mcpServer`.
 
+#590 addition:
+- `HiveWorkspaceButton` (borderless, background-less trigger at rest showing `workspaceIcon`, `workspaceName`, optional `HiveIcons.branch` + `branch` + muted `branchDetail`, and rotating chevron when interactive; read-only when `onPressed` is null) and `HiveWorkspaceRow` (flush-left `leading`, flush-right start-truncated `path` with full tooltip and semantics).
+- `HiveChatComposer.footer`: optional borderless row below the card, horizontally aligned with the text field inside `FocusTraversalGroup`.
+
 #599 addition:
 - `HiveDiffColors` (derived from `HiveColors`, `HiveTerminalColors` and `HiveSyntaxColors`; every text/syntax pair verified >= 4.5:1 on diff line backgrounds and `plain` on word-highlight backgrounds in both themes).
 - `HiveDiffDocument` (`fromTexts`, `fromEdits`, `fromUnifiedDiff`: prefix/suffix-trimmed Myers diff with edit-distance and line-count caps, unchanged context hunks, word-level highlight ranges) + `HiveDiffView` (reusable lazy `ListView.builder` diff viewer with dual tabular line numbers, `val_highlight` language colors, `spaceHalf` gutter bars, `+`/`-` prefixes, hunk headers, truncation notice, compact `shrinkWrap` up to 24 rows when `maxHeight` is set and strictly lazy beyond, full-height fill when `maxHeight` is null for the review panel).

@@ -104,24 +104,39 @@ void main() {
 
   group('NativeAttachmentInputSource.readCandidates', () {
     test(
-      'reads valid files and returns null bytes for missing files',
+      'reads valid files with path, skips bytes over 10 MiB, and clears path '
+      'for missing files',
       () async {
         final dir = Directory.systemTemp.createTempSync('hive_native_att_');
         addTearDown(() => dir.deleteSync(recursive: true));
         final txtPath = p.join(dir.path, 'note.txt');
         File(txtPath).writeAsStringSync('hello');
+        final bigPath = p.join(dir.path, 'big.mp4');
+        File(bigPath).openSync(mode: FileMode.write)
+          ..truncateSync(11 * 1024 * 1024)
+          ..closeSync();
         final missingPath = p.join(dir.path, 'missing.txt');
 
         final source = NativeAttachmentInputSource();
         addTearDown(source.dispose);
 
-        final candidates = await source.readCandidates([txtPath, missingPath]);
-        expect(candidates, hasLength(2));
+        final candidates = await source.readCandidates([
+          txtPath,
+          bigPath,
+          missingPath,
+        ]);
+        expect(candidates, hasLength(3));
         expect(candidates[0].fileName, 'note.txt');
         expect(candidates[0].sizeBytes, 5);
         expect(candidates[0].bytes, utf8.encode('hello'));
-        expect(candidates[1].fileName, 'missing.txt');
+        expect(candidates[0].path, txtPath);
+        expect(candidates[1].fileName, 'big.mp4');
+        expect(candidates[1].sizeBytes, 11 * 1024 * 1024);
         expect(candidates[1].bytes, isNull);
+        expect(candidates[1].path, bigPath);
+        expect(candidates[2].fileName, 'missing.txt');
+        expect(candidates[2].bytes, isNull);
+        expect(candidates[2].path, isNull);
       },
     );
   });

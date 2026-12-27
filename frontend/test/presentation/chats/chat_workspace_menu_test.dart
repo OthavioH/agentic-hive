@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
 import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
 import 'package:agentic_hive_frontend/data/harnesses/harness_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/workspace/workspace_providers.dart';
+import 'package:agentic_hive_frontend/data/workspace/workspace_tree_changes_providers.dart';
 import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_frontend/domain/workspace/workspace_selection_store.dart';
+import 'package:agentic_hive_frontend/domain/workspace/workspace_tree_changes_source.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/new_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
@@ -14,6 +18,7 @@ import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspa
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,12 +28,16 @@ import '../../support/fake_chat_repository.dart';
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
 
-  List<Workspace> defaultWorkspaces({String? longName}) => <Workspace>[
+  List<Workspace> defaultWorkspaces({
+    String? longName,
+    String rootPath = '/tmp/repo-alpha',
+    bool firstIsGit = true,
+  }) => <Workspace>[
     Workspace(
       id: 'ws-1',
       name: longName ?? 'Repo Alpha',
-      rootPath: '/tmp/repo-alpha',
-      isGit: true,
+      rootPath: rootPath,
+      isGit: firstIsGit,
       createdAt: now,
       updatedAt: now,
     ),
@@ -42,40 +51,74 @@ void main() {
     ),
   ];
 
-  Future<ProviderContainer> mountMenu(
+  Future<
+    ({
+      ProviderContainer container,
+      _FakeWorkspaceRepo workspaceRepo,
+      _FakeTreeChangesSource changes,
+    })
+  >
+  mountMenu(
     WidgetTester tester, {
     List<Workspace>? workspaces,
     String? initialWorkspaceId = 'ws-1',
     List<Worktree>? worktrees,
     Failure? worktreesFailure,
     bool readOnly = false,
+    String? readOnlyWorkspaceId,
     String? readOnlyWorkspaceName,
-    String? readOnlyRootPath,
+    bool readOnlyIsGit = false,
+    ChatTargetKind readOnlyTargetKind = ChatTargetKind.primaryCheckout,
+    String? readOnlyWorktreeId,
+    String? readOnlyTargetPath,
     bool nullDraft = false,
+    Size viewport = const Size(1280, 800),
+    double? width,
   }) async {
-    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final workspaceRepo = _FakeWorkspaceRepo(
+      workspaces ?? defaultWorkspaces(),
+      worktrees: worktrees ?? const <Worktree>[],
+      worktreesFailure: worktreesFailure,
+    );
+    final changes = _FakeTreeChangesSource();
+    addTearDown(changes.dispose);
+
     final container = ProviderContainer(
       overrides: [
         chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
-        workspaceRepositoryProvider.overrideWithValue(
-          _FakeWorkspaceRepo(
-            workspaces ?? defaultWorkspaces(),
-            worktrees: worktrees ?? const <Worktree>[],
-            worktreesFailure: worktreesFailure,
-          ),
-        ),
+        workspaceRepositoryProvider.overrideWithValue(workspaceRepo),
         workspaceSelectionStoreProvider.overrideWithValue(
           _FakeSelectionStore(initialWorkspaceId),
         ),
+        workspaceTreeChangesSourceProvider.overrideWithValue(changes),
         harnessRepositoryProvider.overrideWithValue(_FakeHarnessRepo()),
         agentRepositoryProvider.overrideWithValue(_FakeAgentRepo()),
       ],
     );
     addTearDown(container.dispose);
+
+    final child = readOnly
+        ? ChatWorkspaceMenu.readOnly(
+            workspaceId: readOnlyWorkspaceId,
+            workspaceName: readOnlyWorkspaceName,
+            isGit: readOnlyIsGit,
+            targetKind: readOnlyTargetKind,
+            worktreeId: readOnlyWorktreeId,
+            targetPath: readOnlyTargetPath,
+          )
+        : Consumer(
+            builder: (context, ref, _) {
+              final draft = nullDraft
+                  ? null
+                  : ref.watch(newChatControllerProvider).value;
+              return ChatWorkspaceMenu(draft: draft);
+            },
+          );
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -86,33 +129,25 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(
-              child: readOnly
-                  ? ChatWorkspaceMenu.readOnly(
-                      workspaceName: readOnlyWorkspaceName,
-                      rootPath: readOnlyRootPath,
-                    )
-                  : Consumer(
-                      builder: (context, ref, _) {
-                        final draft = nullDraft
-                            ? null
-                            : ref.watch(newChatControllerProvider).value;
-                        return ChatWorkspaceMenu(draft: draft);
-                      },
-                    ),
+              child: SizedBox(width: width ?? 768, child: child),
             ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    return container;
+    return (
+      container: container,
+      workspaceRepo: workspaceRepo,
+      changes: changes,
+    );
   }
 
   group('ChatWorkspaceMenu', () {
     testWidgets(
       'choosing workspace B keeps panel open and resets target to primary',
       (tester) async {
-        final container = await mountMenu(tester);
+        final env = await mountMenu(tester);
 
         await tester.tap(find.byKey(const Key('chat_workspace_chip')));
         await tester.pumpAndSettle();
@@ -123,7 +158,9 @@ void main() {
 
         // Panel stays open and TARGET header is still visible.
         expect(find.text('TARGET'), findsOneWidget);
-        final draft = container.read(newChatControllerProvider).requireValue;
+        final draft = env.container
+            .read(newChatControllerProvider)
+            .requireValue;
         expect(draft.workspaceId, 'ws-2');
         expect(draft.targetKind, NewChatTargetKind.primary);
       },
@@ -142,12 +179,21 @@ void main() {
     });
 
     testWidgets(
-      'Existing worktree shows count, selects worktree, and closes panel',
+      'Existing worktree shows count, selects worktree, and updates branch '
+      'and path',
       (tester) async {
-        final container = await mountMenu(
+        final env = await mountMenu(
           tester,
-          worktrees: <Worktree>[
-            const Worktree(
+          worktrees: const <Worktree>[
+            Worktree(
+              id: primaryWorktreeId,
+              name: 'repo-alpha',
+              path: '/tmp/repo-alpha',
+              branch: 'main',
+              isPrimary: true,
+              hasUncommittedChanges: false,
+            ),
+            Worktree(
               id: 'wt-1',
               name: 'wt-1',
               path: '/tmp/wt-1',
@@ -155,7 +201,7 @@ void main() {
               isPrimary: false,
               hasUncommittedChanges: false,
             ),
-            const Worktree(
+            Worktree(
               id: 'wt-2',
               name: 'wt-2',
               path: '/tmp/wt-2',
@@ -166,9 +212,12 @@ void main() {
           ],
         );
 
+        expect(find.text('main'), findsOneWidget);
+        expect(find.text('/tmp/repo-alpha'), findsOneWidget);
+
         await tester.tap(find.byKey(const Key('chat_workspace_chip')));
         await tester.pumpAndSettle();
-        expect(find.text('2 available'), findsOneWidget);
+        expect(find.text('3 available'), findsOneWidget);
 
         final gesture = await tester.createGesture(
           kind: PointerDeviceKind.mouse,
@@ -181,9 +230,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('TARGET'), findsNothing);
-        final draft = container.read(newChatControllerProvider).requireValue;
+        final draft = env.container
+            .read(newChatControllerProvider)
+            .requireValue;
         expect(draft.targetKind, NewChatTargetKind.existingWorktree);
         expect(draft.worktreeId, 'wt-2');
+        expect(find.text('feat/two'), findsOneWidget);
+        expect(find.text('/tmp/wt-2'), findsOneWidget);
       },
     );
 
@@ -203,9 +256,22 @@ void main() {
     });
 
     testWidgets(
-      'New worktree opens dialog, Create sets branch, Cancel keeps target',
+      'New worktree opens dialog, shows branch and from <base>, and Cancel '
+      'keeps target',
       (tester) async {
-        final container = await mountMenu(tester);
+        final env = await mountMenu(
+          tester,
+          worktrees: const <Worktree>[
+            Worktree(
+              id: primaryWorktreeId,
+              name: 'repo-alpha',
+              path: '/tmp/repo-alpha',
+              branch: 'develop',
+              isPrimary: true,
+              hasUncommittedChanges: false,
+            ),
+          ],
+        );
 
         await tester.tap(find.byKey(const Key('chat_workspace_chip')));
         await tester.pumpAndSettle();
@@ -216,7 +282,7 @@ void main() {
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(
-          container.read(newChatControllerProvider).requireValue.targetKind,
+          env.container.read(newChatControllerProvider).requireValue.targetKind,
           NewChatTargetKind.primary,
         );
 
@@ -225,80 +291,259 @@ void main() {
         await tester.tap(find.text('New worktree'));
         await tester.pumpAndSettle();
 
-        await tester.enterText(find.byType(TextField), 'feat');
+        await tester.enterText(find.byType(TextField), 'feat/row');
         await tester.tap(find.text('Create'));
         await tester.pumpAndSettle();
 
-        final draft = container.read(newChatControllerProvider).requireValue;
+        final draft = env.container
+            .read(newChatControllerProvider)
+            .requireValue;
         expect(draft.targetKind, NewChatTargetKind.newWorktree);
-        expect(draft.newWorktreeBranch, 'feat');
+        expect(draft.newWorktreeBranch, 'feat/row');
+        expect(find.text('feat/row'), findsOneWidget);
+        expect(find.text('from develop'), findsOneWidget);
+
+        // Blank branch falls back to "New branch from <base>".
+        env.container
+            .read(newChatControllerProvider.notifier)
+            .setNewWorktreeBranch(null);
+        await tester.pumpAndSettle();
+        expect(find.text('New branch'), findsOneWidget);
+        expect(find.text('from develop'), findsOneWidget);
       },
     );
 
-    testWidgets('Global selected shows Global chip and no TARGET section', (
+    testWidgets('Global selected shows Global, No repository, and no TARGET', (
       tester,
     ) async {
-      final container = await mountMenu(tester, initialWorkspaceId: null);
-      await container
+      final env = await mountMenu(tester, initialWorkspaceId: null);
+      await env.container
           .read(workspaceRegistryControllerProvider.notifier)
           .selectGlobal();
       await tester.pumpAndSettle();
 
-      final chip = find.byKey(const Key('chat_workspace_chip'));
-      expect(tester.widget<HiveToolChip>(chip).label, 'Global');
+      final buttonFinder = find.byKey(const Key('chat_workspace_chip'));
+      final button = tester.widget<HiveWorkspaceButton>(buttonFinder);
+      expect(button.workspaceName, 'Global');
+      expect(button.branch, isNull);
+      expect(find.text('No repository'), findsOneWidget);
 
-      await tester.tap(chip);
+      await tester.tap(buttonFinder);
       await tester.pumpAndSettle();
       expect(find.text('WORKSPACE'), findsOneWidget);
       expect(find.text('TARGET'), findsNothing);
     });
 
-    testWidgets('readOnly mode has no menu, tooltip and semantics set', (
+    testWidgets('non-git workspace shows no branch and no TARGET section', (
+      tester,
+    ) async {
+      await mountMenu(tester, workspaces: defaultWorkspaces(firstIsGit: false));
+
+      final button = tester.widget<HiveWorkspaceButton>(
+        find.byKey(const Key('chat_workspace_chip')),
+      );
+      expect(button.workspaceName, 'Repo Alpha');
+      expect(button.branch, isNull);
+      expect(find.text('/tmp/repo-alpha'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('chat_workspace_chip')));
+      await tester.pumpAndSettle();
+      expect(find.text('WORKSPACE'), findsOneWidget);
+      expect(find.text('TARGET'), findsNothing);
+    });
+
+    testWidgets('branch follows live worktrees.changed events while open', (
+      tester,
+    ) async {
+      final env = await mountMenu(
+        tester,
+        readOnly: true,
+        readOnlyWorkspaceId: 'ws-1',
+        readOnlyWorkspaceName: 'Repo Alpha',
+        readOnlyIsGit: true,
+        readOnlyTargetKind: ChatTargetKind.worktree,
+        readOnlyWorktreeId: 'wt-1',
+        readOnlyTargetPath: '/tmp/wt-1',
+        worktrees: const <Worktree>[
+          Worktree(
+            id: 'wt-1',
+            name: 'wt-1',
+            path: '/tmp/wt-1',
+            branch: 'feat/initial',
+            isPrimary: false,
+            hasUncommittedChanges: false,
+          ),
+        ],
+      );
+
+      expect(find.text('feat/initial'), findsOneWidget);
+      expect(find.text('/tmp/wt-1'), findsOneWidget);
+
+      env.workspaceRepo.worktrees = const <Worktree>[
+        Worktree(
+          id: 'wt-1',
+          name: 'wt-1',
+          path: '/tmp/wt-1',
+          branch: 'feat/renamed',
+          isPrimary: false,
+          hasUncommittedChanges: false,
+        ),
+      ];
+      env.changes.emit(WorkspaceTreeChange.worktree);
+      await tester.pumpAndSettle();
+
+      expect(find.text('feat/renamed'), findsOneWidget);
+      expect(find.text('feat/initial'), findsNothing);
+
+      // Detached HEAD hides the branch.
+      env.workspaceRepo.worktrees = const <Worktree>[
+        Worktree(
+          id: 'wt-1',
+          name: 'wt-1',
+          path: '/tmp/wt-1',
+          isPrimary: false,
+          hasUncommittedChanges: false,
+        ),
+      ];
+      env.changes.emit(WorkspaceTreeChange.worktree);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<HiveWorkspaceButton>(
+              find.byKey(const Key('chat_workspace_chip')),
+            )
+            .branch,
+        isNull,
+      );
+    });
+
+    testWidgets('readOnly mode has no menu, tooltip, and semantics set', (
       tester,
     ) async {
       await mountMenu(
         tester,
         readOnly: true,
+        readOnlyWorkspaceId: 'ws-1',
         readOnlyWorkspaceName: 'Repo Alpha',
-        readOnlyRootPath: '/tmp/repo-alpha',
+        readOnlyIsGit: true,
+        readOnlyTargetPath: '/tmp/repo-alpha',
+        worktrees: const <Worktree>[
+          Worktree(
+            id: primaryWorktreeId,
+            name: 'repo-alpha',
+            path: '/tmp/repo-alpha',
+            branch: 'main',
+            isPrimary: true,
+            hasUncommittedChanges: false,
+          ),
+        ],
       );
 
-      final chipFinder = find.byKey(const Key('chat_workspace_chip'));
-      final chip = tester.widget<HiveToolChip>(chipFinder);
-      expect(chip.onPressed, isNull);
-      expect(chip.tooltip, 'A chat stays in its folder');
+      final buttonFinder = find.byKey(const Key('chat_workspace_chip'));
+      final button = tester.widget<HiveWorkspaceButton>(buttonFinder);
+      expect(button.onPressed, isNull);
+      expect(button.tooltip, 'A chat stays in its folder');
+      expect(button.branch, 'main');
 
-      await tester.tap(chipFinder);
+      await tester.tap(buttonFinder);
       await tester.pumpAndSettle();
       expect(find.text('WORKSPACE'), findsNothing);
     });
 
-    testWidgets(
-      'Long workspace name truncates <= 200px with name+path tooltip',
-      (tester) async {
-        const longName =
-            'Extremely Long Workspace Name That Should Truncate Cleanly';
-        await mountMenu(
-          tester,
-          workspaces: defaultWorkspaces(longName: longName),
-        );
+    testWidgets('readOnly scratch chat shows Global and target path', (
+      tester,
+    ) async {
+      await mountMenu(
+        tester,
+        readOnly: true,
+        readOnlyTargetKind: ChatTargetKind.scratch,
+        readOnlyTargetPath: '/tmp/hive/chats/c1',
+      );
 
-        final chipFinder = find.byKey(const Key('chat_workspace_chip'));
-        final size = tester.getSize(chipFinder);
-        expect(size.width, lessThanOrEqualTo(200));
+      final button = tester.widget<HiveWorkspaceButton>(
+        find.byKey(const Key('chat_workspace_chip')),
+      );
+      expect(button.workspaceName, 'Global');
+      expect(button.workspaceIcon, HiveIcons.global);
+      expect(button.branch, isNull);
+      expect(find.text('/tmp/hive/chats/c1'), findsOneWidget);
+    });
 
-        final chip = tester.widget<HiveToolChip>(chipFinder);
-        expect(chip.tooltip, '$longName\n/tmp/repo-alpha');
-      },
-    );
+    testWidgets('keyboard opens menu with Enter and closes with Escape', (
+      tester,
+    ) async {
+      await mountMenu(tester);
+
+      final button = tester.widget<HiveWorkspaceButton>(
+        find.byKey(const Key('chat_workspace_chip')),
+      );
+      button.focusNode!.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('WORKSPACE'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('WORKSPACE'), findsNothing);
+    });
+
+    testWidgets('long path truncates at start with full path tooltip', (
+      tester,
+    ) async {
+      const longPath =
+          '/Users/developer/very-long-organization/nested/projects/repo-alpha';
+      await mountMenu(
+        tester,
+        width: 380,
+        workspaces: defaultWorkspaces(rootPath: longPath),
+        worktrees: const <Worktree>[
+          Worktree(
+            id: primaryWorktreeId,
+            name: 'repo-alpha',
+            path: longPath,
+            branch: 'main',
+            isPrimary: true,
+            hasUncommittedChanges: false,
+          ),
+        ],
+      );
+
+      final renderedPath = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? '')
+          .last;
+      expect(renderedPath, startsWith('…'));
+      expect(renderedPath, endsWith('repo-alpha'));
+
+      final tooltips = tester
+          .widgetList<HiveTooltip>(find.byType(HiveTooltip))
+          .map((t) => t.message)
+          .toList();
+      expect(tooltips, contains(longPath));
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+final class _FakeTreeChangesSource implements WorkspaceTreeChangesSource {
+  final StreamController<WorkspaceTreeChange> _controller =
+      StreamController<WorkspaceTreeChange>.broadcast();
+
+  @override
+  Stream<WorkspaceTreeChange> get changes => _controller.stream;
+
+  void emit(WorkspaceTreeChange change) => _controller.add(change);
+
+  void dispose() => unawaited(_controller.close());
 }
 
 final class _FakeWorkspaceRepo implements WorkspaceRepository {
   new(this._workspaces, {required this.worktrees, this.worktreesFailure});
 
   final List<Workspace> _workspaces;
-  final List<Worktree> worktrees;
+  List<Worktree> worktrees;
   final Failure? worktreesFailure;
 
   @override

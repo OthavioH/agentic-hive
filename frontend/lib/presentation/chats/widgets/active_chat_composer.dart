@@ -35,9 +35,13 @@ class ActiveChatComposer extends ConsumerWidget {
     return ChatComposerBar(
       chatKey: chat.id,
       workspaceId: chat.workspaceId,
-      workspaceChip: ChatWorkspaceMenu.readOnly(
+      workspaceRow: ChatWorkspaceMenu.readOnly(
+        workspaceId: chat.workspaceId,
         workspaceName: workspace?.name,
-        rootPath: workspace?.rootPath,
+        isGit: workspace?.isGit ?? false,
+        targetKind: chat.targetKind,
+        worktreeId: chat.worktreeId,
+        targetPath: chat.targetPath,
       ),
       harnessId: chat.harnessId,
       model: chat.model,

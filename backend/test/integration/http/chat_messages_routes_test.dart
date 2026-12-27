@@ -658,6 +658,161 @@ void main() {
     );
     expect(detail.blocks.whereType<ChatBlockDivider>(), contains(wsDivider));
   });
+
+  test('POST messages copies disk attachments of any type, delivers non-block '
+      'files as paths alongside inline blocks, enforces ADR 0050 limits, and '
+      'DELETE removes the files', () async {
+    await startWithScenario({
+      'agentCapabilities': {
+        'promptCapabilities': {'image': true, 'embeddedContext': true},
+      },
+      'steps': <Object?>[
+        {
+          'update': <String, Object?>{
+            'sessionUpdate': 'agent_message_chunk',
+            'content': <String, Object?>{'type': 'text', 'text': 'Got all'},
+          },
+        },
+        {
+          'respond': {'stopReason': 'end_turn'},
+        },
+      ],
+    });
+    final chat = await createChat();
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    final srcDir = Directory(p.join(dataDir, 'picked'))..createSync();
+    final pngBytes = <int>[
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0x00,
+      0x00,
+      0x00,
+      0x0D,
+    ];
+    final mp4Bytes = <int>[
+      0x00,
+      0x00,
+      0x00,
+      0x18,
+      0x66,
+      0x74,
+      0x79,
+      0x70,
+      0xFF,
+    ];
+    final diskPngPath = p.join(srcDir.path, 'disk.png');
+    final diskMp4Path = p.join(srcDir.path, 'demo.mp4');
+    File(diskPngPath).writeAsBytesSync(pngBytes);
+    File(diskMp4Path).writeAsBytesSync(mp4Bytes);
+
+    // Reject path traversal & relative path & > 100 MiB file before sending.
+    final badPathRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        const SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'rel.mp4',
+              path: 'relative/rel.mp4',
+            ),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(badPathRes.statusCode, 400);
+
+    final hugePath = p.join(srcDir.path, 'huge.mp4');
+    File(hugePath).openSync(mode: FileMode.write)
+      ..truncateSync(ChatAttachmentLimits.maxOtherFileBytesEach + 1)
+      ..closeSync();
+    final hugeRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(fileName: 'huge.mp4', path: hugePath),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(hugeRes.statusCode, 400);
+    expect(ApiError.fromJson(hugeRes.json).message, contains('100 MiB'));
+
+    // Send mixed: inline clipboard PNG + disk PNG + disk MP4.
+    final sendRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          text: 'Inspect these',
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'clip.png',
+              mimeType: 'image/png',
+              data: base64Encode(pngBytes),
+            ),
+            ChatAttachmentPayload(fileName: 'disk.png', path: diskPngPath),
+            ChatAttachmentPayload(fileName: 'demo.mp4', path: diskMp4Path),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(sendRes.statusCode, 202);
+    await collectUntilFinished(ws, chat.id);
+
+    final detailRes = await http.get('/api/v1/chats/${chat.id}');
+    final detail = ChatDetail.fromJson(detailRes.json);
+    expect(detail.attachments, hasLength(3));
+    final byName = {for (final a in detail.attachments) a.fileName: a};
+    expect(byName['clip.png']!.kind, ChatAttachmentKind.image);
+    expect(byName['disk.png']!.kind, ChatAttachmentKind.image);
+    expect(byName['demo.mp4']!.kind, ChatAttachmentKind.file);
+    expect(byName['demo.mp4']!.mimeType, 'video/mp4');
+
+    // Fake ACP agent received the 2 PNGs as image blocks and the MP4 as a path.
+    final prompt = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final promptBlocks = prompt['prompt']! as List<Object?>;
+    final imageBlocks = promptBlocks
+        .cast<Map<String, Object?>>()
+        .where((b) => b['type'] == 'image')
+        .toList();
+    final textBlocks = promptBlocks
+        .cast<Map<String, Object?>>()
+        .where((b) => b['type'] == 'text')
+        .toList();
+    expect(imageBlocks, hasLength(2));
+    expect(textBlocks, hasLength(1));
+    expect(textBlocks.single['text'], contains('## Chat attachments'));
+    expect(textBlocks.single['text'], contains('(demo.mp4)'));
+
+    final mp4Id = byName['demo.mp4']!.id;
+    final getMp4 = await http.getBytes(
+      '/api/v1/chats/${chat.id}/attachments/$mp4Id',
+    );
+    expect(getMp4.statusCode, 200);
+    expect(getMp4.headers.value('content-type'), 'video/mp4');
+    expect(getMp4.bytes, mp4Bytes);
+
+    final attDir = Directory(
+      p.join(configFor(dataDir).chatsDir, chat.id, 'attachments'),
+    );
+    expect(attDir.existsSync(), isTrue);
+    expect(attDir.listSync(), hasLength(3));
+
+    final deleteRes = await http.delete('/api/v1/chats/${chat.id}');
+    expect(deleteRes.statusCode, 200);
+    expect(attDir.existsSync(), isFalse);
+  });
 }
 
 final class _FakeHarnessService implements HarnessService {

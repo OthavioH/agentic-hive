@@ -68,6 +68,7 @@ import 'package:agentic_hive_backend/src/data/workflows/workspace_workflow_watch
 import 'package:agentic_hive_backend/src/data/workspace/drift_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/workspace/drift_workspace_repository.dart';
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
+import 'package:agentic_hive_backend/src/data/workspace/workspace_branch_watcher.dart';
 import 'package:agentic_hive_backend/src/data/worktrees/run_repository_active_run_lookup.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/db/database_health_check.dart';
@@ -597,10 +598,22 @@ Future<void> registerDependencies(
       dependsOn: [WorkspaceRepository],
       dispose: (watcher) => watcher.close(),
     )
+    ..registerSingletonWithDependencies<WorkspaceBranchWatcher>(
+      () => WorkspaceBranchWatcher(
+        workspaces: di<WorkspaceRepository>(),
+        events: di<WorkspaceEvents>(),
+        pathContext: platformPaths.context,
+      ),
+      dependsOn: [WorkspaceRepository],
+      dispose: (watcher) => watcher.close(),
+    )
     ..registerSingletonWithDependencies<WorkspacesHandler>(
       () => WorkspacesHandler(
         service: di<WorkspaceService>(),
-        onChanged: () => di<WorkspaceAgentWatchers>().sync(),
+        onChanged: () async {
+          await di<WorkspaceAgentWatchers>().sync();
+          await di<WorkspaceBranchWatcher>().sync();
+        },
         events: di<WorkspaceEvents>(),
       ),
       dependsOn: [WorkspaceService],
@@ -1178,4 +1191,5 @@ Future<void> registerDependencies(
   await di.allReady();
   await di<WorkspaceAgentWatchers>().sync();
   await di<WorkspaceWorkflowWatcher>().start();
+  await di<WorkspaceBranchWatcher>().start();
 }

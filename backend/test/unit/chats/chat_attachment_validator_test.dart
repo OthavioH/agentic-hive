@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
@@ -212,6 +214,194 @@ void main() {
         payload('3.txt', 'text/plain', nineMib),
       ]);
       expect(overTotal, isA<FailureResult<List<DecodedChatAttachment>>>());
+    });
+  });
+
+  group('prepareChatAttachments and disk validation', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('hive_chat_att_val_');
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    test('rejects missing mimeType on inline payload, both data and path, '
+        'neither data nor path, and null bytes', () {
+      expect(
+        prepareChatAttachments([
+          ChatAttachmentPayload(
+            fileName: 'a.txt',
+            data: base64Encode(txtBytes),
+          ),
+        ]).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        prepareChatAttachments([
+          ChatAttachmentPayload(
+            fileName: 'a.txt',
+            mimeType: 'text/plain',
+            data: base64Encode(txtBytes),
+            path: p.join(tempDir.path, 'a.txt'),
+          ),
+        ]).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        prepareChatAttachments(const [ChatAttachmentPayload(fileName: 'a.txt')])
+            .failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        prepareChatAttachments([
+          ChatAttachmentPayload(
+            fileName: 'bad\x00.txt',
+            mimeType: 'text/plain',
+            data: base64Encode(txtBytes),
+          ),
+        ]).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+    });
+
+    test('validates disk paths and rejects relative, traversal, device, '
+        'missing, directory, and symlink paths', () {
+      final filePath = p.join(tempDir.path, 'clip.mp4');
+      File(filePath).writeAsBytesSync([0x00, 0x00, 0x00, 0x18, 0xFF]);
+
+      final ok = prepareChatAttachments([
+        ChatAttachmentPayload(fileName: '', path: filePath),
+      ]);
+      final diskItem = ok.valueOrNull!.single as DiskChatAttachment;
+      expect(diskItem.fileName, 'clip.mp4');
+      expect(diskItem.path, filePath);
+
+      expect(
+        validateChatAttachmentPath('', index: 1).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        validateChatAttachmentPath('relative/file.txt', index: 1).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        validateChatAttachmentPath(
+          p.join(tempDir.path, '..', 'escape.txt'),
+          index: 1,
+        ).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        validateChatAttachmentPath(
+          r'\\.\CON',
+          index: 1,
+          pathContext: p.Context(style: p.Style.windows),
+        ).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        validateChatAttachmentPath(
+          p.join(tempDir.path, 'missing.mp4'),
+          index: 1,
+        ).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+      expect(
+        validateChatAttachmentPath(tempDir.path, index: 1).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+
+      final linkPath = p.join(tempDir.path, 'sym.mp4');
+      var symlinkCreated = false;
+      try {
+        Link(linkPath).createSync(filePath);
+        symlinkCreated = true;
+      } on FileSystemException {
+        // Windows without Developer Mode or elevation cannot create symlinks.
+      }
+      if (symlinkCreated) {
+        expect(
+          validateChatAttachmentPath(linkPath, index: 1).failureOrNull,
+          isA<ValidationFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('symbolic link'),
+          ),
+        );
+      }
+    });
+
+    test('enforces max count across mixed inline and disk payloads', () {
+      final filePath = p.join(tempDir.path, 'extra.bin');
+      File(filePath).writeAsBytesSync([0xFF, 0xFE]);
+
+      final res = prepareChatAttachments([
+        for (var i = 0; i < 6; i++) payload('$i.txt', 'text/plain', txtBytes),
+        for (var i = 0; i < 5; i++)
+          ChatAttachmentPayload(fileName: '$i.bin', path: filePath),
+      ]);
+      expect(res.failureOrNull, isA<ValidationFailure>());
+    });
+
+    test('StreamingUtf8Validator handles split multibyte, truncation, invalid '
+        'bytes, and NUL bytes', () {
+      final emoji = utf8.encode('hello 😀 world');
+      final split = StreamingUtf8Validator()
+        ..add(emoji.sublist(0, 8)) // mid-emoji
+        ..add(emoji.sublist(8));
+      expect(split.finish(), isTrue);
+
+      final truncated = StreamingUtf8Validator()..add(emoji.sublist(0, 8));
+      expect(truncated.finish(), isFalse);
+
+      final invalid = StreamingUtf8Validator()..add([0xC3, 0x28]);
+      expect(invalid.finish(), isFalse);
+
+      final withNul = StreamingUtf8Validator()..add([0x61, 0x00, 0x62]);
+      expect(withNul.finish(), isFalse);
+    });
+
+    test('classifyDiskChatAttachment and extensionForOtherFile prevent block '
+        'extension spoofing', () {
+      final binaryHeader = Uint8List.fromList([0x50, 0x4B, 0x03, 0x04, 0xFF]);
+
+      final spoofed = classifyDiskChatAttachment(
+        header: binaryHeader,
+        sizeBytes: binaryHeader.length,
+        isValidUtf8: false,
+        fileName: 'fake.png',
+      );
+      expect(spoofed.kind, ChatAttachmentKind.file);
+      expect(spoofed.mimeType, ChatAttachmentLimits.octetStreamMimeType);
+      expect(spoofed.extension, 'bin');
+
+      final video = classifyDiskChatAttachment(
+        header: binaryHeader,
+        sizeBytes: binaryHeader.length,
+        isValidUtf8: false,
+        fileName: 'demo.MP4',
+      );
+      expect(video.kind, ChatAttachmentKind.file);
+      expect(video.mimeType, 'video/mp4');
+      expect(video.extension, 'mp4');
+
+      final empty = classifyDiskChatAttachment(
+        header: Uint8List(0),
+        sizeBytes: 0,
+        isValidUtf8: true,
+        fileName: '.gitkeep',
+      );
+      expect(empty.kind, ChatAttachmentKind.file);
+      expect(empty.mimeType, ChatAttachmentLimits.octetStreamMimeType);
+      expect(empty.extension, 'gitkeep');
+
+      expect(extensionForOtherFile('archive.tar.gz'), 'gz');
+      expect(extensionForOtherFile('noext'), 'bin');
+      expect(extensionForOtherFile('bad.a/b'), 'bin');
+      expect(extensionForOtherFile('fake.pdf'), 'bin');
     });
   });
 }

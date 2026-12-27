@@ -2489,6 +2489,114 @@ void main() {
         );
       });
 
+      testWidgets('HiveChatComposer footer', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_footer',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar().take(4).toList(),
+              footer: HiveWorkspaceRow(
+                leading: HiveWorkspaceButton(
+                  workspaceIcon: HiveIcons.folder,
+                  workspaceName: 'agentic-hive',
+                  branch: 'feat/composer',
+                  branchDetail: 'from main',
+                  semanticLabel: 'Workspace',
+                  onPressed: () {},
+                ),
+                path: '/Users/developer/src/agentic-hive',
+              ),
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveWorkspaceRow states', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_workspace_row_states',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: SizedBox(
+              width: 720,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: <Widget>[
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'main',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: '/Users/developer/src/agentic-hive',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'feat/workspace-row',
+                      branchDetail: 'from main',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path:
+                        '/Users/developer/work/organizations/acme/projects/'
+                        'agentic-hive',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'notes',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: '/Users/developer/Documents/notes',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.global,
+                      workspaceName: 'Global',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: 'No repository',
+                  ),
+                  const HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'main',
+                      semanticLabel: 'A chat stays in its folder',
+                    ),
+                    path:
+                        '/Users/developer/work/organizations/acme/projects/'
+                        'agentic-hive',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          size: const Size(820, 320),
+        );
+      });
+
       testWidgets('HiveDiffView', (tester) async {
         final doc = HiveDiffDocument.fromTexts(
           oldText:

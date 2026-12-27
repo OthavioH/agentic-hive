@@ -44,7 +44,7 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     required this.onFullPermissionsChanged,
     required this.onSend,
     required this.onStop,
-    this.workspaceChip,
+    this.workspaceRow,
     this.enabled = true,
     super.key,
   });
@@ -91,8 +91,8 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Placeholder text shown in the composer input.
   final String hintText;
 
-  /// Optional workspace chip shown in the toolbar (New Chat or read-only).
-  final Widget? workspaceChip;
+  /// Optional borderless workspace row rendered below the composer card.
+  final Widget? workspaceRow;
 
   /// Whether the composer and toolbar controls are enabled.
   final bool enabled;
@@ -246,7 +246,6 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
           onChanged: widget.onAgentChanged,
         ),
       ),
-      ?widget.workspaceChip,
     ];
 
     return Column(
@@ -289,6 +288,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                   onRemoveAt: composerNotifier.removeAttachmentAt,
                 ),
                 toolbar: toolbar,
+                footer: widget.workspaceRow,
                 action: action,
               ),
             );
