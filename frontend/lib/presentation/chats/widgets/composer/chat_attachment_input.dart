@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/attachments/attachment_input_source.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
@@ -65,36 +67,32 @@ mixin ChatAttachmentInput on ConsumerState<ChatComposerBar> {
         .addCandidates(files);
   }
 
-  /// Attaches the image on the clipboard, or pastes its text.
+  /// Attaches the image or files on the clipboard, or pastes its text.
   Future<void> paste() async {
     if (!widget.enabled || widget.readOnly) return;
-    final bytes = await ref
-        .read(attachmentInputSourceProvider)
-        .readClipboardImage();
-    if (!mounted) return;
-    if (bytes == null) {
-      final focusContext = inputFocusNode.context;
-      if (focusContext != null && focusContext.mounted) {
-        Actions.maybeInvoke<PasteTextIntent>(
-          focusContext,
-          const PasteTextIntent(SelectionChangedCause.keyboard),
-        );
-      }
-      return;
-    }
-
     final l10n = AppLocalizations.of(context)!;
-    final mime = sniffImageMimeType(bytes);
-    final ext = mime == null ? 'png' : extensionForMime(mime);
-    final fileName = l10n.startRunPastedImageName(++_pastedCount, ext);
-    ref
-        .read(chatComposerControllerProvider(widget.chatKey).notifier)
-        .addCandidates(<RunAttachmentCandidate>[
-          RunAttachmentCandidate(
-            fileName: fileName,
-            sizeBytes: bytes.length,
-            bytes: bytes,
-          ),
-        ]);
+    final result = await ref
+        .read(attachmentInputSourceProvider)
+        .readClipboard(
+          imageName: () => l10n.startRunPastedImageName(++_pastedCount, 'png'),
+        );
+    if (!mounted) return;
+    final notifier = ref.read(
+      chatComposerControllerProvider(widget.chatKey).notifier,
+    );
+    switch (result) {
+      case FailureResult<List<RunAttachmentCandidate>>():
+        notifier.setAttachmentError(ChatAttachmentRejection.clipboard);
+      case Success<List<RunAttachmentCandidate>>(value: []):
+        final focusContext = inputFocusNode.context;
+        if (focusContext != null && focusContext.mounted) {
+          Actions.maybeInvoke<PasteTextIntent>(
+            focusContext,
+            const PasteTextIntent(SelectionChangedCause.keyboard),
+          );
+        }
+      case Success<List<RunAttachmentCandidate>>(:final value):
+        notifier.addCandidates(value);
+    }
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/attachments/native_attachment_input_source.dart';
+import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/domain/runs/run_attachment_drafts.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -25,12 +25,18 @@ final class AttachmentFilesDropped extends AttachmentDropEvent {
   final List<RunAttachmentCandidate> files;
 }
 
-/// OS-abstracted source for clipboard image reads and native file drops
+/// OS-abstracted source for clipboard attachments and native file drops
 /// (ADR 0012).
 abstract interface class AttachmentInputSource {
-  /// Image bytes on the clipboard, or `null` when there is none or the
-  /// platform cannot read clipboard images.
-  Future<Uint8List?> readClipboardImage();
+  /// What a paste attaches: the files copied in the file manager, or an image
+  /// copied on its own, named by [imageName].
+  ///
+  /// Empty when the clipboard has nothing to attach or also has text, which
+  /// the caller then pastes. Fails when it has files or an image that cannot be
+  /// read.
+  Future<Result<List<RunAttachmentCandidate>>> readClipboard({
+    required String Function() imageName,
+  });
 
   /// Opens the native multi-file picker and returns candidate files.
   Future<List<RunAttachmentCandidate>> pickFiles();

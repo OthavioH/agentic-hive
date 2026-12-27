@@ -192,6 +192,52 @@ void main() {
       expect(find.text('Pasted image 2.png'), findsNothing);
     });
 
+    testWidgets('Ctrl+V attaches copied files and reports a failed read', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource()
+        ..clipboardFiles = <RunAttachmentCandidate>[
+          for (final name in <String>['a.txt', 'b.txt'])
+            RunAttachmentCandidate(
+              fileName: name,
+              sizeBytes: txtBytes.length,
+              bytes: txtBytes,
+            ),
+        ];
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        ),
+      );
+      await tester.pump();
+
+      Future<void> paste() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await paste();
+      expect(find.text('a.txt'), findsOneWidget);
+      expect(find.text('b.txt'), findsOneWidget);
+
+      inputSource.clipboardFailure = const UnexpectedFailure('busy');
+      await paste();
+      expect(
+        find.text("Couldn't read the clipboard. Copy it again and paste."),
+        findsOneWidget,
+      );
+      expect(find.text('a.txt'), findsOneWidget);
+    });
+
     testWidgets(
       'drop events show drop zone, add chips, and ignore when dialog is open',
       (tester) async {
