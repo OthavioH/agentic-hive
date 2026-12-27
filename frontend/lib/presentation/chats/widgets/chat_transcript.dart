@@ -12,6 +12,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divi
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/thought_mapper.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_group_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/user_message_mapper.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -145,6 +146,10 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
     final scope = ChatTranscriptScope(
       l10n: l10n,
+      activeTurnIds: <String>{
+        for (final turn in detail.turns)
+          if (turn.status.isActive) turn.id,
+      },
       locale: locale,
       attachmentsByBlock: attachmentsByBlock,
       onCopy: _copy,
@@ -167,13 +172,15 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         if (converted != null) mapped.add(converted);
       }
 
-      mapped.add(chatTurnAuthorBlock(l10n, visualRegistry, turn));
-
-      for (final block in turnBlocks) {
-        if (block is ChatBlockUserMessage) continue;
-        final converted = _toBlock(block, scope);
-        if (converted != null) mapped.add(converted);
-      }
+      mapped
+        ..add(chatTurnAuthorBlock(l10n, visualRegistry, turn))
+        ..addAll(
+          groupToolCalls(
+            turnBlocks.where((block) => block is! ChatBlockUserMessage),
+            scope,
+            (block) => _toBlock(block, scope),
+          ),
+        );
 
       if (!turn.status.isActive && turn.finishedAt != null) {
         final agentMarkdowns = <String>[

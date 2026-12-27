@@ -233,20 +233,18 @@ void main() {
     });
 
     test('decodes a tool call stored before outputs were recorded', () {
-      final block =
-          ChatBlock.fromJson(<String, Object?>{
-                'type': 'toolCall',
-                'id': 'b-1',
-                'sequence': 1,
-                'createdAt': now.toIso8601String(),
-                'toolCallId': 'tc-1',
-                'title': 'npm test',
-                'kind': 'execute',
-                'status': 'completed',
-                'paths': <String>[],
-                'diffs': <Object?>[],
-              })
-              as ChatBlockToolCall;
+      final block = ChatBlock.fromJson(<String, Object?>{
+        'type': 'toolCall',
+        'id': 'b-1',
+        'sequence': 1,
+        'createdAt': now.toIso8601String(),
+        'toolCallId': 'tc-1',
+        'title': 'npm test',
+        'kind': 'execute',
+        'status': 'completed',
+        'paths': <String>[],
+        'diffs': <Object?>[],
+      }) as ChatBlockToolCall;
 
       expect(block.output, isNull);
       expect(block.outputTruncated, isFalse);

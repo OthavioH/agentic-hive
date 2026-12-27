@@ -5335,6 +5335,143 @@
   "@chatDividerSessionRestored": {
     "description": "Transcript divider label when a chat session is restored."
   },
+  "chatToolEdit": "Edit",
+  "@chatToolEdit": {
+    "description": "Name of a tool call that edited files, followed by the file names."
+  },
+  "chatToolRun": "Run",
+  "@chatToolRun": {
+    "description": "Name of a tool call that ran a command, followed by the command."
+  },
+  "chatToolRead": "Read",
+  "@chatToolRead": {
+    "description": "Name of a tool call that read files, followed by the file names."
+  },
+  "chatToolSearch": "Search",
+  "@chatToolSearch": {
+    "description": "Name of a tool call that searched, followed by what it searched for."
+  },
+  "chatToolFetch": "Fetch",
+  "@chatToolFetch": {
+    "description": "Name of a tool call that fetched a page, followed by its address."
+  },
+  "chatToolMcp": "MCP tool",
+  "@chatToolMcp": {
+    "description": "Name of a call to an MCP server's tool, followed by the server and tool names."
+  },
+  "chatToolOther": "Tool",
+  "@chatToolOther": {
+    "description": "Name of a tool call whose harness sent no name."
+  },
+  "chatToolsEdited": "{count, plural, =1{Edited 1 file} other{Edited {count} files}}",
+  "@chatToolsEdited": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsRan": "{count, plural, =1{Ran 1 command} other{Ran {count} commands}}",
+  "@chatToolsRan": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsRead": "{count, plural, =1{Read 1 file} other{Read {count} files}}",
+  "@chatToolsRead": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsSearched": "{count, plural, =1{Searched once} other{Searched {count} times}}",
+  "@chatToolsSearched": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsFetched": "{count, plural, =1{Fetched 1 page} other{Fetched {count} pages}}",
+  "@chatToolsFetched": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsMcp": "{count, plural, =1{Called 1 MCP tool} other{Called {count} MCP tools}}",
+  "@chatToolsMcp": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsUsed": "{count, plural, =1{Used 1 other tool} other{Used {count} other tools}}",
+  "@chatToolsUsed": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsFailed": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@chatToolsFailed": {
+    "description": "How many of the summed up tool calls failed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolRunning": "Running",
+  "@chatToolRunning": {
+    "description": "State of a tool call that has not ended."
+  },
+  "chatToolNotFinished": "Not finished",
+  "@chatToolNotFinished": {
+    "description": "State of a tool call that had not ended when its turn did."
+  },
+  "chatToolFailed": "Failed",
+  "@chatToolFailed": {
+    "description": "State of a failed tool call."
+  },
+  "chatToolFailedExitCode": "Failed · exit code {code}",
+  "@chatToolFailedExitCode": {
+    "description": "State of a command that ended with a non-zero exit code.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolNoOutput": "No output",
+  "@chatToolNoOutput": {
+    "description": "Shown in place of the result of a tool call that returned nothing."
+  },
+  "chatToolNoOutputYet": "No output yet",
+  "@chatToolNoOutputYet": {
+    "description": "Shown in place of the result of a tool call that still runs."
+  },
+  "chatToolOutputNotRecorded": "Output not recorded",
+  "@chatToolOutputNotRecorded": {
+    "description": "Shown in place of the result of a tool call from a chat recorded before results were stored."
+  },
+  "chatToolOutputCut": "The output was too long to keep whole. This is the end of it.",
+  "@chatToolOutputCut": {
+    "description": "Shown above a tool call result that was cut to its last part."
+  },
   "chatEditedFilesTitle": "Edited files",
   "@chatEditedFilesTitle": {
     "description": "Header label for the edited files block in the chat transcript."

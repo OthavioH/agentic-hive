@@ -1011,6 +1011,60 @@ const List<HiveTranscriptBlock> _sampleTranscriptBlocks = <HiveTranscriptBlock>[
   ),
 ];
 
+const List<HiveTranscriptBlock> _sampleToolGroup = <HiveTranscriptBlock>[
+  HiveTranscriptToolGroup(
+    id: 'group',
+    title: 'Edited 1 file · Ran 2 commands · Used 1 other tool',
+    statusLabel: '1 failed',
+    calls: <HiveTranscriptToolCall>[
+      HiveTranscriptToolCall(
+        id: 'edit',
+        icon: HiveIcons.edit,
+        name: 'Edit',
+        target: 'scheduler.dart',
+        input: '',
+        diffs: <HiveTranscriptDiff>[
+          HiveTranscriptDiff(
+            path: '/src/lib/engine/scheduler.dart',
+            diff:
+                '- await process.kill();\n'
+                '+ await process.killAndWait();',
+          ),
+        ],
+      ),
+      HiveTranscriptToolCall(
+        id: 'failed',
+        icon: HiveIcons.terminal,
+        name: 'Run',
+        target: 'dart test backend/test/engine',
+        input: 'dart test backend/test/engine',
+        status: HiveTranscriptToolStatus.failed,
+        statusLabel: 'Failed · exit code 1',
+        resultNote: 'This is the end of the output.',
+        result:
+            '00:03 +41 -1: stops the tree [E]\n'
+            '  Expected: true\n'
+            '    Actual: false',
+      ),
+      HiveTranscriptToolCall(
+        id: 'agent',
+        name: 'Agent',
+        target: 'Check the callers',
+        input: 'Check the callers',
+      ),
+      HiveTranscriptToolCall(
+        id: 'nested',
+        icon: HiveIcons.terminal,
+        name: 'Run',
+        target: 'git grep killTree',
+        input: 'git grep killTree',
+        resultNote: 'Output not recorded',
+        depth: 1,
+      ),
+    ],
+  ),
+];
+
 const String _longTranscriptPath =
     'packages/very_long_feature_module/lib/src/presentation/'
     'nested/deeply/transcript_entry_mapper.dart';
@@ -1286,6 +1340,88 @@ WidgetbookComponent transcriptViewComponent() {
               ),
             ],
             expandIds: <String>['thin-long'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool group · Collapsed',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(framed: false, initialBlocks: _sampleToolGroup),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool group · Expanded',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleToolGroup,
+            expandIds: <String>['group', 'edit', 'failed', 'nested'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool group · Running',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolGroup(
+                id: 'running-group',
+                title: 'Ran 2 commands',
+                running: true,
+                statusLabel: 'Running',
+                calls: <HiveTranscriptToolCall>[
+                  HiveTranscriptToolCall(
+                    id: 'done',
+                    icon: HiveIcons.terminal,
+                    name: 'Run',
+                    target: 'flutter pub get',
+                    input: 'flutter pub get',
+                  ),
+                  HiveTranscriptToolCall(
+                    id: 'running',
+                    icon: HiveIcons.terminal,
+                    name: 'Run',
+                    target: 'flutter test',
+                    input: 'flutter test',
+                    status: HiveTranscriptToolStatus.running,
+                    statusLabel: 'Running',
+                  ),
+                ],
+              ),
+            ],
+            expandIds: <String>['running-group'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · MCP and empty result',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'mcp',
+                icon: HiveIcons.mcpServer,
+                name: 'MCP tool',
+                target: 'context7 · query-docs',
+                input: '',
+                result: 'Riverpod 3 replaces StateNotifier with Notifier.',
+              ),
+              HiveTranscriptToolCall(
+                id: 'empty',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'mkdir build',
+                input: 'mkdir build',
+                resultNote: 'No output',
+              ),
+            ],
+            expandIds: <String>['mcp', 'empty'],
           ),
         ),
       ),

@@ -278,6 +278,11 @@ abstract final class HiveIcons {
   /// Tool call.
   static const HiveIconData tool = _HugeGlyph(HugeIcons.strokeRoundedWrench01);
 
+  /// MCP server or a call to one.
+  static const HiveIconData mcpServer = _HugeGlyph(
+    HugeIcons.strokeRoundedMcpServer,
+  );
+
   /// Thinking or reasoning block.
   static const HiveIconData thinking = _HugeGlyph(
     HugeIcons.strokeRoundedBrain02,
@@ -385,6 +390,7 @@ abstract final class HiveIcons {
     'connected': connected,
     'disconnected': disconnected,
     'tool': tool,
+    'mcpServer': mcpServer,
     'thinking': thinking,
     'global': global,
     'model': model,

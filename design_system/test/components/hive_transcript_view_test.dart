@@ -1564,6 +1564,92 @@ void main() {
       expect(listView.padding, EdgeInsets.all(spacing.space2));
     });
   });
+
+  group('HiveTranscriptToolGroup', () {
+    const group = HiveTranscriptToolGroup(
+      id: 'group',
+      title: 'Ran 2 commands',
+      statusLabel: '1 failed',
+      calls: <HiveTranscriptToolCall>[
+        HiveTranscriptToolCall(
+          id: 'ok',
+          name: 'Run',
+          target: 'dart pub get --offline --no-example --directory backend',
+          input: 'dart pub get',
+          resultNote: 'No output',
+        ),
+        HiveTranscriptToolCall(
+          id: 'bad',
+          name: 'Run',
+          target: 'dart test',
+          input: 'dart test',
+          status: HiveTranscriptToolStatus.failed,
+          statusLabel: 'Failed',
+          result: '1 failing',
+          depth: 1,
+        ),
+      ],
+    );
+
+    testWidgets('keeps rows open across updates of the group', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[group],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+      expect(find.text('dart test'), findsNothing);
+
+      await tester.tap(find.text('Ran 2 commands'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('dart test'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 failing'), findsOneWidget);
+
+      controller.upsert(
+        HiveTranscriptToolGroup(
+          id: 'group',
+          title: 'Ran 3 commands',
+          calls: <HiveTranscriptToolCall>[
+            ...group.calls,
+            const HiveTranscriptToolCall(id: 'new', name: 'Run', input: 'ls'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ran 3 commands'), findsOneWidget);
+      expect(find.text('1 failing'), findsOneWidget);
+    });
+
+    testWidgets('fits a narrow pane at large text and never animates when '
+        'motion is reduced', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          group,
+          HiveTranscriptToolGroup(
+            id: 'live',
+            title: 'Ran 1 command',
+            running: true,
+            statusLabel: 'Running',
+            calls: <HiveTranscriptToolCall>[],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            textScaler: TextScaler.linear(1.5),
+            disableAnimations: true,
+          ),
+          child: _view(controller, width: 360),
+        ),
+      );
+      await tester.tap(find.text('Ran 2 commands'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Failed'), findsOneWidget);
+    });
+  });
 }
 
 class _CounterSlot extends StatefulWidget {
