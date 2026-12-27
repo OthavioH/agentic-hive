@@ -14,7 +14,7 @@ final class PlanHandler extends ChatUpdateHandler<AcpPlanUpdate> {
     ChatActiveTurn turn,
     AcpPlanUpdate update,
   ) async {
-    turn.openTextBlock = null;
+    await timeline.endOpenText(chatId, turn);
     final prev = turn.planBlock;
     final block = ChatBlockPlan(
       id: prev?.id ?? timeline.generateId(),

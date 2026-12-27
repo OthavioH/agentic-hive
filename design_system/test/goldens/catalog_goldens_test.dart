@@ -10,6 +10,47 @@ import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
 
+List<Widget> _composerToolbar() => <Widget>[
+  HiveIconButton(
+    icon: HiveIcons.add,
+    semanticLabel: 'Attach files',
+    variant: HiveButtonVariant.secondary,
+    size: HiveButtonSize.small,
+    onPressed: () {},
+  ),
+  HiveToolChip(
+    label: 'Opus 4.6',
+    semanticLabel: 'Model settings',
+    icon: HiveIcons.harnessClaudeCode,
+    capped: false,
+    onPressed: () {},
+  ),
+  HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'High',
+      semanticLabel: 'Effort',
+      tooltip: 'Effort',
+      icon: HiveIcons.effort,
+      onPressed: () {},
+    ),
+  ),
+  HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'Agent',
+      semanticLabel: 'Agent',
+      tooltip: 'Agent',
+      icon: HiveIcons.agents,
+      onPressed: () {},
+    ),
+  ),
+  HiveToolChip(
+    label: 'agentic-hive',
+    semanticLabel: 'Workspace',
+    icon: HiveIcons.folder,
+    onPressed: () {},
+  ),
+];
+
 void main() {
   setUpAll(loadHiveFonts);
 
@@ -1264,6 +1305,61 @@ void main() {
         );
       });
 
+      testWidgets('HiveTranscriptView turn status', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptThinking(
+              id: 'untimed',
+              text: 'Old',
+              title: 'Thought',
+            ),
+            HiveTranscriptThinking(
+              id: 'timed',
+              text: 'Done',
+              title: 'Thought',
+              detail: '7s',
+            ),
+            HiveTranscriptThinking(
+              id: 'thinking',
+              text: 'Now',
+              title: 'Thinking',
+              detail: 'Reading the test history',
+              running: true,
+            ),
+            HiveTranscriptWorking(id: 'working', label: 'Working'),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_turn_status',
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: SizedBox(
+              width: 560,
+              height: 200,
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: labels,
+                framed: false,
+              ),
+            ),
+          ),
+          size: const Size(600, 240),
+        );
+      });
+
       testWidgets('HiveTranscriptView chat mode', (tester) async {
         String showAll(int lines) => 'Show all ($lines lines)';
         final labels = HiveTranscriptLabels(
@@ -1743,6 +1839,52 @@ void main() {
         );
       });
 
+      testWidgets('HiveMenuPanel options', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 280));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuOptions<String>(
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(value: 'low', label: 'Low'),
+                        HiveSelectOption<String>(value: 'med', label: 'Medium'),
+                        HiveSelectOption<String>(value: 'high', label: 'High'),
+                      ],
+                      selected: 'high',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'High',
+                    semanticLabel: 'Effort',
+                    tooltip: 'Effort',
+                    icon: HiveIcons.effort,
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/hive_menu_panel_options_$themeName.png'),
+        );
+      });
+
       testWidgets('HiveMenuPanel submenu search', (tester) async {
         await tester.binding.setSurfaceSize(const Size(720, 480));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -2074,27 +2216,7 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Ask anything…',
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'agentic-hive',
-                  semanticLabel: 'Workspace',
-                  icon: HiveIcons.folder,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: const HiveChatComposerSend(
                 semanticLabel: 'Send',
                 tooltip: 'Send message',
@@ -2103,6 +2225,30 @@ void main() {
             ),
           ),
           size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveChatComposer narrow', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_narrow',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar(),
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(440, 240),
         );
       });
 
@@ -2132,21 +2278,7 @@ void main() {
                   onRemoved: () {},
                 ),
               ],
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: HiveChatComposerSend(
                 semanticLabel: 'Send',
                 tooltip: 'Send message',
@@ -2176,14 +2308,7 @@ void main() {
                   controller: controller,
                   semanticLabel: 'Message input',
                   enabled: false,
-                  toolbar: <Widget>[
-                    HiveToolChip(
-                      label: 'Claude Code · Opus 4.6 · High',
-                      semanticLabel: 'Model',
-                      icon: HiveIcons.model,
-                      onPressed: () {},
-                    ),
-                  ],
+                  toolbar: _composerToolbar(),
                   action: HiveChatComposerSend(
                     semanticLabel: 'Send',
                     tooltip: 'Send message',
@@ -2217,21 +2342,7 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Reply…',
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: HiveChatComposerStop(
                 semanticLabel: 'Stop',
                 tooltip: 'Stop response',

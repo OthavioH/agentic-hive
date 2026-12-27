@@ -31,6 +31,7 @@ final class MessageChunkHandler extends ChatUpdateHandler<AcpMessageChunk> {
         ),
       );
     } else {
+      await timeline.endOpenText(chatId, turn);
       final block = ChatBlockAgentMessage(
         id: timeline.generateId(),
         sequence: turn.nextBlockSeq(),

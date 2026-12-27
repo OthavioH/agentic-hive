@@ -453,9 +453,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.tap(find.byKey(const Key('chat_effort_chip')));
         await tester.pumpAndSettle();
-        await openSubmenu(tester, 'Effort');
         expect(tester.takeException(), isNull);
         await _capture(tester, '13_effort_submenu_short_${vp.label}');
 
@@ -489,9 +488,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.tap(find.byKey(const Key('chat_effort_chip')));
         await tester.pumpAndSettle();
-        await openSubmenu(tester, 'Effort');
         expect(tester.takeException(), isNull);
         await _capture(tester, '14_effort_submenu_${vp.label}');
 
@@ -551,9 +549,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('chat_model_chip')));
+        await tester.tap(find.byKey(const Key('chat_effort_chip')));
         await tester.pumpAndSettle();
-        await openSubmenu(tester, 'Effort');
         expect(tester.takeException(), isNull);
         await _capture(tester, '16_effort_not_offered_${vp.label}');
 
@@ -781,7 +778,7 @@ void main() {
       final wsY = tester
           .getCenter(find.byKey(const Key('chat_workspace_chip')))
           .dy;
-      final sendY = tester.getCenter(find.byType(HiveIconButton)).dy;
+      final sendY = tester.getCenter(find.byType(HiveIconButton).last).dy;
       expect((attachY - modelY).abs(), lessThan(1.0));
       expect((modelY - wsY).abs(), lessThan(1.0));
       expect((wsY - sendY).abs(), lessThan(1.0));
@@ -813,6 +810,37 @@ void main() {
       ('dark', HiveTheme.dark()),
       ('light', HiveTheme.light()),
     ]) {
+      for (final (width, size) in const <(String, Size)>[
+        ('wide', Size(1024, 720)),
+        ('narrow', Size(560, 720)),
+      ]) {
+        final suffix = '${width}_${entry.$1}';
+        testWidgets('chosen effort and agent $suffix', (tester) async {
+          await mountScene(
+            tester,
+            size: size,
+            theme: entry.$2,
+            chatRepo: FakeChatRepository(
+              initialPreset: const ChatPreset(
+                harnessId: HarnessId.claudeCode,
+                model: 'claude-sonnet-4-6',
+                effort: 'high',
+                agentId: 'a-1',
+                fullPermissions: false,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '30_effort_agent_chosen_$suffix');
+
+          await tester.tap(find.byKey(const Key('chat_agent_chip')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await _capture(tester, '31_agent_menu_open_$suffix');
+        });
+      }
+
       for (final scale in <double>[1, 1.5]) {
         final suffix = '${entry.$1}_1024x720_${scale == 1 ? '1x' : '1_5x'}';
         testWidgets('model submenu matrix states $suffix', (tester) async {
@@ -969,7 +997,9 @@ void main() {
           );
           await tester.pump();
           await tester.pump(HiveMotionTokens.standard.short);
-          await openSubmenu('Effort');
+          await tester.tap(find.byKey(const Key('chat_effort_chip')));
+          await tester.pump();
+          await tester.pump(HiveMotionTokens.standard.short);
           expect(tester.takeException(), isNull);
           await _capture(tester, '29_effort_submenu_loading_$suffix');
         });

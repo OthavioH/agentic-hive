@@ -5129,10 +5129,6 @@
   "@chatFullPermissions": {
     "description": "Label for the full permissions switch in chat header and welcome."
   },
-  "chatAttach": "Attach",
-  "@chatAttach": {
-    "description": "Short label on the attach tool chip in the chat composer toolbar."
-  },
   "chatAttachFiles": "Attach files",
   "@chatAttachFiles": {
     "description": "Tooltip and semantic label for the attach files button."
@@ -5147,7 +5143,7 @@
   },
   "chatModelSettings": "Model settings",
   "@chatModelSettings": {
-    "description": "Semantic label for the model settings chip in the chat composer."
+    "description": "Semantic label for the model button in the chat composer."
   },
   "chatModelSection": "MODEL",
   "@chatModelSection": {
@@ -5156,10 +5152,6 @@
   "chatEffortDefault": "Default",
   "@chatEffortDefault": {
     "description": "Default effort option label in the model settings menu."
-  },
-  "chatEffortNotSupported": "Not supported by this model",
-  "@chatEffortNotSupported": {
-    "description": "Disabled reason when effort is not supported by the selected harness or model."
   },
   "chatNotOffered": "{value} · not offered",
   "@chatNotOffered": {
@@ -5244,9 +5236,17 @@
       }
     }
   },
-  "chatRunning": "Running…",
-  "@chatRunning": {
-    "description": "Status label announced and shown while a chat turn is running."
+  "chatWorking": "Working",
+  "@chatWorking": {
+    "description": "Status line announced and shown in the conversation while a chat turn runs."
+  },
+  "chatThinking": "Thinking",
+  "@chatThinking": {
+    "description": "Title of the reasoning row while the agent is thinking, followed by the current subject."
+  },
+  "chatThought": "Thought",
+  "@chatThought": {
+    "description": "Title of a finished reasoning row, followed by how long it took."
   },
   "chatRetry": "Retry",
   "@chatRetry": {

@@ -53,6 +53,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 import '../skills/memory_outdated_banner_store.dart';
 import '../skills/scripted_skill_notice_repository.dart';
 
@@ -173,6 +174,7 @@ void main() {
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

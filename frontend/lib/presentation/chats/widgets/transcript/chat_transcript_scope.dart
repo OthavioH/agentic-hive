@@ -12,6 +12,7 @@ final class ChatTranscriptScope {
     required this.locale,
     required this.attachmentsByBlock,
     required this.onCopy,
+    this.openBlockId,
   });
 
   /// Localized strings.
@@ -28,6 +29,10 @@ final class ChatTranscriptScope {
 
   /// Copies a message's text to the clipboard.
   final void Function(String text) onCopy;
+
+  /// The block the agent is adding to now, or null while no turn runs or it
+  /// waits for the user.
+  final String? openBlockId;
 
   /// Whether [call] still runs. A turn can end without its calls reporting
   /// how they did.

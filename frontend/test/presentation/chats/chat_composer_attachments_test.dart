@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_attachment_input_source.dart';
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
@@ -71,6 +72,7 @@ void main() {
     bool offline = false,
     String? chatId = 'c1',
   }) async {
+    reduceMotion(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -302,10 +304,10 @@ void main() {
           inputSource: inputSource,
           offline: true,
         );
-        final attachChip = tester.widget<HiveToolChip>(
+        final attachButton = tester.widget<HiveIconButton>(
           find.byKey(const Key('chat_attach_button')),
         );
-        expect(attachChip.onPressed, isNull);
+        expect(attachButton.onPressed, isNull);
       },
     );
 
@@ -385,7 +387,7 @@ void main() {
 
     testWidgets(
       'focus traversal order is input -> attachment remove -> Attach -> '
-      'Model -> Workspace -> Send',
+      'Model -> Effort -> Agent -> Workspace -> Send',
       (tester) async {
         final repo = FakeChatRepository();
         final inputSource = FakeAttachmentInputSource()
@@ -454,6 +456,22 @@ void main() {
               .hasFocus,
           isTrue,
         );
+
+        // -> Effort and Agent buttons
+        for (final key in const <String>[
+          'chat_effort_chip',
+          'chat_agent_chip',
+        ]) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(
+            tester
+                .widget<HiveToolChip>(find.byKey(Key(key)))
+                .focusNode!
+                .hasFocus,
+            isTrue,
+          );
+        }
 
         // -> Workspace chip
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);

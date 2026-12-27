@@ -6,6 +6,24 @@ import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Makes the [HiveToolChip]s below it shrink to a round icon-only button as
+/// soon as their label does not fit, instead of truncating it.
+///
+/// `HiveChatComposer` gives the controls wrapped in it only the width the rest
+/// of its toolbar leaves.
+class HiveToolbarCollapsible extends InheritedWidget {
+  /// Creates a collapsible toolbar slot.
+  const new({required super.child, super.key});
+
+  /// Whether [context] is inside a collapsible slot.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HiveToolbarCollapsible>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(HiveToolbarCollapsible oldWidget) => false;
+}
+
 /// A compact 32px `radiusControl` chip for composer toolbar actions and
 /// read-only context.
 ///
@@ -13,9 +31,14 @@ import 'package:material_ui/material_ui.dart';
 /// chevron, expanded semantics). When [onPressed] is null, it renders as a
 /// non-focusable read-only chip with no chevron.
 ///
-/// Labels are capped at 200px (`spacing.space8 * 3 + spacing.space1`) with
-/// single-line ellipsis; when [tooltip] is omitted, a [HiveTooltip] with the
-/// full [label] appears only if the text is truncated.
+/// Unless [capped] is false, the chip is at most 200px wide
+/// (`spacing.space8 * 3 + spacing.space1`), with single-line ellipsis; when
+/// [tooltip] is omitted, a [HiveTooltip] with the full [label] appears only if
+/// the text is truncated.
+///
+/// A chip with an [icon] becomes a round icon when there is no room for a
+/// readable part of its label, or for all of it inside a
+/// [HiveToolbarCollapsible]. Its tooltip then adds the hidden [label].
 class HiveToolChip extends StatelessWidget {
   /// Creates a tool chip.
   const new({
@@ -25,6 +48,7 @@ class HiveToolChip extends StatelessWidget {
     this.onPressed,
     this.showChevron = true,
     this.open = false,
+    this.capped = true,
     this.tooltip,
     this.focusNode,
     this.statesController,
@@ -35,7 +59,8 @@ class HiveToolChip extends StatelessWidget {
   /// Visible text, truncated to one line with ellipsis at the 200px cap.
   final String label;
 
-  /// Accessibility label announced before [label] (the semantics value).
+  /// Accessibility label announced before [label] (the semantics value, left
+  /// out when both are the same).
   final String semanticLabel;
 
   /// Optional leading icon or harness logo.
@@ -49,6 +74,9 @@ class HiveToolChip extends StatelessWidget {
 
   /// Whether the attached menu is currently open (`surface3` + `borderStrong`).
   final bool open;
+
+  /// Whether the chip stops growing at 200px.
+  final bool capped;
 
   /// Optional explicit tooltip; otherwise shown only when [label] truncates.
   final String? tooltip;
@@ -74,9 +102,17 @@ class HiveToolChip extends StatelessWidget {
     final labelStyle = typography.label.copyWith(color: colors.onSurface);
 
     /// 200px cap
-    final maxChipWidth = spacing.space8 * 3 + spacing.space1;
+    final maxChipWidth = capped
+        ? spacing.space8 * 3 + spacing.space1
+        : double.infinity;
+    final collapsible = HiveToolbarCollapsible.of(context);
+    final semanticValue = label == semanticLabel ? null : label;
+    final semanticHint = tooltip == semanticLabel ? null : tooltip;
 
-    Widget buildVisual(Set<WidgetState> states) {
+    Widget buildVisual(Set<WidgetState> states, {required bool collapsed}) {
+      final shape = collapsed
+          ? const CircleBorder()
+          : RoundedRectangleBorder(borderRadius: context.hiveRadii.control);
       final baseColor = open ? colors.surface3 : colors.surface2;
       final borderColor = open ? colors.borderStrong : colors.borderSubtle;
       final background = interactive
@@ -90,41 +126,46 @@ class HiveToolChip extends StatelessWidget {
 
       return HiveFocusRing(
         focused: interactive && states.contains(WidgetState.focused),
-        shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
+        shape: shape,
         child: SizedBox(
           height: spacing.space4,
           child: AnimatedContainer(
+            // The label disappears at once, so the shape must not animate.
+            key: ValueKey<bool>(collapsed),
             duration: motion.resolve(context, motion.short),
             curve: motion.standardCurve,
-            padding: EdgeInsets.symmetric(horizontal: spacing.space1),
+            padding: EdgeInsets.symmetric(
+              horizontal: collapsed
+                  ? spacing.space1 - elevation.hairline
+                  : spacing.space1,
+            ),
             decoration: ShapeDecoration(
               color: background,
-              shape: RoundedRectangleBorder(
-                borderRadius: context.hiveRadii.control,
+              shape: shape.copyWith(
                 side: BorderSide(color: borderColor, width: elevation.hairline),
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                if (icon case final leadingIcon?) ...<Widget>[
+                if (icon case final leadingIcon?)
                   HiveIcon(
                     leadingIcon,
                     size: spacing.space2,
                     color: colors.onSurface,
                   ),
-                  SizedBox(width: spacing.space1),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    softWrap: false,
-                    style: labelStyle,
+                if (icon != null && !collapsed) SizedBox(width: spacing.space1),
+                if (!collapsed)
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: labelStyle,
+                    ),
                   ),
-                ),
-                if (hasChevron) ...<Widget>[
+                if (hasChevron && !collapsed) ...<Widget>[
                   SizedBox(width: spacing.space1),
                   AnimatedRotation(
                     turns: open ? 0.5 : 0,
@@ -144,62 +185,70 @@ class HiveToolChip extends StatelessWidget {
       );
     }
 
-    Widget wrapWithTooltip(Widget child) {
-      if (tooltip != null) return HiveTooltip(message: tooltip!, child: child);
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final fixedWidth =
-              spacing.space1 * 2 +
-              (icon != null ? spacing.space2 + spacing.space1 : 0) +
-              (hasChevron ? spacing.space1 + spacing.space2 : 0);
-          final availableTextWidth = math.max<double>(
-            0,
-            constraints.maxWidth - fixedWidth,
-          );
-          final painter = TextPainter(
-            text: TextSpan(text: label, style: labelStyle),
-            maxLines: 1,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: availableTextWidth);
-          final truncated = painter.didExceedMaxLines;
-          painter.dispose();
+    Widget buildFitted(Set<WidgetState> states) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxChipWidth),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final fixedWidth =
+                (spacing.space1 + elevation.hairline) * 2 +
+                (icon != null ? spacing.space2 + spacing.space1 : 0) +
+                (hasChevron ? spacing.space1 + spacing.space2 : 0);
+            final labelWidth = math.max<double>(
+              0,
+              constraints.maxWidth - fixedWidth,
+            );
+            final painter = TextPainter(
+              text: TextSpan(text: label, style: labelStyle),
+              maxLines: 1,
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(maxWidth: labelWidth);
+            final truncated = painter.didExceedMaxLines;
+            painter.dispose();
 
-          if (!truncated) return child;
-          return HiveTooltip(message: label, child: child);
-        },
+            final collapsed =
+                icon != null &&
+                truncated &&
+                (labelWidth < spacing.space3 ||
+                    (collapsible && constraints.maxWidth < maxChipWidth));
+            final visual = buildVisual(states, collapsed: collapsed);
+            final message = <String>[
+              ?tooltip,
+              if ((collapsed || (tooltip == null && truncated)) &&
+                  label != tooltip)
+                label,
+            ].join('\n');
+            if (message.isEmpty) return visual;
+            return HiveTooltip(message: message, child: visual);
+          },
+        ),
       );
     }
 
     if (interactive) {
       return HiveInteraction(
         semanticLabel: semanticLabel,
-        semanticValue: label,
-        semanticHint: tooltip,
+        semanticValue: semanticValue,
+        semanticHint: semanticHint,
         expanded: open,
         onPressed: onPressed,
         focusNode: focusNode,
         statesController: statesController,
         autofocus: autofocus,
-        builder: (context, states) => ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxChipWidth),
-          child: wrapWithTooltip(buildVisual(states)),
-        ),
+        builder: (context, states) => buildFitted(states),
       );
     }
 
     return Semantics(
       container: true,
       label: semanticLabel,
-      value: label,
-      hint: tooltip,
+      value: semanticValue,
+      hint: semanticHint,
       child: ExcludeSemantics(
         child: MouseRegion(
           cursor: SystemMouseCursors.basic,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxChipWidth),
-            child: wrapWithTooltip(buildVisual(const <WidgetState>{})),
-          ),
+          child: buildFitted(const <WidgetState>{}),
         ),
       ),
     );

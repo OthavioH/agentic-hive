@@ -21,7 +21,7 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
     final prev = turn.toolCalls[update.toolCallId];
     // Output that arrives while the agent writes again belongs to an earlier
     // block, so it does not split the text.
-    if (prev == null) turn.openTextBlock = null;
+    if (prev == null) await timeline.endOpenText(chatId, turn);
     final locationPaths = update.locations != null
         ? [for (final loc in update.locations!) loc.path]
         : (prev?.locationPaths ?? const <String>[]);

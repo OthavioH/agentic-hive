@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/announce_chat_setting.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_model_catalog_view.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_setting_menu.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/widgets/node_config_forms/model_effort_picker.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -10,52 +11,64 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Builds the effort row of the composer settings.
-///
-/// Not a widget: the menu builds its rows only while open, and the efforts
-/// must load before that.
-Widget chatEffortRow(
+/// Builds the effort button and menu of the composer, or null when the model
+/// has no effort levels to offer.
+Widget? chatEffortMenu(
   BuildContext context,
   WidgetRef ref, {
   required ChatModelCatalogView catalogView,
   required String? model,
   required String? effort,
   required bool locked,
+  required bool enabled,
+  required void Function(String? model, String? effort) onChanged,
+}) {
+  final options = _effortOptions(
+    context,
+    ref,
+    catalogView: catalogView,
+    model: model,
+    effort: effort,
+    onChanged: onChanged,
+  );
+  if (options == null) return null;
+  final l10n = AppLocalizations.of(context)!;
+  return ChatSettingMenu(
+    chipKey: const Key('chat_effort_chip'),
+    setting: l10n.chatEffortLabel,
+    icon: HiveIcons.effort,
+    value: catalogView.effortLabel(model, effort),
+    noneLabel: l10n.chatEffortDefault,
+    locked: locked,
+    enabled: enabled,
+    options: options,
+  );
+}
+
+HiveMenuOptions<String?>? _effortOptions(
+  BuildContext context,
+  WidgetRef ref, {
+  required ChatModelCatalogView catalogView,
+  required String? model,
+  required String? effort,
   required void Function(String? model, String? effort) onChanged,
 }) {
   final l10n = AppLocalizations.of(context)!;
-  final lockedReason = locked ? l10n.chatSelectorLockedReason : null;
   final catalog = catalogView.catalog;
-  final effortLabel = catalogView.effortLabel(model, effort);
-  if (locked) {
-    return HiveMenuItem(
-      label: l10n.chatEffortLabel,
-      value: effortLabel ?? l10n.chatEffortDefault,
-      disabledReason: lockedReason,
-    );
-  }
-
   if (!NodeTypeChange.supportedFields(catalogView.nodeType)
       .contains('effort')) {
-    return HiveMenuItem(
-      label: l10n.chatEffortLabel,
-      value: l10n.chatEffortDefault,
-      disabledReason: l10n.chatEffortNotSupported,
-    );
+    return null;
   }
 
   if (catalogView.isLoading) {
-    return HiveMenuSubmenu<String?>(
-      label: l10n.chatEffortLabel,
+    return HiveMenuOptions<String?>(
       loading: true,
       loadingLabel: l10n.chatLoadingModels,
     );
   }
 
   if (catalog == null) {
-    return HiveMenuSubmenu<String?>(
-      label: l10n.chatEffortLabel,
-      value: effort ?? l10n.chatEffortDefault,
+    return HiveMenuOptions<String?>(
       errorText: catalogView.unavailableReason,
       retryLabel: l10n.chatRetry,
       onRetry: () => unawaited(catalogView.refresh(ref)),
@@ -84,8 +97,7 @@ Widget chatEffortRow(
     if (effortsAsync.isLoading ||
         effortsResp == null ||
         effortsResp is ModelEffortsAvailable) {
-      return HiveMenuSubmenu<String?>(
-        label: l10n.chatEffortLabel,
+      return HiveMenuOptions<String?>(
         loading: true,
         loadingLabel: l10n.chatLoadingModels,
       );
@@ -103,9 +115,7 @@ Widget chatEffortRow(
           message: message,
         ),
       );
-      return HiveMenuSubmenu<String?>(
-        label: l10n.chatEffortLabel,
-        value: effort ?? l10n.chatEffortDefault,
+      return HiveMenuOptions<String?>(
         errorText: copy,
         retryLabel: l10n.chatRetry,
         onRetry: () => ref.invalidate(
@@ -123,17 +133,9 @@ Widget chatEffortRow(
 
   final levels = catalog.levelsFor(model);
   final effortOffered = effort == null || catalog.offersEffort(model, effort);
-  if (levels.isEmpty && effort == null) {
-    return HiveMenuItem(
-      label: l10n.chatEffortLabel,
-      value: l10n.chatEffortDefault,
-      disabledReason: l10n.chatEffortNotSupported,
-    );
-  }
+  if (levels.isEmpty && effort == null) return null;
 
-  return HiveMenuSubmenu<String?>(
-    label: l10n.chatEffortLabel,
-    value: effortLabel ?? l10n.chatEffortDefault,
+  return HiveMenuOptions<String?>(
     selected: effort,
     options: <HiveSelectOption<String?>>[
       HiveSelectOption<String?>(value: null, label: l10n.chatEffortDefault),

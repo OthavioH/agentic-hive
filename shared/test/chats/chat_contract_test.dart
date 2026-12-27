@@ -164,6 +164,7 @@ void main() {
           turnId: 't-1',
           createdAt: now,
           text: 'Thinking...',
+          endedAt: now,
         ),
         ChatBlock.toolCall(
           id: 'b-4',

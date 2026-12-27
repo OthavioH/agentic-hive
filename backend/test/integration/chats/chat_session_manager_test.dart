@@ -67,6 +67,7 @@ void main() {
     Duration cancelGrace = const Duration(seconds: 10),
     AcpStdioMcpServer? Function(String chatId)? hiveMcpServer,
     void Function(ModelCatalog)? onSessionCatalog,
+    DateTime Function()? clock,
   }) => ChatSessionManager(
     chats: chatRepo,
     folders: folderStore,
@@ -94,7 +95,7 @@ void main() {
     cancelGrace: cancelGrace,
     hiveMcpServer: hiveMcpServer,
     generateId: () => 'id-${++nextId}',
-    now: () => now,
+    now: clock ?? () => now,
   );
 
   ChatService makeChatService(
@@ -336,7 +337,12 @@ void main() {
       isA<ChatEventBlockUpserted>().having(
         (e) => e.block,
         'block',
-        isA<ChatBlockThought>(),
+        isA<ChatBlockThought>().having((b) => b.endedAt, 'endedAt', isNull),
+      ),
+      isA<ChatEventBlockUpserted>().having(
+        (e) => e.block,
+        'block',
+        isA<ChatBlockThought>().having((b) => b.endedAt, 'endedAt', now),
       ),
       isA<ChatEventBlockUpserted>().having(
         (e) => e.block,
@@ -385,6 +391,129 @@ void main() {
       ChatPlanItemStatus.pending,
     ]);
     expect((blocks[5] as ChatBlockEditedFiles).paths, ['lib/b.dart']);
+  });
+
+  group('the end of a thought is recorded', () {
+    Map<String, Object?> update(String kind, String text) => {
+      'update': {
+        'sessionUpdate': kind,
+        'content': {'type': 'text', 'text': text},
+      },
+    };
+    final thought = update('agent_thought_chunk', 'Hmm');
+    const toolCall = {
+      'update': {
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'tc-1',
+        'title': 'Read',
+      },
+    };
+    const plan = {
+      'update': {
+        'sessionUpdate': 'plan',
+        'entries': [
+          {'content': 'Step 1', 'status': 'in_progress'},
+        ],
+      },
+    };
+    const endTurn = {
+      'respond': {'stopReason': 'end_turn'},
+    };
+
+    // One second passes at every reading, so an end differs from its start.
+    DateTime Function() ticking() {
+      var time = now;
+      return () => time = time.add(const Duration(seconds: 1));
+    }
+
+    Future<List<ChatBlock>> storedBlocks(String chatId) async =>
+        (await chatRepo.getDetail(chatId)).valueOrNull!.blocks;
+
+    for (final (name, next) in [
+      ('a message', update('agent_message_chunk', 'Answer')),
+      ('a tool call', toolCall),
+      ('a plan', plan),
+    ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [thought, thought, next, endTurn],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+        final upserts = <ChatBlock>[];
+        final sub = manager.events.listen((event) {
+          if (event is ChatEventBlockUpserted) upserts.add(event.block);
+        });
+        addTearDown(sub.cancel);
+
+        final done = waitTurnFinished(manager.events, chat.id);
+        await manager.send(chat, 'Go');
+        await done;
+
+        final blocks = await storedBlocks(chat.id);
+        final stored = blocks.whereType<ChatBlockThought>().single;
+        expect(stored.text, 'HmmHmm');
+        expect(stored.endedAt!.isAfter(stored.createdAt), isTrue);
+        expect(stored.endedAt!.isAfter(blocks.last.createdAt), isFalse);
+        expect(upserts, contains(stored));
+      });
+    }
+
+    for (final (name, last, status) in [
+      ('the end of the turn', endTurn, ChatTurnStatus.completed),
+      ('a failure', {'crash': true}, ChatTurnStatus.failed),
+    ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [thought, last],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+
+        final done = waitTurnFinished(manager.events, chat.id);
+        await manager.send(chat, 'Go');
+        expect((await done).status, status);
+
+        final blocks = await storedBlocks(chat.id);
+        expect(blocks.whereType<ChatBlockThought>().single.endedAt, isNotNull);
+      });
+    }
+
+    for (final (name, end)
+        in <(String, Future<void> Function(ChatSessionManager, String))>[
+          ('a stop', (manager, chatId) => manager.stop(chatId)),
+          ('a backend shutdown', (manager, _) => manager.dispose()),
+        ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              thought,
+              {'hangUntilCancel': true},
+            ],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+
+        final thinking = manager.events.firstWhere(
+          (e) => e is ChatEventBlockUpserted && e.block is ChatBlockThought,
+        );
+        await manager.send(chat, 'Go');
+        await thinking;
+        await end(manager, chat.id);
+
+        final blocks = await storedBlocks(chat.id);
+        expect(blocks.whereType<ChatBlockThought>().single.endedAt, isNotNull);
+      });
+    }
   });
 
   test('3. idle off-screen exit kills process when no viewers', () async {

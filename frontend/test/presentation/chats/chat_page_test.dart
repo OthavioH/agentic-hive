@@ -21,6 +21,7 @@ import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -30,6 +31,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
@@ -70,6 +72,7 @@ void main() {
   }) async {
     tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -111,6 +114,13 @@ void main() {
                 status: HarnessStatus.ready,
                 checkedAt: now,
                 adapterStatus: HarnessAdapterStatus.notInstalled,
+              ),
+              HarnessInfo(
+                id: HarnessId.antigravity,
+                displayName: 'Antigravity',
+                status: HarnessStatus.ready,
+                checkedAt: now,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
               ),
             ]),
           ),
@@ -271,7 +281,8 @@ void main() {
     );
 
     testWidgets(
-      'running turn shows Stop, Running…, and permission/question cards',
+      'running turn shows Stop, Working until it waits for the user, and '
+      'permission/question cards',
       (tester) async {
         final repo = FakeChatRepository(
           initialDetails: <String, ChatDetail>{
@@ -307,7 +318,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Running…'), findsOneWidget);
+        expect(find.text('Working'), findsOneWidget);
 
         repo.eventsController.add(
           const ChatEventPayload.permissionRequested(
@@ -334,6 +345,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('Working'), findsNothing);
         expect(find.text('Claude Code wants to run a command'), findsOneWidget);
         expect(find.text('Waiting for your approval'), findsOneWidget);
         expect(find.text('Allow once'), findsOneWidget);
@@ -991,6 +1003,68 @@ void main() {
       expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
     });
 
+    for (final (name, chatId) in const <(String, String?)>[
+      ('new chat', null),
+      ('active chat', 'c1'),
+    ]) {
+      testWidgets('$name keeps the model menu open while settings change', (
+        tester,
+      ) async {
+        final detail = makeDetail();
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: chatId);
+
+        Future<void> pick(String row, String option) async {
+          final optionFinder = find.widgetWithText(MenuItemButton, option);
+          // The focused first row already shows its submenu.
+          if (optionFinder.evaluate().isEmpty) {
+            await tester.tap(find.widgetWithText(SubmenuButton, row));
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('MODEL'), findsOneWidget);
+          await tester.tap(optionFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('MODEL'), findsOneWidget);
+          // The row shows the new value and its submenu is still open.
+          expect(
+            find.descendant(
+              of: find.widgetWithText(SubmenuButton, row),
+              matching: find.text(option),
+            ),
+            findsNWidgets(2),
+          );
+        }
+
+        final chip = find.byKey(const Key('chat_model_chip'));
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        await pick('Harness', 'Antigravity');
+        await pick('Model', 'Claude Sonnet');
+        await tester.tap(find.text('Full permissions'));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        expect(tester.widget<HiveSwitch>(find.byType(HiveSwitch)).value, true);
+
+        // Escape closes an open submenu first, then the menu.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+      });
+    }
+
     testWidgets(
       'active chat uses frameless transcript <= 800px wide at 1440x900',
       (tester) async {
@@ -1073,7 +1147,10 @@ void main() {
         await tester.tap(chipFinder);
         await tester.pumpAndSettle();
 
-        expect(find.byType(HiveMenuPanel), findsOneWidget);
+        expect(
+          find.ancestor(of: chipFinder, matching: find.byType(HiveMenuPanel)),
+          findsNothing,
+        );
         expect(find.text('Workspace'), findsNothing);
       },
     );
@@ -1285,6 +1362,153 @@ void main() {
         expect(copiedTexts, <String>['First question', 'Part one\n\nPart two']);
       },
     );
+
+    group('reasoning', () {
+      ChatTurn turn(ChatTurnStatus status) => ChatTurn(
+        id: 't1',
+        chatId: 'c1',
+        sequence: 1,
+        status: status,
+        startedAt: now,
+        finishedAt: status.isActive ? null : now,
+      );
+      ChatBlockThought thought(String text, {int? seconds}) => ChatBlockThought(
+        id: 'b1',
+        sequence: 1,
+        createdAt: now,
+        turnId: 't1',
+        text: text,
+        endedAt: seconds == null ? null : now.add(Duration(seconds: seconds)),
+      );
+
+      Future<FakeChatRepository> open(
+        WidgetTester tester,
+        ChatTurnStatus status,
+        List<ChatBlock> blocks,
+      ) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(turns: <ChatTurn>[turn(status)], blocks: blocks),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        return repo;
+      }
+
+      testWidgets('Thinking follows the subject and becomes Thought 7s', (
+        tester,
+      ) async {
+        final repo = await open(
+          tester,
+          ChatTurnStatus.running,
+          const <ChatBlock>[],
+        );
+        expect(find.text('Working'), findsOneWidget);
+
+        Future<void> send(ChatEventPayload event) async {
+          repo.eventsController.add(event);
+          await tester.pumpAndSettle();
+        }
+
+        await send(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: thought('**Reading the tests**'),
+          ),
+        );
+        expect(find.text('Working'), findsNothing);
+        expect(find.text('Thinking'), findsOneWidget);
+        expect(find.text('Reading the tests'), findsOneWidget);
+
+        await send(
+          const ChatEventPayload.thinkingDelta(
+            chatId: 'c1',
+            turnId: 't1',
+            blockId: 'b1',
+            text: '\n\nThey fail.\n\n**Finding the cause**\n\nMaybe',
+          ),
+        );
+        expect(find.text('Finding the cause'), findsOneWidget);
+
+        await send(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: thought('**Finding the cause**', seconds: 7),
+          ),
+        );
+        expect(find.text('Thinking'), findsNothing);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('7s'), findsOneWidget);
+        expect(find.text('Finding the cause'), findsNothing);
+        expect(find.text('Working'), findsOneWidget);
+
+        await tester.tap(find.text('Thought'));
+        await tester.pumpAndSettle();
+        expect(find.text('**Finding the cause**'), findsOneWidget);
+
+        await send(
+          ChatEventPayload.turnFinished(
+            chatId: 'c1',
+            turn: turn(ChatTurnStatus.completed),
+          ),
+        );
+        expect(find.text('Working'), findsNothing);
+        expect(find.text('7s'), findsOneWidget);
+      });
+
+      testWidgets('a reopened chat keeps the duration', (tester) async {
+        await open(tester, ChatTurnStatus.completed, <ChatBlock>[
+          thought('Done', seconds: 65),
+        ]);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('1m 5s'), findsOneWidget);
+      });
+
+      testWidgets('a thought without a recorded end omits the duration', (
+        tester,
+      ) async {
+        await open(tester, ChatTurnStatus.interrupted, <ChatBlock>[
+          thought('Cut short'),
+        ]);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('Thinking'), findsNothing);
+        expect(find.textContaining(RegExp(r'^\d+m?s$')), findsNothing);
+      });
+
+      testWidgets('new words of a streaming answer fade in', (tester) async {
+        final repo = await open(tester, ChatTurnStatus.running, <ChatBlock>[
+          ChatBlock.agentMessage(
+            id: 'b1',
+            sequence: 1,
+            createdAt: now,
+            turnId: 't1',
+            markdown: 'The answer',
+          ),
+        ]);
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+        await tester.pump();
+        int layers() => tester.layers.whereType<ShaderMaskLayer>().length;
+        expect(layers(), 0);
+
+        repo.eventsController.add(
+          const ChatEventPayload.markdownDelta(
+            chatId: 'c1',
+            turnId: 't1',
+            blockId: 'b1',
+            text: ' arrives',
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('The answer arrives'), findsOneWidget);
+        expect(layers(), 1);
+
+        await tester.pump(HiveMotionTokens.standard.medium * 2);
+        await tester.pump();
+        expect(layers(), 0);
+      });
+    });
 
     testWidgets('header rename is small and top-aligned', (tester) async {
       const spacing = HiveSpacing.standard;

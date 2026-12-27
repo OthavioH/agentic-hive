@@ -48,6 +48,7 @@ Widget chatModelRow(
         ? null
         : () => unawaited(catalogView.refresh(ref)),
     selected: model,
+    closeOnActivate: false,
     options: catalog == null
         ? const <HiveSelectOption<String?>>[]
         : <HiveSelectOption<String?>>[

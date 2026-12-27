@@ -13,6 +13,10 @@ final class AgentMessageMapper extends ChatBlockMapper<ChatBlockAgentMessage> {
     ChatBlockAgentMessage block,
     ChatTranscriptScope scope,
   ) {
-    return HiveTranscriptMessage(id: block.id, markdown: block.markdown);
+    return HiveTranscriptMessage(
+      id: block.id,
+      markdown: block.markdown,
+      streaming: block.id == scope.openBlockId,
+    );
   }
 }

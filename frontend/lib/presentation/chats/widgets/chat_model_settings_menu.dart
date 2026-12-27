@@ -1,7 +1,5 @@
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_options_provider.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_agent_row.dart';
-import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_effort_row.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_full_permissions_row.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_harness_row.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_model_catalog_view.dart';
@@ -25,8 +23,8 @@ String chatModelSummary({
   ].join(' · ');
 }
 
-/// Composer toolbar chip and popover menu for Harness, Model, Effort, Agent,
-/// and Full permissions.
+/// Composer toolbar chip and popover menu for Harness, Model, and Full
+/// permissions.
 class ChatModelSettingsMenu extends ConsumerWidget {
   /// Creates a [ChatModelSettingsMenu].
   const new({
@@ -34,18 +32,16 @@ class ChatModelSettingsMenu extends ConsumerWidget {
     required this.harnessId,
     required this.model,
     required this.effort,
-    required this.agentId,
     required this.fullPermissions,
     required this.locked,
     required this.onHarnessChanged,
     required this.onModelEffortChanged,
-    required this.onAgentChanged,
     required this.onFullPermissionsChanged,
     this.enabled = true,
     super.key,
   });
 
-  /// Workspace id used to scope agents, or `null` for global scope.
+  /// Workspace id used to load the options, or `null` for global scope.
   final String? workspaceId;
 
   /// Selected harness id.
@@ -54,11 +50,8 @@ class ChatModelSettingsMenu extends ConsumerWidget {
   /// Selected model id, or `null` for harness default.
   final String? model;
 
-  /// Selected effort level id, or `null` for harness default.
+  /// Selected effort level id, kept on a model change when still offered.
   final String? effort;
-
-  /// Selected agent id, or `null` for no agent.
-  final String? agentId;
 
   /// Whether full permissions are enabled.
   final bool fullPermissions;
@@ -74,9 +67,6 @@ class ChatModelSettingsMenu extends ConsumerWidget {
 
   /// Called when the user updates model or effort.
   final void Function(String? model, String? effort) onModelEffortChanged;
-
-  /// Called when the user selects an agent.
-  final ValueChanged<String?> onAgentChanged;
 
   /// Called when the user toggles full permissions.
   final ValueChanged<bool> onFullPermissionsChanged;
@@ -94,17 +84,12 @@ class ChatModelSettingsMenu extends ConsumerWidget {
       harnessId ?? HarnessId.claudeCode,
     );
 
-    final summaryLabel = chatModelSummary(
-      harness: harnessId?.displayName ?? l10n.chatHarnessDefault,
-      model: catalogView.modelLabel(model),
-      effort: catalogView.effortLabel(model, effort),
-    );
-
     return HiveMenuPanel(
       builder: (context, open, toggle, focusNode) => HiveToolChip(
         key: const Key('chat_model_chip'),
         icon: harnessId == null ? HiveIcons.model : harnessLogo(harnessId!),
-        label: summaryLabel,
+        label: catalogView.modelLabel(model) ?? l10n.chatHarnessDefault,
+        capped: false,
         semanticLabel: l10n.chatModelSettings,
         open: open,
         focusNode: focusNode,
@@ -128,23 +113,6 @@ class ChatModelSettingsMenu extends ConsumerWidget {
           effort: effort,
           locked: locked,
           onChanged: onModelEffortChanged,
-        ),
-        if (harnessId != null)
-          chatEffortRow(
-            context,
-            ref,
-            catalogView: catalogView,
-            model: model,
-            effort: effort,
-            locked: locked,
-            onChanged: onModelEffortChanged,
-          ),
-        chatAgentRow(
-          context,
-          agents: options?.agents ?? const <AgentSummary>[],
-          agentId: agentId,
-          locked: locked,
-          onChanged: onAgentChanged,
         ),
         const HiveMenuDivider(),
         chatFullPermissionsRow(

@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_options_provider.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_agent_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attach_button.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_chips.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_error_banner.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_attachment_input.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_composer_action.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_effort_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_model_catalog_view.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -191,34 +195,58 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       chatComposerControllerProvider(widget.chatKey).notifier,
     );
 
+    final options = ref
+        .watch(chatOptionsProvider(workspaceId: widget.workspaceId))
+        .asData
+        ?.value;
+    final harnessId = widget.harnessId;
+    final effortMenu = harnessId == null
+        ? null
+        : chatEffortMenu(
+            context,
+            ref,
+            catalogView: ChatModelCatalogView.watch(ref, l10n, harnessId),
+            model: widget.model,
+            effort: widget.effort,
+            locked: widget.locked,
+            enabled: widget.enabled,
+            onChanged: widget.onModelEffortChanged,
+          );
+
     final toolbar = <Widget>[
-      for (final chip in <Widget>[
-        ChatAttachButton(
-          onPressed:
-              !widget.enabled ||
-                  widget.readOnly ||
-                  widget.offline ||
-                  widget.isSending
-              ? null
-              : () => unawaited(pickFiles()),
-        ),
-        ChatModelSettingsMenu(
-          workspaceId: widget.workspaceId,
-          harnessId: widget.harnessId,
-          model: widget.model,
-          effort: widget.effort,
+      ChatAttachButton(
+        onPressed:
+            !widget.enabled ||
+                widget.readOnly ||
+                widget.offline ||
+                widget.isSending
+            ? null
+            : () => unawaited(pickFiles()),
+      ),
+      ChatModelSettingsMenu(
+        workspaceId: widget.workspaceId,
+        harnessId: harnessId,
+        model: widget.model,
+        effort: widget.effort,
+        fullPermissions: widget.fullPermissions,
+        locked: widget.locked,
+        enabled: widget.enabled,
+        onHarnessChanged: widget.onHarnessChanged,
+        onModelEffortChanged: widget.onModelEffortChanged,
+        onFullPermissionsChanged: widget.onFullPermissionsChanged,
+      ),
+      if (effortMenu != null) HiveToolbarCollapsible(child: effortMenu),
+      HiveToolbarCollapsible(
+        child: chatAgentMenu(
+          context,
+          agents: options?.agents ?? const <AgentSummary>[],
           agentId: widget.agentId,
-          fullPermissions: widget.fullPermissions,
           locked: widget.locked,
           enabled: widget.enabled,
-          onHarnessChanged: widget.onHarnessChanged,
-          onModelEffortChanged: widget.onModelEffortChanged,
-          onAgentChanged: widget.onAgentChanged,
-          onFullPermissionsChanged: widget.onFullPermissionsChanged,
+          onChanged: widget.onAgentChanged,
         ),
-        ?widget.workspaceChip,
-      ])
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: chip),
+      ),
+      ?widget.workspaceChip,
     ];
 
     return Column(

@@ -14,6 +14,7 @@ import 'package:design_system/src/foundation/hive_follow_bottom.dart';
 import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/foundation/hive_log_line_row.dart';
 import 'package:design_system/src/foundation/hive_spinner.dart';
+import 'package:design_system/src/foundation/hive_streamed_text.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
@@ -45,6 +46,7 @@ part 'hive_transcript/hive_transcript_tool_result.dart';
 part 'hive_transcript/hive_transcript_turn_author.dart';
 part 'hive_transcript/hive_transcript_turn_meta.dart';
 part 'hive_transcript/hive_transcript_user_message.dart';
+part 'hive_transcript/hive_transcript_working.dart';
 
 /// Maximum number of lines shown before a block body is cut with a
 /// "Show all" toggle.
@@ -83,6 +85,9 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
   final Set<String> _expanded = <String>{};
   final Set<String> _showAll = <String>{};
 
+  /// Blocks of the last frame; null until the first one.
+  Set<String>? _seen;
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +102,7 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
       oldWidget.controller.removeListener(onFollowContentChanged);
       _expanded.clear();
       _showAll.clear();
+      _seen = null;
       widget.controller.addListener(onFollowContentChanged);
       onFollowContentChanged();
     }
@@ -147,8 +153,12 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
     final blocks = widget.controller.blocks;
     final emptyLabel = widget.labels.emptyLabel;
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _seen = <String>{for (final block in blocks) block.id};
+    });
     final scope = _BlockScope(
       labels: widget.labels,
+      isNew: (id) => !(_seen?.contains(id) ?? true),
       isExpanded: _expanded.contains,
       toggleExpanded: _toggleExpanded,
       isShowAll: _showAll.contains,

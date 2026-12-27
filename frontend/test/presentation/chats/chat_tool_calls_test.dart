@@ -300,6 +300,35 @@ void main() {
     expect(redIcons(tester), findsNothing);
   });
 
+  testWidgets('a running thought stays outside the group and Working is last', (
+    tester,
+  ) async {
+    final calls = <ChatBlock>[_call('npm ci'), _call('npm test')];
+    ChatBlock thought() => ChatBlockThought(
+      id: 'th',
+      sequence: ++_sequence,
+      turnId: 't1',
+      createdAt: _now,
+      text: '**Reading the log**',
+    );
+    await pump(tester, <ChatBlock>[
+      ...calls,
+      thought(),
+    ], status: ChatTurnStatus.running);
+    expect(find.text('Ran 2 commands'), findsOneWidget);
+    expect(find.text('Thinking'), findsOneWidget);
+    expect(find.text('Reading the log'), findsOneWidget);
+
+    await pump(tester, <ChatBlock>[
+      ...calls,
+      _call('npm run lint', status: 'in_progress', output: null),
+    ], status: ChatTurnStatus.running);
+    expect(
+      tester.getTopLeft(find.text('Working')).dy,
+      greaterThan(tester.getTopLeft(find.text('Ran 3 commands')).dy),
+    );
+  });
+
   testWidgets('the keyboard and a screen reader reach groups and rows', (
     tester,
   ) async {

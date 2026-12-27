@@ -21,6 +21,7 @@ sealed class HiveTranscriptBlock {
 class _BlockScope {
   const new({
     required this.labels,
+    required this.isNew,
     required this.isExpanded,
     required this.toggleExpanded,
     required this.isShowAll,
@@ -28,6 +29,10 @@ class _BlockScope {
   });
 
   final HiveTranscriptLabels labels;
+
+  /// Whether the block arrived with the update being shown, while the view was
+  /// already open.
+  final bool Function(String id) isNew;
   final bool Function(String id) isExpanded;
   final ValueChanged<String> toggleExpanded;
   final bool Function(String id) isShowAll;
