@@ -69,8 +69,9 @@ abstract interface class ChatsRemoteDataSource {
     String shellId,
   );
 
-  /// Retries the latest failed turn (`POST /api/v1/chats/:id/retry`).
-  Future<Result<ChatTurn>> retryTurn(String id);
+  /// Retries the last failed turn
+  /// (`POST /api/v1/chats/:id/turns/:turnId/retry`).
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId);
 
   /// Answers a pending permission request
   /// (`POST /api/v1/chats/:id/permissions/:requestId/answer`).
@@ -109,6 +110,21 @@ abstract interface class ChatsRemoteDataSource {
   Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
     HarnessId harnessId, {
     String? workspaceId,
+  });
+
+  /// Searches `@` mention candidates for an existing chat
+  /// (`GET /api/v1/chats/:id/mentions`).
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  });
+
+  /// Searches `@` mention candidates for a New Chat draft
+  /// (`GET /api/v1/chats/mentions`).
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
   });
 
   /// Lists MCP servers configured in chat [id]'s harness
@@ -308,11 +324,11 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
   }
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) async {
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) async {
     final encodedId = Uri.encodeComponent(id);
     final result = await _client.sendJsonRequest(
       'POST',
-      '$_basePath/$encodedId/retry',
+      '$_basePath/$encodedId/turns/${Uri.encodeComponent(turnId)}/retry',
     );
     return _decode(result, ChatTurn.fromJson);
   }
@@ -399,6 +415,41 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
       result,
       (json) => ChatCommandsResponse.fromJson(json).commands,
     );
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final queryParameters = <String, String>{if (query.isNotEmpty) 'q': query};
+    final path = Uri(
+      path: '$_basePath/$encodedId/mentions',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatMentionsResponse.fromJson);
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) async {
+    final queryParameters = <String, String>{
+      if (workspaceId != null && workspaceId.isNotEmpty)
+        'workspaceId': workspaceId,
+      if (worktreeId != null && worktreeId.isNotEmpty) 'worktreeId': worktreeId,
+      if (query.isNotEmpty) 'q': query,
+    };
+    final path = Uri(
+      path: '$_basePath/mentions',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatMentionsResponse.fromJson);
   }
 
   @override

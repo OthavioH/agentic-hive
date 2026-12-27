@@ -65,8 +65,8 @@ abstract interface class ChatRepository {
     String shellId,
   );
 
-  /// Retries the latest failed turn in chat [id].
-  Future<Result<ChatTurn>> retryTurn(String id);
+  /// Retries the failed turn [turnId], which must be the last of chat [id].
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId);
 
   /// Answers a pending permission request [requestId] in chat [id].
   Future<Result<void>> answerPermission(
@@ -101,6 +101,19 @@ abstract interface class ChatRepository {
   Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
     HarnessId harnessId, {
     String? workspaceId,
+  });
+
+  /// Searches `@` mention candidates for chat [id].
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  });
+
+  /// Searches `@` mention candidates for a New Chat draft in [workspaceId].
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
   });
 
   /// Lists MCP servers configured in chat [id]'s harness.

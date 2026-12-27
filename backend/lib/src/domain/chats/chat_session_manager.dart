@@ -18,6 +18,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_session_opener.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_skill_commands.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_timeline.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/compaction_handler.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/message_chunk_handler.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/plan_handler.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/thought_chunk_handler.dart';
@@ -125,6 +126,7 @@ final class ChatSessionManager {
     ThoughtChunkHandler(_timeline),
     ToolCallHandler(_timeline, folders: _folders, pathContext: _pathContext),
     PlanHandler(_timeline),
+    CompactionHandler(_timeline),
   ];
 
   final Map<String, ChatLiveSession> _sessions = <String, ChatLiveSession>{};
@@ -357,6 +359,9 @@ final class ChatSessionManager {
   /// The turn replaces a question left by a restart; [answeredQuestionId] is
   /// that question when [text] answers it, and [queued] the queued message this
   /// turn sends.
+  ///
+  /// With [retryOf] the turn runs that turn's message again instead of adding
+  /// one, and only while that turn is still the last one.
   Future<Result<ChatTurn>> send(
     Chat chat,
     String text, {
@@ -365,6 +370,7 @@ final class ChatSessionManager {
     List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
         const [],
     String? answeredQuestionId,
+    ({String turnId, ChatBlockUserMessage message})? retryOf,
     ChatQueuedMessage? queued,
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
@@ -385,6 +391,7 @@ final class ChatSessionManager {
         attachments: attachments,
         newAttachmentRows: newAttachmentRows,
         answeredQuestionId: answeredQuestionId,
+        retryOf: retryOf,
         queued: queued,
       );
     } finally {
@@ -405,6 +412,7 @@ final class ChatSessionManager {
     required List<(ChatAttachment attachment, String storedFileName)>
     newAttachmentRows,
     required String? answeredQuestionId,
+    required ({String turnId, ChatBlockUserMessage message})? retryOf,
     required ChatQueuedMessage? queued,
   }) async {
     final profile = _profiles[chat.harnessId];
@@ -421,6 +429,11 @@ final class ChatSessionManager {
       return FailureResult(failure);
     }
     final detail = detailResult.valueOrNull!;
+    if (retryOf != null && detail.turns.lastOrNull?.id != retryOf.turnId) {
+      return const FailureResult(
+        ConflictFailure('Only the last failed turn can be retried.'),
+      );
+    }
     final priorBlocks = detail.blocks;
     final nextTurnSeq = detail.turns.isEmpty
         ? 1
@@ -461,19 +474,21 @@ final class ChatSessionManager {
       effort: chat.effort,
       agentId: chat.agentId,
     );
-    final userMessage = ChatBlockUserMessage(
-      id: _generateId(),
-      sequence: nextBlockSeq++,
-      turnId: turn.id,
-      createdAt: stamp,
-      text: text,
-      attachmentIds: [for (final (att, _) in attachments) att.id],
-    );
+    final userMessage =
+        retryOf?.message ??
+        ChatBlockUserMessage(
+          id: _generateId(),
+          sequence: nextBlockSeq++,
+          turnId: turn.id,
+          createdAt: stamp,
+          text: text,
+          attachmentIds: [for (final (att, _) in attachments) att.id],
+        );
 
     final started = await _chats.startTurn(
       chat.id,
       turn: turn,
-      userMessage: userMessage,
+      userMessage: retryOf == null ? userMessage : null,
       now: stamp,
       attachments: [
         for (final (att, storedFileName) in newAttachmentRows)
@@ -536,7 +551,11 @@ final class ChatSessionManager {
         agentPrompt: agent?.prompt,
         tools: tools,
         attachments: attachments,
-        priorBlocks: priorBlocks,
+        priorBlocks: [
+          // The prompt already carries the message being retried.
+          for (final block in priorBlocks)
+            if (block.id != retryOf?.message.id) block,
+        ],
         restoreSeq: restoreSeq,
       ),
     );
@@ -884,12 +903,17 @@ final class ChatSessionManager {
         }
       }
 
+      final usageLimitReached =
+          status == ChatTurnStatus.failed &&
+          errorMessage != null &&
+          profile.rateLimitPattern.hasMatch(errorMessage);
+      final shownError = sanitizeHarnessText(errorMessage);
       final finishedAt = _now();
       await _chats.finishTurn(
         activeTurn.turn.id,
         status,
         finishedAt: finishedAt,
-        errorMessage: errorMessage,
+        errorMessage: shownError,
       );
       if (status != ChatTurnStatus.completed) {
         await _pauseQueue(
@@ -902,7 +926,7 @@ final class ChatSessionManager {
       final finishedTurn = activeTurn.turn.copyWith(
         status: status,
         finishedAt: finishedAt,
-        errorMessage: errorMessage,
+        errorMessage: shownError,
       );
       _log.info(
         LogEvent(
@@ -914,10 +938,6 @@ final class ChatSessionManager {
           },
         ),
       );
-      final usageLimitReached =
-          status == ChatTurnStatus.failed &&
-          errorMessage != null &&
-          profile.rateLimitPattern.hasMatch(errorMessage);
       _emit(
         ChatEventPayload.turnFinished(
           chatId: chat.id,

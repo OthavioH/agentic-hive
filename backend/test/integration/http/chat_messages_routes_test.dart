@@ -336,7 +336,9 @@ void main() {
         ChatTurnStatus.failed,
       );
 
-      final retryRes = await http.post('/api/v1/chats/${chat.id}/retry');
+      final failedId = (firstEvents.last as ChatEventTurnFinished).turn.id;
+      final retryPath = '/api/v1/chats/${chat.id}/turns/$failedId/retry';
+      final retryRes = await http.post(retryPath);
       expect(retryRes.statusCode, 202);
       final secondEvents = await collectUntilFinished(ws, chat.id);
       expect(
@@ -344,7 +346,7 @@ void main() {
         ChatTurnStatus.completed,
       );
 
-      final conflictRetry = await http.post('/api/v1/chats/${chat.id}/retry');
+      final conflictRetry = await http.post(retryPath);
       expect(conflictRetry.statusCode, 409);
     },
   );

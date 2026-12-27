@@ -64,6 +64,52 @@ void main() {
       expect(parsed.agentCapabilities, {'loadSession': true});
     });
 
+    test('initialize asks for compaction updates on request', () async {
+      unawaited(
+        client
+            .initialize(
+              clientName: 'n',
+              clientVersion: '1',
+              compactionUpdates: true,
+            )
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+      final request = await pipe.nextMessage();
+      final params = request['params']! as Map<String, Object?>;
+      final caps = params['clientCapabilities']! as Map<String, Object?>;
+      expect(caps['session'], {'compaction': <String, Object?>{}});
+    });
+
+    test('compaction updates are typed, and unreadable ones are unknown', () {
+      AcpSessionUpdate parse(Map<String, Object?> update) =>
+          AcpSessionUpdate.fromParams({'sessionId': 's', 'update': update});
+
+      final done = parse({
+        'sessionUpdate': 'compaction_update',
+        'compactionId': 'c-1',
+        'status': 'completed',
+        'summary': [
+          {'type': 'text', 'text': 'One'},
+          {'type': 'image', 'data': ''},
+          {'type': 'text', 'text': 'Two'},
+        ],
+      });
+      expect(done, isA<AcpCompactionUpdate>());
+      expect((done as AcpCompactionUpdate).summary, 'One\nTwo');
+
+      final chunk = parse({
+        'sessionUpdate': 'compaction_summary_chunk',
+        'compactionId': 'c-1',
+        'content': {'type': 'text', 'text': 'Part'},
+      });
+      expect((chunk as AcpCompactionSummaryChunk).text, 'Part');
+
+      expect(
+        parse({'sessionUpdate': 'compaction_update', 'compactionId': 'c-1'}),
+        isA<AcpUnknownUpdate>(),
+      );
+    });
+
     test('initialize without protocolVersion is AcpRpcError', () async {
       final result = client.initialize(clientName: 'n', clientVersion: '1');
       final request = await pipe.nextMessage();

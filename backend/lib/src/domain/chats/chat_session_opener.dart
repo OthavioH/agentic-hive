@@ -179,6 +179,7 @@ final class ChatSessionOpener {
       clientVersion: backendVersion,
       terminalOutputDelta: true,
       asyncTasks: true,
+      compactionUpdates: true,
     );
     session.capabilities = init.capabilities;
     // Granted for every session: a live session cannot gain a folder

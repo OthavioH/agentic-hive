@@ -56,12 +56,15 @@ final class AcpClient {
   /// When [terminalOutputDelta] is true, declares
   /// `clientCapabilities._meta.terminal_output_delta` so adapters stream live
   /// terminal chunks. When [asyncTasks] is true, declares the JetBrains Air
-  /// `asyncTasks` extension so adapters report background shells.
+  /// `asyncTasks` extension so adapters report background shells. With
+  /// [compactionUpdates] the agent reports context compaction as
+  /// [AcpCompactionReport]s instead of a tool call.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
     bool terminalOutputDelta = false,
     bool asyncTasks = false,
+    bool compactionUpdates = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
       'protocolVersion': 1,
@@ -79,6 +82,7 @@ final class AcpClient {
                 },
               },
           },
+        if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });

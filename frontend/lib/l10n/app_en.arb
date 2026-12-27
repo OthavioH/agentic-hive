@@ -5361,6 +5361,30 @@
   "@chatFolderMissing": {
     "description": "Warning banner shown when a chat's target folder is missing on disk."
   },
+  "chatTurnFailed": "The agent couldn't finish this turn",
+  "@chatTurnFailed": {
+    "description": "Title of a failed turn in the chat transcript"
+  },
+  "chatTurnFailedDetails": "Error details",
+  "@chatTurnFailedDetails": {
+    "description": "Section that opens the full error of a failed turn"
+  },
+  "chatCompacting": "Compacting",
+  "@chatCompacting": {
+    "description": "Transcript divider while the harness summarizes the conversation to free context"
+  },
+  "chatCompacted": "Compacted",
+  "@chatCompacted": {
+    "description": "Transcript divider after the conversation was summarized"
+  },
+  "chatCompactionFailed": "Compaction failed",
+  "@chatCompactionFailed": {
+    "description": "Transcript divider when the conversation could not be summarized"
+  },
+  "chatCompactionStopped": "Compaction stopped",
+  "@chatCompactionStopped": {
+    "description": "Transcript divider when the turn ended before the summary was ready"
+  },
   "chatTurnCancelled": "Turn cancelled",
   "@chatTurnCancelled": {
     "description": "Info banner shown after a turn is cancelled."
@@ -7081,5 +7105,38 @@
   "chatBackgroundShellClose": "Close",
   "@chatBackgroundShellClose": {
     "description": "Button label to close the background shell detail dialog."
+  },
+  "chatMentionMenuLabel": "Mention files and folders",
+  "@chatMentionMenuLabel": {
+    "description": "Accessibility label for the floating @ mention picker above the chat composer."
+  },
+  "chatMentionGroupFiles": "FILES & FOLDERS",
+  "@chatMentionGroupFiles": {
+    "description": "Group header in the @ mention menu for workspace or worktree files and folders."
+  },
+  "chatMentionGroupAttachments": "ATTACHMENTS",
+  "@chatMentionGroupAttachments": {
+    "description": "Group header in the @ mention menu for chat attachments when the chat has no workspace."
+  },
+  "chatMentionLoading": "Searching…",
+  "@chatMentionLoading": {
+    "description": "Loading label in the @ mention menu while results are being fetched."
+  },
+  "chatMentionEmpty": "No matching files or folders",
+  "@chatMentionEmpty": {
+    "description": "Empty-state label in the @ mention menu when no workspace files or folders match."
+  },
+  "chatMentionEmptyAttachments": "No attachments in this chat",
+  "@chatMentionEmptyAttachments": {
+    "description": "Empty-state label in the @ mention menu when the chat has no workspace and no matching attachments."
+  },
+  "chatMentionRemoveLabel": "Remove mention {label}",
+  "@chatMentionRemoveLabel": {
+    "description": "Accessibility label for the remove button on a mention chip in the chat composer.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }
