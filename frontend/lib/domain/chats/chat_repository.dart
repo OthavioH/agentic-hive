@@ -77,6 +77,20 @@ abstract interface class ChatRepository {
     required bool enabled,
   });
 
+  /// Fetches the review panel summary for chat [id].
+  Future<Result<ChatReviewSummary>> getReview(
+    String id, {
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
+  /// Fetches the diff (or binary metadata) for [path] in chat [id].
+  Future<Result<ChatReviewFileDiff>> getReviewFileDiff(
+    String id, {
+    required String path,
+    String? oldPath,
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);
 

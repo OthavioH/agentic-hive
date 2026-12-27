@@ -108,6 +108,10 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required List<ChatAvailableCommand> commands,
   }) = ChatEventAvailableCommandsUpdated;
 
+  /// Files in the chat's folder changed so an open review panel can refresh.
+  const factory reviewChanged({required String chatId}) =
+      ChatEventReviewChanged;
+
   /// Decodes a chat event payload; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatEventPayloadFromJson);
 }

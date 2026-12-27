@@ -13,6 +13,8 @@ class ChatHeader extends StatelessWidget {
     required this.onRename,
     required this.onDelete,
     this.onOpenTools,
+    this.onToggleReview,
+    this.reviewOpen = false,
     this.userMessageCount = 0,
     this.agentMessageCount = 0,
     this.turnCount = 0,
@@ -33,6 +35,12 @@ class ChatHeader extends StatelessWidget {
 
   /// Called when the user clicks Tools to view and switch MCP servers.
   final VoidCallback? onOpenTools;
+
+  /// Called when the user clicks Changes to toggle the review panel.
+  final VoidCallback? onToggleReview;
+
+  /// Whether the review panel is currently open.
+  final bool reviewOpen;
 
   /// Number of user messages recorded in the chat.
   final int userMessageCount;
@@ -73,7 +81,7 @@ class ChatHeader extends StatelessWidget {
         builder: (context, constraints) {
           final compact =
               constraints.maxWidth <
-              MediaQuery.textScalerOf(context).scale(spacing.space8 * 8);
+              MediaQuery.textScalerOf(context).scale(spacing.space8 * 10);
           final contextUsage = chat.contextUsage;
           final Widget? contextControl =
               (contextUsage != null && contextUsage.hasMetrics)
@@ -107,9 +115,45 @@ class ChatHeader extends StatelessWidget {
                   showChevron: false,
                   onPressed: onOpenTools,
                 );
+          final Widget? reviewControl = onToggleReview == null
+              ? null
+              : compact
+              ? HiveTooltip(
+                  message: reviewOpen
+                      ? l10n.chatReviewCloseTooltip
+                      : l10n.chatReviewOpenTooltip,
+                  child: HiveIconButton(
+                    key: const Key('chat_header_review'),
+                    icon: HiveIcons.branch,
+                    variant: reviewOpen
+                        ? HiveButtonVariant.secondary
+                        : HiveButtonVariant.ghost,
+                    size: HiveButtonSize.small,
+                    semanticLabel: reviewOpen
+                        ? l10n.chatReviewCloseTooltip
+                        : l10n.chatReviewButton,
+                    onPressed: onToggleReview,
+                  ),
+                )
+              : HiveToolChip(
+                  key: const Key('chat_header_review'),
+                  icon: HiveIcons.branch,
+                  label: l10n.chatReviewButton,
+                  tooltip: reviewOpen
+                      ? l10n.chatReviewCloseTooltip
+                      : l10n.chatReviewOpenTooltip,
+                  semanticLabel: reviewOpen
+                      ? l10n.chatReviewCloseTooltip
+                      : l10n.chatReviewButton,
+                  open: reviewOpen,
+                  showChevron: false,
+                  onPressed: onToggleReview,
+                );
 
           final hasSecondaryControls =
-              toolsControl != null || contextControl != null;
+              reviewControl != null ||
+              toolsControl != null ||
+              contextControl != null;
 
           return Row(
             crossAxisAlignment: compact
@@ -162,19 +206,22 @@ class ChatHeader extends StatelessWidget {
               ),
               SizedBox(width: spacing.space1),
               if (compact && hasSecondaryControls)
-                Column(
+                Row(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    deleteButton,
-                    if (toolsControl != null) ...<Widget>[
-                      SizedBox(height: spacing.spaceHalf),
-                      toolsControl,
-                    ],
                     if (contextControl != null) ...<Widget>[
-                      SizedBox(height: spacing.spaceHalf),
                       contextControl,
+                      SizedBox(width: spacing.spaceHalf),
                     ],
+                    if (toolsControl != null) ...<Widget>[
+                      toolsControl,
+                      SizedBox(width: spacing.spaceHalf),
+                    ],
+                    if (reviewControl != null) ...<Widget>[
+                      reviewControl,
+                      SizedBox(width: spacing.spaceHalf),
+                    ],
+                    deleteButton,
                   ],
                 )
               else ...<Widget>[
@@ -184,6 +231,10 @@ class ChatHeader extends StatelessWidget {
                 ],
                 if (toolsControl != null) ...<Widget>[
                   toolsControl,
+                  SizedBox(width: spacing.space1),
+                ],
+                if (reviewControl != null) ...<Widget>[
+                  reviewControl,
                   SizedBox(width: spacing.space1),
                 ],
                 deleteButton,

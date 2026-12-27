@@ -6340,5 +6340,315 @@
   "chatContextPercentLessThanPointOne": "<0.1%",
   "@chatContextPercentLessThanPointOne": {
     "description": "Percentage label when used tokens are greater than zero but below 0.05 percent of the limit."
+  },
+  "chatReviewButton": "Changes",
+  "@chatReviewButton": {
+    "description": "Label for the chat header button that opens or closes the review panel."
+  },
+  "chatReviewOpenTooltip": "Show uncommitted changes (/changes)",
+  "@chatReviewOpenTooltip": {
+    "description": "Tooltip for opening the review panel from the chat header."
+  },
+  "chatReviewCloseTooltip": "Hide changes panel",
+  "@chatReviewCloseTooltip": {
+    "description": "Tooltip and semantic label for closing the review panel."
+  },
+  "chatReviewPanelTitle": "Changes",
+  "@chatReviewPanelTitle": {
+    "description": "Heading shown at the top of the review panel."
+  },
+  "chatReviewPanelLabel": "Review panel",
+  "@chatReviewPanelLabel": {
+    "description": "Accessible region label for the chat review panel."
+  },
+  "chatReviewSourceUncommitted": "Uncommitted",
+  "@chatReviewSourceUncommitted": {
+    "description": "Label for the default review source showing staged, unstaged, and untracked changes."
+  },
+  "chatReviewRefreshTooltip": "Refresh changes",
+  "@chatReviewRefreshTooltip": {
+    "description": "Tooltip and semantic label for manually refreshing the review panel."
+  },
+  "chatReviewResizeLabel": "Resize review panel",
+  "@chatReviewResizeLabel": {
+    "description": "Slider accessibility label for the splitter between the chat and the review panel."
+  },
+  "chatReviewTreeResizeLabel": "Resize file list",
+  "@chatReviewTreeResizeLabel": {
+    "description": "Slider accessibility label for the splitter between the file tree and the diff viewer."
+  },
+  "chatReviewSearchLabel": "Filter changed files",
+  "@chatReviewSearchLabel": {
+    "description": "Accessibility label for the review panel file search field."
+  },
+  "chatReviewSearchHint": "Filter files…",
+  "@chatReviewSearchHint": {
+    "description": "Placeholder text inside the review panel file search field."
+  },
+  "chatReviewClearSearch": "Clear filter",
+  "@chatReviewClearSearch": {
+    "description": "Semantic label and tooltip for clearing the review file search filter."
+  },
+  "chatReviewNoMatchesTitle": "No matching files",
+  "@chatReviewNoMatchesTitle": {
+    "description": "Empty state title when the review file filter matches no changed files."
+  },
+  "chatReviewNoMatchesMessage": "No changed files match \"{query}\".",
+  "@chatReviewNoMatchesMessage": {
+    "description": "Empty state description when the review file filter matches nothing.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFilesCount": "{count, plural, =0{0 files} =1{1 file} other{{count} files}}",
+  "@chatReviewFilesCount": {
+    "description": "Count of changed files shown in the review panel header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewFilteredFilesCount": "{shown} of {total} files",
+  "@chatReviewFilteredFilesCount": {
+    "description": "Count shown under the review file search box when filtering.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewSummaryTruncated": "Showing the first {shown} of {total} changed files.",
+  "@chatReviewSummaryTruncated": {
+    "description": "Banner shown when the review file list was capped for safety.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewLoading": "Loading changes…",
+  "@chatReviewLoading": {
+    "description": "Loading label shown while the review summary is fetched."
+  },
+  "chatReviewLoadErrorTitle": "Could not load changes",
+  "@chatReviewLoadErrorTitle": {
+    "description": "Error state title when loading the review summary fails."
+  },
+  "chatReviewDiffLoading": "Loading diff…",
+  "@chatReviewDiffLoading": {
+    "description": "Loading label shown while a file diff is fetched."
+  },
+  "chatReviewDiffLoadErrorTitle": "Could not load diff",
+  "@chatReviewDiffLoadErrorTitle": {
+    "description": "Error state title when loading a file diff fails."
+  },
+  "chatReviewRetry": "Retry",
+  "@chatReviewRetry": {
+    "description": "Button label to retry loading review changes or a file diff."
+  },
+  "chatReviewNoGitTitle": "Not a git repository",
+  "@chatReviewNoGitTitle": {
+    "description": "Empty state title when the chat folder is not a git repository."
+  },
+  "chatReviewNoGitMessage": "This folder does not use git, so there are no git changes to show here.",
+  "@chatReviewNoGitMessage": {
+    "description": "Empty state message explaining there is nothing to show from git."
+  },
+  "chatReviewGitUnavailableTitle": "Git is unavailable",
+  "@chatReviewGitUnavailableTitle": {
+    "description": "Empty state title when git is not installed or cannot run."
+  },
+  "chatReviewGitUnavailableMessage": "Install git and ensure it is on PATH to inspect changes in this folder.",
+  "@chatReviewGitUnavailableMessage": {
+    "description": "Empty state message when git is missing on the machine."
+  },
+  "chatReviewFolderMissingTitle": "Folder not found",
+  "@chatReviewFolderMissingTitle": {
+    "description": "Empty state title when the chat folder no longer exists on disk."
+  },
+  "chatReviewFolderMissingMessage": "This chat's folder no longer exists on disk.",
+  "@chatReviewFolderMissingMessage": {
+    "description": "Empty state message when the chat folder no longer exists on disk."
+  },
+  "chatReviewCleanTitle": "No uncommitted changes",
+  "@chatReviewCleanTitle": {
+    "description": "Empty state title when a git repository has no uncommitted changes."
+  },
+  "chatReviewCleanMessage": "The working tree matches the last commit.",
+  "@chatReviewCleanMessage": {
+    "description": "Empty state message when a git repository with commits has no changes."
+  },
+  "chatReviewCleanUnbornMessage": "No files have been added yet.",
+  "@chatReviewCleanUnbornMessage": {
+    "description": "Empty state message when a new git repository with no commits yet has no files."
+  },
+  "chatReviewSelectFile": "Select a file to view its diff.",
+  "@chatReviewSelectFile": {
+    "description": "Prompt shown in the diff pane when no file is selected."
+  },
+  "chatReviewStatusModified": "Modified",
+  "@chatReviewStatusModified": {
+    "description": "Accessible full status label for a modified file."
+  },
+  "chatReviewStatusAdded": "Added",
+  "@chatReviewStatusAdded": {
+    "description": "Accessible full status label for a newly staged file."
+  },
+  "chatReviewStatusDeleted": "Deleted",
+  "@chatReviewStatusDeleted": {
+    "description": "Accessible full status label for a deleted file."
+  },
+  "chatReviewStatusRenamed": "Renamed",
+  "@chatReviewStatusRenamed": {
+    "description": "Accessible full status label for a renamed file."
+  },
+  "chatReviewStatusUntracked": "Untracked",
+  "@chatReviewStatusUntracked": {
+    "description": "Accessible full status label for an untracked new file."
+  },
+  "chatReviewBadgeStaged": "Staged",
+  "@chatReviewBadgeStaged": {
+    "description": "Badge indicating a file has staged changes in the git index."
+  },
+  "chatReviewBadgeBinary": "Binary",
+  "@chatReviewBadgeBinary": {
+    "description": "Badge indicating a changed file is binary."
+  },
+  "chatReviewBinaryTitle": "Binary file",
+  "@chatReviewBinaryTitle": {
+    "description": "Title shown in the diff pane for a binary file."
+  },
+  "chatReviewBinaryMessage": "Binary files cannot be displayed as a text diff.",
+  "@chatReviewBinaryMessage": {
+    "description": "Message shown in the diff pane for a binary file."
+  },
+  "chatReviewBinarySizes": "{oldSize} → {newSize}",
+  "@chatReviewBinarySizes": {
+    "description": "Comparison of old and new byte sizes for a modified binary file.",
+    "placeholders": {
+      "oldSize": {
+        "type": "String"
+      },
+      "newSize": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedFrom": "Renamed from {oldPath}",
+  "@chatReviewRenamedFrom": {
+    "description": "Subtitle showing the previous path of a renamed file.",
+    "placeholders": {
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedNoChanges": "Renamed from {oldPath} with no content changes.",
+  "@chatReviewRenamedNoChanges": {
+    "description": "Message shown when a renamed file has identical content.",
+    "placeholders": {
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewEmptyFile": "Empty file.",
+  "@chatReviewEmptyFile": {
+    "description": "Message shown when an added or untracked file has zero bytes."
+  },
+  "chatReviewNoDiffContent": "No line changes to display.",
+  "@chatReviewNoDiffContent": {
+    "description": "Fallback text shown when a diff contains no hunks."
+  },
+  "chatReviewStatsUnavailable": "—",
+  "@chatReviewStatsUnavailable": {
+    "description": "Placeholder shown instead of line counts for binary or oversized files."
+  },
+  "chatReviewDiffRegionLabel": "Unified diff",
+  "@chatReviewDiffRegionLabel": {
+    "description": "Accessible region label for the unified diff viewer in the review panel."
+  },
+  "chatReviewDiffAddedLine": "Added",
+  "@chatReviewDiffAddedLine": {
+    "description": "Screen-reader prefix for added lines in the review panel diff viewer."
+  },
+  "chatReviewDiffRemovedLine": "Removed",
+  "@chatReviewDiffRemovedLine": {
+    "description": "Screen-reader prefix for removed lines in the review panel diff viewer."
+  },
+  "chatReviewDiffTruncated": "Showing {shown} of {total} diff lines.",
+  "@chatReviewDiffTruncated": {
+    "description": "Footer note shown when a large diff was truncated by HiveDiffView.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewExpandFolder": "Expand {name}",
+  "@chatReviewExpandFolder": {
+    "description": "Accessibility label for expanding a collapsed folder in the review file tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewCollapseFolder": "Collapse {name}",
+  "@chatReviewCollapseFolder": {
+    "description": "Accessibility label for collapsing an expanded folder in the review file tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedLabel": "{path}, renamed from {oldPath}",
+  "@chatReviewRenamedLabel": {
+    "description": "Screen-reader description for a renamed file entry.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFileSemanticLabel": "{path}, {status}",
+  "@chatReviewFileSemanticLabel": {
+    "description": "Base screen-reader label for a file row in the review panel tree.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFileCountsSemantic": "{added} added, {removed} removed",
+  "@chatReviewFileCountsSemantic": {
+    "description": "Screen-reader suffix announcing added and removed line counts for a review file.",
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
   }
 }

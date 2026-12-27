@@ -32,6 +32,7 @@ final class WsGateway {
     Stream<RunOutputPayload>? runOutputs,
     PtySessionRegistry? ptySessions,
     ChatSessionManager? chatSessions,
+    Stream<ChatEventPayload>? reviewEvents,
     Stream<Pause>? pauseCreated,
     Stream<Pause>? pauseResolved,
     Stream<SkillAutoInstallNotice>? skillAutoInstalls,
@@ -62,6 +63,7 @@ final class WsGateway {
     );
     _usageUpdatesSubscription = usageUpdates?.listen(_broadcastUsageUpdated);
     _chatEventsSubscription = chatSessions?.events.listen(_broadcastChatEvent);
+    _reviewEventsSubscription = reviewEvents?.listen(_broadcastChatEvent);
   }
 
   static final _log = Logger('ws');
@@ -91,6 +93,7 @@ final class WsGateway {
   _usageThresholdCrossingsSubscription;
   StreamSubscription<HarnessUsageReport>? _usageUpdatesSubscription;
   StreamSubscription<ChatEventPayload>? _chatEventsSubscription;
+  StreamSubscription<ChatEventPayload>? _reviewEventsSubscription;
 
   void _broadcastSkillAutoInstalled(SkillAutoInstallNotice notice) =>
       _registry.broadcast(
@@ -152,6 +155,8 @@ final class WsGateway {
     _usageUpdatesSubscription = null;
     await _chatEventsSubscription?.cancel();
     _chatEventsSubscription = null;
+    await _reviewEventsSubscription?.cancel();
+    _reviewEventsSubscription = null;
     _pauseResolvedSubscription = null;
   }
 

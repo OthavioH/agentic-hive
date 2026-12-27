@@ -1,0 +1,171 @@
+import 'package:agentic_hive_shared/src/json_fields.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'chat_review.freezed.dart';
+part 'chat_review.g.dart';
+
+/// Source shown in a chat's review panel (ADR 0051).
+enum ChatReviewSource {
+  /// Staged, unstaged, and untracked changes in the chat folder.
+  uncommitted,
+
+  /// Whole branch diff against its base branch (added in #618).
+  branch,
+
+  /// Changes reported directly by the harness during this chat (added in #618).
+  thisChat,
+}
+
+/// Change kind for one entry in the review panel file list.
+enum ChatReviewFileStatus {
+  /// Tracked file with content or mode changes.
+  modified,
+
+  /// Tracked file newly staged in the index.
+  added,
+
+  /// Tracked file deleted from the index or working tree.
+  deleted,
+
+  /// Tracked file renamed from [ChatReviewFile.oldPath] to
+  /// [ChatReviewFile.path].
+  renamed,
+
+  /// New file in the working tree that is not tracked by git.
+  untracked,
+}
+
+/// One changed file listed in a [ChatReviewSummary].
+@freezed
+sealed class ChatReviewFile with _$ChatReviewFile {
+  /// Creates a review file entry.
+  const factory({
+    /// Current repository-relative POSIX path.
+    required String path,
+
+    /// Overall change kind of the file.
+    required ChatReviewFileStatus status,
+
+    /// Previous POSIX path when [status] is [ChatReviewFileStatus.renamed].
+    String? oldPath,
+
+    /// Whether the file has staged changes in the git index.
+    @Default(false) bool staged,
+
+    /// Whether the file has unstaged changes or is untracked.
+    @Default(false) bool unstaged,
+
+    /// Whether either side of the change is binary.
+    @Default(false) bool isBinary,
+
+    /// Lines added across the file (0 for binary or when [statsTruncated]).
+    @Default(0) int addedLines,
+
+    /// Lines removed across the file (0 for binary or when [statsTruncated]).
+    @Default(0) int removedLines,
+
+    /// Size in bytes of the old version, when known.
+    int? oldSizeBytes,
+
+    /// Size in bytes of the new version, when known.
+    int? newSizeBytes,
+
+    /// Whether line counts could not be computed (for example an oversized
+    /// untracked file).
+    @Default(false) bool statsTruncated,
+  }) = _ChatReviewFile;
+
+  /// Decodes a review file entry; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatReviewFileFromJson);
+}
+
+/// Summary response for `GET /api/v1/chats/<id>/review`.
+@freezed
+sealed class ChatReviewSummary with _$ChatReviewSummary {
+  /// Creates a review summary.
+  const factory({
+    /// Whether `git` is installed and callable on this machine.
+    required bool gitAvailable,
+
+    /// Whether the chat's folder is inside a git repository.
+    required bool isGitRepo,
+
+    /// Whether the repository has at least one commit (`HEAD` exists).
+    required bool hasCommits,
+
+    /// Whether the chat's folder is missing on disk.
+    required bool folderMissing,
+
+    /// Review source represented by this summary.
+    @Default(ChatReviewSource.uncommitted) ChatReviewSource source,
+
+    /// Current branch name, or `null` when detached or unavailable.
+    String? branch,
+
+    /// Optional status note (for example when git or the folder is missing).
+    String? message,
+
+    /// Changed files, capped when the working tree has too many entries.
+    @Default(<ChatReviewFile>[]) List<ChatReviewFile> files,
+
+    /// Sum of added lines across listed non-binary files.
+    @Default(0) int totalAddedLines,
+
+    /// Sum of removed lines across listed non-binary files.
+    @Default(0) int totalRemovedLines,
+
+    /// Whether [files] was capped below [totalFileCount].
+    @Default(false) bool truncated,
+
+    /// Total number of changed files detected before capping.
+    @Default(0) int totalFileCount,
+  }) = _ChatReviewSummary;
+
+  /// Decodes a review summary; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ChatReviewSummaryFromJson);
+}
+
+/// Unified diff response for `GET /api/v1/chats/<id>/review/diff`.
+@freezed
+sealed class ChatReviewFileDiff with _$ChatReviewFileDiff {
+  /// Creates a single-file diff response.
+  const factory({
+    /// Current repository-relative POSIX path.
+    required String path,
+
+    /// Overall change kind of the file.
+    required ChatReviewFileStatus status,
+
+    /// Whether either side of the change is binary.
+    required bool isBinary,
+
+    /// Previous POSIX path when [status] is [ChatReviewFileStatus.renamed].
+    String? oldPath,
+
+    /// Whether [unifiedDiff] was truncated by byte or line limits.
+    @Default(false) bool truncated,
+
+    /// Standard git unified diff text; empty for binary or empty files.
+    @Default('') String unifiedDiff,
+
+    /// Full added line count when known.
+    @Default(0) int addedLines,
+
+    /// Full removed line count when known.
+    @Default(0) int removedLines,
+
+    /// Size in bytes of the old version, when known.
+    int? oldSizeBytes,
+
+    /// Size in bytes of the new version, when known.
+    int? newSizeBytes,
+
+    /// Optional human-readable notice (truncation, symlink guard, etc.).
+    String? notice,
+  }) = _ChatReviewFileDiff;
+
+  /// Decodes a file diff; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ChatReviewFileDiffFromJson);
+}

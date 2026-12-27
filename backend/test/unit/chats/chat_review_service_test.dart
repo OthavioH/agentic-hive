@@ -1,0 +1,228 @@
+import 'dart:io';
+
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('validateReviewRelativePath', () {
+    test(
+      'accepts normal, spaced, unicode, and leading-dash relative paths',
+      () {
+        expect(validateReviewRelativePath('lib/main.dart'), isNull);
+        expect(
+          validateReviewRelativePath('dir with spaces/file (1).txt'),
+          isNull,
+        );
+        expect(validateReviewRelativePath('docs/café.md'), isNull);
+        expect(validateReviewRelativePath('-flag.txt'), isNull);
+      },
+    );
+
+    test(
+      'rejects empty, absolute, drive-letter, traversal, and control chars',
+      () {
+        expect(validateReviewRelativePath(''), isNotNull);
+        expect(validateReviewRelativePath('/etc/passwd'), isNotNull);
+        expect(validateReviewRelativePath(r'\windows\system32'), isNotNull);
+        expect(validateReviewRelativePath('C:/secret.txt'), isNotNull);
+        expect(validateReviewRelativePath('../secret.txt'), isNotNull);
+        expect(validateReviewRelativePath('lib/../secret.txt'), isNotNull);
+        expect(validateReviewRelativePath('lib/..'), isNotNull);
+        expect(validateReviewRelativePath('lib/a\x00b.dart'), isNotNull);
+        expect(validateReviewRelativePath('lib/a\nb.dart'), isNotNull);
+        expect(validateReviewRelativePath('lib/a\rb.dart'), isNotNull);
+      },
+    );
+  });
+
+  group('ChatReviewService', () {
+    late Directory tempDir;
+    late _FakeChatRepo chats;
+    late _FakeReader reader;
+    late _FakeWatcher watcher;
+    late ChatReviewService service;
+    final now = DateTime.utc(2026, 12, 27, 12);
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('chat_review_svc_');
+      chats = _FakeChatRepo();
+      reader = _FakeReader();
+      watcher = _FakeWatcher();
+      service = ChatReviewService(
+        chats: chats,
+        reader: reader,
+        watcher: watcher,
+      );
+      chats.items['c1'] = Chat(
+        id: 'c1',
+        title: 'Test',
+        targetKind: ChatTargetKind.scratch,
+        targetPath: tempDir.path,
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+        createdAt: now,
+        updatedAt: now,
+        lastUsedAt: now,
+      );
+    });
+
+    tearDown(() async {
+      await watcher.close();
+      if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+    });
+
+    test(
+      'returns NotFoundFailure for unknown chatId without calling reader',
+      () async {
+        final res = await service.getSummary('missing');
+        expect(res, isA<FailureResult<ChatReviewSummary>>());
+        expect(
+          (res as FailureResult<ChatReviewSummary>).failure,
+          isA<NotFoundFailure>(),
+        );
+        expect(reader.summarizeCalls, isEmpty);
+        expect(watcher.watched, isEmpty);
+      },
+    );
+
+    test('derives folder strictly from chatId and starts watching', () async {
+      final res = await service.getSummary('c1');
+      expect(res.isSuccess, isTrue);
+      expect(reader.summarizeCalls, <String>[tempDir.path]);
+      expect(watcher.watched['c1'], tempDir.path);
+    });
+
+    test(
+      'stops watching and returns folderMissing when folder is gone',
+      () async {
+        await tempDir.delete(recursive: true);
+        final res = await service.getSummary('c1');
+        expect(res.isSuccess, isTrue);
+        expect(res.valueOrNull!.folderMissing, isTrue);
+        expect(watcher.stopped, contains('c1'));
+        expect(reader.summarizeCalls, isEmpty);
+      },
+    );
+
+    test('rejects invalid path and oldPath before touching reader', () async {
+      final badPath = await service.getFileDiff('c1', path: '../escape.txt');
+      expect(badPath.isFailure, isTrue);
+      expect(
+        (badPath as FailureResult<ChatReviewFileDiff>).failure,
+        isA<ValidationFailure>(),
+      );
+
+      final badOld = await service.getFileDiff(
+        'c1',
+        path: 'a.dart',
+        oldPath: '/abs/old.dart',
+      );
+      expect(badOld.isFailure, isTrue);
+      expect(
+        (badOld as FailureResult<ChatReviewFileDiff>).failure,
+        isA<ValidationFailure>(),
+      );
+      expect(reader.diffCalls, isEmpty);
+    });
+
+    test('rejects unavailable review sources', () async {
+      final summary = await service.getSummary(
+        'c1',
+        source: ChatReviewSource.branch,
+      );
+      expect(summary.isFailure, isTrue);
+      final diff = await service.getFileDiff(
+        'c1',
+        path: 'a.dart',
+        source: ChatReviewSource.thisChat,
+      );
+      expect(diff.isFailure, isTrue);
+      expect(reader.summarizeCalls, isEmpty);
+      expect(reader.diffCalls, isEmpty);
+    });
+  });
+}
+
+final class _FakeChatRepo implements ChatRepository {
+  final Map<String, Chat> items = <String, Chat>{};
+
+  @override
+  Future<Result<Chat>> getById(String id) async {
+    final chat = items[id];
+    if (chat == null) {
+      return FailureResult<Chat>(NotFoundFailure('Chat "$id" not found.'));
+    }
+    return Success<Chat>(chat);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeReader implements ChatReviewReader {
+  final List<String> summarizeCalls = <String>[];
+  final List<({String folder, String path, String? oldPath})> diffCalls =
+      <({String folder, String path, String? oldPath})>[];
+
+  @override
+  Future<Result<ChatReviewSummary>> summarize(
+    String folderPath, {
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    summarizeCalls.add(folderPath);
+    return Success<ChatReviewSummary>(
+      ChatReviewSummary(
+        gitAvailable: true,
+        isGitRepo: true,
+        hasCommits: true,
+        folderMissing: false,
+        source: source,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewFileDiff>> readFileDiff(
+    String folderPath, {
+    required String path,
+    String? oldPath,
+    ChatReviewSource source = ChatReviewSource.uncommitted,
+  }) async {
+    diffCalls.add((folder: folderPath, path: path, oldPath: oldPath));
+    return Success<ChatReviewFileDiff>(
+      ChatReviewFileDiff(
+        path: path,
+        oldPath: oldPath,
+        status: ChatReviewFileStatus.modified,
+        isBinary: false,
+      ),
+    );
+  }
+}
+
+final class _FakeWatcher implements ChatReviewWatcher {
+  final Map<String, String> watched = <String, String>{};
+  final List<String> stopped = <String>[];
+
+  @override
+  Stream<ChatEventPayload> get events => const Stream<ChatEventPayload>.empty();
+
+  @override
+  void watchChat(String chatId, String targetPath) =>
+      watched[chatId] = targetPath;
+
+  @override
+  void stopChat(String chatId) {
+    watched.remove(chatId);
+    stopped.add(chatId);
+  }
+
+  @override
+  Future<void> close() async {}
+}
