@@ -2,26 +2,38 @@ import 'dart:convert';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/mcp_config_crud_helpers.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/mcp_installer_helpers.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
 
-/// [HarnessMcpManager] for Antigravity (`agy mcp list|enable|disable`).
+/// [HarnessMcpManager] for Antigravity (`agy mcp list|enable|disable` and
+/// `~/.gemini/antigravity-cli/mcp_config.json` for atomic CRUD without putting
+/// secrets on the CLI command line).
 ///
-/// Switches edit Antigravity's user-level configuration through its CLI, so
-/// they apply to every folder (ADR 0047).
+/// Switches and edits apply to Antigravity's user-level configuration across
+/// every folder (ADR 0047).
 final class AntigravityMcpManager implements HarnessMcpManager {
   /// Creates an Antigravity MCP manager.
-  const new({
+  new({
     required this._processRunner,
     this._listTimeout = defaultMcpListTimeout,
     this._toggleTimeout = defaultMcpToggleTimeout,
-  });
+    this._configPathOverride,
+    p.Context? pathContext,
+  }) : _path = pathContext ?? p.context;
+
+  static const List<McpServerTransport> _supportedTransports =
+      <McpServerTransport>[McpServerTransport.stdio, McpServerTransport.http];
 
   final ProcessRunner _processRunner;
   final Duration _listTimeout;
   final Duration _toggleTimeout;
+  final String? _configPathOverride;
+  final p.Context _path;
 
   @override
   HarnessId get id => HarnessId.antigravity;
@@ -30,7 +42,60 @@ final class AntigravityMcpManager implements HarnessMcpManager {
   McpServerReach get defaultReach => McpServerReach.allFolders;
 
   @override
-  String? get configPath => null;
+  List<McpServerTransport> get supportedTransports => _supportedTransports;
+
+  @override
+  String? get configPath => _resolveConfigPath();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() =>
+      readJsonMcpServerConfigs(
+        harnessId: id,
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        supportedTransports: _supportedTransports,
+        readEnabledFlag: true,
+      );
+
+  @override
+  Future<Result<void>> addServer({required SaveMcpServerRequest request}) =>
+      writeJsonMcpServer(
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        supportedTransports: _supportedTransports,
+        defaultRemoteUrlKey: 'serverUrl',
+        includeTypeField: false,
+        request: request,
+      );
+
+  @override
+  Future<Result<void>> updateServer({
+    required String serverName,
+    required SaveMcpServerRequest request,
+  }) => writeJsonMcpServer(
+    displayName: id.displayName,
+    configPath: _resolveConfigPath(),
+    supportedTransports: _supportedTransports,
+    defaultRemoteUrlKey: 'serverUrl',
+    includeTypeField: false,
+    request: request,
+    existingServerName: serverName,
+  );
+
+  @override
+  Future<Result<void>> removeServer({required String serverName}) =>
+      removeJsonMcpServer(
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        serverName: serverName,
+      );
+
+  String? _resolveConfigPath() {
+    if (_configPathOverride != null) return _configPathOverride;
+    final home = resolveUserHomePath();
+    if (home == null) return null;
+    return _path.join(home, '.gemini', 'antigravity-cli', 'mcp_config.json');
+  }
 
   @override
   Future<Result<HarnessMcpServersResponse>> listServers({

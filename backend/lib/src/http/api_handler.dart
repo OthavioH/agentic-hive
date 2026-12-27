@@ -135,6 +135,22 @@ Handler buildApiHandler({
       ..post('/api/v1/harnesses/refresh', harnessesHandler.refreshAll)
       ..post('/api/v1/harnesses/<id>/refresh', harnessesHandler.refreshOne)
       ..post('/api/v1/harnesses/<id>/mcp/install', harnessesHandler.installMcp)
+      ..get(
+        '/api/v1/harnesses/<id>/mcp/servers',
+        harnessesHandler.listMcpServers,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers',
+        harnessesHandler.addMcpServer,
+      )
+      ..put(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>',
+        harnessesHandler.updateMcpServer,
+      )
+      ..delete(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>',
+        harnessesHandler.removeMcpServer,
+      )
       ..post(
         '/api/v1/harnesses/<id>/skill/install',
         harnessesHandler.installSkill,

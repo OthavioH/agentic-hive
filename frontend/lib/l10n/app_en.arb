@@ -5819,6 +5819,404 @@
   "@chatMcpToggleUnsupported": {
     "description": "Reason a specific MCP server switch is disabled."
   },
+  "harnessesMcpServersTitle": "MCP servers",
+  "@harnessesMcpServersTitle": {
+    "description": "Section title for user-level MCP servers on a harness card."
+  },
+  "harnessesMcpServersReachAllFolders": "All folders",
+  "@harnessesMcpServersReachAllFolders": {
+    "description": "Badge explaining that user-level MCP servers apply to every folder."
+  },
+  "harnessesMcpServersAdd": "Add",
+  "@harnessesMcpServersAdd": {
+    "description": "Button label to add a new MCP server for a harness."
+  },
+  "harnessesMcpServersLoading": "Loading MCP servers...",
+  "@harnessesMcpServersLoading": {
+    "description": "Loading label while reading a harness's MCP servers."
+  },
+  "harnessesMcpServersErrorTitle": "Could not load MCP servers",
+  "@harnessesMcpServersErrorTitle": {
+    "description": "Error banner title when loading MCP servers fails."
+  },
+  "harnessesMcpServersEmpty": "No MCP servers configured.",
+  "@harnessesMcpServersEmpty": {
+    "description": "Empty state copy when a harness has no MCP servers configured."
+  },
+  "harnessesMcpServersRetry": "Retry",
+  "@harnessesMcpServersRetry": {
+    "description": "Retry button label on an MCP servers error banner."
+  },
+  "harnessesMcpServersRefreshTooltip": "Refresh {harness} MCP servers",
+  "@harnessesMcpServersRefreshTooltip": {
+    "description": "Tooltip for refreshing a harness's MCP server list.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpServersOffBadge": "Off",
+  "@harnessesMcpServersOffBadge": {
+    "description": "Badge shown when an MCP server is disabled in the harness config."
+  },
+  "harnessesMcpServersHiveBadge": "hive",
+  "@harnessesMcpServersHiveBadge": {
+    "description": "Badge marking the hive MCP server that provides ask_human."
+  },
+  "harnessesMcpServersTransportStdio": "Local",
+  "@harnessesMcpServersTransportStdio": {
+    "description": "Label for a local stdio MCP server transport."
+  },
+  "harnessesMcpServersTransportHttp": "HTTP",
+  "@harnessesMcpServersTransportHttp": {
+    "description": "Label for a remote HTTP MCP server transport."
+  },
+  "harnessesMcpServersTransportSse": "SSE",
+  "@harnessesMcpServersTransportSse": {
+    "description": "Label for a remote SSE MCP server transport."
+  },
+  "harnessesMcpServersMaskedEnvCount": "{count, plural, =1{1 env var hidden} other{{count} env vars hidden}}",
+  "@harnessesMcpServersMaskedEnvCount": {
+    "description": "Summary of hidden environment variable keys on an MCP server row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpServersMaskedHeaderCount": "{count, plural, =1{1 header hidden} other{{count} headers hidden}}",
+  "@harnessesMcpServersMaskedHeaderCount": {
+    "description": "Summary of hidden HTTP header keys on an MCP server row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpServersPreservedExtras": "Extra harness settings preserved on edit.",
+  "@harnessesMcpServersPreservedExtras": {
+    "description": "Short note when an entry carries extra fields kept untouched on edit."
+  },
+  "harnessesMcpServersEditTooltip": "Edit {name}",
+  "@harnessesMcpServersEditTooltip": {
+    "description": "Tooltip and semantic label for editing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpServersRemoveTooltip": "Remove {name}",
+  "@harnessesMcpServersRemoveTooltip": {
+    "description": "Tooltip and semantic label for removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogAddTitle": "Add MCP server · {harness}",
+  "@harnessesMcpDialogAddTitle": {
+    "description": "Dialog title when adding a new MCP server.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogEditTitle": "Edit MCP server · {name}",
+  "@harnessesMcpDialogEditTitle": {
+    "description": "Dialog title when editing an existing MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogReachNote": "Saved in {harness}'s own configuration for all folders. Secret values stay hidden and are never stored by Agentic Hive.",
+  "@harnessesMcpDialogReachNote": {
+    "description": "Explanation of reach and secret handling in the MCP server dialog.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogNameLabel": "Server name",
+  "@harnessesMcpDialogNameLabel": {
+    "description": "Label for the MCP server name text field."
+  },
+  "harnessesMcpDialogNameHint": "my-server",
+  "@harnessesMcpDialogNameHint": {
+    "description": "Placeholder for the MCP server name text field."
+  },
+  "harnessesMcpDialogTransportLabel": "Transport",
+  "@harnessesMcpDialogTransportLabel": {
+    "description": "Semantic label for the MCP server transport selector."
+  },
+  "harnessesMcpDialogCommandLabel": "Command",
+  "@harnessesMcpDialogCommandLabel": {
+    "description": "Label for the stdio executable command field."
+  },
+  "harnessesMcpDialogCommandHint": "npx",
+  "@harnessesMcpDialogCommandHint": {
+    "description": "Placeholder for the stdio executable command field."
+  },
+  "harnessesMcpDialogArgsLabel": "Arguments",
+  "@harnessesMcpDialogArgsLabel": {
+    "description": "Label for the command-line arguments editor."
+  },
+  "harnessesMcpDialogArgsEmpty": "No arguments.",
+  "@harnessesMcpDialogArgsEmpty": {
+    "description": "Empty copy when no command-line arguments are configured."
+  },
+  "harnessesMcpDialogArgLabel": "Argument {index}",
+  "@harnessesMcpDialogArgLabel": {
+    "description": "Accessibility label for one argument field.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpDialogArgHint": "-y @modelcontextprotocol/server-filesystem",
+  "@harnessesMcpDialogArgHint": {
+    "description": "Placeholder for a command-line argument field."
+  },
+  "harnessesMcpDialogArgSecretHint": "Leave blank to keep",
+  "@harnessesMcpDialogArgSecretHint": {
+    "description": "Placeholder for a masked secret argument field."
+  },
+  "harnessesMcpDialogAddArg": "Add argument",
+  "@harnessesMcpDialogAddArg": {
+    "description": "Button label to add a command-line argument row."
+  },
+  "harnessesMcpDialogRemoveArg": "Remove argument {index}",
+  "@harnessesMcpDialogRemoveArg": {
+    "description": "Tooltip and semantic label for removing a command-line argument row.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpDialogUrlLabel": "Server URL",
+  "@harnessesMcpDialogUrlLabel": {
+    "description": "Label for the remote MCP server URL field."
+  },
+  "harnessesMcpDialogUrlHint": "https://example.com/mcp",
+  "@harnessesMcpDialogUrlHint": {
+    "description": "Placeholder for a remote MCP server URL when adding."
+  },
+  "harnessesMcpDialogUrlMaskedHint": "Leave blank to keep current URL",
+  "@harnessesMcpDialogUrlMaskedHint": {
+    "description": "Placeholder for a remote MCP server URL when editing a masked URL."
+  },
+  "harnessesMcpDialogUrlMaskedHelper": "Current host: {host} (full URL hidden — leave blank to keep).",
+  "@harnessesMcpDialogUrlMaskedHelper": {
+    "description": "Helper text showing only the safe host when editing a remote MCP server.",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogUrlMaskedHelperNoHost": "Current URL is hidden — leave blank to keep it.",
+  "@harnessesMcpDialogUrlMaskedHelperNoHost": {
+    "description": "Fallback helper text when editing a remote MCP server with an unparsable host."
+  },
+  "harnessesMcpDialogEnvLabel": "Environment variables",
+  "@harnessesMcpDialogEnvLabel": {
+    "description": "Label for the stdio environment variables editor."
+  },
+  "harnessesMcpDialogEnvEmpty": "No environment variables.",
+  "@harnessesMcpDialogEnvEmpty": {
+    "description": "Empty copy when no environment variables are set."
+  },
+  "harnessesMcpDialogAddEnv": "Add variable",
+  "@harnessesMcpDialogAddEnv": {
+    "description": "Button label to add an environment variable row."
+  },
+  "harnessesMcpDialogHeadersLabel": "HTTP headers",
+  "@harnessesMcpDialogHeadersLabel": {
+    "description": "Label for the remote HTTP headers editor."
+  },
+  "harnessesMcpDialogHeadersEmpty": "No HTTP headers.",
+  "@harnessesMcpDialogHeadersEmpty": {
+    "description": "Empty copy when no HTTP headers are set."
+  },
+  "harnessesMcpDialogAddHeader": "Add header",
+  "@harnessesMcpDialogAddHeader": {
+    "description": "Button label to add an HTTP header row."
+  },
+  "harnessesMcpDialogKeyLabel": "Name",
+  "@harnessesMcpDialogKeyLabel": {
+    "description": "Accessibility label for a secret entry key field."
+  },
+  "harnessesMcpDialogKeyHintEnv": "API_KEY",
+  "@harnessesMcpDialogKeyHintEnv": {
+    "description": "Placeholder for an environment variable key."
+  },
+  "harnessesMcpDialogKeyHintHeader": "Authorization",
+  "@harnessesMcpDialogKeyHintHeader": {
+    "description": "Placeholder for an HTTP header key."
+  },
+  "harnessesMcpDialogValueLabel": "Value for {key}",
+  "@harnessesMcpDialogValueLabel": {
+    "description": "Accessibility label for a secret entry value field.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogValueHintNew": "Value (hidden)",
+  "@harnessesMcpDialogValueHintNew": {
+    "description": "Placeholder for a new masked value field."
+  },
+  "harnessesMcpDialogValueHintMasked": "Keep if blank",
+  "@harnessesMcpDialogValueHintMasked": {
+    "description": "Placeholder for an existing masked secret value field."
+  },
+  "harnessesMcpDialogSecretSavedBadge": "Hidden",
+  "@harnessesMcpDialogSecretSavedBadge": {
+    "description": "Badge indicating an existing secret value will be kept unchanged."
+  },
+  "harnessesMcpDialogSecretReplaceBadge": "Will replace",
+  "@harnessesMcpDialogSecretReplaceBadge": {
+    "description": "Badge indicating an existing secret value will be replaced on save."
+  },
+  "harnessesMcpDialogRemoveEntryTooltip": "Remove {key}",
+  "@harnessesMcpDialogRemoveEntryTooltip": {
+    "description": "Tooltip and semantic label for removing an env or header row.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogSave": "Save changes",
+  "@harnessesMcpDialogSave": {
+    "description": "Primary button label when saving edits to an MCP server."
+  },
+  "harnessesMcpDialogAddSubmit": "Add server",
+  "@harnessesMcpDialogAddSubmit": {
+    "description": "Primary button label when adding a new MCP server."
+  },
+  "harnessesMcpDialogCancel": "Cancel",
+  "@harnessesMcpDialogCancel": {
+    "description": "Cancel button label in the MCP server dialog."
+  },
+  "harnessesMcpValidationNameRequired": "Server name is required.",
+  "@harnessesMcpValidationNameRequired": {
+    "description": "Validation error when the MCP server name is blank."
+  },
+  "harnessesMcpValidationNameInvalid": "Server name cannot start with '-' or contain spaces or slashes.",
+  "@harnessesMcpValidationNameInvalid": {
+    "description": "Validation error when the MCP server name has invalid characters."
+  },
+  "harnessesMcpValidationCommandRequired": "Command is required for a local server.",
+  "@harnessesMcpValidationCommandRequired": {
+    "description": "Validation error when the stdio command is blank."
+  },
+  "harnessesMcpValidationUrlRequired": "Server URL is required.",
+  "@harnessesMcpValidationUrlRequired": {
+    "description": "Validation error when a remote server URL is blank on create."
+  },
+  "harnessesMcpValidationUrlInvalid": "Enter a valid http:// or https:// URL without spaces.",
+  "@harnessesMcpValidationUrlInvalid": {
+    "description": "Validation error when a remote server URL is invalid."
+  },
+  "harnessesMcpValidationKeyRequired": "Each name is required.",
+  "@harnessesMcpValidationKeyRequired": {
+    "description": "Validation error when an env or header key is blank."
+  },
+  "harnessesMcpValidationDuplicateKey": "Duplicate name.",
+  "@harnessesMcpValidationDuplicateKey": {
+    "description": "Validation error when an env or header key appears more than once."
+  },
+  "harnessesMcpValidationKeyInvalid": "Name contains invalid characters.",
+  "@harnessesMcpValidationKeyInvalid": {
+    "description": "Validation error when an env or header key contains invalid characters."
+  },
+  "harnessesMcpRemoveTitle": "Remove {name}?",
+  "@harnessesMcpRemoveTitle": {
+    "description": "Confirmation dialog title when removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveMessage": "Remove MCP server \"{name}\" from {harness}? Terminal sessions using this harness will lose it too.",
+  "@harnessesMcpRemoveMessage": {
+    "description": "Confirmation dialog message when removing a regular MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveHiveMessage": "Remove MCP server \"{name}\" from {harness}? Removing hive disables ask_human in workflow runs and chats until you reinstall it.",
+  "@harnessesMcpRemoveHiveMessage": {
+    "description": "Confirmation dialog message when removing the hive MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveConfirm": "Remove",
+  "@harnessesMcpRemoveConfirm": {
+    "description": "Destructive confirm button label when removing an MCP server."
+  },
+  "harnessesMcpAddSuccess": "Added \"{name}\" to {harness}.",
+  "@harnessesMcpAddSuccess": {
+    "description": "Toast shown after adding an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpUpdateSuccess": "Updated \"{name}\" in {harness}.",
+  "@harnessesMcpUpdateSuccess": {
+    "description": "Toast shown after updating an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveSuccess": "Removed \"{name}\" from {harness}.",
+  "@harnessesMcpRemoveSuccess": {
+    "description": "Toast shown after removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpActionErrorFallback": "Could not update MCP servers.",
+  "@harnessesMcpActionErrorFallback": {
+    "description": "Fallback error message when an MCP CRUD action fails without details."
+  },
   "chatContextLabel": "Context",
   "@chatContextLabel": {
     "description": "Fallback label for the chat header context usage indicator when window usage is not reported."

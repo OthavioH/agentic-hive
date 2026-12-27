@@ -45,6 +45,29 @@ final class HarnessRepositoryImpl implements HarnessRepository {
       _remoteDataSource.removeSkill(id);
 
   @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id) =>
+      _remoteDataSource.listMcpServers(id);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) => _remoteDataSource.addMcpServer(id, request);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) => _remoteDataSource.updateMcpServer(id, serverName, request);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) => _remoteDataSource.removeMcpServer(id, serverName);
+
+  @override
   Stream<HarnessInfo> watchHarnessUpdates() =>
       _remoteDataSource.watchHarnessUpdates();
 }

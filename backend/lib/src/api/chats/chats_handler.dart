@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
+import 'package:agentic_hive_backend/src/http/request_context.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
@@ -217,7 +218,7 @@ final class ChatsHandler {
     String id,
     String name,
   ) async {
-    final decodedName = _decodePathSegment(name);
+    final decodedName = decodePathSegment(name);
     if (decodedName == null) {
       return errorResponse(
         request,
@@ -236,29 +237,6 @@ final class ChatsHandler {
       await _service.setMcpServerEnabled(id, decodedName, parsed.value!),
       200,
     );
-  }
-
-  static String? _decodePathSegment(String raw) {
-    final bytes = <int>[];
-    for (var i = 0; i < raw.length; i++) {
-      final code = raw.codeUnitAt(i);
-      if (code == 0x25) {
-        if (i + 2 >= raw.length) return null;
-        final value = int.tryParse(raw.substring(i + 1, i + 3), radix: 16);
-        if (value == null) return null;
-        bytes.add(value);
-        i += 2;
-      } else if (code <= 0x7F) {
-        bytes.add(code);
-      } else {
-        bytes.addAll(utf8.encode(raw[i]));
-      }
-    }
-    try {
-      return utf8.decode(bytes);
-    } on FormatException {
-      return null;
-    }
   }
 
   Future<Response> _delete(Request request, String id) async {

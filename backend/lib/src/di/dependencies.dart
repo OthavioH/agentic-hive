@@ -296,7 +296,10 @@ Future<void> registerDependencies(
           processRunner: di<ProcessRunner>(),
           pathContext: platformPaths.context,
         ),
-        AntigravityMcpManager(processRunner: di<ProcessRunner>()),
+        AntigravityMcpManager(
+          processRunner: di<ProcessRunner>(),
+          pathContext: platformPaths.context,
+        ),
       ]),
     )
     ..registerSingleton<BundledSkillLoader>(LocatedBundledSkillLoader())
@@ -338,6 +341,12 @@ Future<void> registerDependencies(
         detectors: di<List<HarnessDetector>>(),
         mcpInstallers: di<HarnessMcpInstallerRegistry>(),
         mcpLocator: di<HiveMcpLocator>(),
+        mcpManagers: di<HarnessMcpManagerRegistry>(),
+        onMcpServersChanged: (id) async {
+          if (di.isRegistered<ChatSessionManager>()) {
+            await di<ChatSessionManager>().endIdleSessionsForHarness(id);
+          }
+        },
         skillInstallers: di<HarnessSkillInstallerRegistry>(),
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
       ),

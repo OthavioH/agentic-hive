@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/mcp_config_crud_helpers.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/mcp_config_helpers.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/mcp_installer_helpers.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
@@ -33,6 +34,13 @@ final class ClaudeCodeMcpManager implements HarnessMcpManager {
   final String? _configPathOverride;
   final p.Context _path;
 
+  static const List<McpServerTransport> _supportedTransports =
+      <McpServerTransport>[
+        McpServerTransport.stdio,
+        McpServerTransport.http,
+        McpServerTransport.sse,
+      ];
+
   @override
   HarnessId get id => HarnessId.claudeCode;
 
@@ -40,7 +48,53 @@ final class ClaudeCodeMcpManager implements HarnessMcpManager {
   McpServerReach get defaultReach => McpServerReach.thisFolder;
 
   @override
+  List<McpServerTransport> get supportedTransports => _supportedTransports;
+
+  @override
   String? get configPath => _resolveConfigPath();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> listServerConfigs() =>
+      readJsonMcpServerConfigs(
+        harnessId: id,
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        supportedTransports: _supportedTransports,
+        readEnabledFlag: false,
+      );
+
+  @override
+  Future<Result<void>> addServer({required SaveMcpServerRequest request}) =>
+      writeJsonMcpServer(
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        supportedTransports: _supportedTransports,
+        defaultRemoteUrlKey: 'url',
+        includeTypeField: true,
+        request: request,
+      );
+
+  @override
+  Future<Result<void>> updateServer({
+    required String serverName,
+    required SaveMcpServerRequest request,
+  }) => writeJsonMcpServer(
+    displayName: id.displayName,
+    configPath: _resolveConfigPath(),
+    supportedTransports: _supportedTransports,
+    defaultRemoteUrlKey: 'url',
+    includeTypeField: true,
+    request: request,
+    existingServerName: serverName,
+  );
+
+  @override
+  Future<Result<void>> removeServer({required String serverName}) =>
+      removeJsonMcpServer(
+        displayName: id.displayName,
+        configPath: _resolveConfigPath(),
+        serverName: serverName,
+      );
 
   @override
   Future<Result<HarnessMcpServersResponse>> listServers({
