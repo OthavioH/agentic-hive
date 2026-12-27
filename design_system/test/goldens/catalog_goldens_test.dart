@@ -1379,6 +1379,31 @@ void main() {
         );
       });
 
+      testWidgets('HiveMarkdownView code and tables', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_code_and_tables',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              copyCodeLabel: 'Copy code',
+              data:
+                  '```dart\n'
+                  '/// Counts finished nodes.\n'
+                  'int finished(List<Node> nodes) {\n'
+                  "  return nodes.where((n) => n.status == 'done').length;\n"
+                  '}\n'
+                  '```\n\n'
+                  '```mystery\nplain text, no colors\n```\n\n'
+                  '| Node | Status | Started | Finished | Duration | Harness |\n'
+                  '| --- | --- | --- | --- | --- | --- |\n'
+                  '| checkout | done | 10:02:11 | 10:02:19 | 8 s | Claude Code |',
+            ),
+          ),
+          size: const Size(560, 420),
+        );
+      });
+
       testWidgets('HiveTranscriptView thin tool call expanded', (tester) async {
         const longPath =
             'packages/very_long_feature_module/lib/src/presentation/'
