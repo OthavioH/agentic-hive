@@ -172,7 +172,7 @@ void main() {
                   onModelEffortChanged: onModelEffortChanged ?? (_, _) {},
                   onAgentChanged: onAgentChanged ?? (_) {},
                   onFullPermissionsChanged: onFullPermissionsChanged ?? (_) {},
-                  onSend: (_, _) {},
+                  onSend: (_, _) async => true,
                   onStop: () {},
                 ),
               ),

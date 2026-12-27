@@ -125,6 +125,14 @@ void main() {
           now: at,
         );
         await repo.savePendingQuestion(question);
+        for (final chatId in ['chat-1', 'chat-2']) {
+          final queued = await repo.enqueueMessage(
+            chatId,
+            ChatQueuedMessage(id: 'q-$chatId', text: 'next', createdAt: at),
+            attachments: const [],
+          );
+          expect(queued.valueOrNull!.pauseReason, isNull);
+        }
       } finally {
         await db.close();
       }
@@ -148,6 +156,13 @@ void main() {
       );
       expect(asking.turns.single.status, ChatTurnStatus.interrupted);
       expect(asking.pendingRequests, [question]);
+
+      // The queue survives and waits, also when the last turn had finished.
+      for (final restored in [detail, asking]) {
+        expect(restored.queue.messages.single.text, 'next');
+        expect(restored.queue.pauseReason, ChatQueuePauseReason.interrupted);
+      }
+      expect(detail.turns, hasLength(3));
     },
   );
 }

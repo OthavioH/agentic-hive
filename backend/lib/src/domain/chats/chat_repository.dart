@@ -49,9 +49,9 @@ abstract interface class ChatRepository {
   /// status.
   Future<Result<bool>> hasActiveTurn(String chatId);
 
-  /// Loads a chat with its full ordered turns, blocks, attachments, and
+  /// Loads a chat with its full ordered turns, blocks, attachments, queue, and
   /// unanswered questions (as `pendingRequests`), or returns
-  /// `NotFoundFailure`.
+  /// `NotFoundFailure`. Attachments of queued messages come only in the queue.
   Future<Result<ChatDetail>> getDetail(String id);
 
   /// Inserts [turn], its [userMessage] block, and any [attachments] in one
@@ -62,6 +62,11 @@ abstract interface class ChatRepository {
   /// Also drops the chat's unanswered questions. When the turn answers one of
   /// them, [answeredQuestionId] must still be unanswered, or nothing is written
   /// and `NotFoundFailure` is returned.
+  ///
+  /// [queued] is the queued message this turn sends: it leaves the queue and
+  /// its attachments move to [userMessage]. Unless it is still first in a
+  /// queue that is not paused, exactly as given, nothing is written and
+  /// `ConflictFailure` is returned.
   Future<Result<void>> startTurn(
     String chatId, {
     required ChatTurn turn,
@@ -70,7 +75,51 @@ abstract interface class ChatRepository {
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
     String? answeredQuestionId,
+    ChatQueuedMessage? queued,
   });
+
+  /// The queue of chat [chatId], empty when it has none.
+  Future<Result<ChatQueue>> getQueue(String chatId);
+
+  /// Appends [message] to the queue of [chatId] with the stored files of its
+  /// attachments, and returns the new queue.
+  ///
+  /// The queue pauses if the latest turn was stopped, failed or interrupted:
+  /// that turn may have ended while the user was sending the message.
+  Future<Result<ChatQueue>> enqueueMessage(
+    String chatId,
+    ChatQueuedMessage message, {
+    required List<(ChatAttachment attachment, String storedFileName)>
+    attachments,
+  });
+
+  /// Replaces the text of queued message [messageId], or returns
+  /// `NotFoundFailure` when it already left the queue.
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String chatId,
+    String messageId,
+    String text,
+  );
+
+  /// Removes queued message [messageId] and returns the new queue with the
+  /// stored filenames that nothing uses anymore, or `NotFoundFailure` when it
+  /// already left the queue.
+  Future<Result<({ChatQueue queue, List<String> storedFileNames})>>
+  removeQueuedMessage(String chatId, String messageId);
+
+  /// Orders the queue of [chatId] as [messageIds]. Ids that already left the
+  /// queue are ignored and messages missing from [messageIds] go last.
+  Future<Result<ChatQueue>> reorderQueue(
+    String chatId,
+    List<String> messageIds,
+  );
+
+  /// Pauses the queue of [chatId] for [reason], or resumes it when null. An
+  /// empty queue never pauses.
+  Future<Result<ChatQueue>> setQueuePause(
+    String chatId,
+    ChatQueuePauseReason? reason,
+  );
 
   /// Lists all attachments for [chatId] paired with their backend-only stored
   /// filenames, ordered by `createdAt` ascending.
@@ -109,7 +158,8 @@ abstract interface class ChatRepository {
   );
 
   /// Marks every `running` or `waiting` turn as `interrupted` with
-  /// `finishedAt = now`, returning the number of updated rows.
+  /// `finishedAt = now` and pauses every queue, returning the number of turns
+  /// marked.
   Future<Result<int>> markActiveTurnsInterrupted({required DateTime now});
 
   /// Stored ACP session id of chat [chatId], or `null`.

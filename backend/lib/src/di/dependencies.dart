@@ -39,15 +39,19 @@ import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart'
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/antigravity_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/claude_code_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/codex_mcp_manager.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/codex_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_model_catalog_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announcement_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_skill_manager.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/mcp_installer_helpers.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
@@ -72,6 +76,7 @@ import 'package:agentic_hive_backend/src/data/settings/os_executable_validator.d
 import 'package:agentic_hive_backend/src/data/skills/local_agents_skill_discovery_service.dart';
 import 'package:agentic_hive_backend/src/data/skills/located_bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/data/skills/metadata_skill_auto_install_mark_store.dart';
+import 'package:agentic_hive_backend/src/data/skills/os_file_system_opener.dart';
 import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/data/workflows/drift_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/file_workspace_workflow_repository.dart';
@@ -107,6 +112,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.da
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_sign_in_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_manager.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_events.dart';
@@ -162,6 +169,7 @@ import 'package:agentic_hive_backend/src/domain/settings/settings_repository.dar
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/workspace_settings_store.dart';
 import 'package:agentic_hive_backend/src/domain/skills/bundled_skill_loader.dart';
+import 'package:agentic_hive_backend/src/domain/skills/file_system_opener.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_mark_store.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_service.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
@@ -316,6 +324,18 @@ Future<void> registerDependencies(
         ),
       ]),
     )
+    ..registerSingleton<HarnessSkillManagerRegistry>(
+      HarnessSkillManagerRegistry([
+        ClaudeCodeSkillManager(platformPaths: platformPaths),
+        CodexSkillManager(platformPaths: platformPaths),
+        AntigravitySkillManager(
+          platformPaths: platformPaths,
+          processRunner: di<ProcessRunner>(),
+        ),
+        GeminiCliSkillManager(platformPaths: platformPaths),
+      ]),
+    )
+    ..registerSingleton<FileSystemOpener>(currentFileSystemOpener())
     ..registerSingleton<BundledSkillLoader>(LocatedBundledSkillLoader())
     ..registerSingleton<HarnessSkillInstallerRegistry>(
       HarnessSkillInstallerRegistry([
@@ -365,6 +385,19 @@ Future<void> registerDependencies(
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
       ),
       dispose: (service) => service.dispose(),
+    )
+    ..registerSingleton<HarnessSkillService>(
+      HarnessSkillService(
+        managers: di<HarnessSkillManagerRegistry>(),
+        harnesses: di<HarnessService>(),
+        opener: di<FileSystemOpener>(),
+        onSkillsChanged: (id) async {
+          di<ChatCommandsService>().forget(id);
+          if (di.isRegistered<ChatSessionManager>()) {
+            await di<ChatSessionManager>().endIdleSessionsForHarness(id);
+          }
+        },
+      ),
     )
     ..registerSingletonWithDependencies<WorkflowRepository>(
       () => DriftWorkflowRepository(di<AppDatabase>()),
@@ -592,7 +625,10 @@ Future<void> registerDependencies(
       ),
     ])
     ..registerSingleton<SkillDiscoveryService>(
-      LocalAgentsSkillDiscoveryService(platformPaths: platformPaths),
+      LocalAgentsSkillDiscoveryService(
+        platformPaths: platformPaths,
+        managers: di<HarnessSkillManagerRegistry>(),
+      ),
     )
     ..registerSingleton<ChatCommandsService>(
       DefaultChatCommandsService(
@@ -1063,6 +1099,7 @@ Future<void> registerDependencies(
         commands: di<ChatCommandsService>(),
         mentionSearch: di<ChatMentionSearch>(),
         mcpManagers: di<HarnessMcpManagerRegistry>(),
+        skills: di<HarnessSkillService>(),
         pathContext: platformPaths.context,
       ),
       dependsOn: [
@@ -1229,6 +1266,7 @@ Future<void> registerDependencies(
       () => HarnessesHandler(
         harnessService: di<HarnessService>(),
         mcpSignInService: di<HarnessMcpSignInService>(),
+        skillService: di<HarnessSkillService>(),
       ),
       dependsOn: [HarnessMcpSignInService],
     )

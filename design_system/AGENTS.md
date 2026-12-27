@@ -177,6 +177,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #607 addition:
 - `HiveChatComposer.mentions`: optional wrapping row of removable chips (`space1` spacing) above the text area, hidden when empty.
 
+#613 addition:
+- `HiveMessageQueue` (`surface1` card with `radiusCard` and a `borderSubtle` hairline, above `HiveChatComposer`): `title` and paused `notice` as live regions (`warning` colors only the pause icon), an optional trailing `action`, and `children`. The whole card scrolls when its bounded height is too short. `HiveQueuedMessage` is one row: place, text cut at two lines, optional `attachments` line, and small ghost buttons to edit, move up, move down and remove. Key each row by message id: the focus then follows a moved row, and hops to the other move button at either end.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

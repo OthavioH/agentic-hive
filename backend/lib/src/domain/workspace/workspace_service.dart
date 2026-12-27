@@ -108,6 +108,12 @@ final class WorkspaceService {
     }
     final deleted = await _workspaces.delete(id);
     if (deleted.isSuccess) {
+      if (_chatSessions case final sessions?) {
+        for (final chatId in chatIds) {
+          // A turn may have started just before the delete.
+          await sessions.end(chatId);
+        }
+      }
       if (_chatFolders case final folders?) {
         for (final chatId in chatIds) {
           await folders.deleteChatBestEffort(chatId);

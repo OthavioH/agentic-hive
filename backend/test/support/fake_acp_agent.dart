@@ -251,6 +251,11 @@ Future<void> _runSteps(
         });
       case 'sleep':
         await Future<void>.delayed(Duration(milliseconds: value! as int));
+      // Holds the turn until the test creates this file in the target folder.
+      case 'waitForFile':
+        while (!File(value! as String).existsSync()) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
       case 'report':
         _record('report.json', value);
       case 'stderr':
