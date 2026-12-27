@@ -85,6 +85,7 @@ String _renderTurn(
       case ChatBlockPlan():
       case ChatBlockEditedFiles():
       case ChatBlockDivider():
+      case ChatBlockCompaction():
         break;
     }
   }

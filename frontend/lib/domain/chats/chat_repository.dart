@@ -59,8 +59,8 @@ abstract interface class ChatRepository {
   /// Requests stopping the active turn in chat [id].
   Future<Result<ChatTurn>> stopTurn(String id);
 
-  /// Retries the latest failed turn in chat [id].
-  Future<Result<ChatTurn>> retryTurn(String id);
+  /// Retries the failed turn [turnId], which must be the last of chat [id].
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId);
 
   /// Answers a pending permission request [requestId] in chat [id].
   Future<Result<void>> answerPermission(

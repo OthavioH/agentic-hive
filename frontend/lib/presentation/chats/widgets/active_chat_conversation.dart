@@ -63,7 +63,7 @@ class ActiveChatConversation extends ConsumerWidget {
                 onAnswerQuestion: (questionId, answers) =>
                     unawaited(notifier.answerQuestion(questionId, answers)),
                 isRetrying: state.isSending,
-                onRetry: () => unawaited(notifier.retry()),
+                onRetry: offline ? null : () => unawaited(notifier.retry()),
               ),
             ),
             if (state.readOnly) ...<Widget>[

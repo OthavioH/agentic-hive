@@ -5361,6 +5361,30 @@
   "@chatFolderMissing": {
     "description": "Warning banner shown when a chat's target folder is missing on disk."
   },
+  "chatTurnFailed": "The agent couldn't finish this turn",
+  "@chatTurnFailed": {
+    "description": "Title of a failed turn in the chat transcript"
+  },
+  "chatTurnFailedDetails": "Error details",
+  "@chatTurnFailedDetails": {
+    "description": "Section that opens the full error of a failed turn"
+  },
+  "chatCompacting": "Compacting",
+  "@chatCompacting": {
+    "description": "Transcript divider while the harness summarizes the conversation to free context"
+  },
+  "chatCompacted": "Compacted",
+  "@chatCompacted": {
+    "description": "Transcript divider after the conversation was summarized"
+  },
+  "chatCompactionFailed": "Compaction failed",
+  "@chatCompactionFailed": {
+    "description": "Transcript divider when the conversation could not be summarized"
+  },
+  "chatCompactionStopped": "Compaction stopped",
+  "@chatCompactionStopped": {
+    "description": "Transcript divider when the turn ended before the summary was ready"
+  },
   "chatTurnCancelled": "Turn cancelled",
   "@chatTurnCancelled": {
     "description": "Info banner shown after a turn is cancelled."
