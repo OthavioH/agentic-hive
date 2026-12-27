@@ -65,7 +65,9 @@ class ActiveChatComposer extends ConsumerWidget {
       isStopping: state.isStopping,
       offline: offline,
       readOnly: state.readOnly,
-      hintText: l10n.chatComposerHint,
+      hintText: state.activeTurn == null
+          ? l10n.chatComposerHint
+          : l10n.chatComposerQueueHint,
       onHarnessChanged: (harness) {
         if (harness == null) return;
         unawaited(
@@ -112,7 +114,10 @@ class ActiveChatComposer extends ConsumerWidget {
         ),
       ),
       onSend: (text, attachments) =>
-          unawaited(notifier.send(text, attachments: attachments)),
+          notifier.send(text, attachments: attachments),
+      onQueue: (text, attachments) =>
+          notifier.queueMessage(text, attachments: attachments),
+      queueing: state.selectorsLocked || state.detail.queue.messages.isNotEmpty,
       onStop: () => unawaited(notifier.stop()),
     );
   }

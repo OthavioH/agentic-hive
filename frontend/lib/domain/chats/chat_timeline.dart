@@ -43,6 +43,7 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
     ChatEventContextUsageUpdated(:final contextUsage) => detail.copyWith(
       chat: detail.chat.copyWith(contextUsage: contextUsage),
     ),
+    ChatEventQueueUpdated(:final queue) => detail.copyWith(queue: queue),
     ChatEventPermissionRequested() ||
     ChatEventPermissionResolved() ||
     ChatEventQuestionRequested() ||

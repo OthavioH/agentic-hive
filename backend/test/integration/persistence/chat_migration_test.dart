@@ -30,6 +30,7 @@ void main() {
     // Downgrade to v19 by removing the v20 tables and v24 columns.
     await fresh.customStatement('DROP TABLE IF EXISTS chat_pending_questions');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_queued_messages');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
     await fresh.customStatement('DROP TABLE IF EXISTS chats');
@@ -62,6 +63,7 @@ void main() {
       'chat_blocks',
       'chat_attachments',
       'chat_pending_questions',
+      'chat_queued_messages',
     });
 
     final indexes =
@@ -79,6 +81,7 @@ void main() {
       'idx_chat_turns_chat_sequence',
       'idx_chat_blocks_chat_sequence',
       'idx_chat_attachments_chat_id',
+      'idx_chat_queued_messages_chat_position',
     });
 
     final ws = await reopened.select(reopened.workspaces).get();
@@ -108,7 +111,7 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 26);
+    expect(await readUserVersion(dbFile), 27);
   });
 
   test('migrates schemaVersion 24 to 25 adding pending questions that go away '
@@ -119,6 +122,7 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
+    await dropMessageQueue(fresh);
     await fresh.customStatement('PRAGMA user_version = 24');
     await fresh.close();
 
@@ -172,7 +176,7 @@ void main() {
     expect(await reopened.select(reopened.chatPendingQuestions).get(), isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 26);
+    expect(await readUserVersion(dbFile), 27);
   });
 
   test('migrates schemaVersion 25 to 26 adding nullable context_usage_json '
@@ -198,6 +202,7 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
+    await dropMessageQueue(fresh);
     await fresh.customStatement('PRAGMA user_version = 25');
     await fresh.close();
 
@@ -230,7 +235,70 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 26);
+    expect(await readUserVersion(dbFile), 27);
+  });
+
+  test('migrates schemaVersion 26 to 27 adding the message queue without '
+      'touching chats and their attachments', () async {
+    final dbFile = databaseFileIn(createTestDir());
+    final fresh = AppDatabase.open(dbFile);
+    final at = DateTime.utc(2026, 12, 27);
+    final chat = Chat(
+      id: 'chat-1',
+      title: 'Old',
+      targetKind: ChatTargetKind.scratch,
+      targetPath: 'scratch',
+      harnessId: HarnessId.claudeCode,
+      fullPermissions: false,
+      createdAt: at,
+      updatedAt: at,
+      lastUsedAt: at,
+    );
+    await fresh.customStatement(
+      'INSERT INTO chats (id, title, target_kind, target_path, harness_id, '
+      'full_permissions, created_at, updated_at, last_used_at) VALUES '
+      "('chat-1', 'Old', 'scratch', 'scratch', 'claude_code', 0, "
+      "'2026-12-27T00:00:00.000Z', '2026-12-27T00:00:00.000Z', "
+      "'2026-12-27T00:00:00.000Z')",
+    );
+    await fresh.customStatement(
+      'INSERT INTO chat_attachments (id, chat_id, stored_file_name, '
+      'file_name, mime_type, size_bytes, kind, created_at) VALUES '
+      "('att-1', 'chat-1', 'att-1.txt', 'a.txt', 'text/plain', 1, "
+      "'document', '2026-12-27T00:00:00.000Z')",
+    );
+    await dropMessageQueue(fresh);
+    await fresh.customStatement('PRAGMA user_version = 26');
+    await fresh.close();
+
+    final reopened = AppDatabase.open(dbFile);
+    final repo = DriftChatRepository(reopened);
+    final old = (await repo.getDetail('chat-1')).valueOrNull!;
+    expect(old.chat, chat);
+    expect(old.attachments.single.id, 'att-1');
+    expect(old.queue, const ChatQueue());
+
+    final message = ChatQueuedMessage(id: 'q-1', text: 'Next', createdAt: at);
+    final file = old.attachments.single.copyWith(id: 'att-2');
+    final queue = await repo.enqueueMessage(
+      'chat-1',
+      message,
+      attachments: [(file, 'att-2.txt')],
+    );
+    expect(queue.valueOrNull!.messages, [
+      message.copyWith(attachments: [file]),
+    ]);
+    final paused = await repo.setQueuePause(
+      'chat-1',
+      ChatQueuePauseReason.stopped,
+    );
+    expect(paused.valueOrNull!.pauseReason, ChatQueuePauseReason.stopped);
+
+    await repo.delete('chat-1');
+    expect(await reopened.select(reopened.chatQueuedMessages).get(), isEmpty);
+    expect(await reopened.select(reopened.chatAttachments).get(), isEmpty);
+    await reopened.close();
+    expect(await readUserVersion(dbFile), 27);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -280,6 +348,7 @@ void main() {
     await fresh.customStatement(
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
+    await dropMessageQueue(fresh);
     await fresh.customStatement('PRAGMA user_version = 20');
     await fresh.close();
 
@@ -319,6 +388,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 26);
+    expect(await readUserVersion(dbFile), 27);
   });
 }

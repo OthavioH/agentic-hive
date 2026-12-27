@@ -33,6 +33,29 @@ abstract interface class ChatRepository {
     List<ChatAttachmentPayload> attachments = const [],
   });
 
+  /// Queues a message [text] with [attachments] behind the turns of chat [id].
+  Future<Result<ChatQueue>> queueMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  });
+
+  /// Replaces the text of queued message [messageId] in chat [id].
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String id,
+    String messageId,
+    String text,
+  );
+
+  /// Removes queued message [messageId] from chat [id].
+  Future<Result<ChatQueue>> removeQueuedMessage(String id, String messageId);
+
+  /// Orders the queued messages of chat [id] like [messageIds].
+  Future<Result<ChatQueue>> reorderQueue(String id, List<String> messageIds);
+
+  /// Resumes the paused queue of chat [id].
+  Future<Result<ChatQueue>> resumeQueue(String id);
+
   /// Requests stopping the active turn in chat [id].
   Future<Result<ChatTurn>> stopTurn(String id);
 

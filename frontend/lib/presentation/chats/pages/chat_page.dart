@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_body.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/new_chat_body.dart';
@@ -27,6 +28,16 @@ class ChatPage extends ConsumerWidget {
         return session == null || session.isClosed;
       }),
     );
+    // A new connection missed events, and a restarted backend interrupts turns
+    // and pauses their queues.
+    ref.listen(backendConnectionProvider.select((conn) => conn.sessionOrNull), (
+      _,
+      session,
+    ) {
+      final id = chatId;
+      if (session == null || id == null) return;
+      ref.invalidate(activeChatControllerProvider(id));
+    });
 
     final Widget body = chatId == null
         ? NewChatBody(offline: offline)

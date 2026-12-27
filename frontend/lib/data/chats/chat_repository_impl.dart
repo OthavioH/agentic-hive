@@ -60,6 +60,42 @@ final class ChatRepositoryImpl implements ChatRepository {
   );
 
   @override
+  Future<Result<ChatQueue>> queueMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) => _remoteDataSource.queueMessage(
+    id,
+    SendChatMessageRequest(text: text, attachments: attachments),
+  );
+
+  @override
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String id,
+    String messageId,
+    String text,
+  ) => _remoteDataSource.editQueuedMessage(
+    id,
+    messageId,
+    EditQueuedMessageRequest(text: text),
+  );
+
+  @override
+  Future<Result<ChatQueue>> removeQueuedMessage(String id, String messageId) =>
+      _remoteDataSource.removeQueuedMessage(id, messageId);
+
+  @override
+  Future<Result<ChatQueue>> reorderQueue(String id, List<String> messageIds) =>
+      _remoteDataSource.reorderQueue(
+        id,
+        ReorderChatQueueRequest(messageIds: messageIds),
+      );
+
+  @override
+  Future<Result<ChatQueue>> resumeQueue(String id) =>
+      _remoteDataSource.resumeQueue(id);
+
+  @override
   Future<Result<ChatTurn>> stopTurn(String id) =>
       _remoteDataSource.stopTurn(id);
 
