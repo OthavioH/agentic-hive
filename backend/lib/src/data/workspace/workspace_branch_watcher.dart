@@ -149,11 +149,8 @@ final class WorkspaceBranchWatcher {
       repo.gitDirSub = Directory(repo.gitDir).watch().listen(
         (event) {
           if (_closed) return;
-          final name = _path.basename(event.path);
-          if (name == 'HEAD') {
+          if (_touchesName(event, 'HEAD') || _touchesName(event, 'worktrees')) {
             _scheduleCheck(repo);
-          } else if (name == 'worktrees') {
-            _scheduleSync(repo);
           }
         },
         onError: (Object error, StackTrace stackTrace) => _log.warning(
@@ -185,7 +182,8 @@ final class WorkspaceBranchWatcher {
       repo.worktreesSub = Directory(worktreesDir).watch(recursive: true).listen(
         (event) {
           if (_closed) return;
-          if (_path.basename(event.path) == 'HEAD') {
+          if (_touchesName(event, 'HEAD') ||
+              (event is FileSystemCreateEvent && event.isDirectory)) {
             _scheduleCheck(repo);
           }
         },
@@ -210,20 +208,20 @@ final class WorkspaceBranchWatcher {
     }
   }
 
+  bool _touchesName(FileSystemEvent event, String name) {
+    if (_path.basename(event.path) == name) return true;
+    if (event case FileSystemMoveEvent(:final destination?)) {
+      return _path.basename(destination) == name;
+    }
+    return false;
+  }
+
   void _scheduleCheck(_WatchedRepo repo) {
     repo.debounceTimer?.cancel();
     repo.debounceTimer = Timer(_debounceDuration, () {
       if (_closed || _watched[repo.workspaceId] != repo) return;
-      _checkHeads(repo, emitChanges: true);
-    });
-  }
-
-  void _scheduleSync(_WatchedRepo repo) {
-    repo.syncTimer?.cancel();
-    repo.syncTimer = Timer(_debounceDuration, () {
-      if (_closed || _watched[repo.workspaceId] != repo) return;
       _ensureWorktreesWatch(repo);
-      _checkHeads(repo, emitChanges: false);
+      _checkHeads(repo, emitChanges: true);
     });
   }
 
@@ -343,13 +341,10 @@ final class _WatchedRepo {
   StreamSubscription<FileSystemEvent>? gitDirSub;
   StreamSubscription<FileSystemEvent>? worktreesSub;
   Timer? debounceTimer;
-  Timer? syncTimer;
 
   Future<void> close() async {
     debounceTimer?.cancel();
     debounceTimer = null;
-    syncTimer?.cancel();
-    syncTimer = null;
     await gitDirSub?.cancel();
     gitDirSub = null;
     await worktreesSub?.cancel();

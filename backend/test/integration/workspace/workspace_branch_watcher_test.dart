@@ -168,6 +168,51 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     expect(events.worktrees.length, countBeforeRemove);
   });
+
+  test('does not swallow a linked worktree branch switch that races with '
+      'worktrees directory event debounce', () async {
+    final repo = await _makeRepo(temp, 'repo');
+    final worktreesDir = Directory(p.join(temp.path, 'worktrees'))
+      ..createSync();
+    final wtPath = p.join(worktreesDir.path, 'feat-wt');
+    final workspaces = _MemoryWorkspaceRepo([
+      Workspace(
+        id: 'ws-git',
+        name: 'repo',
+        rootPath: repo.path,
+        isGit: true,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ]);
+    final events = RecordingWorkspaceEvents();
+    final watcher = WorkspaceBranchWatcher(
+      workspaces: workspaces,
+      events: events,
+      debounceDuration: const Duration(milliseconds: 400),
+      rescanInterval: const Duration(seconds: 10),
+    );
+    addTearDown(watcher.close);
+
+    await watcher.start();
+    expect(events.worktrees, isEmpty);
+
+    await _git(repo.path, ['worktree', 'add', '-b', 'wt-branch', wtPath]);
+    await watcher.sync();
+    expect(events.worktrees, isEmpty);
+
+    await _git(wtPath, ['checkout', '-b', 'wt-switched']);
+    await _waitFor(
+      () => events.worktrees.isNotEmpty,
+      timeout: const Duration(seconds: 5),
+    );
+    expect(events.worktrees.last, (
+      kind: WorktreeChangeKind.updated,
+      workspaceId: 'ws-git',
+      worktreeId: 'feat-wt',
+      worktree: null,
+    ));
+  });
 }
 
 final class _MemoryWorkspaceRepo implements WorkspaceRepository {
