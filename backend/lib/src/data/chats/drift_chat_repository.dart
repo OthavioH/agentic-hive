@@ -398,8 +398,7 @@ final class DriftChatRepository implements ChatRepository {
                   ..where(
                     (r) =>
                         r.chatId.equals(chatId) &
-                        (r.sequence.isBiggerOrEqualValue(turn.sequence) |
-                            r.status.isIn(['running', 'waiting'])),
+                        r.sequence.isBiggerOrEqualValue(turn.sequence),
                   )
                   ..limit(1))
                 .get();
