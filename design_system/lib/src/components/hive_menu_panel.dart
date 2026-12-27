@@ -710,10 +710,12 @@ class _OptionList<T> extends StatefulWidget {
 
 class _OptionListState<T> extends State<_OptionList<T>> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -726,6 +728,8 @@ class _OptionListState<T> extends State<_OptionList<T>> {
       widget.onClose();
     } else {
       setState(_searchController.clear);
+      // Submitting drops the focus, which Escape and the arrow keys need.
+      _searchFocus.requestFocus();
     }
   }
 
@@ -773,6 +777,7 @@ class _OptionListState<T> extends State<_OptionList<T>> {
             },
             child: HiveTextField(
               controller: _searchController,
+              focusNode: _searchFocus,
               leadingIcon: HiveIcons.search,
               hint: choices.searchHint,
               semanticLabel: choices.searchHint,

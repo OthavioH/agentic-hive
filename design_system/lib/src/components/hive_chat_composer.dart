@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_icon_button.dart';
+import 'package:design_system/src/components/hive_tool_chip.dart';
 import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// Trailing round action of a [HiveChatComposer].
@@ -118,7 +122,10 @@ class HiveChatComposer extends StatefulWidget {
   /// Attachment chips (typically `HiveChip.removable`) shown above the toolbar.
   final List<Widget> attachments;
 
-  /// Leading toolbar controls (typically `HiveToolChip`), laid out in one row.
+  /// Leading toolbar controls (typically [HiveToolChip]), laid out in one row.
+  ///
+  /// When space is short, the controls wrapped in [HiveToolbarCollapsible]
+  /// shrink before any other control truncates its label.
   final List<Widget> toolbar;
 
   @override
@@ -235,17 +242,25 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                       Row(
                         children: <Widget>[
                           Expanded(
-                            child: Row(
-                              children: <Widget>[
-                                for (
-                                  var i = 0;
-                                  i < widget.toolbar.length;
-                                  i++
-                                ) ...<Widget>[
-                                  if (i > 0) SizedBox(width: spacing.space1),
-                                  Flexible(child: widget.toolbar[i]),
+                            child: SizedBox(
+                              height: spacing.space5,
+                              child: CustomMultiChildLayout(
+                                delegate: _ToolbarLayout(
+                                  collapsible: <bool>[
+                                    for (final tool in widget.toolbar)
+                                      tool is HiveToolbarCollapsible,
+                                  ],
+                                  gap: spacing.space1,
+                                  iconWidth: spacing.space4,
+                                  labelMinWidth:
+                                      spacing.space8 + spacing.space4,
+                                ),
+                                children: <Widget>[
+                                  for (final (i, tool)
+                                      in widget.toolbar.indexed)
+                                    LayoutId(id: i, child: tool),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                           SizedBox(width: spacing.space2),
@@ -262,6 +277,62 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
       ),
     );
   }
+}
+
+/// Lays the toolbar out in one row, giving the collapsible controls only the
+/// width the others leave.
+class _ToolbarLayout extends MultiChildLayoutDelegate {
+  new({
+    required this.collapsible,
+    required this.gap,
+    required this.iconWidth,
+    required this.labelMinWidth,
+  });
+
+  final List<bool> collapsible;
+  final double gap;
+
+  /// Width of a collapsed control.
+  final double iconWidth;
+
+  /// Width kept for a control that cannot collapse.
+  final double labelMinWidth;
+
+  @override
+  void performLayout(Size size) {
+    final reserved = <double>[
+      for (final collapses in collapsible)
+        if (collapses) iconWidth else labelMinWidth,
+    ];
+    final sizes = List<Size>.filled(collapsible.length, Size.zero);
+    var free = size.width - gap * (collapsible.length - 1);
+    for (final width in reserved) {
+      free -= width;
+    }
+    for (final collapses in const <bool>[false, true]) {
+      for (final (i, width) in reserved.indexed) {
+        if (collapsible[i] != collapses) continue;
+        free += width;
+        sizes[i] = layoutChild(
+          i,
+          BoxConstraints.loose(Size(math.max(0, free), size.height)),
+        );
+        free -= sizes[i].width;
+      }
+    }
+    var x = 0.0;
+    for (final (i, child) in sizes.indexed) {
+      positionChild(i, Offset(x, (size.height - child.height) / 2));
+      x += child.width + gap;
+    }
+  }
+
+  @override
+  bool shouldRelayout(_ToolbarLayout oldDelegate) =>
+      !listEquals(collapsible, oldDelegate.collapsible) ||
+      gap != oldDelegate.gap ||
+      iconWidth != oldDelegate.iconWidth ||
+      labelMinWidth != oldDelegate.labelMinWidth;
 }
 
 class _ActionButton extends StatelessWidget {
