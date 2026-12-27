@@ -2,6 +2,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -572,6 +573,96 @@ void main() {
           }
         }
         await tester.binding.setSurfaceSize(null);
+      },
+    );
+
+    testWidgets(
+      '(m2) collapsible controls become icons before another label truncates',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const model = 'Claude Opus 4.6 (1M context)';
+
+        final seen = <(bool collapsed, bool modelCut)>{};
+        for (var width = 820.0; width >= 260; width -= 20) {
+          await tester.binding.setSurfaceSize(Size(width, 600));
+          await tester.pumpWidget(
+            hiveTestApp(
+              child: HiveChatComposer(
+                controller: controller,
+                semanticLabel: 'Message input',
+                toolbar: const <Widget>[
+                  HiveIconButton(
+                    icon: HiveIcons.add,
+                    semanticLabel: 'Attach files',
+                    size: HiveButtonSize.small,
+                    onPressed: _noop,
+                  ),
+                  HiveToolChip(
+                    label: model,
+                    semanticLabel: 'Model settings',
+                    icon: HiveIcons.model,
+                    capped: false,
+                    onPressed: _noop,
+                  ),
+                  HiveToolbarCollapsible(
+                    child: HiveToolChip(
+                      label: 'High',
+                      semanticLabel: 'Effort',
+                      icon: HiveIcons.effort,
+                      onPressed: _noop,
+                    ),
+                  ),
+                  HiveToolbarCollapsible(
+                    child: HiveToolChip(
+                      label: 'Reviewer',
+                      semanticLabel: 'Agent',
+                      icon: HiveIcons.agents,
+                      onPressed: _noop,
+                    ),
+                  ),
+                ],
+                action: const HiveChatComposerSend(
+                  semanticLabel: 'Send',
+                  tooltip: 'Send message',
+                  onPressed: _noop,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final collapsed =
+              find.text('High').evaluate().isEmpty &&
+              find.text('Reviewer').evaluate().isEmpty;
+          final modelText = find.text(model);
+          final modelCut =
+              modelText.evaluate().isEmpty ||
+              tester.renderObject<RenderParagraph>(modelText).didExceedMaxLines;
+          if (modelCut) expect(collapsed, isTrue, reason: 'at $width');
+          seen.add((collapsed, modelCut));
+
+          final chips = find.byType(HiveToolChip);
+          for (var i = 1; i < 3; i++) {
+            expect(
+              tester.getTopLeft(chips.at(i)).dx,
+              greaterThanOrEqualTo(tester.getTopRight(chips.at(i - 1)).dx),
+            );
+          }
+          expect(
+            tester.getTopRight(chips.last).dx,
+            lessThanOrEqualTo(
+              tester.getTopLeft(find.byType(HiveIconButton).last).dx,
+            ),
+          );
+        }
+        expect(seen, <(bool, bool)>{
+          (false, false),
+          (true, false),
+          (true, true),
+        });
       },
     );
 

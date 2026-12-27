@@ -13,13 +13,16 @@ class ChatAttachButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return HiveToolChip(
-      key: const Key('chat_attach_button'),
-      icon: HiveIcons.add,
-      label: l10n.chatAttach,
-      semanticLabel: l10n.chatAttachFiles,
-      showChevron: false,
-      onPressed: onPressed,
+    return HiveTooltip(
+      message: l10n.chatAttachFiles,
+      child: HiveIconButton(
+        key: const Key('chat_attach_button'),
+        icon: HiveIcons.add,
+        semanticLabel: l10n.chatAttachFiles,
+        variant: HiveButtonVariant.secondary,
+        size: HiveButtonSize.small,
+        onPressed: onPressed,
+      ),
     );
   }
 }

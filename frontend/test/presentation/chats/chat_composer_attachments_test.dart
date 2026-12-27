@@ -302,10 +302,10 @@ void main() {
           inputSource: inputSource,
           offline: true,
         );
-        final attachChip = tester.widget<HiveToolChip>(
+        final attachButton = tester.widget<HiveIconButton>(
           find.byKey(const Key('chat_attach_button')),
         );
-        expect(attachChip.onPressed, isNull);
+        expect(attachButton.onPressed, isNull);
       },
     );
 
@@ -385,7 +385,7 @@ void main() {
 
     testWidgets(
       'focus traversal order is input -> attachment remove -> Attach -> '
-      'Model -> Workspace -> Send',
+      'Model -> Effort -> Agent -> Workspace -> Send',
       (tester) async {
         final repo = FakeChatRepository();
         final inputSource = FakeAttachmentInputSource()
@@ -454,6 +454,22 @@ void main() {
               .hasFocus,
           isTrue,
         );
+
+        // -> Effort and Agent buttons
+        for (final key in const <String>[
+          'chat_effort_chip',
+          'chat_agent_chip',
+        ]) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(
+            tester
+                .widget<HiveToolChip>(find.byKey(Key(key)))
+                .focusNode!
+                .hasFocus,
+            isTrue,
+          );
+        }
 
         // -> Workspace chip
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);

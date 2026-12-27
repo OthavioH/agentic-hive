@@ -475,18 +475,18 @@ class HiveMenuSegmentedRow<T> extends StatelessWidget {
   }
 }
 
-/// Value row that opens a cascading submenu to the right with optional search,
-/// loading, error + retry, empty search, and free-text entry.
-class HiveMenuSubmenu<T> extends StatefulWidget {
-  /// Creates a submenu row.
+/// What a list of menu options shows: the options themselves, an optional
+/// search, loading, error + retry, empty search, and free-text entry.
+///
+/// [HiveMenuOptions] lists them directly inside a [HiveMenuPanel] and
+/// [HiveMenuSubmenu] behind a row.
+abstract class HiveMenuChoices<T> extends StatelessWidget {
+  /// Creates the shared option configuration.
   const new({
-    required this.label,
-    this.icon,
-    this.value,
-    this.disabledReason,
     this.options = const <Never>[],
     this.selected,
     this.onSelected,
+    this.closeOnActivate = true,
     this.searchHint,
     this.loading = false,
     this.loadingLabel,
@@ -500,29 +500,19 @@ class HiveMenuSubmenu<T> extends StatefulWidget {
     super.key,
   });
 
-  /// Row label.
-  final String label;
+  /// Whether choosing an option or submitting free text closes the whole menu.
+  final bool closeOnActivate;
 
-  /// Optional leading icon.
-  final HiveIconData? icon;
-
-  /// Current value displayed on the trailing side before the chevron.
-  final String? value;
-
-  /// Tooltip and semantics hint shown while disabled.
-  final String? disabledReason;
-
-  /// Available options in the submenu.
+  /// Available options.
   final List<HiveSelectOption<T>> options;
 
   /// Currently selected option value.
   final T? selected;
 
-  /// Called when an option is chosen; null disables the row when no other
-  /// interactive state (loading/error/free text) is active.
+  /// Called when an option is chosen; null disables the options.
   final ValueChanged<T>? onSelected;
 
-  /// Non-null shows a search input at the top of the submenu.
+  /// Non-null shows a search input above the options.
   final String? searchHint;
 
   /// Shows a spinner and [loadingLabel] instead of options.
@@ -535,8 +525,8 @@ class HiveMenuSubmenu<T> extends StatefulWidget {
   /// refreshing in the background.
   final String? updatingLabel;
 
-  /// Error message shown in the submenu instead of options when [options] is
-  /// empty, or below [options] when non-empty.
+  /// Error message shown instead of options when [options] is empty, or below
+  /// [options] when non-empty.
   final String? errorText;
 
   /// Retry callback shown below [errorText].
@@ -553,33 +543,73 @@ class HiveMenuSubmenu<T> extends StatefulWidget {
 
   /// Builds the label for the free-text action row.
   final String Function(String query)? freeTextLabel;
-
-  @override
-  State<HiveMenuSubmenu<T>> createState() => _HiveMenuSubmenuState<T>();
 }
 
-class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
-  final TextEditingController _searchController = TextEditingController();
+/// Options listed directly inside a [HiveMenuPanel], for a menu that holds a
+/// single setting.
+class HiveMenuOptions<T> extends HiveMenuChoices<T> {
+  /// Creates an option list.
+  const new({
+    super.options,
+    super.selected,
+    super.onSelected,
+    super.closeOnActivate,
+    super.searchHint,
+    super.loading,
+    super.loadingLabel,
+    super.updatingLabel,
+    super.errorText,
+    super.onRetry,
+    super.retryLabel,
+    super.emptyLabel,
+    super.onFreeText,
+    super.freeTextLabel,
+    super.key,
+  });
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => _OptionList<T>(
+    choices: this,
+    onClose: () => MenuController.maybeOf(context)?.close(),
+  );
+}
 
-  void _handleClose() {
-    if (_searchController.text.isEmpty) return;
-    _searchController.clear();
-  }
+/// Value row that opens a cascading submenu to the right with the options.
+class HiveMenuSubmenu<T> extends HiveMenuChoices<T> {
+  /// Creates a submenu row.
+  const new({
+    required this.label,
+    this.icon,
+    this.value,
+    this.disabledReason,
+    super.options,
+    super.selected,
+    super.onSelected,
+    super.closeOnActivate,
+    super.searchHint,
+    super.loading,
+    super.loadingLabel,
+    super.updatingLabel,
+    super.errorText,
+    super.onRetry,
+    super.retryLabel,
+    super.emptyLabel,
+    super.onFreeText,
+    super.freeTextLabel,
+    super.key,
+  });
 
-  void _submitFreeText(String raw) {
-    final onFreeText = widget.onFreeText;
-    if (onFreeText == null) return;
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return;
-    onFreeText(trimmed);
-    if (mounted) MenuController.maybeOf(context)?.close();
-  }
+  /// Row label.
+  final String label;
+
+  /// Optional leading icon.
+  final HiveIconData? icon;
+
+  /// Current value displayed on the trailing side before the chevron.
+  final String? value;
+
+  /// Tooltip and semantics hint shown while disabled.
+  final String? disabledReason;
 
   @override
   Widget build(BuildContext context) {
@@ -587,30 +617,148 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final disabled =
-        widget.onSelected == null &&
-        !widget.loading &&
-        widget.errorText == null &&
-        widget.onFreeText == null;
+        onSelected == null &&
+        !loading &&
+        errorText == null &&
+        onFreeText == null;
+
+    final trailing = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (value case final text?) ...<Widget>[
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: spacing.space8 * 2),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+          ),
+          SizedBox(width: spacing.space1),
+        ],
+        HiveIcon(
+          HiveIcons.chevronRight,
+          size: spacing.space2,
+          color: colors.onSurfaceMuted,
+        ),
+      ],
+    );
+
+    final submenu = Opacity(
+      opacity: disabled ? colors.disabledOpacity : 1,
+      child: SubmenuButton(
+        style: _menuItemStyle(context),
+        leadingIcon: icon == null
+            ? null
+            : HiveIcon(icon!, size: spacing.space2),
+        submenuIcon: WidgetStatePropertyAll<Widget>(trailing),
+        menuStyle: _transparentMenuStyle(context),
+        menuChildren: disabled
+            ? const <Widget>[]
+            : <Widget>[
+                Builder(
+                  builder: (submenuContext) => Actions(
+                    actions: <Type, Action<Intent>>{
+                      DismissIntent: CallbackAction<DismissIntent>(
+                        onInvoke: (_) {
+                          MenuController.maybeOf(submenuContext)?.close();
+                          return null;
+                        },
+                      ),
+                    },
+                    child: _HivePanelSurface(
+                      children: <Widget>[
+                        _OptionList<T>(
+                          choices: this,
+                          onClose: () =>
+                              MenuController.maybeOf(context)?.close(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+        child: Semantics(
+          hint: disabled ? disabledReason : null,
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    );
+
+    return _wrapDisabledReason(
+      child: submenu,
+      disabled: disabled,
+      disabledReason: disabledReason,
+    );
+  }
+}
+
+class _OptionList<T> extends StatefulWidget {
+  const new({required this.choices, required this.onClose});
+
+  final HiveMenuChoices<T> choices;
+
+  /// Closes the whole menu.
+  final VoidCallback onClose;
+
+  @override
+  State<_OptionList<T>> createState() => _OptionListState<T>();
+}
+
+class _OptionListState<T> extends State<_OptionList<T>> {
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _submitFreeText(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return;
+    widget.choices.onFreeText?.call(trimmed);
+    if (!mounted) return;
+    if (widget.choices.closeOnActivate) {
+      widget.onClose();
+    } else {
+      setState(_searchController.clear);
+      // Submitting drops the focus, which Escape and the arrow keys need.
+      _searchFocus.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final typography = context.hiveTypography;
+    final choices = widget.choices;
 
     final query = _searchController.text.trim();
     final lowerQuery = query.toLowerCase();
     final filtered = query.isEmpty
-        ? widget.options
-        : widget.options
+        ? choices.options
+        : choices.options
               .where((o) => o.label.toLowerCase().contains(lowerQuery))
               .toList(growable: false);
-    final hasExactMatch = widget.options.any(
+    final hasExactMatch = choices.options.any(
       (o) => o.label.toLowerCase() == lowerQuery,
     );
 
     final showSearch =
-        widget.searchHint != null &&
-        !widget.loading &&
-        (widget.errorText == null ||
-            widget.onFreeText != null ||
-            widget.options.isNotEmpty);
+        choices.searchHint != null &&
+        !choices.loading &&
+        (choices.errorText == null ||
+            choices.onFreeText != null ||
+            choices.options.isNotEmpty);
 
-    final submenuRows = <Widget>[
+    final rows = <Widget>[
       if (showSearch)
         Padding(
           padding: EdgeInsets.all(spacing.space1),
@@ -629,16 +777,17 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
             },
             child: HiveTextField(
               controller: _searchController,
+              focusNode: _searchFocus,
               leadingIcon: HiveIcons.search,
-              hint: widget.searchHint,
-              semanticLabel: widget.searchHint,
+              hint: choices.searchHint,
+              semanticLabel: choices.searchHint,
               showLabel: false,
               onChanged: (_) => setState(() {}),
-              onSubmitted: widget.onFreeText != null ? _submitFreeText : null,
+              onSubmitted: choices.onFreeText != null ? _submitFreeText : null,
             ),
           ),
         ),
-      if (widget.loading)
+      if (choices.loading)
         Semantics(
           liveRegion: true,
           child: Padding(
@@ -650,7 +799,7 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 HiveSpinner(size: spacing.space2, color: colors.onSurfaceMuted),
-                if (widget.loadingLabel case final text?) ...<Widget>[
+                if (choices.loadingLabel case final text?) ...<Widget>[
                   SizedBox(width: spacing.space1),
                   Flexible(
                     child: Text(
@@ -666,18 +815,20 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
           ),
         )
       else ...<Widget>[
-        if (widget.options.isNotEmpty || widget.errorText == null) ...<Widget>[
+        if (choices.options.isNotEmpty ||
+            choices.errorText == null) ...<Widget>[
           for (final option in filtered)
             HiveMenuItem(
               label: option.label,
               icon: option.icon,
-              selected: option.value == widget.selected,
-              onPressed: widget.onSelected == null
+              selected: option.value == choices.selected,
+              closeOnActivate: choices.closeOnActivate,
+              onPressed: choices.onSelected == null
                   ? null
-                  : () => widget.onSelected!(option.value),
+                  : () => choices.onSelected!(option.value),
             ),
           if (filtered.isEmpty && query.isNotEmpty)
-            if (widget.emptyLabel case final empty?)
+            if (choices.emptyLabel case final empty?)
               Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: spacing.space2,
@@ -691,7 +842,7 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
                 ),
               ),
         ],
-        if (widget.errorText case final error?) ...<Widget>[
+        if (choices.errorText case final error?) ...<Widget>[
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: spacing.space2,
@@ -704,15 +855,15 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
               ),
             ),
           ),
-          if (widget.onRetry != null)
+          if (choices.onRetry != null)
             HiveMenuItem(
-              label: widget.retryLabel ?? '',
+              label: choices.retryLabel ?? '',
               icon: HiveIcons.refresh,
               closeOnActivate: false,
-              onPressed: widget.onRetry,
+              onPressed: choices.onRetry,
             ),
         ],
-        if (widget.updatingLabel case final updating?)
+        if (choices.updatingLabel case final updating?)
           Semantics(
             liveRegion: true,
             child: Padding(
@@ -741,83 +892,21 @@ class _HiveMenuSubmenuState<T> extends State<HiveMenuSubmenu<T>> {
             ),
           ),
       ],
-      if (widget.onFreeText != null &&
-          widget.freeTextLabel != null &&
+      if (choices.onFreeText != null &&
+          choices.freeTextLabel != null &&
           query.isNotEmpty &&
           !hasExactMatch)
         HiveMenuItem(
-          label: widget.freeTextLabel!(query),
+          label: choices.freeTextLabel!(query),
+          closeOnActivate: choices.closeOnActivate,
           onPressed: () => _submitFreeText(query),
         ),
     ];
 
-    final trailing = Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (widget.value case final text?) ...<Widget>[
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: spacing.space8 * 2),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: typography.bodySmall.copyWith(
-                color: colors.onSurfaceMuted,
-              ),
-            ),
-          ),
-          SizedBox(width: spacing.space1),
-        ],
-        HiveIcon(
-          HiveIcons.chevronRight,
-          size: spacing.space2,
-          color: colors.onSurfaceMuted,
-        ),
-      ],
-    );
-
-    final submenu = Opacity(
-      opacity: disabled ? colors.disabledOpacity : 1,
-      child: SubmenuButton(
-        style: _menuItemStyle(context),
-        leadingIcon: widget.icon == null
-            ? null
-            : HiveIcon(widget.icon!, size: spacing.space2),
-        submenuIcon: WidgetStatePropertyAll<Widget>(trailing),
-        menuStyle: _transparentMenuStyle(context),
-        onClose: _handleClose,
-        menuChildren: disabled
-            ? const <Widget>[]
-            : <Widget>[
-                Builder(
-                  builder: (submenuContext) => Actions(
-                    actions: <Type, Action<Intent>>{
-                      DismissIntent: CallbackAction<DismissIntent>(
-                        onInvoke: (_) {
-                          MenuController.maybeOf(submenuContext)?.close();
-                          return null;
-                        },
-                      ),
-                    },
-                    child: _HivePanelSurface(children: submenuRows),
-                  ),
-                ),
-              ],
-        child: Semantics(
-          hint: disabled ? widget.disabledReason : null,
-          child: Text(
-            widget.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ),
-    );
-
-    return _wrapDisabledReason(
-      child: submenu,
-      disabled: disabled,
-      disabledReason: widget.disabledReason,
+      children: rows,
     );
   }
 }
