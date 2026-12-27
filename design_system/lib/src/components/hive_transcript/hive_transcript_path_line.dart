@@ -8,19 +8,20 @@ class _PathLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final typography = context.hiveTypography;
     return HiveTooltip(
       message: path,
       child: Text(
         path,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: typography.mono.copyWith(
-          fontSize: typography.bodySmall.fontSize,
-          height: typography.bodySmall.height,
-          color: color,
-        ),
+        style: _smallMono(context.hiveTypography).copyWith(color: color),
       ),
     );
   }
 }
+
+/// The mono role at the size of `bodySmall`, for paths and commands.
+TextStyle _smallMono(HiveTypography typography) => typography.mono.copyWith(
+  fontSize: typography.bodySmall.fontSize,
+  height: typography.bodySmall.height,
+);

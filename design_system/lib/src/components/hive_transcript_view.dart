@@ -21,6 +21,7 @@ import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_colors.dart';
 import 'package:design_system/src/tokens/hive_spacing.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:design_system/src/tokens/hive_typography.dart';
 import 'package:design_system/src/visuals/node_visual.dart';
 import 'package:material_ui/material_ui.dart';
 

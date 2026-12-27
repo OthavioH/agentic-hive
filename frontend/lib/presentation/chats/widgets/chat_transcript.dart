@@ -13,6 +13,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divi
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/thought_mapper.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_group_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/user_message_mapper.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -160,6 +161,10 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
     final scope = ChatTranscriptScope(
       l10n: l10n,
+      activeTurnIds: <String>{
+        for (final turn in detail.turns)
+          if (turn.status.isActive) turn.id,
+      },
       locale: locale,
       attachmentsByBlock: attachmentsByBlock,
       getAttachment: widget.getAttachment,
@@ -184,13 +189,15 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         if (converted != null) mapped.add(converted);
       }
 
-      mapped.add(chatTurnAuthorBlock(l10n, visualRegistry, turn));
-
-      for (final block in turnBlocks) {
-        if (block is ChatBlockUserMessage) continue;
-        final converted = _toBlock(block, scope);
-        if (converted != null) mapped.add(converted);
-      }
+      mapped
+        ..add(chatTurnAuthorBlock(l10n, visualRegistry, turn))
+        ..addAll(
+          groupToolCalls(
+            turnBlocks.where((block) => block is! ChatBlockUserMessage),
+            scope,
+            (block) => _toBlock(block, scope),
+          ),
+        );
 
       final thinking =
           openBlock is ChatBlockThought && openBlock.endedAt == null;
@@ -291,6 +298,11 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         showAll: l10n.runDetailShowAll,
         emptyLabel: l10n.runDetailTranscriptEmpty,
         copyCode: l10n.markdownCopyCode,
+        mermaid: HiveMermaidLabels(
+          diagram: l10n.markdownMermaidDiagram,
+          showSource: l10n.markdownMermaidShowSource,
+          showDiagram: l10n.markdownMermaidShowDiagram,
+        ),
       ),
     );
   }

@@ -24,4 +24,7 @@ abstract base class ChatUpdateHandler<T extends AcpSessionUpdate> {
 
   /// Writes the blocks and events for [update].
   Future<void> apply(String chatId, ChatActiveTurn turn, T update);
+
+  /// Writes what this handler still holds when [turn] ends.
+  Future<void> endTurn(String chatId, ChatActiveTurn turn) async {}
 }

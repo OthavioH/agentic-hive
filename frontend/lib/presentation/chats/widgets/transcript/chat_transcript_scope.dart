@@ -9,6 +9,7 @@ final class ChatTranscriptScope {
   /// Creates the scope of one transcript sync.
   const new({
     required this.l10n,
+    required this.activeTurnIds,
     required this.locale,
     required this.attachmentsByBlock,
     required this.getAttachment,
@@ -18,6 +19,9 @@ final class ChatTranscriptScope {
 
   /// Localized strings.
   final AppLocalizations l10n;
+
+  /// Turns that have not ended.
+  final Set<String> activeTurnIds;
 
   /// Language tag used to format dates and times.
   final String locale;
@@ -34,6 +38,13 @@ final class ChatTranscriptScope {
   /// The block the agent is adding to now, or null while no turn runs or it
   /// waits for the user.
   final String? openBlockId;
+
+  /// Whether [call] still runs. A turn can end without its calls reporting
+  /// how they did.
+  bool isRunning(ChatBlockToolCall call) =>
+      call.status != 'completed' &&
+      call.status != 'failed' &&
+      activeTurnIds.contains(call.turnId);
 
   /// Builds the time and copy action of a message sent [at].
   HiveTranscriptMessageMeta meta(DateTime at, String copyText) {

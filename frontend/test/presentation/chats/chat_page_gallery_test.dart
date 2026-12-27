@@ -280,6 +280,103 @@ void main() {
     ],
   );
 
+  ChatDetail toolCallsDetail() {
+    var sequence = 0;
+    ChatBlock call(
+      String title, {
+      String kind = 'execute',
+      String status = 'completed',
+      String? toolName,
+      String? mcpTool,
+      String? parent,
+      int? exitCode,
+      String? input,
+      String output = '',
+      List<String> paths = const <String>[],
+    }) => ChatBlock.toolCall(
+      id: 'b${++sequence}',
+      sequence: sequence,
+      turnId: 't1',
+      createdAt: _now,
+      toolCallId: 'tc$sequence',
+      title: title,
+      kind: kind,
+      status: status,
+      toolName: toolName,
+      mcpServer: mcpTool == null ? null : 'context7',
+      mcpTool: mcpTool,
+      parentToolCallId: parent,
+      exitCode: exitCode,
+      input: input,
+      output: output,
+      paths: paths,
+    );
+    ChatBlock message(String markdown) => ChatBlock.agentMessage(
+      id: 'b${++sequence}',
+      sequence: sequence,
+      turnId: 't1',
+      createdAt: _now,
+      markdown: markdown,
+    );
+
+    return makeDetail(
+      title: 'Fix the scheduler test',
+      turns: <ChatTurn>[
+        ChatTurn(
+          id: 't1',
+          chatId: 'c1',
+          sequence: 1,
+          status: ChatTurnStatus.completed,
+          harnessId: HarnessId.claudeCode,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+          startedAt: _now,
+          finishedAt: _now,
+        ),
+      ],
+      blocks: <ChatBlock>[
+        message('I will read the scheduler and its test first.'),
+        call(
+          'Read scheduler.dart',
+          kind: 'read',
+          paths: <String>['/src/lib/engine/scheduler.dart'],
+        ),
+        call(
+          'Read scheduler_test.dart',
+          kind: 'read',
+          paths: <String>['/src/test/engine/scheduler_test.dart'],
+        ),
+        call('killAndWait', kind: 'search'),
+        message('The process tree is not awaited. Fixing that.'),
+        call(
+          'Edit scheduler.dart',
+          kind: 'edit',
+          paths: <String>['/src/lib/engine/scheduler.dart'],
+        ),
+        call(
+          'dart test backend',
+          status: 'failed',
+          exitCode: 1,
+          output:
+              'Exit code 1\n00:03 +41 -1: stops the tree [E]\n'
+              '  Expected: true\n    Actual: false',
+        ),
+        call(
+          'context7: query-docs',
+          kind: 'other',
+          mcpTool: 'query-docs',
+          input: 'libraryId: /dart-lang/sdk\nquery: Process.kill on Windows',
+          output: 'Process.kill ends only the process itself.',
+        ),
+        call('Check the callers', kind: 'think', toolName: 'Agent'),
+        call('git grep killTree', parent: 'tc9'),
+        call('dart test backend/test/engine --reporter expanded'),
+        message('All tests pass now.'),
+        call('git status --short'),
+      ],
+    );
+  }
+
   for (final vp in viewports) {
     testWidgets('01_loading ${vp.label}', (tester) async {
       final repo = _LoadingChatRepository();
@@ -712,6 +809,29 @@ void main() {
       await _capture(tester, '14_permission_answering_${vp.label}');
       repo.answerPermissionCompleter!.complete(const Success<void>(null));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('16_tool_calls ${vp.label}', (tester) async {
+      final detail = toolCallsDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(
+        find.text(
+          'Edited 1 file · Ran 3 commands · Called 1 MCP tool · '
+          'Used 1 other tool',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('context7 · query-docs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('dart test backend'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '16_tool_calls_${vp.label}');
     });
   }
 
