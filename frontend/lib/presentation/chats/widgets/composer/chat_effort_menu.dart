@@ -22,6 +22,7 @@ Widget? chatEffortMenu(
   required bool locked,
   required bool enabled,
   required void Function(String? model, String? effort) onChanged,
+  MenuController? controller,
 }) {
   final options = _effortOptions(
     context,
@@ -42,6 +43,7 @@ Widget? chatEffortMenu(
     locked: locked,
     enabled: enabled,
     options: options,
+    controller: controller,
   );
 }
 

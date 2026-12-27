@@ -12,6 +12,7 @@ export 'src/components/hive_chat_composer.dart';
 export 'src/components/hive_chip.dart';
 export 'src/components/hive_code_block.dart';
 export 'src/components/hive_collapsible_section.dart';
+export 'src/components/hive_command_menu.dart';
 export 'src/components/hive_confirm_dialog.dart';
 export 'src/components/hive_connection_indicator.dart';
 export 'src/components/hive_dialog.dart';

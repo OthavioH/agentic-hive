@@ -37,6 +37,7 @@ class ChatModelSettingsMenu extends ConsumerWidget {
     required this.onHarnessChanged,
     required this.onModelEffortChanged,
     required this.onFullPermissionsChanged,
+    this.controller,
     this.enabled = true,
     super.key,
   });
@@ -58,6 +59,9 @@ class ChatModelSettingsMenu extends ConsumerWidget {
 
   /// Whether a turn is running or a send is in flight.
   final bool locked;
+
+  /// Optional external menu controller (used by the `/model` command).
+  final MenuController? controller;
 
   /// Whether the chip can be opened.
   final bool enabled;
@@ -85,6 +89,7 @@ class ChatModelSettingsMenu extends ConsumerWidget {
     );
 
     return HiveMenuPanel(
+      controller: controller,
       builder: (context, open, toggle, focusNode) => HiveToolChip(
         key: const Key('chat_model_chip'),
         icon: harnessId == null ? HiveIcons.model : harnessLogo(harnessId!),

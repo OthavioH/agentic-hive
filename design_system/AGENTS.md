@@ -165,6 +165,10 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #601 addition:
 - `HiveTranscriptToolCall.statusBadge`: optional `HiveBadge(tone: HiveBadgeTone.danger)` shown beside the red alert icon for a failed call (such as `Exit 1`), while `statusLabel` stays the screen-reader value. Its `result` well caps height at `space8 * 4` and scrolls vertically inside the card with a visible `Scrollbar` and keyboard focus when overflowing, keeping `_CutText`'s `Show all` / `Show less` toggle outside the scroll area.
 
+#605 addition:
+- `HiveCommandMenu` (`HiveCommandGroup`, `HiveCommandItem`): floating grouped command picker (`surface2`, `radiusCard`, `shadowMedium`, `spaceHalf` padding, `radiusControl` rows with `hiveStateLayer`, `mono` command labels, `bodySmall` muted argument hints and descriptions, auto-scrolled `selectedIndex`, optional `loading` / `emptyLabel`).
+- `HiveChatComposer.overlay` / `onOverlayDismissed`: anchors a floating picker above the composer card via `OverlayPortal` + `CompositedTransformFollower` and dismisses on outside tap via a shared `TapRegion` group without shifting the transcript or losing input focus.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

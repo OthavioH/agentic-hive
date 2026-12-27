@@ -100,6 +100,8 @@ class HiveChatComposer extends StatefulWidget {
     this.attachments = const <HiveAttachmentCard>[],
     this.toolbar = const <Widget>[],
     this.footer,
+    this.overlay,
+    this.onOverlayDismissed,
     super.key,
   });
 
@@ -134,12 +136,25 @@ class HiveChatComposer extends StatefulWidget {
   /// with the text field.
   final Widget? footer;
 
+  /// Optional floating picker (such as `HiveCommandMenu`) anchored above the
+  /// composer card without shifting the conversation layout.
+  final Widget? overlay;
+
+  /// Called when the user taps outside both the composer card and [overlay].
+  final VoidCallback? onOverlayDismissed;
+
   @override
   State<HiveChatComposer> createState() => _HiveChatComposerState();
 }
 
 class _HiveChatComposerState extends State<HiveChatComposer> {
+  final LayerLink _overlayLink = LayerLink();
+  final OverlayPortalController _overlayController = OverlayPortalController();
+  final Object _overlayTapGroup = Object();
+  final GlobalKey _cardKey = GlobalKey();
   FocusNode? _ownFocusNode;
+  double _cardWidth = 0;
+  double _availableAbove = 0;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
@@ -148,6 +163,7 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChanged);
+    _syncOverlay();
   }
 
   @override
@@ -156,6 +172,40 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
     if (oldWidget.focusNode != widget.focusNode) {
       (oldWidget.focusNode ?? _ownFocusNode)?.removeListener(_onFocusChanged);
       _focusNode.addListener(_onFocusChanged);
+    }
+    if ((oldWidget.overlay == null) != (widget.overlay == null)) {
+      _syncOverlay();
+    } else if (widget.overlay != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _measureCard();
+      });
+    }
+  }
+
+  void _syncOverlay() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.overlay != null) {
+        _measureCard();
+        if (!_overlayController.isShowing) {
+          _overlayController.show();
+        }
+      } else if (_overlayController.isShowing) {
+        _overlayController.hide();
+      }
+    });
+  }
+
+  void _measureCard() {
+    final renderObject = _cardKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return;
+    final top = renderObject.localToGlobal(Offset.zero).dy;
+    final width = renderObject.size.width;
+    if (width != _cardWidth || top != _availableAbove) {
+      setState(() {
+        _cardWidth = width;
+        _availableAbove = top;
+      });
     }
   }
 
@@ -184,84 +234,139 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
       side: BorderSide(color: colors.borderSubtle, width: elevation.hairline),
     );
 
-    final card = HiveFocusRing(
-      focused: _focusNode.hasFocus,
-      shape: RoundedRectangleBorder(borderRadius: radii.card),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(color: colors.surface1, shape: cardShape),
-        child: Padding(
-          padding: EdgeInsets.all(spacing.space2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (widget.attachments.isNotEmpty) ...<Widget>[
-                Wrap(
-                  spacing: spacing.space1,
-                  runSpacing: spacing.space1,
-                  children: widget.attachments,
+    final card = TapRegion(
+      groupId: _overlayTapGroup,
+      onTapOutside: widget.overlay == null
+          ? null
+          : (_) => widget.onOverlayDismissed?.call(),
+      child: CompositedTransformTarget(
+        link: _overlayLink,
+        child: OverlayPortal(
+          controller: _overlayController,
+          overlayChildBuilder: (overlayContext) {
+            final overlay = widget.overlay;
+            if (overlay == null) return const SizedBox.shrink();
+            final topInset = MediaQuery.paddingOf(context).top;
+            final maxHeight = math.max<double>(
+              spacing.space8,
+              (_availableAbove > 0 ? _availableAbove : spacing.space8 * 5) -
+                  topInset -
+                  spacing.space2,
+            );
+            final width = _cardWidth > 0 ? _cardWidth : maxCardWidth;
+            return Align(
+              alignment: Alignment.topLeft,
+              child: CompositedTransformFollower(
+                link: _overlayLink,
+                followerAnchor: Alignment.bottomLeft,
+                offset: Offset(
+                  0,
+                  -(spacing.space1 + elevation.focusRingWidth * 2),
                 ),
-                SizedBox(height: spacing.space2),
-              ],
-              MergeSemantics(
-                child: Semantics(
-                  label: widget.semanticLabel,
+                child: TapRegion(
+                  groupId: _overlayTapGroup,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: spacing.space8),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: TextField(
-                        controller: widget.controller,
-                        focusNode: _focusNode,
-                        enabled: widget.enabled,
-                        minLines: 1,
-                        // Keeps max 8 lines so the bottom-pinned
-                        // composer never pushes the transcript away.
-                        maxLines: 8,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        cursorColor: colors.onSurface,
-                        style: typography.body.copyWith(
-                          color: colors.onSurface,
+                    constraints: BoxConstraints(
+                      minWidth: width,
+                      maxWidth: width,
+                      maxHeight: maxHeight,
+                    ),
+                    child: overlay,
+                  ),
+                ),
+              ),
+            );
+          },
+          child: KeyedSubtree(
+            key: _cardKey,
+            child: HiveFocusRing(
+              focused: _focusNode.hasFocus,
+              shape: RoundedRectangleBorder(borderRadius: radii.card),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.surface1,
+                  shape: cardShape,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(spacing.space2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (widget.attachments.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: spacing.space1,
+                          runSpacing: spacing.space1,
+                          children: widget.attachments,
                         ),
-                        decoration: InputDecoration.collapsed(
-                          hintText: widget.hintText,
-                          hintStyle: typography.body.copyWith(
-                            color: colors.onSurfaceMuted,
+                        SizedBox(height: spacing.space2),
+                      ],
+                      MergeSemantics(
+                        child: Semantics(
+                          label: widget.semanticLabel,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: spacing.space8,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: TextField(
+                                controller: widget.controller,
+                                focusNode: _focusNode,
+                                enabled: widget.enabled,
+                                minLines: 1,
+                                // Keeps max 8 lines so the bottom-pinned
+                                // composer never pushes the transcript away.
+                                maxLines: 8,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                cursorColor: colors.onSurface,
+                                style: typography.body.copyWith(
+                                  color: colors.onSurface,
+                                ),
+                                decoration: InputDecoration.collapsed(
+                                  hintText: widget.hintText,
+                                  hintStyle: typography.body.copyWith(
+                                    color: colors.onSurfaceMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      SizedBox(height: spacing.space1),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: SizedBox(
+                              height: spacing.space5,
+                              child: CustomMultiChildLayout(
+                                delegate: _ToolbarLayout(
+                                  collapsible: <bool>[
+                                    for (final tool in widget.toolbar)
+                                      tool is HiveToolbarCollapsible,
+                                  ],
+                                  gap: spacing.space1,
+                                  iconWidth: spacing.space4,
+                                ),
+                                children: <Widget>[
+                                  for (final (i, tool)
+                                      in widget.toolbar.indexed)
+                                    LayoutId(id: i, child: tool),
+                                ],
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: spacing.space2),
+                          _ActionButton(action: widget.action),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
-              SizedBox(height: spacing.space1),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: SizedBox(
-                      height: spacing.space5,
-                      child: CustomMultiChildLayout(
-                        delegate: _ToolbarLayout(
-                          collapsible: <bool>[
-                            for (final tool in widget.toolbar)
-                              tool is HiveToolbarCollapsible,
-                          ],
-                          gap: spacing.space1,
-                          iconWidth: spacing.space4,
-                        ),
-                        children: <Widget>[
-                          for (final (i, tool) in widget.toolbar.indexed)
-                            LayoutId(id: i, child: tool),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: spacing.space2),
-                  _ActionButton(action: widget.action),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -2728,6 +2728,70 @@ void main() {
           ),
         );
       });
+
+      testWidgets('HiveCommandMenu', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_command_menu',
+          SizedBox(
+            width: 560,
+            child: HiveCommandMenu(
+              groups: const <HiveCommandGroup>[
+                HiveCommandGroup(
+                  label: 'HIVE',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'hive:model',
+                      label: '/model',
+                      description: 'Change harness or model',
+                      icon: HiveIcons.model,
+                    ),
+                    HiveCommandItem(
+                      id: 'hive:effort',
+                      label: '/effort',
+                      description: 'Change reasoning effort',
+                      icon: HiveIcons.effort,
+                    ),
+                    HiveCommandItem(
+                      id: 'hive:new',
+                      label: '/new',
+                      description: 'Start a new chat',
+                      icon: HiveIcons.add,
+                    ),
+                  ],
+                ),
+                HiveCommandGroup(
+                  label: 'SKILLS',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'skill:tdd',
+                      label: '/tdd',
+                      description: 'Test-driven development workflow',
+                      icon: HiveIcons.tool,
+                    ),
+                  ],
+                ),
+                HiveCommandGroup(
+                  label: 'CLAUDE CODE',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'harness:review',
+                      label: '/review',
+                      inputHint: '<PR>',
+                      description: 'Review code changes',
+                      icon: HiveIcons.terminal,
+                    ),
+                  ],
+                ),
+              ],
+              selectedIndex: 0,
+              semanticLabel: 'Slash commands',
+              onSelected: (_) {},
+            ),
+          ),
+          size: const Size(640, 380),
+        );
+      });
     });
   }
 }

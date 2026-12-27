@@ -381,6 +381,25 @@ abstract base class AcpHarnessNode extends HarnessNode
   }
 
   @override
+  Future<List<AcpAvailableCommand>> readAvailableCommands({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 15),
+    Duration waitForCommands = const Duration(seconds: 3),
+    Duration settle = const Duration(milliseconds: 100),
+  }) => _runProbe<List<AcpAvailableCommand>>(
+    workingDirectory: workingDirectory,
+    timeout: timeout,
+    trace: null,
+    action: (client) => _probeCommands(
+      client,
+      workingDirectory: workingDirectory,
+      waitForCommands: waitForCommands,
+      settle: settle,
+    ),
+    onUnavailable: (_, _) => const <AcpAvailableCommand>[],
+  );
+
+  @override
   void reportSessionCatalog(List<AcpConfigOption> options) {
     final catalog = catalogFromConfigOptions(options);
     if (catalog != null) onSessionCatalog?.call(catalog);
@@ -425,6 +444,34 @@ abstract base class AcpHarnessNode extends HarnessNode
       modelId: modelId,
       levels: _extractEffortLevels(updated),
     );
+  }
+
+  Future<List<AcpAvailableCommand>> _probeCommands(
+    AcpClient client, {
+    required String workingDirectory,
+    required Duration waitForCommands,
+    required Duration settle,
+  }) async {
+    List<AcpAvailableCommand>? latest;
+    final firstUpdate = Completer<void>();
+    final sub = client.updates.listen((update) {
+      if (update is AcpAvailableCommandsUpdate) {
+        latest = update.commands;
+        if (!firstUpdate.isCompleted) firstUpdate.complete();
+      }
+    });
+    try {
+      await _openProbeSession(client, workingDirectory: workingDirectory);
+      if (latest == null) {
+        await firstUpdate.future.timeout(waitForCommands, onTimeout: () {});
+      }
+      if (latest != null && settle > Duration.zero) {
+        await Future<void>.delayed(settle);
+      }
+      return latest ?? const <AcpAvailableCommand>[];
+    } finally {
+      await sub.cancel();
+    }
   }
 
   Future<AcpNewSessionResult> _openProbeSession(

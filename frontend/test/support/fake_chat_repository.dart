@@ -58,6 +58,18 @@ final class FakeChatRepository implements ChatRepository {
   /// Attachment bytes returned by [getAttachment], by attachment id.
   final Map<String, Uint8List> attachmentBytes = <String, Uint8List>{};
 
+  /// Slash commands returned by [getCommands], by chat id.
+  final Map<String, List<ChatAvailableCommand>> commandsByChat =
+      <String, List<ChatAvailableCommand>>{};
+
+  /// Slash commands returned by [getHarnessCommands], by harness id.
+  final Map<HarnessId, List<ChatAvailableCommand>> commandsByHarness =
+      <HarnessId, List<ChatAvailableCommand>>{};
+
+  /// Optional completer to hold [getCommands] or [getHarnessCommands] in
+  /// flight.
+  Completer<Result<List<ChatAvailableCommand>>>? commandsCompleter;
+
   /// Optional completer to hold [answerPermission] in flight.
   Completer<Result<void>>? answerPermissionCompleter;
 
@@ -97,6 +109,9 @@ final class FakeChatRepository implements ChatRepository {
   answerQuestionCalls =
       <({String id, String questionId, List<String> answers})>[];
   final List<String> getAttachmentCalls = <String>[];
+  final List<String> getCommandsCalls = <String>[];
+  final List<({HarnessId harnessId, String? workspaceId})>
+  getHarnessCommandsCalls = <({HarnessId harnessId, String? workspaceId})>[];
   final List<String> listMcpServersCalls = <String>[];
   final List<({String chatId, String serverName, bool enabled})>
   setMcpServerCalls = <({String chatId, String serverName, bool enabled})>[];
@@ -313,6 +328,37 @@ final class FakeChatRepository implements ChatRepository {
     return bytes == null
         ? FailureResult(NotFoundFailure('Attachment $attachmentId not found'))
         : Success(bytes);
+  }
+
+  @override
+  Future<Result<List<ChatAvailableCommand>>> getCommands(String id) async {
+    getCommandsCalls.add(id);
+    if (commandsCompleter case final completer?) {
+      return await completer.future;
+    }
+    final chat = chats.where((c) => c.id == id).firstOrNull;
+    return Success<List<ChatAvailableCommand>>(
+      commandsByChat[id] ??
+          (chat == null ? null : commandsByHarness[chat.harnessId]) ??
+          const <ChatAvailableCommand>[],
+    );
+  }
+
+  @override
+  Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
+    HarnessId harnessId, {
+    String? workspaceId,
+  }) async {
+    getHarnessCommandsCalls.add((
+      harnessId: harnessId,
+      workspaceId: workspaceId,
+    ));
+    if (commandsCompleter case final completer?) {
+      return await completer.future;
+    }
+    return Success<List<ChatAvailableCommand>>(
+      commandsByHarness[harnessId] ?? const <ChatAvailableCommand>[],
+    );
   }
 
   @override
