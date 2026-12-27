@@ -28,6 +28,11 @@ final class ChatsHandler {
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
+      ..post('/<id>/queue', _enqueue)
+      ..put('/<id>/queue', _reorderQueue)
+      ..post('/<id>/queue/resume', _resumeQueue)
+      ..put('/<id>/queue/<messageId>', _editQueued)
+      ..delete('/<id>/queue/<messageId>', _removeQueued)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/background-shells/<shellId>/stop', _stopBackgroundShell)
       ..post('/<id>/retry', _retry)
@@ -37,11 +42,15 @@ final class ChatsHandler {
       ..get('/<id>/tool-calls/<blockId>/images/<imageId>', _toolCallImage)
       ..get('/<id>/mcp/servers', _listMcpServers)
       ..put('/<id>/mcp/servers/<name>', _setMcpServerEnabled)
+      ..get('/<id>/skills', _listSkills)
+      ..put('/<id>/skills/<skillId>', _setSkillEnabled)
+      ..post('/<id>/skills/<skillId>/open', _openSkill)
       ..delete('/<id>', _delete);
   }
 
-  /// Maximum request body size for `POST /api/v1/chats/<id>/messages`:
-  /// base64 of 25 MiB plus 1 MiB for message text and JSON overhead.
+  /// Maximum request body size for `POST /api/v1/chats/<id>/messages` and
+  /// `POST /api/v1/chats/<id>/queue`: base64 of 25 MiB plus 1 MiB for message
+  /// text and JSON overhead.
   static const int maxSendMessageBodyBytes =
       (ChatAttachmentLimits.maxTotalBytes + 2) ~/ 3 * 4 + 1024 * 1024;
 
@@ -212,6 +221,54 @@ final class ChatsHandler {
     );
   }
 
+  Future<Response> _enqueue(Request request, String id) async {
+    final parsed = await _readBody(
+      request,
+      SendChatMessageRequest.fromJson,
+      maxBytes: maxSendMessageBodyBytes,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.add(id, parsed.value!),
+      202,
+    );
+  }
+
+  Future<Response> _reorderQueue(Request request, String id) async {
+    final parsed = await _readBody(request, ReorderChatQueueRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.reorder(id, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _resumeQueue(Request request, String id) async =>
+      _mapResult(request, await _service.queue.resume(id), 200);
+
+  Future<Response> _editQueued(
+    Request request,
+    String id,
+    String messageId,
+  ) async {
+    final parsed = await _readBody(request, EditQueuedMessageRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.queue.edit(id, messageId, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _removeQueued(
+    Request request,
+    String id,
+    String messageId,
+  ) async =>
+      _mapResult(request, await _service.queue.remove(id, messageId), 200);
+
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);
 
@@ -359,6 +416,36 @@ final class ChatsHandler {
       await _service.setMcpServerEnabled(id, decodedName, parsed.value!),
       200,
     );
+  }
+
+  Future<Response> _listSkills(Request request, String id) async =>
+      _mapResult(request, await _service.listSkills(id), 200);
+
+  Future<Response> _setSkillEnabled(
+    Request request,
+    String id,
+    String skillId,
+  ) async {
+    final parsed = await _readBody(request, SetSkillEnabledRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.setSkillEnabled(id, skillId, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _openSkill(
+    Request request,
+    String id,
+    String skillId,
+  ) async {
+    final parsed = await _readBody(request, OpenSkillRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    return switch (await _service.openSkill(id, skillId, parsed.value!)) {
+      Success<void>() => jsonResponse(200, {'opened': true}),
+      FailureResult<void>(:final failure) => failureResponse(request, failure),
+    };
   }
 
   Future<Response> _delete(Request request, String id) async {

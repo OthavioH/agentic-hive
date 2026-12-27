@@ -2729,6 +2729,56 @@ void main() {
         );
       });
 
+      testWidgets('HiveMessageQueue', (tester) async {
+        const labels = HiveQueuedMessageLabels(
+          edit: 'Edit message',
+          moveUp: 'Move message up',
+          moveDown: 'Move message down',
+          remove: 'Remove message',
+        );
+        await pumpAndMatch(
+          tester,
+          'hive_message_queue',
+          SizedBox(
+            width: 560,
+            child: HiveMessageQueue(
+              title: '2 queued messages',
+              notice: 'Paused because you stopped the turn.',
+              action: HiveButton(
+                label: 'Resume',
+                icon: HiveIcons.play,
+                variant: HiveButtonVariant.secondary,
+                size: HiveButtonSize.small,
+                onPressed: () {},
+              ),
+              children: <Widget>[
+                HiveQueuedMessage(
+                  position: 1,
+                  text: 'Then run the affected tests and fix what fails.',
+                  labels: labels,
+                  onEdit: () {},
+                  onMoveDown: () {},
+                  onRemove: () {},
+                ),
+                HiveQueuedMessage(
+                  position: 2,
+                  text:
+                      'Compare the result with the mockup, and list every '
+                      'difference in spacing, color and type before you '
+                      'change any of the widgets.',
+                  attachments: 'login-mockup.png, spec.md',
+                  labels: labels,
+                  onEdit: () {},
+                  onMoveUp: () {},
+                  onRemove: () {},
+                ),
+              ],
+            ),
+          ),
+          size: const Size(640, 240),
+        );
+      });
+
       testWidgets('HiveCommandMenu', (tester) async {
         await pumpAndMatch(
           tester,

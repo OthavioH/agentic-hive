@@ -54,8 +54,13 @@ SemanticsNode#
          │   flags: isButton, hasEnabledState, isEnabled
          │   label: "Copy Claude Code executable path"
          │
+         ├─SemanticsNode#
+         │   label: "MCP installed"
+         │
          └─SemanticsNode#
-             label: "MCP installed"
+             actions: tap
+             flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+             label: "Skills"
 
 --- texts ---
 Harnesses
@@ -67,3 +72,5 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins

@@ -15,6 +15,7 @@ import 'package:agentic_hive_frontend/data/settings/file_picker_repository_impl.
 import 'package:agentic_hive_frontend/data/settings/settings_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/skills/skills_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
 import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
@@ -37,6 +38,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permiss
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.dart';
@@ -47,7 +49,11 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_command
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/queue_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/remove_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/reorder_chat_queue.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/resume_chat_queue.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
@@ -110,6 +116,9 @@ import 'package:agentic_hive_frontend/domain/skills/acknowledge_outdated_version
 import 'package:agentic_hive_frontend/domain/skills/dismiss_skill_notice_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_acknowledged_outdated_version_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_pending_skill_notice_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/list_skills_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/open_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/set_skill_enabled_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/watch_skill_notices_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/check_for_update_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/get_upgrade_command_use_case.dart';
@@ -305,6 +314,21 @@ WatchMcpSignInUpdatesUseCase watchMcpSignInUpdatesUseCase(Ref ref) =>
 @riverpod
 WatchHarnessUpdatesUseCase watchHarnessUpdatesUseCase(Ref ref) =>
     WatchHarnessUpdatesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListSkillsUseCase].
+@riverpod
+ListSkillsUseCase listSkillsUseCase(Ref ref) =>
+    ListSkillsUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [SetSkillEnabledUseCase].
+@riverpod
+SetSkillEnabledUseCase setSkillEnabledUseCase(Ref ref) =>
+    SetSkillEnabledUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [OpenSkillUseCase].
+@riverpod
+OpenSkillUseCase openSkillUseCase(Ref ref) =>
+    OpenSkillUseCase(ref.watch(skillsRepositoryProvider));
 
 /// Provides [GetPendingSkillNoticeUseCase].
 @riverpod
@@ -701,6 +725,31 @@ UpdateChatSettings updateChatSettings(Ref ref) =>
 @riverpod
 SendChatMessage sendChatMessage(Ref ref) =>
     SendChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [QueueChatMessage].
+@riverpod
+QueueChatMessage queueChatMessage(Ref ref) =>
+    QueueChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [EditQueuedMessage].
+@riverpod
+EditQueuedMessage editQueuedMessage(Ref ref) =>
+    EditQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [RemoveQueuedMessage].
+@riverpod
+RemoveQueuedMessage removeQueuedMessage(Ref ref) =>
+    RemoveQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [ReorderChatQueue].
+@riverpod
+ReorderChatQueue reorderChatQueue(Ref ref) =>
+    ReorderChatQueue(ref.watch(chatRepositoryProvider));
+
+/// Provides [ResumeChatQueue].
+@riverpod
+ResumeChatQueue resumeChatQueue(Ref ref) =>
+    ResumeChatQueue(ref.watch(chatRepositoryProvider));
 
 /// Provides [StopChatTurn].
 @riverpod

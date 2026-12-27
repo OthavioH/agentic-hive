@@ -53,6 +53,8 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins
 Skill modified
 Update
 Replace your edited skill?

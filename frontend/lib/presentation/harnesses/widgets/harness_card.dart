@@ -19,6 +19,7 @@ class HarnessCard extends StatelessWidget {
     this.isInstallingMcp = false,
     this.onInstallMcp,
     this.mcpServersSection,
+    this.skillsSection,
     this.skillAction,
     this.skillError,
     this.onInstallSkill,
@@ -52,6 +53,9 @@ class HarnessCard extends StatelessWidget {
 
   /// Optional section for adding, editing, and removing user-level MCP servers.
   final Widget? mcpServersSection;
+
+  /// Skills management section below the MCP servers.
+  final Widget? skillsSection;
 
   /// In-flight skill operation for this harness, if any.
   final SkillRowAction? skillAction;
@@ -224,6 +228,10 @@ class HarnessCard extends StatelessWidget {
             onInstallMcp: onInstallMcp,
           ),
           if (mcpServersSection case final section?) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            section,
+          ],
+          if (skillsSection case final section?) ...<Widget>[
             SizedBox(height: spacing.space2),
             section,
           ],

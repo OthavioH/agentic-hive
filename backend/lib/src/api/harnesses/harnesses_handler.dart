@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_sign_in_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
 import 'package:agentic_hive_backend/src/http/json_response.dart';
 import 'package:agentic_hive_backend/src/http/request_context.dart';
@@ -13,7 +15,11 @@ import 'package:shelf/shelf.dart';
 /// HTTP handlers for `/api/v1/harnesses` endpoints.
 final class HarnessesHandler {
   /// Creates a harnesses HTTP handler.
-  const new({required this._harnessService, this._mcpSignInService});
+  const new({
+    required this._harnessService,
+    this._mcpSignInService,
+    this._skillService,
+  });
 
   /// Query parameter controlling whether hand-edited skill files are
   /// overwritten during `POST /api/v1/harnesses/<id>/skill/install`.
@@ -24,6 +30,7 @@ final class HarnessesHandler {
 
   final HarnessService _harnessService;
   final HarnessMcpSignInService? _mcpSignInService;
+  final HarnessSkillService? _skillService;
 
   /// `GET /api/v1/harnesses`: returns the cached list of all harnesses.
   Future<Response> list(Request request) async {
@@ -132,6 +139,81 @@ final class HarnessesHandler {
     final result = await _harnessService.removeSkill(id);
     return result.fold<Response>(
       onSuccess: (harness) => jsonResponse(200, harness),
+      onFailure: (failure) => failureResponse(request, failure),
+    );
+  }
+
+  /// `GET /api/v1/harnesses/<id>/skills`: lists the user's own skills for one
+  /// harness.
+  Future<Response> listSkills(Request request, String rawId) =>
+      _withSkills(request, rawId, (skills, id) => skills.list(id));
+
+  /// `PUT /api/v1/harnesses/<id>/skills/<skillId>`: switches one skill in the
+  /// harness's user configuration.
+  Future<Response> setSkillEnabled(
+    Request request,
+    String rawId,
+    String skillId,
+  ) async {
+    final parsed = await _readJson(
+      request,
+      SetSkillEnabledRequest.fromJson,
+      invalidMessage: 'Invalid skill switch request payload.',
+    );
+    if (parsed.error != null) return parsed.error!;
+    return await _withSkills(
+      request,
+      rawId,
+      (skills, id) =>
+          skills.setEnabled(id, skillId, enabled: parsed.value!.enabled),
+    );
+  }
+
+  /// `POST /api/v1/harnesses/<id>/skills/<skillId>/open`: shows the skill's
+  /// folder or `SKILL.md` on this computer.
+  Future<Response> openSkill(
+    Request request,
+    String rawId,
+    String skillId,
+  ) async {
+    final parsed = await _readJson(
+      request,
+      OpenSkillRequest.fromJson,
+      invalidMessage: 'Invalid open skill request payload.',
+    );
+    if (parsed.error != null) return parsed.error!;
+    return await _withSkills(
+      request,
+      rawId,
+      (skills, id) async => (await skills.open(
+        id,
+        skillId,
+        parsed.value!.target,
+      )).map((_) => const {'opened': true}),
+    );
+  }
+
+  Future<Response> _withSkills<T extends Object>(
+    Request request,
+    String rawId,
+    Future<Result<T>> Function(HarnessSkillService skills, HarnessId id) action,
+  ) async {
+    final id = HarnessId.tryParse(rawId);
+    if (id == null) {
+      return failureResponse(
+        request,
+        NotFoundFailure('Unknown harness "$rawId".'),
+      );
+    }
+    final skills = _skillService;
+    if (skills == null) {
+      return failureResponse(
+        request,
+        const ConflictFailure('Skills are not available.'),
+      );
+    }
+    return (await action(skills, id)).fold<Response>(
+      onSuccess: (value) => jsonResponse(200, value),
       onFailure: (failure) => failureResponse(request, failure),
     );
   }
@@ -416,7 +498,17 @@ final class HarnessesHandler {
   }
 
   Future<({SaveMcpServerRequest? value, Response? error})>
-  _readSaveMcpServerRequest(Request request) async {
+  _readSaveMcpServerRequest(Request request) => _readJson(
+    request,
+    SaveMcpServerRequest.fromJson,
+    invalidMessage: 'Invalid MCP server request payload.',
+  );
+
+  Future<({T? value, Response? error})> _readJson<T extends Object>(
+    Request request,
+    T Function(JsonMap) fromJson, {
+    required String invalidMessage,
+  }) async {
     final contentLength = request.contentLength;
     if (contentLength != null && contentLength > maxMcpServerBodyBytes) {
       return (
@@ -471,7 +563,7 @@ final class HarnessesHandler {
           ),
         );
       }
-      return (value: SaveMcpServerRequest.fromJson(decoded), error: null);
+      return (value: fromJson(decoded), error: null);
     } on FormatException {
       return (
         value: null,
@@ -479,7 +571,7 @@ final class HarnessesHandler {
           request,
           400,
           code: ApiErrorCode.badRequest,
-          message: 'Invalid MCP server request payload.',
+          message: invalidMessage,
         ),
       );
     }

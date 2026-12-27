@@ -167,7 +167,16 @@ Handler buildApiHandler({
         '/api/v1/harnesses/<id>/skill/install',
         harnessesHandler.installSkill,
       )
-      ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill);
+      ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill)
+      ..get('/api/v1/harnesses/<id>/skills', harnessesHandler.listSkills)
+      ..put(
+        '/api/v1/harnesses/<id>/skills/<skillId>',
+        harnessesHandler.setSkillEnabled,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/skills/<skillId>/open',
+        harnessesHandler.openSkill,
+      );
   }
   if (harnessUsageHandler != null) {
     router

@@ -58,6 +58,11 @@ SemanticsNode#
          │   label: "MCP installed"
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+         │   label: "Skills"
+         │
+         ├─SemanticsNode#
          │ │ flags: isLiveRegion
          │ │
          │ └─SemanticsNode#
@@ -77,5 +82,7 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins
 Skill conflict
 A skill named agentic-hive already exists here and was not installed by Agentic Hive.

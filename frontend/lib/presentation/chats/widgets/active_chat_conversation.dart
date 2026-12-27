@@ -6,6 +6,7 @@ import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_background_shells_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,6 +95,14 @@ class ActiveChatConversation extends ConsumerWidget {
                     unawaited(notifier.stopBackgroundShell(shellId)),
               ),
             ],
+            ChatQueuePanel(
+              key: ValueKey<String>(state.detail.chat.id),
+              chatId: state.detail.chat.id,
+              queue: state.detail.queue,
+              maxHeight: constraints.maxHeight * 0.3,
+              offline: offline,
+              readOnly: state.readOnly,
+            ),
             SizedBox(height: spacing.space2),
             ConstrainedBox(
               constraints: BoxConstraints(
