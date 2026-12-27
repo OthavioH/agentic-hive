@@ -114,6 +114,13 @@ const Map<String, String> _useCases = <String, String>{
   'Workspace row · No git': 'notes',
   'Workspace row · Global': 'No repository',
   'Workspace row · Read-only long path': 'agentic-hive',
+  'Edited files · Diffs': 'Created',
+  'Diff · Modified (Dart)': '@@ -1,6 +1,7 @@',
+  'Diff · Created': '@@ -0,0 +1,2 @@',
+  'Diff · Deleted': '@@ -1,1 +0,0 @@',
+  'Diff · Unified patch': '@@ -10,3 +10,3 @@ void main() {',
+  'Diff · Large (5,000+ lines)': '@@ -0,0 +1,6000 @@',
+  'Diff · Empty': 'No changes',
 };
 
 void main() {

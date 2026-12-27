@@ -483,13 +483,13 @@ void main() {
               bytes: Uint8List.fromList(<int>[1, 2, 3]),
             ),
           ])
-          ..setAttachmentError(ChatAttachmentRejection.unsupported)
+          ..setAttachmentError(ChatAttachmentRejection.otherTooLarge)
           ..setDropActive(true);
         await tester.pumpAndSettle();
 
         expect(find.bySemanticsLabel('spec.png'), findsOneWidget);
-        expect(find.text('Unsupported file type'), findsOneWidget);
-        expect(find.text('Drop images or documents to attach'), findsOneWidget);
+        expect(find.text('Files must be 100 MiB or smaller.'), findsOneWidget);
+        expect(find.text('Drop files to attach'), findsOneWidget);
       },
     );
 

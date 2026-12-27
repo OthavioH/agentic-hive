@@ -5516,19 +5516,23 @@
   "@chatPlanCompleted": {
     "description": "Label for a completed item in a chat plan block."
   },
-  "chatDropCaption": "Drop images or documents to attach",
+  "chatDropCaption": "Drop files to attach",
   "@chatDropCaption": {
     "description": "Overlay caption shown when dragging files onto the chat drop zone."
   },
-  "chatAttachmentTooLarge": "Attachment exceeds 10 MiB limit",
+  "chatAttachmentTooLarge": "Images, PDF and text files must be 10 MiB or smaller.",
   "@chatAttachmentTooLarge": {
-    "description": "Validation error shown when a chat attachment is too large."
+    "description": "Validation error shown when an image, PDF, or text chat attachment exceeds 10 MiB."
   },
-  "chatAttachmentUnsupported": "Unsupported file type",
-  "@chatAttachmentUnsupported": {
-    "description": "Validation error shown when a chat attachment has an unsupported type."
+  "chatAttachmentOtherTooLarge": "Files must be 100 MiB or smaller.",
+  "@chatAttachmentOtherTooLarge": {
+    "description": "Validation error shown when a non-block chat attachment exceeds 100 MiB."
   },
-  "chatAttachmentLimits": "Up to 10 attachments (25 MiB total) per message",
+  "chatAttachmentUnreadable": "Couldn't read the selected file.",
+  "@chatAttachmentUnreadable": {
+    "description": "Validation error shown when a selected chat attachment could not be read from disk."
+  },
+  "chatAttachmentLimits": "Up to 10 attachments per message (25 MiB total for images, PDF and text).",
   "@chatAttachmentLimits": {
     "description": "Helper text describing chat attachment limits."
   },
@@ -5573,5 +5577,53 @@
   "chatCancel": "Cancel",
   "@chatCancel": {
     "description": "Cancel button label in chat dialogs."
+  },
+  "chatEditedFileCreated": "Created",
+  "@chatEditedFileCreated": {
+    "description": "Badge label for a newly created file in the edited files list."
+  },
+  "chatEditedFileDeleted": "Deleted",
+  "@chatEditedFileDeleted": {
+    "description": "Badge label for a deleted file in the edited files list."
+  },
+  "chatEditedFileLineCounts": "{added} added, {removed} removed",
+  "@chatEditedFileLineCounts": {
+    "description": "Screen-reader summary of added and removed line counts for an edited file.",
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "diffSemanticLabel": "Diff",
+  "@diffSemanticLabel": {
+    "description": "Accessible region label for an inline diff view."
+  },
+  "diffAddedLine": "Added",
+  "@diffAddedLine": {
+    "description": "Screen-reader prefix before an added diff line."
+  },
+  "diffRemovedLine": "Removed",
+  "@diffRemovedLine": {
+    "description": "Screen-reader prefix before a removed diff line."
+  },
+  "diffEmpty": "No changes",
+  "@diffEmpty": {
+    "description": "Shown when a diff contains no changed lines."
+  },
+  "diffTruncated": "Showing first {shown} of {total} lines",
+  "@diffTruncated": {
+    "description": "Footer shown when a very large diff is capped for display.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   }
 }

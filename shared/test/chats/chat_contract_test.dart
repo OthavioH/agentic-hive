@@ -457,11 +457,24 @@ void main() {
         kind: ChatAttachmentKind.image,
         createdAt: now,
       );
+      final fileAtt = ChatAttachment(
+        id: 'att-2',
+        chatId: 'chat-1',
+        blockId: 'b-1',
+        fileName: 'demo.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: 456,
+        kind: ChatAttachmentKind.file,
+        createdAt: now,
+      );
+      expect(ChatAttachment.fromJson(fileAtt.toJson()), fileAtt);
+      expect(fileAtt.toJson()['kind'], 'file');
+
       final detail = ChatDetail(
         chat: chat,
         turns: [turn],
         blocks: [block],
-        attachments: [att],
+        attachments: [att, fileAtt],
       );
       expect(ChatDetail.fromJson(detail.toJson()), detail);
       expect(
@@ -496,6 +509,44 @@ void main() {
       expect(
         ChatAttachmentPayload.fromJson(attachmentPayload.toJson()),
         attachmentPayload,
+      );
+      expect(
+        ChatAttachmentPayload.fromJson(<String, Object?>{
+          'fileName': 'note.txt',
+          'mimeType': 'text/plain',
+          'data': 'aGk=',
+        }),
+        attachmentPayload,
+      );
+
+      const pathPayload = ChatAttachmentPayload(
+        fileName: 'demo.mp4',
+        path: '/tmp/demo.mp4',
+      );
+      expect(ChatAttachmentPayload.fromJson(pathPayload.toJson()), pathPayload);
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('clip.MP4'),
+        'video/mp4',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('archive.zip'),
+        'application/zip',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('deck.pptx'),
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('fake.png'),
+        ChatAttachmentLimits.octetStreamMimeType,
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('/dir.v1/README'),
+        ChatAttachmentLimits.octetStreamMimeType,
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('unknown.xyz'),
+        ChatAttachmentLimits.octetStreamMimeType,
       );
 
       const attachmentOnlyMsg = SendChatMessageRequest(

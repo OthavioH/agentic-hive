@@ -157,6 +157,11 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveWorkspaceButton` (borderless, background-less trigger at rest showing `workspaceIcon`, `workspaceName`, optional `HiveIcons.branch` + `branch` + muted `branchDetail`, and rotating chevron when interactive; read-only when `onPressed` is null) and `HiveWorkspaceRow` (flush-left `leading`, flush-right start-truncated `path` with full tooltip and semantics).
 - `HiveChatComposer.footer`: optional borderless row below the card, horizontally aligned with the text field inside `FocusTraversalGroup`.
 
+#599 addition:
+- `HiveDiffColors` (derived from `HiveColors`, `HiveTerminalColors` and `HiveSyntaxColors`; every text/syntax pair verified >= 4.5:1 on diff line backgrounds and `plain` on word-highlight backgrounds in both themes).
+- `HiveDiffDocument` (`fromTexts`, `fromEdits`, `fromUnifiedDiff`: prefix/suffix-trimmed Myers diff with edit-distance and line-count caps, unchanged context hunks, word-level highlight ranges) + `HiveDiffView` (reusable lazy `ListView.builder` diff viewer with dual tabular line numbers, `val_highlight` language colors, `spaceHalf` gutter bars, `+`/`-` prefixes, hunk headers, truncation notice, compact `shrinkWrap` up to 24 rows when `maxHeight` is set and strictly lazy beyond, full-height fill when `maxHeight` is null for the review panel).
+- `HiveTranscriptEditedFiles.files` (`HiveTranscriptEditedFile` + `HiveTranscriptEditedFilesLabels`): interactive file rows showing `+A -R` counts or `Created`/`Deleted` `HiveBadge`s that expand inline into `HiveDiffView`; passing only `paths` keeps the legacy path-only summary.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

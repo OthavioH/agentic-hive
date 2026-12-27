@@ -835,6 +835,120 @@ void main() {
       expect(tester.takeException(), isNull);
       await _capture(tester, '16_tool_calls_${vp.label}');
     });
+
+    testWidgets('17_edited_files_diff ${vp.label}', (tester) async {
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+            finishedAt: DateTime.utc(2026, 12, 7, 10, 15, 9),
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text:
+                'Update the greeter, add a helper, and remove the unused '
+                'file.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-1',
+            title: 'Edit greeter.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/greeter.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/greeter.dart',
+                oldText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Hello, \$name';\n"
+                    '  int retries = 2;\n'
+                    '}\n',
+                newText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Welcome, \$name!';\n"
+                    '  int retries = 2;\n'
+                    '  bool enabled = true;\n'
+                    '}\n',
+              ),
+            ],
+          ),
+          ChatBlock.toolCall(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-2',
+            title: 'Write helper.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/helper.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/helper.dart',
+                newText: 'bool isReady() => true;\n',
+              ),
+            ],
+          ),
+          ChatBlock.toolCall(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-3',
+            title: 'Delete legacy.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/legacy.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/legacy.dart',
+                oldText: 'void unused() {}\n',
+                newText: '',
+              ),
+            ],
+          ),
+          ChatBlock.editedFiles(
+            id: 'b5',
+            sequence: 5,
+            turnId: 't1',
+            createdAt: _now,
+            paths: const <String>[
+              'lib/greeter.dart',
+              'lib/helper.dart',
+              'lib/legacy.dart',
+            ],
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('lib/greeter.dart'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '17_edited_files_diff_${vp.label}');
+    });
   }
 
   testWidgets('02_success_new_and_legacy_turns 1024x720_dark_1_5x', (

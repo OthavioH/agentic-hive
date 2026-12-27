@@ -290,7 +290,7 @@ void main() {
         await tester.pumpAndSettle();
         c
             .read(chatComposerControllerProvider('new').notifier)
-            .setAttachmentError(ChatAttachmentRejection.unsupported);
+            .setAttachmentError(ChatAttachmentRejection.otherTooLarge);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await _capture(tester, '04_new_chat_invalid_attachment_${vp.label}');

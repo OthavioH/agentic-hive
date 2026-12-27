@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/agentic_hive_backend.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -124,6 +125,25 @@ final class SocketHttpClient {
     String pathAndQuery, {
     Map<String, String> headers = const {},
   }) => _send('GET', pathAndQuery, headers: headers);
+
+  /// Sends `GET` to [pathAndQuery] and returns the raw response bytes.
+  Future<({int statusCode, HttpHeaders headers, Uint8List bytes})> getBytes(
+    String pathAndQuery, {
+    Map<String, String> headers = const {},
+  }) async {
+    final request = await _client
+        .openUrl('GET', Uri.parse('http://localhost$pathAndQuery'))
+        .timeout(ioTimeout);
+    headers.forEach(request.headers.set);
+    final response = await request.close().timeout(ioTimeout);
+    final builder = BytesBuilder(copy: false);
+    await response.forEach(builder.add).timeout(ioTimeout);
+    return (
+      statusCode: response.statusCode,
+      headers: response.headers,
+      bytes: builder.takeBytes(),
+    );
+  }
 
   /// Sends `DELETE` to [pathAndQuery] with optional extra [headers].
   Future<SocketResponse> delete(
