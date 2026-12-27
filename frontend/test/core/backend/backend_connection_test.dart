@@ -145,6 +145,9 @@ final class _FakeBackendClient implements BackendClient {
   Future<void> close() async {
     closed = true;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {

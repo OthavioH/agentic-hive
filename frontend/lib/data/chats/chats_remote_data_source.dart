@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -53,6 +55,10 @@ abstract interface class ChatsRemoteDataSource {
     String questionId,
     AnswerChatQuestionRequest request,
   );
+
+  /// Fetches the bytes of an attachment
+  /// (`GET /api/v1/chats/:id/attachments/:attachmentId`).
+  Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
@@ -205,6 +211,13 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     );
     return result.map((_) {});
   }
+
+  @override
+  Future<Result<Uint8List>> getAttachment(String id, String attachmentId) =>
+      _client.getBytes(
+        '$_basePath/${Uri.encodeComponent(id)}'
+        '/attachments/${Uri.encodeComponent(attachmentId)}',
+      );
 
   @override
   Future<Result<void>> deleteChat(String id) async {

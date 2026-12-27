@@ -3,6 +3,7 @@
 library;
 
 export 'src/components/hive_agent_avatar.dart';
+export 'src/components/hive_attachment_card.dart';
 export 'src/components/hive_badge.dart';
 export 'src/components/hive_banner.dart';
 export 'src/components/hive_button.dart';

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -76,8 +77,33 @@ Future<void> _loadFonts() async {
   }
 }
 
+/// A small login form mockup.
+final Uint8List _mockupPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAJAAAABgAgMAAACPuhMyAAAADFBMVEX29/cfJiLG707IzcpU'
+  '1JBVAAAAQ0lEQVR42mMMZSAMmBhGFY0qGgWDEjAimOh5+fWB0ZQ5CsgF/7GAA6PF4WgaH01P'
+  'o+lpWNWcq7BIXmsYTSqjyXfIAwA9nC4XMZP9/wAAAABJRU5ErkJggg==',
+);
+
+ChatAttachmentDraft _draft(String fileName, String mimeType) =>
+    ChatAttachmentDraft(
+      fileName: fileName,
+      mimeType: mimeType,
+      bytes: _mockupPng,
+    );
+
 Future<void> _capture(WidgetTester tester, String fileName) async {
   if (_captureDir.isEmpty) return;
+  // Images decode outside the fake clock.
+  await tester.runAsync(() async {
+    for (final image in find.byType(Image).evaluate()) {
+      await precacheImage(
+        (image.widget as Image).image,
+        image,
+        onError: (_, _) {},
+      );
+    }
+  });
+  await tester.pump();
   Directory(_captureDir).createSync(recursive: true);
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(_boundaryKey),
@@ -543,7 +569,7 @@ void main() {
       await tester.pump(HiveMotionTokens.standard.short);
       await _capture(tester, 'g5_permission_and_question_${vp.label}');
 
-      // Group 6: Attachment chips + drop zone active
+      // Group 6: Attachment cards + drop zone active
       final g6Repo = FakeChatRepository(
         initialDetails: <String, ChatDetail>{
           'c6': ChatDetail(
@@ -565,22 +591,12 @@ void main() {
       );
       c6Container.read(chatComposerControllerProvider('c6').notifier)
         ..setAttachments(<ChatAttachmentDraft>[
-          ChatAttachmentDraft(
-            fileName: 'wireframe.png',
-            mimeType: 'image/png',
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-          ChatAttachmentDraft(
-            fileName: 'architecture-spec.pdf',
-            mimeType: 'application/pdf',
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-          ChatAttachmentDraft(
-            fileName:
-                'very_long_attachment_filename_that_should_truncate_cleanly'
-                '_in_chip.txt',
-            mimeType: 'text/plain',
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          _draft('wireframe.png', 'image/png'),
+          _draft('architecture-spec.pdf', 'application/pdf'),
+          _draft(
+            'very_long_attachment_filename_that_should_truncate_cleanly'
+                '_in_card.txt',
+            'text/plain',
           ),
         ])
         ..setDropActive(true);
@@ -730,7 +746,7 @@ void main() {
                 turnId: 't10',
                 createdAt: _now,
                 text: '',
-                attachmentIds: const <String>['att-1', 'att-2'],
+                attachmentIds: const <String>['att-1', 'att-2', 'att-4'],
               ),
               ChatBlock.userMessage(
                 id: 'b10-2',
@@ -750,6 +766,16 @@ void main() {
                 mimeType: 'image/png',
                 sizeBytes: 1200,
                 kind: ChatAttachmentKind.image,
+                createdAt: _now,
+              ),
+              ChatAttachment(
+                id: 'att-4',
+                chatId: 'c10',
+                blockId: 'b10-1',
+                fileName: 'login-bug.mp4',
+                mimeType: 'video/mp4',
+                sizeBytes: 5200,
+                kind: ChatAttachmentKind.document,
                 createdAt: _now,
               ),
               ChatAttachment(
@@ -775,9 +801,9 @@ void main() {
             ],
           ),
         },
-      );
+      )..attachmentBytes['att-1'] = _mockupPng;
       addTearDown(g10Repo.dispose);
-      await mountWidget(
+      final c10Container = await mountWidget(
         tester,
         chatRepo: g10Repo,
         size: vp.size,
@@ -786,6 +812,19 @@ void main() {
         child: const ChatPage(chatId: 'c10'),
       );
       await _capture(tester, 'g10_attachment_only_history_${vp.label}');
+
+      // Group 16: the most attachments a message takes.
+      c10Container
+          .read(chatComposerControllerProvider('c10').notifier)
+          .setAttachments(<ChatAttachmentDraft>[
+            for (var i = 1; i <= 4; i++) _draft('mockup-$i.png', 'image/png'),
+            _draft('login-bug.mp4', 'video/mp4'),
+            _draft('spec.md', 'text/plain'),
+            for (var i = 1; i <= 4; i++)
+              _draft('release-readiness-checklist-$i.pdf', 'application/pdf'),
+          ]);
+      await tester.pump();
+      await _capture(tester, 'g16_attachments_overflowing_${vp.label}');
     });
 
     testWidgets('g11_permission_cards_${vp.label}', (tester) async {

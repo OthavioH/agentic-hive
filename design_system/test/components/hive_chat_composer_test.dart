@@ -184,14 +184,14 @@ void main() {
             child: HiveChatComposer(
               controller: controller,
               semanticLabel: 'Message input',
-              attachments: const <Widget>[
-                HiveChip.removable(
-                  label: 'login-mockup.png · 248 KB',
-                  removeSemanticLabel: 'Remove login-mockup.png',
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.video(
+                  fileName: 'login-bug.mp4',
+                  removeSemanticLabel: 'Remove login-bug.mp4',
                   onRemoved: _noop,
                 ),
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
+                HiveAttachmentCard.file(
+                  fileName: 'spec.md',
                   removeSemanticLabel: 'Remove spec.md',
                   onRemoved: _noop,
                 ),
@@ -212,7 +212,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.byType(HiveRemovableChip), findsNWidgets(2));
+        expect(find.bySubtype<HiveAttachmentCard>(), findsNWidgets(2));
       },
     );
 
@@ -667,7 +667,7 @@ void main() {
     );
 
     testWidgets(
-      '(n) Tab focus order: text area -> attachment remove -> chips -> Send',
+      '(n) Tab focus order: attachment remove -> text area -> chips -> Send',
       (tester) async {
         final controller = TextEditingController();
         addTearDown(controller.dispose);
@@ -684,9 +684,9 @@ void main() {
               controller: controller,
               focusNode: fieldFocus,
               semanticLabel: 'Message input',
-              attachments: const <Widget>[
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.file(
+                  fileName: 'spec.md',
                   removeSemanticLabel: 'Remove spec.md',
                   onRemoved: _noop,
                 ),
@@ -718,11 +718,25 @@ void main() {
         await tester.pump();
         expect(fieldFocus.hasFocus, isTrue);
 
-        // Tab -> attachment remove button
+        // Shift+Tab -> attachment remove button, above the text area
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.byWidget(
+              FocusManager.instance.primaryFocus!.context!.widget,
+            ),
+            matching: find.bySubtype<HiveAttachmentCard>(),
+          ),
+          findsOneWidget,
+        );
+
+        // Tab -> text area
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
-        expect(fieldFocus.hasFocus, isFalse);
-        expect(chip1Focus.hasFocus, isFalse);
+        expect(fieldFocus.hasFocus, isTrue);
 
         // Tab -> chip 1
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);

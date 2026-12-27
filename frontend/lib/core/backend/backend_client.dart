@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -9,6 +11,9 @@ abstract interface class BackendClient {
 
   /// Sends a `GET` request to [path] and decodes the JSON object response.
   Future<Result<JsonMap>> getJson(String path, {Duration? timeout});
+
+  /// Sends a `GET` request to [path] and returns the raw response body.
+  Future<Result<Uint8List>> getBytes(String path);
 
   /// Sends a `POST` request to [path] with an optional JSON [body] and decodes
   /// the JSON object response.

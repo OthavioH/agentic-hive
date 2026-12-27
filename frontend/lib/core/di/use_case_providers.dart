@@ -38,6 +38,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_questio
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
@@ -590,6 +591,11 @@ CreateChat createChat(Ref ref) => CreateChat(ref.watch(chatRepositoryProvider));
 /// Provides [GetChat].
 @riverpod
 GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatAttachment].
+@riverpod
+GetChatAttachment getChatAttachment(Ref ref) =>
+    GetChatAttachment(ref.watch(chatRepositoryProvider));
 
 /// Provides [RenameChat].
 @riverpod

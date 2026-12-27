@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/agent_message_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_block_mapper.dart';
@@ -38,6 +39,7 @@ class ChatTranscript extends StatefulWidget {
     required this.detail,
     required this.pendingPermissions,
     required this.pendingQuestions,
+    required this.getAttachment,
     required this.onRetry,
     this.answeringIds = const <String>{},
     this.onAnswerPermission,
@@ -55,6 +57,9 @@ class ChatTranscript extends StatefulWidget {
 
   /// Pending human questions keyed by `questionId`.
   final Map<String, ChatEventQuestionRequested> pendingQuestions;
+
+  /// Fetches the images sent in the chat.
+  final GetChatAttachment getAttachment;
 
   /// Request/question IDs currently submitting an answer.
   final Set<String> answeringIds;
@@ -115,13 +120,13 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         .dependOnInheritedWidgetOfExactType<NodeVisualScope>()
         ?.registry;
     final detail = widget.detail;
-    final attachmentsByBlock = <String, List<String>>{};
+    final attachmentsByBlock = <String, List<ChatAttachment>>{};
     for (final att in detail.attachments) {
       final blockId = att.blockId;
       if (blockId == null) continue;
       attachmentsByBlock
-          .putIfAbsent(blockId, () => <String>[])
-          .add(att.fileName);
+          .putIfAbsent(blockId, () => <ChatAttachment>[])
+          .add(att);
     }
 
     final blocksByTurn = <String?, List<ChatBlock>>{};
@@ -157,6 +162,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       l10n: l10n,
       locale: locale,
       attachmentsByBlock: attachmentsByBlock,
+      getAttachment: widget.getAttachment,
       onCopy: _copy,
       openBlockId: workingTurn == null ? null : openBlock?.id,
     );

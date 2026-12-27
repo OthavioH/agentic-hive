@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:design_system/design_system.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive_widgetbook/src/showcase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -500,6 +504,110 @@ List<Widget> _composerToolbar() => <Widget>[
   ),
 ];
 
+/// `HiveAttachmentCard`: each kind, removable and read-only, plus the image
+/// loading and broken states.
+WidgetbookComponent attachmentCardComponent() {
+  WidgetbookUseCase useCase(String name, HiveAttachmentCard card) =>
+      WidgetbookUseCase(
+        name: name,
+        builder: (context) => UseCaseFrame(child: card),
+      );
+  return WidgetbookComponent(
+    name: 'HiveAttachmentCard',
+    useCases: <WidgetbookUseCase>[
+      useCase(
+        'Image · Removable',
+        HiveAttachmentCard.image(
+          fileName: 'login-mockup.png',
+          image: sampleAttachmentImage,
+          removeSemanticLabel: 'Remove login-mockup.png',
+          onRemoved: _noop,
+        ),
+      ),
+      useCase(
+        'Image · Read-only',
+        HiveAttachmentCard.image(
+          fileName: 'login-mockup.png',
+          image: sampleAttachmentImage,
+        ),
+      ),
+      useCase(
+        'Image · Loading',
+        const HiveAttachmentCard.image(
+          fileName: 'login-mockup.png',
+          image: _LoadingImage(),
+        ),
+      ),
+      useCase(
+        'Image · Broken',
+        HiveAttachmentCard.image(
+          fileName: 'login-mockup.png',
+          image: MemoryImage(Uint8List.fromList(<int>[0])),
+          removeSemanticLabel: 'Remove login-mockup.png',
+          onRemoved: _noop,
+        ),
+      ),
+      useCase(
+        'Video · Removable',
+        const HiveAttachmentCard.video(
+          fileName: 'login-bug.mp4',
+          removeSemanticLabel: 'Remove login-bug.mp4',
+          onRemoved: _noop,
+        ),
+      ),
+      useCase(
+        'Video · Read-only',
+        const HiveAttachmentCard.video(fileName: 'login-bug.mp4'),
+      ),
+      useCase(
+        'File · Removable',
+        const HiveAttachmentCard.file(
+          fileName: 'spec.md',
+          removeSemanticLabel: 'Remove spec.md',
+          onRemoved: _noop,
+        ),
+      ),
+      useCase(
+        'File · Read-only',
+        const HiveAttachmentCard.file(fileName: 'spec.md'),
+      ),
+      useCase(
+        'File · Long name',
+        const HiveAttachmentCard.file(
+          fileName: 'release-readiness-checklist-2026-12-final.pdf',
+          removeSemanticLabel:
+              'Remove release-readiness-checklist-2026-12-final.pdf',
+          onRemoved: _noop,
+        ),
+      ),
+    ],
+  );
+}
+
+/// An image that never finishes loading.
+class _LoadingImage extends ImageProvider<_LoadingImage> {
+  const new();
+
+  @override
+  Future<_LoadingImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<_LoadingImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _LoadingImage key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
+}
+
+/// A small login form mockup.
+final ImageProvider sampleAttachmentImage = MemoryImage(
+  base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAJAAAABgAgMAAACPuhMyAAAADFBMVEX29/cfJiLG707IzcpU'
+    '1JBVAAAAQ0lEQVR42mMMZSAMmBhGFY0qGgWDEjAimOh5+fWB0ZQ5CsgF/7GAA6PF4WgaH01P'
+    'o+lpWNWcq7BIXmsYTSqjyXfIAwA9nC4XMZP9/wAAAABJRU5ErkJggg==',
+  ),
+);
+
 /// `HiveChatComposer`: empty, ready, narrow, attachments, sending, stop,
 /// stopping, offline, 1.5x text scale, and interactive states.
 WidgetbookComponent chatComposerComponent() {
@@ -558,14 +666,20 @@ WidgetbookComponent chatComposerComponent() {
           child: _StaticComposer(
             initialText: 'Review the login flow against the spec.',
             hintText: 'Reply…',
-            attachments: const <Widget>[
-              HiveChip.removable(
-                label: 'login-mockup.png · 248 KB',
+            attachments: <HiveAttachmentCard>[
+              HiveAttachmentCard.image(
+                fileName: 'login-mockup.png',
+                image: sampleAttachmentImage,
                 removeSemanticLabel: 'Remove login-mockup.png',
                 onRemoved: _noop,
               ),
-              HiveChip.removable(
-                label: 'spec.md · 4 KB',
+              const HiveAttachmentCard.video(
+                fileName: 'login-bug.mp4',
+                removeSemanticLabel: 'Remove login-bug.mp4',
+                onRemoved: _noop,
+              ),
+              const HiveAttachmentCard.file(
+                fileName: 'spec.md',
                 removeSemanticLabel: 'Remove spec.md',
                 onRemoved: _noop,
               ),
@@ -670,14 +784,14 @@ class _StaticComposer extends StatefulWidget {
     this.initialText = '',
     this.hintText,
     this.enabled = true,
-    this.attachments = const <Widget>[],
+    this.attachments = const <HiveAttachmentCard>[],
     this.toolbar = const <Widget>[],
   });
 
   final String initialText;
   final String? hintText;
   final bool enabled;
-  final List<Widget> attachments;
+  final List<HiveAttachmentCard> attachments;
   final List<Widget> toolbar;
   final HiveChatComposerAction action;
 

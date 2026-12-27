@@ -1156,12 +1156,17 @@ void main() {
           HiveTranscriptUserMessage(
             id: 'u2',
             text: 'Here are the files.',
-            attachments: const <String>['error.log', 'trace.json'],
+            attachments: const <HiveAttachmentCard>[
+              HiveAttachmentCard.file(fileName: 'error.log'),
+              HiveAttachmentCard.file(fileName: 'trace.json'),
+            ],
           ),
           HiveTranscriptUserMessage(
             id: 'u3',
             text: '  ',
-            attachments: const <String>['only-attachment.png'],
+            attachments: const <HiveAttachmentCard>[
+              HiveAttachmentCard.video(fileName: 'only-attachment.mp4'),
+            ],
           ),
         ],
       );
@@ -1170,8 +1175,8 @@ void main() {
 
       expect(find.text('Please check the logs.'), findsOneWidget);
       expect(find.text('Here are the files.'), findsOneWidget);
-      expect(find.byType(HiveReadOnlyChip), findsNWidgets(3));
-      expect(find.text('only-attachment.png'), findsOneWidget);
+      expect(find.bySubtype<HiveAttachmentCard>(), findsNWidgets(3));
+      expect(find.text('only-attachment.mp4'), findsOneWidget);
       expect(find.text('  '), findsNothing);
     });
 

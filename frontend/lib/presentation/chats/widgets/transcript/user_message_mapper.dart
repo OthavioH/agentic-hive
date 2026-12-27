@@ -1,3 +1,5 @@
+import 'package:agentic_hive_frontend/presentation/chats/widgets/attachments/chat_attachment_preview.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/attachments/sent_attachment_image.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_block_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -19,7 +21,8 @@ final class UserMessageMapper extends ChatBlockMapper<ChatBlockUserMessage> {
     ChatBlockUserMessage block,
     ChatTranscriptScope scope,
   ) {
-    final files = scope.attachmentsByBlock[block.id] ?? const <String>[];
+    final files =
+        scope.attachmentsByBlock[block.id] ?? const <ChatAttachment>[];
     // User text is drawn plain, but the backend writes the answer to a restored
     // question in Markdown.
     final text = block.text.replaceAllMapped(
@@ -30,7 +33,17 @@ final class UserMessageMapper extends ChatBlockMapper<ChatBlockUserMessage> {
     return HiveTranscriptUserMessage(
       id: block.id,
       text: text,
-      attachments: files,
+      attachments: <HiveAttachmentCard>[
+        for (final file in files)
+          ChatAttachmentPreview.of(file.mimeType).card(
+            fileName: file.fileName,
+            content: SentAttachmentImage(
+              chatId: file.chatId,
+              attachmentId: file.id,
+              getAttachment: scope.getAttachment,
+            ),
+          ),
+      ],
       meta: block.turnId != null && text.trim().isNotEmpty
           ? scope.meta(block.createdAt, text)
           : null,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/chats/chats_remote_data_source.dart';
 import 'package:agentic_hive_frontend/domain/chats/chat_repository.dart';
@@ -86,6 +88,10 @@ final class ChatRepositoryImpl implements ChatRepository {
     questionId,
     AnswerChatQuestionRequest(answers: answers),
   );
+
+  @override
+  Future<Result<Uint8List>> getAttachment(String id, String attachmentId) =>
+      _remoteDataSource.getAttachment(id, attachmentId);
 
   @override
   Future<Result<void>> deleteChat(String id) =>

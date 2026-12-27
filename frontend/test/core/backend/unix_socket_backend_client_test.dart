@@ -4,6 +4,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
 import 'package:agentic_hive_frontend/core/backend/platform_paths.dart';
@@ -165,6 +166,33 @@ void main() {
       final firstEvent = await firstEventFuture;
       expect(firstEvent.type, 'run.started');
       expect(serverReceived, [outgoing]);
+    });
+
+    test('getBytes returns the raw body and maps an error status', () async {
+      await _writeServerJson(tempDir, socketPath: socketPath);
+      final server = await HttpServer.bind(
+        InternetAddress(socketPath, type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(server.close);
+      server.listen((request) async {
+        final found = request.uri.path == '/file';
+        request.response
+          ..statusCode = found ? HttpStatus.ok : HttpStatus.notFound
+          ..add(found ? <int>[0x89, 0xFF, 0x00] : <int>[]);
+        await request.response.close();
+      });
+      final client = UnixSocketBackendClient(platformPaths: paths);
+      addTearDown(client.close);
+
+      expect(
+        (await client.getBytes('/file') as Success<Uint8List>).value,
+        <int>[0x89, 0xFF, 0x00],
+      );
+      expect(
+        (await client.getBytes('/gone') as FailureResult<Uint8List>).failure,
+        isA<NotFoundFailure>(),
+      );
     });
 
     test('handles 503 degraded status response', () async {

@@ -1,4 +1,6 @@
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:intl/intl.dart';
 
@@ -9,6 +11,7 @@ final class ChatTranscriptScope {
     required this.l10n,
     required this.locale,
     required this.attachmentsByBlock,
+    required this.getAttachment,
     required this.onCopy,
     this.openBlockId,
   });
@@ -19,8 +22,11 @@ final class ChatTranscriptScope {
   /// Language tag used to format dates and times.
   final String locale;
 
-  /// Attachment file names by the id of the message that sent them.
-  final Map<String, List<String>> attachmentsByBlock;
+  /// Attachments by the id of the message that sent them.
+  final Map<String, List<ChatAttachment>> attachmentsByBlock;
+
+  /// Fetches the images among them.
+  final GetChatAttachment getAttachment;
 
   /// Copies a message's text to the clipboard.
   final void Function(String text) onCopy;

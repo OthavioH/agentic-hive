@@ -283,6 +283,20 @@ abstract final class HiveIcons {
     HugeIcons.strokeRoundedBrain02,
   );
 
+  /// Attached document or any file that is not an image or a video.
+  static const HiveIconData file = _HugeGlyph(HugeIcons.strokeRoundedFileText);
+
+  /// Attached video.
+  static const HiveIconData video = _HugeGlyph(HugeIcons.strokeRoundedVideo01);
+
+  /// Image that is still loading.
+  static const HiveIconData image = _HugeGlyph(HugeIcons.strokeRoundedImage01);
+
+  /// Image that cannot be shown.
+  static const HiveIconData imageBroken = _HugeGlyph(
+    HugeIcons.strokeRoundedImageNotFound01,
+  );
+
   /// Global scope (chat with no workspace).
   static const HiveIconData global = _HugeGlyph(HugeIcons.strokeRoundedGlobal);
 
@@ -386,6 +400,10 @@ abstract final class HiveIcons {
     'disconnected': disconnected,
     'tool': tool,
     'thinking': thinking,
+    'file': file,
+    'video': video,
+    'image': image,
+    'imageBroken': imageBroken,
     'global': global,
     'model': model,
     'effort': effort,

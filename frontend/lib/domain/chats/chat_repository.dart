@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
@@ -50,6 +52,9 @@ abstract interface class ChatRepository {
     String questionId,
     List<String> answers,
   );
+
+  /// Fetches the bytes of attachment [attachmentId] of chat [id].
+  Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:design_system/src/components/hive_attachment_card.dart';
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_icon_button.dart';
 import 'package:design_system/src/components/hive_tool_chip.dart';
@@ -74,7 +75,7 @@ class HiveChatComposerStop extends HiveChatComposerAction {
 }
 
 /// Centered `surface1` chat composer card with a growing borderless text area,
-/// optional attachment chips, a single-row toolbar, and a trailing action
+/// optional attachment cards, a single-row toolbar, and a trailing action
 /// button.
 ///
 /// State mapping:
@@ -96,7 +97,7 @@ class HiveChatComposer extends StatefulWidget {
     this.hintText,
     this.focusNode,
     this.enabled = true,
-    this.attachments = const <Widget>[],
+    this.attachments = const <HiveAttachmentCard>[],
     this.toolbar = const <Widget>[],
     super.key,
   });
@@ -119,8 +120,8 @@ class HiveChatComposer extends StatefulWidget {
   /// Whether the text area accepts input.
   final bool enabled;
 
-  /// Attachment chips (typically `HiveChip.removable`) shown above the toolbar.
-  final List<Widget> attachments;
+  /// Attached files, shown above the text area.
+  final List<HiveAttachmentCard> attachments;
 
   /// Leading toolbar controls (typically [HiveToolChip]), laid out in one row.
   ///
@@ -198,6 +199,14 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      if (widget.attachments.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: spacing.space1,
+                          runSpacing: spacing.space1,
+                          children: widget.attachments,
+                        ),
+                        SizedBox(height: spacing.space2),
+                      ],
                       ConstrainedBox(
                         constraints: BoxConstraints(minHeight: spacing.space8),
                         child: Align(
@@ -230,14 +239,6 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                           ),
                         ),
                       ),
-                      if (widget.attachments.isNotEmpty) ...<Widget>[
-                        SizedBox(height: spacing.space1),
-                        Wrap(
-                          spacing: spacing.space1,
-                          runSpacing: spacing.space1,
-                          children: widget.attachments,
-                        ),
-                      ],
                       SizedBox(height: spacing.space1),
                       Row(
                         children: <Widget>[

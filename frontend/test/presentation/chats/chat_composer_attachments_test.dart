@@ -180,7 +180,9 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
 
-      expect(find.text('Pasted image 1.png'), findsOneWidget);
+      // The image shows no name, only its accessible label.
+      expect(find.bySemanticsLabel('Pasted image 1.png'), findsOneWidget);
+      expect(find.text('Pasted image 1.png'), findsNothing);
 
       // Without clipboard image, Ctrl+V falls back to PasteTextIntent without
       // adding a chip.
@@ -189,7 +191,82 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(find.text('Pasted image 2.png'), findsNothing);
+      expect(find.byType(HiveImageAttachmentCard), findsOneWidget);
+    });
+
+    testWidgets('sent attachments show previews and load each image once', (
+      tester,
+    ) async {
+      const png =
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+          'hgGAWjR9awAAAABJRU5ErkJggg==';
+      ChatAttachment sent(String id, String mimeType) => ChatAttachment(
+        id: id,
+        chatId: 'c1',
+        fileName: '$id.bin',
+        mimeType: mimeType,
+        sizeBytes: 1,
+        kind: ChatAttachmentKind.document,
+        createdAt: now,
+        blockId: 'b1',
+      );
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail().copyWith(
+            blocks: <ChatBlock>[
+              ChatBlock.userMessage(
+                id: 'b1',
+                sequence: 1,
+                createdAt: now,
+                text: 'See these',
+              ),
+            ],
+            attachments: <ChatAttachment>[
+              sent('picture', 'image/png'),
+              sent('gone', 'image/png'),
+              sent('clip', 'video/mp4'),
+              sent('spec', 'application/pdf'),
+            ],
+          ),
+        },
+      )..attachmentBytes['picture'] = base64Decode(png);
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+      addTearDown(imageCache.clear);
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+      await tester.runAsync(() => Future<void>.delayed(Durations.short4));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HiveImageAttachmentCard), findsNWidgets(2));
+      expect(find.byType(HiveVideoAttachmentCard), findsOneWidget);
+      expect(find.byType(HiveFileAttachmentCard), findsOneWidget);
+      expect(find.text('picture.bin'), findsNothing);
+      expect(find.text('clip.bin'), findsOneWidget);
+      expect(find.text('spec.bin'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is HiveIcon && w.icon == HiveIcons.imageBroken,
+        ),
+        findsOneWidget,
+      );
+      expect(repo.getAttachmentCalls, <String>['picture', 'gone']);
+
+      // A rebuild of the transcript fetches nothing again.
+      repo.eventsController.add(
+        ChatEventPayload.blockUpserted(
+          chatId: 'c1',
+          block: ChatBlock.agentMessage(
+            id: 'b2',
+            sequence: 2,
+            createdAt: now,
+            markdown: 'On it.',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('On it.', findRichText: true), findsOneWidget);
+      expect(repo.getAttachmentCalls, <String>['picture', 'gone']);
     });
 
     testWidgets('Ctrl+V attaches copied files and reports a failed read', (
@@ -264,7 +341,7 @@ void main() {
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('shot.png'), findsOneWidget);
+        expect(find.bySemanticsLabel('shot.png'), findsOneWidget);
 
         // Push a modal dialog on top; drop events should be ignored.
         showDialog<void>(
@@ -432,7 +509,7 @@ void main() {
     });
 
     testWidgets(
-      'focus traversal order is input -> attachment remove -> Attach -> '
+      'focus traversal order is attachment remove -> input -> Attach -> '
       'Model -> Effort -> Agent -> Workspace -> Send',
       (tester) async {
         final repo = FakeChatRepository();
@@ -466,8 +543,10 @@ void main() {
 
         FocusNode? focusedNode() => FocusManager.instance.primaryFocus;
 
-        // Input -> attachment remove chip
+        // Input -> attachment remove button above it, and back
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
         await tester.pump();
         expect(
           find.ancestor(
@@ -478,6 +557,8 @@ void main() {
           ),
           findsWidgets,
         );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
 
         // -> Attach chip
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
