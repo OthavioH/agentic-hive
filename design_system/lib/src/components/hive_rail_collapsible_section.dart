@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// A borderless collapsible section for an expanded `HiveSideRail`.
 ///
-/// The header matches a `HiveRailItem` pill (`space5` height, leading icon in
+/// The header matches a `HiveRailItem` row (`space5` height, leading icon in
 /// a `space5` circle, `labelLarge` label in `onSurfaceMuted`, and a rotating
 /// `chevronDown` trailing icon). The body keeps its state while collapsed and
 /// is excluded from focus traversal and semantics.
@@ -98,14 +98,18 @@ class _HiveRailCollapsibleSectionState
               : 1,
           child: HiveFocusRing(
             focused: states.contains(WidgetState.focused),
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: context.hiveRadii.control,
+            ),
             child: AnimatedContainer(
               duration: motion.resolve(context, motion.short),
               curve: motion.standardCurve,
               height: spacing.space5,
               decoration: ShapeDecoration(
                 color: pillColor,
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: context.hiveRadii.control,
+                ),
               ),
               child: Row(
                 children: <Widget>[

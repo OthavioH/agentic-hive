@@ -56,7 +56,7 @@ void main() {
       'dark': HiveTheme.dark(),
       'light': HiveTheme.light(),
     }.entries) {
-      testWidgets('renders inline code as pill chip (${entry.key})', (
+      testWidgets('renders inline code as a chip (${entry.key})', (
         tester,
       ) async {
         final colors = entry.value.extension<HiveColors>()!;
@@ -85,7 +85,7 @@ void main() {
           final container = tester.widget<Container>(containerFinder);
           final decoration = container.decoration! as BoxDecoration;
           expect(decoration.color, colors.surface3);
-          expect(decoration.borderRadius, radii.pill);
+          expect(decoration.borderRadius, radii.control);
           expect(decoration.border?.top.color, colors.borderSubtle);
 
           await expectLater(tester, meetsGuideline(textContrastGuideline));

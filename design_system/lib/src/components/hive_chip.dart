@@ -5,7 +5,7 @@ import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A pill chip (height `space4`, `label` text).
+/// A `radiusControl` chip (height `space4`, `label` text).
 ///
 /// Three variants:
 /// - [HiveChip.removable]: a value in a chip editor (tags, tool names) with a
@@ -168,7 +168,9 @@ class HiveChipFilter extends HiveChip {
             : 1,
         child: HiveFocusRing(
           focused: states.contains(WidgetState.focused),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: context.hiveRadii.control,
+          ),
           child: _ChipFrame(
             background: hiveStateLayer(
               base: selected ? colors.onSurface : colors.surface3,
@@ -278,7 +280,8 @@ class _ChipFrame extends StatelessWidget {
       padding: padding,
       decoration: ShapeDecoration(
         color: background,
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: context.hiveRadii.control,
           side: BorderSide(
             color: border,
             width: context.hiveElevation.hairline,

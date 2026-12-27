@@ -60,7 +60,7 @@ enum HiveButtonSize {
   /// Height of the button.
   final double Function(HiveSpacing spacing) height;
 
-  /// Horizontal padding inside the pill.
+  /// Horizontal padding inside the button.
   final double Function(HiveSpacing spacing) horizontalPadding;
 
   /// Label style.
@@ -75,8 +75,8 @@ double _space6(HiveSpacing s) => s.space6;
 TextStyle _label(HiveTypography t) => t.label;
 TextStyle _labelLarge(HiveTypography t) => t.labelLarge;
 
-/// A pill-shaped text button with hover, focus, pressed, disabled and loading
-/// states.
+/// A `radiusControl` text button with hover, focus, pressed, disabled and
+/// loading states.
 class HiveButton extends StatelessWidget {
   /// Creates a button. A null [onPressed] disables it.
   const new({
@@ -153,7 +153,9 @@ class HiveButton extends StatelessWidget {
               : 1,
           child: HiveFocusRing(
             focused: states.contains(WidgetState.focused),
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: context.hiveRadii.control,
+            ),
             child: AnimatedContainer(
               duration: motion.resolve(context, motion.short),
               curve: motion.standardCurve,
@@ -163,7 +165,8 @@ class HiveButton extends StatelessWidget {
               ),
               decoration: ShapeDecoration(
                 color: background,
-                shape: StadiumBorder(
+                shape: RoundedRectangleBorder(
+                  borderRadius: context.hiveRadii.control,
                   side: borderRole == null
                       ? BorderSide.none
                       : BorderSide(

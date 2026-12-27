@@ -32,7 +32,7 @@ void main() {
 
           expect(foregroundBoxes, hasLength(1));
           final decoration = foregroundBoxes.single.decoration as BoxDecoration;
-          expect(decoration.borderRadius, HiveRadii.standard.pill);
+          expect(decoration.borderRadius, HiveRadii.standard.control);
           final border = decoration.border! as Border;
           expect(border.top.color, entry.value.colors.borderStrong);
           expect(border.top.width, HiveElevation.dark.hairline);

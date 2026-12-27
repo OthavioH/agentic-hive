@@ -25,7 +25,7 @@ class _Disclosure extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final motion = context.hiveMotion;
-    final radius = context.hiveRadii.card;
+    final radius = context.hiveRadii.control;
     final leading = icon;
     final preview = subtitle;
 

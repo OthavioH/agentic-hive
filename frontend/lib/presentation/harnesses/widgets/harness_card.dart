@@ -90,12 +90,22 @@ class HarnessCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              HiveInsetPanel(
-                padding: HiveInsetPadding.tight,
-                child: HiveIcon(
-                  harnessLogo(harness.id),
-                  size: spacing.space3,
-                  color: colors.onSurface,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface2,
+                  borderRadius: context.hiveRadii.pill,
+                  border: Border.all(
+                    color: colors.borderSubtle,
+                    width: context.hiveElevation.hairline,
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(spacing.space1),
+                  child: HiveIcon(
+                    harnessLogo(harness.id),
+                    size: spacing.space3,
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
               SizedBox(width: spacing.space2),

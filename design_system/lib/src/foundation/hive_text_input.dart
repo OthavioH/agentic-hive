@@ -3,17 +3,12 @@ import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The shape and density a [HiveTextInput] is drawn with.
+/// The density a [HiveTextInput] is drawn with.
 ///
-/// Each kind is one variation of the shared input frame: single-line inputs
-/// are pills, multi-line inputs are `radiusCard` containers because a pill
-/// radius on a tall box turns into a stadium.
+/// Each kind is one variation of the shared `radiusControl` input frame.
 abstract class HiveTextInputKind {
   /// Creates a kind.
   const new();
-
-  /// The frame outline.
-  OutlinedBorder shape(BuildContext context, BorderSide side);
 
   /// Padding between the frame and the text.
   EdgeInsets padding(BuildContext context);
@@ -37,14 +32,10 @@ abstract class HiveTextInputKind {
   TextInputType get keyboardType;
 }
 
-/// A single-line pill input: height `space5` (40), `body` text.
+/// A single-line input: height `space5` (40), `body` text.
 class HiveSingleLineInput extends HiveTextInputKind {
   /// Creates the single-line kind.
   const new();
-
-  @override
-  OutlinedBorder shape(BuildContext context, BorderSide side) =>
-      StadiumBorder(side: side);
 
   @override
   EdgeInsets padding(BuildContext context) =>
@@ -69,7 +60,7 @@ class HiveSingleLineInput extends HiveTextInputKind {
   TextInputType get keyboardType => TextInputType.text;
 }
 
-/// A multi-line `radiusCard` input, in `body` or `mono` text.
+/// A multi-line input, in `body` or `mono` text.
 class HiveMultiLineInput extends HiveTextInputKind {
   /// Creates the multi-line kind.
   const new({
@@ -90,10 +81,6 @@ class HiveMultiLineInput extends HiveTextInputKind {
 
   @override
   final bool expands;
-
-  @override
-  OutlinedBorder shape(BuildContext context, BorderSide side) =>
-      RoundedRectangleBorder(borderRadius: context.hiveRadii.card, side: side);
 
   @override
   EdgeInsets padding(BuildContext context) =>
@@ -144,7 +131,7 @@ class HiveTextInput extends StatefulWidget {
          'Inputs need a visible label or a semanticLabel.',
        );
 
-  /// Shape, density, text role and line configuration.
+  /// Density, text role and line configuration.
   final HiveTextInputKind kind;
 
   /// Visible label above the input; also the semantics label.
@@ -281,6 +268,9 @@ class _HiveTextInputState extends State<HiveTextInput> {
       color: borderColor,
       width: context.hiveElevation.hairline,
     );
+    final shape = RoundedRectangleBorder(
+      borderRadius: context.hiveRadii.control,
+    );
     final textStyle = kind.textStyle(context);
 
     final field = TextField(
@@ -309,7 +299,7 @@ class _HiveTextInputState extends State<HiveTextInput> {
 
     final frame = HiveFocusRing(
       focused: states.contains(WidgetState.focused),
-      shape: kind.shape(context, BorderSide.none),
+      shape: shape,
       child: AnimatedContainer(
         duration: motion.resolve(context, motion.short),
         curve: motion.standardCurve,
@@ -318,7 +308,7 @@ class _HiveTextInputState extends State<HiveTextInput> {
         alignment: kind.expands ? Alignment.topLeft : Alignment.centerLeft,
         decoration: ShapeDecoration(
           color: colors.surface3,
-          shape: kind.shape(context, side),
+          shape: shape.copyWith(side: side),
         ),
         child: Row(
           crossAxisAlignment: kind.expands

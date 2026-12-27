@@ -1,7 +1,7 @@
 import 'package:design_system/src/foundation/hive_text_input.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A multi-line rounded (`radiusCard`) input with hover, keyboard focus,
+/// A multi-line rounded (`radiusControl`) input with hover, keyboard focus,
 /// error and disabled states.
 ///
 /// Set [mono] for Markdown, code or prompts so the text uses the Geist Mono

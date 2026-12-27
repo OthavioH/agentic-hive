@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 /// Renders GitHub-flavored Markdown with design-system tokens only.
 ///
 /// Headings use `title`, `titleSmall` and `labelLarge`; paragraphs and list
-/// items `body` in `onSurface`; inline code as `surface3` pill chips and
+/// items `body` in `onSurface`; inline code as `surface3` chips and
 /// fenced code as Geist Mono on `surface2` (`radiusCard` blocks); quotes as
 /// `onSurfaceMuted`
 /// text with a `borderSubtle` bar; rules and tables `borderSubtle`
@@ -98,7 +98,7 @@ class _HiveMarkdownViewState extends State<HiveMarkdownView> {
       spacing: context.hiveSpacing,
       typography: context.hiveTypography,
       cardRadius: context.hiveRadii.card,
-      pillRadius: context.hiveRadii.pill,
+      controlRadius: context.hiveRadii.control,
       hairline: context.hiveElevation.hairline,
       onTapLink: widget.onTapLink,
       recognizers: _recognizers,
@@ -139,7 +139,7 @@ class _MarkdownRenderer {
     required this.spacing,
     required this.typography,
     required this.cardRadius,
-    required this.pillRadius,
+    required this.controlRadius,
     required this.hairline,
     required this.onTapLink,
     required this.recognizers,
@@ -149,7 +149,7 @@ class _MarkdownRenderer {
   final HiveSpacing spacing;
   final HiveTypography typography;
   final BorderRadius cardRadius;
-  final BorderRadius pillRadius;
+  final BorderRadius controlRadius;
   final double hairline;
   final ValueChanged<String>? onTapLink;
   final List<TapGestureRecognizer> recognizers;
@@ -287,7 +287,7 @@ class _MarkdownRenderer {
             spacing: spacing,
             typography: typography,
             cardRadius: cardRadius,
-            pillRadius: pillRadius,
+            controlRadius: controlRadius,
             hairline: hairline,
             onTapLink: onTapLink,
             recognizers: recognizers,
@@ -400,7 +400,7 @@ class _MarkdownRenderer {
             padding: EdgeInsets.symmetric(horizontal: spacing.spaceHalf),
             decoration: BoxDecoration(
               color: colors.surface3,
-              borderRadius: pillRadius,
+              borderRadius: controlRadius,
               border: Border.all(color: colors.borderSubtle, width: hairline),
             ),
             child: Text(

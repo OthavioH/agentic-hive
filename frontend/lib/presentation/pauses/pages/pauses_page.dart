@@ -185,7 +185,7 @@ class _PausesLoadingSkeleton extends StatelessWidget {
               height: spacing.space2,
               decoration: BoxDecoration(
                 color: colors.surface3,
-                borderRadius: radii.pill,
+                borderRadius: radii.control,
               ),
             ),
             SizedBox(height: spacing.space2),
@@ -194,7 +194,7 @@ class _PausesLoadingSkeleton extends StatelessWidget {
               height: spacing.space2,
               decoration: BoxDecoration(
                 color: colors.surface3,
-                borderRadius: radii.pill,
+                borderRadius: radii.control,
               ),
             ),
           ],

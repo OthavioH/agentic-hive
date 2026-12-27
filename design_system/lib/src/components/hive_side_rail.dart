@@ -153,7 +153,7 @@ class HiveRailWorkspaceSelector {
   final HiveRailSectionController? controller;
 }
 
-/// The app's floating pill-shaped navigation rail.
+/// The app's floating navigation rail.
 ///
 /// Collapsed by default (icons only) and expandable to show labels. The top
 /// header holds the Hive hexagon mark and the expand/collapse toggle; the
@@ -974,11 +974,14 @@ class _HiveSideRailState extends State<HiveSideRail> {
               final iconColor = active
                   ? colors.onAccent
                   : colors.onSurfaceMuted;
+              // Expanded, the circle keeps a gap from the row's square corners.
+              final inset = expanded ? spacing.spaceHalf : 0.0;
               final circle = AnimatedContainer(
                 duration: motion.resolve(context, motion.short),
                 curve: motion.standardCurve,
-                width: diameter,
-                height: diameter,
+                margin: EdgeInsets.all(inset),
+                width: diameter - inset * 2,
+                height: diameter - inset * 2,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: circleColor,
@@ -1020,9 +1023,15 @@ class _HiveSideRailState extends State<HiveSideRail> {
                       ],
                     );
 
+              final rowShape = expanded
+                  ? RoundedRectangleBorder(
+                      borderRadius: context.hiveRadii.control,
+                    )
+                  : const CircleBorder();
+
               return HiveFocusRing(
                 focused: states.contains(WidgetState.focused),
-                shape: expanded ? const StadiumBorder() : const CircleBorder(),
+                shape: rowShape,
                 child: SizedBox(
                   width: expanded ? null : diameter,
                   child: AnimatedContainer(
@@ -1031,7 +1040,7 @@ class _HiveSideRailState extends State<HiveSideRail> {
                     height: diameter,
                     decoration: ShapeDecoration(
                       color: pillColor,
-                      shape: const StadiumBorder(),
+                      shape: rowShape,
                     ),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
@@ -1111,19 +1120,26 @@ class _SectionBadge extends StatelessWidget {
           minHeight: spacing.space2 + ring * 2,
         ),
         padding: EdgeInsets.symmetric(horizontal: spacing.spaceHalf),
-        alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colors.warning,
-          shape: StadiumBorder(
+          shape: RoundedRectangleBorder(
+            borderRadius: context.hiveRadii.control,
             side: BorderSide(color: colors.background, width: ring),
           ),
         ),
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          textAlign: TextAlign.center,
-          style: context.hiveTypography.label.copyWith(color: colors.onWarning),
+        // Factors of 1 keep the badge at text height inside a taller row.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: context.hiveTypography.label.copyWith(
+              color: colors.onWarning,
+            ),
+          ),
         ),
       ),
     );

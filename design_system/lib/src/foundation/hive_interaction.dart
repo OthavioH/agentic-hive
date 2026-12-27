@@ -250,9 +250,16 @@ class _FocusRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).inflate(width * 1.5);
+    final gap = width * 1.5;
+    final outline = shape;
+    // Rounded corners grow with the gap, so the ring stays parallel to them.
+    final ring = outline is RoundedRectangleBorder
+        ? outline.copyWith(
+            borderRadius: outline.borderRadius.add(BorderRadius.circular(gap)),
+          )
+        : outline;
     canvas.drawPath(
-      shape.getOuterPath(rect),
+      ring.getOuterPath((Offset.zero & size).inflate(gap)),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke

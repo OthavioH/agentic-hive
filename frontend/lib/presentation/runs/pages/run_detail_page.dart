@@ -577,7 +577,8 @@ class _PreparingBody extends ConsumerWidget {
                   ),
                   decoration: ShapeDecoration(
                     color: colors.surface3,
-                    shape: StadiumBorder(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: context.hiveRadii.control,
                       side: BorderSide(
                         color: colors.borderSubtle,
                         width: context.hiveElevation.hairline,
@@ -830,7 +831,7 @@ class _EventTimelineColumn extends ConsumerWidget {
         decoration: ShapeDecoration(
           color: colors.surface3,
           shape: RoundedRectangleBorder(
-            borderRadius: context.hiveRadii.card,
+            borderRadius: context.hiveRadii.control,
             side: BorderSide(
               color: colors.borderSubtle,
               width: elevation.hairline,

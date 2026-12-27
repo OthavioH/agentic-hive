@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 /// A button showing a suggested answer in full: its label wraps over as many
 /// lines as needed and is never ellipsized or clipped.
 ///
-/// Uses `surface2` with a `borderSubtle` hairline and `radiusCard` corners so
-/// tall multi-line labels are never clipped by stadium ends. Has no selected or
-/// toggle state; a null [onPressed] disables the button.
+/// Uses `surface2` with a `borderSubtle` hairline and `radiusControl` corners.
+/// Has no selected or toggle state; a null [onPressed] disables the button.
 class HiveSuggestionButton extends StatelessWidget {
   /// Creates a suggestion button.
   const new({
@@ -47,7 +46,7 @@ class HiveSuggestionButton extends StatelessWidget {
     final elevation = context.hiveElevation;
     final motion = context.hiveMotion;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radii.radiusCard),
+      borderRadius: radii.control,
       side: BorderSide(color: colors.borderSubtle, width: elevation.hairline),
     );
 

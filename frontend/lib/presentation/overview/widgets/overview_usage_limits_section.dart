@@ -327,7 +327,7 @@ class _FocusableMeterState extends State<_FocusableMeter> {
     final verticalPad = spacing.spaceHalf;
     final ring = HiveFocusRing(
       focused: _focused,
-      shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+      shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPad,

@@ -61,7 +61,7 @@ ButtonStyle _menuItemStyle(BuildContext context) {
       ),
     ),
     shape: WidgetStatePropertyAll<OutlinedBorder>(
-      RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+      RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
     ),
     side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
       if (!states.contains(WidgetState.focused)) return null;

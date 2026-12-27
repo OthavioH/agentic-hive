@@ -38,7 +38,7 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
       topStart: cornerRadius,
       topEnd: cornerRadius,
       bottomStart: cornerRadius,
-      bottomEnd: Radius.circular(spacing.space1),
+      bottomEnd: Radius.circular(spacing.spaceHalf),
     );
 
     return Column(
