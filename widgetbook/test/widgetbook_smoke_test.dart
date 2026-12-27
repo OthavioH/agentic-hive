@@ -94,7 +94,12 @@ const Map<String, String> _useCases = <String, String>{
   'Collapsible · No room': '',
   'Single setting': 'High',
   'Composer · Narrow': 'Opus 4.6',
-  'Composer · Attachments': 'spec.md · 4 KB',
+  'Composer · Attachments': 'spec.md',
+  'Image · Removable': '',
+  'Image · Loading': '',
+  'Image · Broken': '',
+  'Video · Removable': 'login-bug.mp4',
+  'File · Long name': 'release-readiness-checklist-2026-12-final.pdf',
   'Composer · Offline': 'Ask anything…',
   'Composer · Stop (streaming)': 'Reply…',
 };
