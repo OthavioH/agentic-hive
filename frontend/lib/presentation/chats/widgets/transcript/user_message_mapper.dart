@@ -8,13 +8,24 @@ final class UserMessageMapper extends ChatBlockMapper<ChatBlockUserMessage> {
   /// Creates the mapper.
   const new();
 
+  static final RegExp _answerMarkup = RegExp(
+    r'^\*\*(Q\d+\. .+?)\*\*$|^_(\(skipped\))_$',
+    multiLine: true,
+    dotAll: true,
+  );
+
   @override
   HiveTranscriptBlock? map(
     ChatBlockUserMessage block,
     ChatTranscriptScope scope,
   ) {
     final files = scope.attachmentsByBlock[block.id] ?? const <String>[];
-    final text = block.text;
+    // User text is drawn plain, but the backend writes the answer to a restored
+    // question in Markdown.
+    final text = block.text.replaceAllMapped(
+      _answerMarkup,
+      (match) => match[1] ?? match[2]!,
+    );
     if (text.trim().isEmpty && files.isEmpty) return null;
     return HiveTranscriptUserMessage(
       id: block.id,

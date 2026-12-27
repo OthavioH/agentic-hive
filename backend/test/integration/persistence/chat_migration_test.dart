@@ -1,6 +1,7 @@
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:test/test.dart';
 
@@ -27,6 +28,7 @@ void main() {
         );
 
     // Downgrade to v19 by removing the v20 tables and v24 columns.
+    await fresh.customStatement('DROP TABLE IF EXISTS chat_pending_questions');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
     await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
@@ -54,7 +56,13 @@ void main() {
                 .get())
             .map((r) => r.read<String>('name'))
             .toSet();
-    expect(tables, {'chats', 'chat_turns', 'chat_blocks', 'chat_attachments'});
+    expect(tables, {
+      'chats',
+      'chat_turns',
+      'chat_blocks',
+      'chat_attachments',
+      'chat_pending_questions',
+    });
 
     final indexes =
         (await reopened
@@ -100,7 +108,68 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 24);
+    expect(await readUserVersion(dbFile), 25);
+  });
+
+  test('migrates schemaVersion 24 to 25 adding pending questions that go away '
+      'with their chat', () async {
+    final dbFile = databaseFileIn(createTestDir());
+    final fresh = AppDatabase.open(dbFile);
+    await fresh.customStatement('DROP TABLE chat_pending_questions');
+    await fresh.customStatement('PRAGMA user_version = 24');
+    await fresh.close();
+
+    final reopened = AppDatabase.open(dbFile);
+    final repo = DriftChatRepository(reopened);
+    final at = DateTime.utc(2026, 12, 26);
+    await repo.create(
+      Chat(
+        id: 'chat-1',
+        title: '',
+        targetKind: ChatTargetKind.scratch,
+        targetPath: 'scratch',
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+        createdAt: at,
+        updatedAt: at,
+        lastUsedAt: at,
+      ),
+    );
+    await repo.startTurn(
+      'chat-1',
+      turn: ChatTurn(
+        id: 'turn-1',
+        chatId: 'chat-1',
+        sequence: 1,
+        status: ChatTurnStatus.running,
+        startedAt: at,
+      ),
+      userMessage: ChatBlockUserMessage(
+        id: 'block-1',
+        sequence: 1,
+        turnId: 'turn-1',
+        createdAt: at,
+        text: 'Hi',
+      ),
+      now: at,
+    );
+    const question = ChatEventQuestionRequested(
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      questionId: 'q-1',
+      questions: [
+        Question(question: 'Color?', suggestions: ['Red']),
+      ],
+    );
+    expect((await repo.savePendingQuestion(question)).isSuccess, isTrue);
+    final detail = (await repo.getDetail('chat-1')).valueOrNull!;
+    expect(detail.pendingRequests, [question]);
+
+    await repo.delete('chat-1');
+    expect(await reopened.select(reopened.chatPendingQuestions).get(), isEmpty);
+
+    await reopened.close();
+    expect(await readUserVersion(dbFile), 25);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -186,6 +255,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 24);
+    expect(await readUserVersion(dbFile), 25);
   });
 }

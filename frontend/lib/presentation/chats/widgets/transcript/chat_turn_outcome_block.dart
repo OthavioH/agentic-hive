@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 /// Builds the banner of a [turn] that failed, was cancelled or was
 /// interrupted, or null when there is nothing to report.
 ///
-/// Only the latest turn offers Retry, which a null [onRetry] disables.
+/// Only the latest turn offers Retry, which a null [onRetry] disables. An
+/// interrupted turn with a [hasPendingQuestion] can still be continued.
 HiveTranscriptSlot? chatTurnOutcomeBlock(
   AppLocalizations l10n,
   ChatTurn turn, {
   required bool isLatest,
   required bool isRetrying,
+  required bool hasPendingQuestion,
   required VoidCallback? onRetry,
 }) {
   if (turn.status == ChatTurnStatus.failed) {
@@ -50,8 +52,12 @@ HiveTranscriptSlot? chatTurnOutcomeBlock(
       id: 'slot_interrupted_${turn.id}',
       child: HiveBanner(
         key: ValueKey<String>('chat_turn_interrupted_${turn.id}'),
-        tone: HiveFeedbackTone.warning,
-        title: l10n.chatTurnInterrupted,
+        tone: hasPendingQuestion
+            ? HiveFeedbackTone.info
+            : HiveFeedbackTone.warning,
+        title: hasPendingQuestion
+            ? l10n.chatTurnInterruptedWithQuestion
+            : l10n.chatTurnInterrupted,
       ),
     );
   }
