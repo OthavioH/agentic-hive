@@ -26,6 +26,7 @@ export 'src/harnesses/harness_status.dart';
 export 'src/harnesses/harness_usage.dart';
 export 'src/harnesses/mcp_server_config.dart';
 export 'src/harnesses/mcp_server_info.dart';
+export 'src/harnesses/mcp_sign_in.dart';
 export 'src/harnesses/model_catalog.dart';
 export 'src/http/api_error.dart';
 export 'src/http/harness_list_response.dart';

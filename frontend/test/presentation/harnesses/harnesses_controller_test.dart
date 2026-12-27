@@ -86,7 +86,28 @@ final class _FakeHarnessRepository implements HarnessRepository {
   ) async => const FailureResult(UnexpectedFailure('not scripted'));
 
   @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(
+    HarnessId id,
+  ) async => const Success(<McpSignInState>[]);
+
+  @override
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  }) async => const FailureResult(UnexpectedFailure('not scripted'));
+
+  @override
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  ) async => const FailureResult(UnexpectedFailure('not scripted'));
+
+  @override
   Stream<HarnessInfo> watchHarnessUpdates() => updates.stream;
+
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() => const Stream.empty();
 
   Future<void> dispose() => updates.close();
 }

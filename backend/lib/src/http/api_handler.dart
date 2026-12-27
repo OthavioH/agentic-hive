@@ -151,6 +151,18 @@ Handler buildApiHandler({
         '/api/v1/harnesses/<id>/mcp/servers/<name>',
         harnessesHandler.removeMcpServer,
       )
+      ..get(
+        '/api/v1/harnesses/<id>/mcp/sign-in',
+        harnessesHandler.listMcpSignInStates,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>/sign-in',
+        harnessesHandler.startMcpSignIn,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>/sign-in/cancel',
+        harnessesHandler.cancelMcpSignIn,
+      )
       ..post(
         '/api/v1/harnesses/<id>/skill/install',
         harnessesHandler.installSkill,

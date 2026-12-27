@@ -83,6 +83,7 @@ void main() {
     harnessId: HarnessId.claudeCode,
     defaultReach: McpServerReach.thisFolder,
     supported: true,
+    supportsSignIn: true,
     servers: <McpServerInfo>[
       McpServerInfo(
         name: 'hive',
@@ -312,6 +313,14 @@ final class _FakeHarnessRepo implements HarnessRepository {
   @override
   Future<Result<List<HarnessInfo>>> getHarnesses() async =>
       Success<List<HarnessInfo>>(_harnesses);
+
+  @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(
+    HarnessId id,
+  ) async => const Success(<McpSignInState>[]);
+
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

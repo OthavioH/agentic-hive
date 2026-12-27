@@ -43,6 +43,19 @@ final class CodexMcpManager implements HarnessMcpManager {
   List<McpServerTransport> get supportedTransports => _supportedTransports;
 
   @override
+  bool get supportsSignIn => true;
+
+  @override
+  String? get signInInstructions => null;
+
+  @override
+  List<String>? signInArguments(String serverName) => <String>[
+    'mcp',
+    'login',
+    serverName,
+  ];
+
+  @override
   String? get configPath => _resolveConfigPath();
 
   @override
@@ -55,6 +68,8 @@ final class CodexMcpManager implements HarnessMcpManager {
           supported: true,
           reach: McpServerReach.allFolders,
           supportedTransports: _supportedTransports,
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Could not locate user home directory for Codex.',
         ),
       );
@@ -67,6 +82,8 @@ final class CodexMcpManager implements HarnessMcpManager {
           supported: true,
           reach: McpServerReach.allFolders,
           supportedTransports: _supportedTransports,
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
         ),
       );
     }
@@ -79,6 +96,8 @@ final class CodexMcpManager implements HarnessMcpManager {
           reach: McpServerReach.allFolders,
           supportedTransports: _supportedTransports,
           servers: parsed.configs,
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
         ),
       );
     } on FileSystemException {
@@ -88,6 +107,8 @@ final class CodexMcpManager implements HarnessMcpManager {
           supported: true,
           reach: McpServerReach.allFolders,
           supportedTransports: _supportedTransports,
+          supportsSignIn: supportsSignIn,
+          signInInstructions: signInInstructions,
           message: 'Could not read Codex config.toml.',
         ),
       );
@@ -351,6 +372,8 @@ final class CodexMcpManager implements HarnessMcpManager {
         defaultReach: defaultReach,
         supported: true,
         servers: sortMcpServers(servers),
+        supportsSignIn: supportsSignIn,
+        signInInstructions: signInInstructions,
         message: message,
       ),
     );

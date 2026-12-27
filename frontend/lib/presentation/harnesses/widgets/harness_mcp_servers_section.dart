@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/controllers/harness_mcp_servers_controller.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/controllers/mcp_sign_in_controller.dart';
 import 'package:agentic_hive_frontend/presentation/harnesses/widgets/harness_mcp_server_dialog.dart';
+import 'package:agentic_hive_frontend/presentation/harnesses/widgets/mcp_sign_in_status.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,7 +42,31 @@ class HarnessMcpServersSection extends ConsumerWidget {
     final asyncState = ref.watch(
       harnessMcpServersControllerProvider(harness.id),
     );
+    final signInState =
+        ref.watch(mcpSignInControllerProvider(harness.id)).asData?.value ??
+        const McpSignInViewState();
     final l10n = AppLocalizations.of(context)!;
+
+    ref.listen<AsyncValue<McpSignInViewState>>(
+      mcpSignInControllerProvider(harness.id),
+      (previous, next) {
+        final prevStates =
+            previous?.asData?.value.states ?? const <String, McpSignInState>{};
+        final nextStates = next.asData?.value.states;
+        if (nextStates == null) return;
+        for (final entry in nextStates.entries) {
+          final prev = prevStates[entry.key];
+          if (entry.value.status == McpSignInStatus.succeeded &&
+              prev?.status.isActive == true) {
+            HiveToast.show(
+              context,
+              message: l10n.mcpSignInSucceeded(entry.key),
+              tone: HiveToastTone.success,
+            );
+          }
+        }
+      },
+    );
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
@@ -95,6 +121,7 @@ class HarnessMcpServersSection extends ConsumerWidget {
       AsyncData<HarnessMcpServersState>(:final value) => _LoadedSection(
         harness: harness,
         state: value,
+        signInView: signInState,
         isCardBusy: isCardBusy,
         onRefresh: () => unawaited(
           ref
@@ -105,6 +132,16 @@ class HarnessMcpServersSection extends ConsumerWidget {
         onEdit: (server) =>
             _openEditDialog(context, ref, value.response, server, l10n),
         onRemove: (server) => _confirmAndRemove(context, ref, server, l10n),
+        onStartSignIn: (server) => unawaited(
+          ref
+              .read(mcpSignInControllerProvider(harness.id).notifier)
+              .startSignIn(server.name),
+        ),
+        onCancelSignIn: (server) => unawaited(
+          ref
+              .read(mcpSignInControllerProvider(harness.id).notifier)
+              .cancelSignIn(server.name),
+        ),
       ),
     };
   }
@@ -210,20 +247,26 @@ class _LoadedSection extends StatelessWidget {
   const new({
     required this.harness,
     required this.state,
+    required this.signInView,
     required this.isCardBusy,
     required this.onRefresh,
     required this.onAdd,
     required this.onEdit,
     required this.onRemove,
+    required this.onStartSignIn,
+    required this.onCancelSignIn,
   });
 
   final HarnessInfo harness;
   final HarnessMcpServersState state;
+  final McpSignInViewState signInView;
   final bool isCardBusy;
   final VoidCallback onRefresh;
   final VoidCallback onAdd;
   final ValueChanged<McpServerConfig> onEdit;
   final ValueChanged<McpServerConfig> onRemove;
+  final ValueChanged<McpServerConfig> onStartSignIn;
+  final ValueChanged<McpServerConfig> onCancelSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -320,13 +363,31 @@ class _LoadedSection extends StatelessWidget {
               if (index > 0) SizedBox(height: spacing.space1),
               _McpServerConfigRow(
                 harnessWireName: wire,
+                harnessInstalled: harness.status != HarnessStatus.notInstalled,
+                supportsSignIn: response.supportsSignIn,
                 server: server,
+                signInState: signInView.states[server.name],
+                signInError: signInView.errors[server.name],
                 busy: state.busyServers.contains(server.name),
                 disabled: controlsDisabled,
                 onEdit: () => onEdit(server),
                 onRemove: () => onRemove(server),
+                onStartSignIn: () => onStartSignIn(server),
+                onCancelSignIn: () => onCancelSignIn(server),
               ),
             ],
+          if (!response.supportsSignIn &&
+              (response.signInInstructions?.trim().isNotEmpty ??
+                  false)) ...<Widget>[
+            SizedBox(height: spacing.space1),
+            McpSignInUnsupportedNote(
+              widgetKey: ValueKey<String>(
+                'harness_mcp_sign_in_unsupported_$wire',
+              ),
+              harnessName: harness.displayName,
+              instructions: response.signInInstructions,
+            ),
+          ],
         ],
       ),
     );
@@ -336,19 +397,31 @@ class _LoadedSection extends StatelessWidget {
 class _McpServerConfigRow extends StatelessWidget {
   const new({
     required this.harnessWireName,
+    required this.harnessInstalled,
+    required this.supportsSignIn,
     required this.server,
+    required this.signInState,
+    required this.signInError,
     required this.busy,
     required this.disabled,
     required this.onEdit,
     required this.onRemove,
+    required this.onStartSignIn,
+    required this.onCancelSignIn,
   });
 
   final String harnessWireName;
+  final bool harnessInstalled;
+  final bool supportsSignIn;
   final McpServerConfig server;
+  final McpSignInState? signInState;
+  final Failure? signInError;
   final bool busy;
   final bool disabled;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
+  final VoidCallback onStartSignIn;
+  final VoidCallback onCancelSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -372,6 +445,22 @@ class _McpServerConfigRow extends StatelessWidget {
       if (server.headerKeys.isNotEmpty)
         l10n.harnessesMcpServersMaskedHeaderCount(server.headerKeys.length),
     ].join(' · ');
+    final isRemote =
+        server.transport == McpServerTransport.http ||
+        server.transport == McpServerTransport.sse;
+    final signInActive = signInState?.status.isActive ?? false;
+    final signInUncertain =
+        signInState?.status == McpSignInStatus.cancelUncertain;
+    final showSignInAction =
+        supportsSignIn &&
+        isRemote &&
+        server.enabled &&
+        !signInActive &&
+        !signInUncertain;
+    final signInDisabledReason = !harnessInstalled
+        ? l10n.mcpSignInCliNotInstalled
+        : null;
+    final rowBusy = busy || signInActive;
 
     return DecoratedBox(
       key: ValueKey<String>(
@@ -390,112 +479,155 @@ class _McpServerConfigRow extends StatelessWidget {
           horizontal: spacing.space1,
           vertical: spacing.space1,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Wrap(
-                    spacing: spacing.space1,
-                    runSpacing: spacing.spaceHalf,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Text(
-                        server.name,
-                        style: typography.label.copyWith(
-                          color: colors.onSurface,
-                        ),
+                      Wrap(
+                        spacing: spacing.space1,
+                        runSpacing: spacing.spaceHalf,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            server.name,
+                            style: typography.label.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
+                          if (server.isHive)
+                            HiveBadge(
+                              label: l10n.harnessesMcpServersHiveBadge,
+                              tone: HiveBadgeTone.warning,
+                              icon: HiveIcons.alert,
+                            ),
+                          if (transportLabel != null)
+                            HiveBadge(label: transportLabel),
+                          if (!server.enabled)
+                            HiveBadge(label: l10n.harnessesMcpServersOffBadge),
+                        ],
                       ),
-                      if (server.isHive)
-                        HiveBadge(
-                          label: l10n.harnessesMcpServersHiveBadge,
-                          tone: HiveBadgeTone.warning,
-                          icon: HiveIcons.alert,
+                      if (summary != null && summary.isNotEmpty) ...<Widget>[
+                        SizedBox(height: spacing.spaceHalf),
+                        Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: typography.mono.copyWith(
+                            color: colors.onSurfaceMuted,
+                          ),
                         ),
-                      if (transportLabel != null)
-                        HiveBadge(label: transportLabel),
-                      if (!server.enabled)
-                        HiveBadge(label: l10n.harnessesMcpServersOffBadge),
+                      ],
+                      if (secretSummary.isNotEmpty) ...<Widget>[
+                        SizedBox(height: spacing.spaceHalf),
+                        Text(
+                          secretSummary,
+                          style: typography.bodySmall.copyWith(
+                            color: colors.onSurfaceMuted,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                  if (summary != null && summary.isNotEmpty) ...<Widget>[
-                    SizedBox(height: spacing.spaceHalf),
-                    Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.mono.copyWith(
-                        color: colors.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                  if (secretSummary.isNotEmpty) ...<Widget>[
-                    SizedBox(height: spacing.spaceHalf),
-                    Text(
-                      secretSummary,
-                      style: typography.bodySmall.copyWith(
-                        color: colors.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            SizedBox(width: spacing.space1),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (busy) ...<Widget>[
-                  Semantics(
-                    label: l10n.harnessesMcpServersLoading,
-                    child: HiveSpinner(
-                      size: spacing.space2,
-                      color: colors.onSurfaceMuted,
-                    ),
-                  ),
-                  SizedBox(width: spacing.spaceHalf),
-                ],
-                HiveIconButton(
-                  key: ValueKey<String>(
-                    'harness_mcp_edit_${harnessWireName}_${server.name}',
-                  ),
-                  icon: HiveIcons.edit,
-                  semanticLabel: l10n.harnessesMcpServersEditTooltip(
-                    server.name,
-                  ),
-                  disabledReason: !server.canEdit
-                      ? server.readOnlyReason
-                      : null,
-                  size: HiveButtonSize.small,
-                  onPressed: disabled || busy || !server.canEdit
-                      ? null
-                      : onEdit,
                 ),
-                SizedBox(width: spacing.spaceHalf),
-                HiveIconButton(
-                  key: ValueKey<String>(
-                    'harness_mcp_remove_${harnessWireName}_${server.name}',
-                  ),
-                  icon: HiveIcons.delete,
-                  semanticLabel: l10n.harnessesMcpServersRemoveTooltip(
-                    server.name,
-                  ),
-                  disabledReason: !server.canRemove
-                      ? server.readOnlyReason
-                      : null,
-                  size: HiveButtonSize.small,
-                  onPressed: disabled || busy || !server.canRemove
-                      ? null
-                      : onRemove,
+                SizedBox(width: spacing.space1),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (busy) ...<Widget>[
+                      Semantics(
+                        label: l10n.harnessesMcpServersLoading,
+                        child: HiveSpinner(
+                          size: spacing.space2,
+                          color: colors.onSurfaceMuted,
+                        ),
+                      ),
+                      SizedBox(width: spacing.spaceHalf),
+                    ],
+                    if (showSignInAction) ...<Widget>[
+                      _buildSignInButton(
+                        l10n,
+                        disabled: disabled || busy || !harnessInstalled,
+                        disabledReason: signInDisabledReason,
+                      ),
+                      SizedBox(width: spacing.spaceHalf),
+                    ],
+                    HiveIconButton(
+                      key: ValueKey<String>(
+                        'harness_mcp_edit_${harnessWireName}_${server.name}',
+                      ),
+                      icon: HiveIcons.edit,
+                      semanticLabel: l10n.harnessesMcpServersEditTooltip(
+                        server.name,
+                      ),
+                      disabledReason: !server.canEdit
+                          ? server.readOnlyReason
+                          : null,
+                      size: HiveButtonSize.small,
+                      onPressed: disabled || rowBusy || !server.canEdit
+                          ? null
+                          : onEdit,
+                    ),
+                    SizedBox(width: spacing.spaceHalf),
+                    HiveIconButton(
+                      key: ValueKey<String>(
+                        'harness_mcp_remove_${harnessWireName}_${server.name}',
+                      ),
+                      icon: HiveIcons.delete,
+                      semanticLabel: l10n.harnessesMcpServersRemoveTooltip(
+                        server.name,
+                      ),
+                      disabledReason: !server.canRemove
+                          ? server.readOnlyReason
+                          : null,
+                      size: HiveButtonSize.small,
+                      onPressed: disabled || rowBusy || !server.canRemove
+                          ? null
+                          : onRemove,
+                    ),
+                  ],
                 ),
               ],
             ),
+            if (signInState != null || signInError != null) ...<Widget>[
+              SizedBox(height: spacing.space1),
+              McpSignInStatusStrip(
+                keyPrefix: 'harness_mcp_$harnessWireName',
+                serverName: server.name,
+                signInState: signInState,
+                actionError: signInError,
+                onCancel: disabled ? null : onCancelSignIn,
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildSignInButton(
+    AppLocalizations l10n, {
+    required bool disabled,
+    required String? disabledReason,
+  }) {
+    final button = HiveButton(
+      key: ValueKey<String>(
+        'harness_mcp_sign_in_${harnessWireName}_${server.name}',
+      ),
+      label: l10n.mcpSignInButton,
+      variant: HiveButtonVariant.secondary,
+      size: HiveButtonSize.small,
+      onPressed: disabled ? null : onStartSignIn,
+    );
+    return disabledReason != null
+        ? HiveTooltip(message: disabledReason, child: button)
+        : button;
   }
 }

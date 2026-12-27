@@ -23,6 +23,8 @@ import 'package:agentic_hive_backend/src/api/workspace/workspaces_handler.dart';
 import 'package:agentic_hive_backend/src/api/worktrees/worktrees_handler.dart';
 import 'package:agentic_hive_backend/src/config/app_config.dart';
 import 'package:agentic_hive_backend/src/config/platform_paths.dart';
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/agent_directory_watcher.dart';
 import 'package:agentic_hive_backend/src/data/agents/layered_agent_repository.dart';
 import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
@@ -44,6 +46,7 @@ import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_limit_announ
 import 'package:agentic_hive_backend/src/data/harnesses/drift_usage_snapshot_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/gemini_cli_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/mcp_installer_helpers.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/os_executable_locator.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/shared_agents_skill_installer.dart';
 import 'package:agentic_hive_backend/src/data/nodes/dart_duplex_process_launcher.dart';
@@ -93,6 +96,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detect
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_sign_in_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_usage_probes.dart';
@@ -353,9 +357,6 @@ Future<void> registerDependencies(
         adapterDetectors: di<List<HarnessAdapterDetector>>(),
       ),
       dispose: (service) => service.dispose(),
-    )
-    ..registerSingleton<HarnessesHandler>(
-      HarnessesHandler(harnessService: di<HarnessService>()),
     )
     ..registerSingletonWithDependencies<WorkflowRepository>(
       () => DriftWorkflowRepository(di<AppDatabase>()),
@@ -1141,12 +1142,62 @@ Future<void> registerDependencies(
       () => SkillAutoInstallHandler(di<SkillAutoInstallService>()),
       dependsOn: [SkillAutoInstallService],
     )
+    ..registerSingletonWithDependencies<HarnessMcpSignInService>(
+      () => DefaultHarnessMcpSignInService(
+        mcpManagers: di<HarnessMcpManagerRegistry>(),
+        processLauncher: di<DuplexProcessLauncher>(),
+        processTreeKiller: di<ProcessTreeKiller>(),
+        defaultWorkingDirectory: resolveUserHomePath(),
+        resolveExecutable: (id) async {
+          final cached = di<HarnessService>().cachedInfo(id);
+          if (cached != null) return cached.executablePath;
+          final listed = await di<HarnessService>().listHarnesses();
+          if (listed case Success<List<HarnessInfo>>(:final value)) {
+            for (final info in value) {
+              if (info.id == id) return info.executablePath;
+            }
+          }
+          return null;
+        },
+        resolveChatFolder: (chatId) async {
+          final chatResult = await di<ChatRepository>().getById(chatId);
+          if (chatResult case FailureResult<Chat>(:final failure)) {
+            return FailureResult(failure);
+          }
+          final chat = chatResult.valueOrNull!;
+          if (!Directory(chat.targetPath).existsSync()) {
+            return FailureResult(
+              ChatFolderMissingFailure(
+                "This chat's folder no longer exists.",
+                path: chat.targetPath,
+              ),
+            );
+          }
+          return Success(chat.targetPath);
+        },
+        onSignInSucceeded: (id) async {
+          if (di.isRegistered<ChatSessionManager>()) {
+            await di<ChatSessionManager>().endIdleSessionsForHarness(id);
+          }
+        },
+      ),
+      dependsOn: [ChatRepository],
+      dispose: (service) => service.dispose(),
+    )
+    ..registerSingletonWithDependencies<HarnessesHandler>(
+      () => HarnessesHandler(
+        harnessService: di<HarnessService>(),
+        mcpSignInService: di<HarnessMcpSignInService>(),
+      ),
+      dependsOn: [HarnessMcpSignInService],
+    )
     ..registerSingletonWithDependencies<WsGateway>(
       () => WsGateway(
         registry: di<ConnectionRegistry>(),
         pingInterval: config.webSocketPingInterval,
         serverVersion: backendVersion,
         harnessStatusUpdates: di<HarnessService>().statusUpdates,
+        harnessMcpSignInUpdates: di<HarnessMcpSignInService>().updates,
         settingsUpdates: di<SettingsService>().settingsUpdates,
         runEvents: di<DriftRunEventRepository>().events,
         runOutputs: di<RunTranscriptService>().outputs,
@@ -1167,6 +1218,7 @@ Future<void> registerDependencies(
         UsageThresholdDetector,
         HarnessUsageService,
         ChatSessionManager,
+        HarnessMcpSignInService,
       ],
       dispose: (gateway) => gateway.close(),
     )

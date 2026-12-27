@@ -48,6 +48,26 @@ abstract interface class HarnessRepository {
     String serverName,
   );
 
+  /// Lists active and latest completed MCP sign-in states for [id].
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(HarnessId id);
+
+  /// Starts browser-based sign-in for [serverName] in [id].
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  });
+
+  /// Cancels an active MCP sign-in for [serverName] in [id] and awaits
+  /// confirmed process-tree exit.
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  );
+
   /// Broadcast stream of real-time harness status updates from the backend.
   Stream<HarnessInfo> watchHarnessUpdates();
+
+  /// Broadcast stream of real-time MCP server sign-in state updates.
+  Stream<McpSignInState> watchMcpSignInUpdates();
 }
