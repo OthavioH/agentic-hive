@@ -1,5 +1,6 @@
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
+import 'package:agentic_hive_shared/src/chats/chat_command.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/question.dart';
@@ -92,6 +93,12 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String chatId,
     required String questionId,
   }) = ChatEventQuestionResolved;
+
+  /// The harness updated the slash commands available in this chat.
+  const factory availableCommandsUpdated({
+    required String chatId,
+    required List<ChatAvailableCommand> commands,
+  }) = ChatEventAvailableCommandsUpdated;
 
   /// Decodes a chat event payload; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatEventPayloadFromJson);

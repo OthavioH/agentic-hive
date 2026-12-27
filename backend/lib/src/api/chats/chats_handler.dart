@@ -18,8 +18,10 @@ final class ChatsHandler {
     _router = (notFound == null ? Router() : Router(notFoundHandler: notFound))
       ..get('/', _list)
       ..get('/preset', _preset)
+      ..get('/commands', _commandsForHarness)
       ..post('/', _create)
       ..get('/<id>', _getById)
+      ..get('/<id>/commands', _commandsForChat)
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
@@ -65,6 +67,32 @@ final class ChatsHandler {
     await _service.preset(workspaceId: _optionalQuery(request, 'workspaceId')),
     200,
   );
+
+  Future<Response> _commandsForHarness(Request request) async {
+    final rawHarness = _optionalQuery(request, 'harnessId');
+    final harnessId = rawHarness == null
+        ? null
+        : HarnessId.tryParse(rawHarness);
+    if (harnessId == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Query parameter "harnessId" is missing or invalid.',
+      );
+    }
+    return _mapResult(
+      request,
+      await _service.listHarnessCommands(
+        harnessId: harnessId,
+        workspaceId: _optionalQuery(request, 'workspaceId'),
+      ),
+      200,
+    );
+  }
+
+  Future<Response> _commandsForChat(Request request, String id) async =>
+      _mapResult(request, await _service.listCommands(id), 200);
 
   Future<Response> _create(Request request) async {
     final parsed = await _readBody(request, CreateChatRequest.fromJson);

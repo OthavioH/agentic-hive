@@ -10,6 +10,7 @@ final class ChatLiveSession {
   /// Creates a live session around a started [process].
   new({
     required this.harnessId,
+    required this.workingDirectory,
     required this.process,
     required this.client,
     required this.stderrDone,
@@ -19,11 +20,14 @@ final class ChatLiveSession {
     required this.hasHiveMcp,
   });
 
+  /// Harness running this session.
+  final HarnessId harnessId;
+
+  /// Working directory the session runs in.
+  final String workingDirectory;
+
   /// How long to wait for the streams of an exited process to drain.
   static const Duration drainTimeout = Duration(seconds: 2);
-
-  /// Harness driving this session.
-  final HarnessId harnessId;
 
   /// The harness process.
   final DuplexProcess process;
@@ -64,6 +68,10 @@ final class ChatLiveSession {
 
   /// Latest configuration options of the session.
   List<AcpConfigOption> configOptions = const [];
+
+  /// Latest slash commands announced by the session, or `null` before the
+  /// first `available_commands_update`.
+  List<ChatAvailableCommand>? availableCommands;
 
   /// Whether updates are dropped, while an old session is being reloaded.
   bool discardUpdates = false;

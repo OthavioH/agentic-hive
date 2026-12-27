@@ -94,6 +94,17 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.getAttachment(id, attachmentId);
 
   @override
+  Future<Result<List<ChatAvailableCommand>>> getCommands(String id) =>
+      _remoteDataSource.getCommands(id);
+
+  @override
+  Future<Result<List<ChatAvailableCommand>>> getHarnessCommands(
+    HarnessId harnessId, {
+    String? workspaceId,
+  }) =>
+      _remoteDataSource.getHarnessCommands(harnessId, workspaceId: workspaceId);
+
+  @override
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) =>
       _remoteDataSource.listMcpServers(id);
 

@@ -186,6 +186,10 @@ class _HiveMenuPanelState extends State<HiveMenuPanel> {
       return;
     }
     _controller.open();
+  }
+
+  void _handleOpen() {
+    widget.onOpen?.call();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.isOpen) return;
       final ctx = _contentKey.currentContext;
@@ -210,7 +214,7 @@ class _HiveMenuPanelState extends State<HiveMenuPanel> {
       style: _transparentMenuStyle(context),
       alignmentOffset: Offset(0, spacing.spaceHalf),
       crossAxisUnconstrained: false,
-      onOpen: widget.onOpen,
+      onOpen: _handleOpen,
       onClose: _handleClose,
       menuChildren: <Widget>[
         _HivePanelSurface(key: _contentKey, children: widget.children),

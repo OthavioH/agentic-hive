@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/domain/chats/chat_attachment_drafts.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_slash_command.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_commands_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_composer_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_options_provider.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
@@ -13,6 +15,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_a
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_composer_action.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_effort_menu.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_model_catalog_view.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/composer/chat_slash_command_menu.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -20,7 +23,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Unified chat composer built on [HiveChatComposer] with attachment cards,
-/// attachment error banner, toolbar menus, keyboard shortcuts, and Send/Stop.
+/// attachment error banner, toolbar menus, slash commands, keyboard shortcuts,
+/// and Send/Stop.
 class ChatComposerBar extends ConsumerStatefulWidget {
   /// Creates a [ChatComposerBar].
   const new({
@@ -44,13 +48,21 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     required this.onFullPermissionsChanged,
     required this.onSend,
     required this.onStop,
+    this.chatId,
     this.workspaceRow,
+    this.onNewChat,
+    this.onOpenMcp,
+    this.onOpenSkills,
+    this.onOpenChanges,
     this.enabled = true,
     super.key,
   });
 
   /// Key for [chatComposerControllerProvider] (chat id or `'new'`).
   final String chatKey;
+
+  /// Active chat id when chatting in an existing chat; `null` for New Chat.
+  final String? chatId;
 
   /// Workspace id for scoping agents.
   final String? workspaceId;
@@ -94,6 +106,18 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// Optional borderless workspace row rendered below the composer card.
   final Widget? workspaceRow;
 
+  /// Called when `/new` is invoked.
+  final VoidCallback? onNewChat;
+
+  /// Called when `/mcp` is invoked (wired in `#608`).
+  final VoidCallback? onOpenMcp;
+
+  /// Called when `/skills` is invoked (wired in `#611`).
+  final VoidCallback? onOpenSkills;
+
+  /// Called when `/changes` is invoked (wired in `#616`).
+  final VoidCallback? onOpenChanges;
+
   /// Whether the composer and toolbar controls are enabled.
   final bool enabled;
 
@@ -123,6 +147,24 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     with ChatAttachmentInput {
   final TextEditingController _textController = TextEditingController();
+  final MenuController _modelMenuController = MenuController();
+  final MenuController _effortMenuController = MenuController();
+  final MenuController _agentMenuController = MenuController();
+
+  int _selectedCommandIndex = 0;
+  String? _lastSlashQuery;
+  String? _dismissedText;
+
+  // Snapshot kept in sync during build so keyboard handlers act on the exact
+  // menu entries visible on screen.
+  bool _slashMenuOpen = false;
+  SlashMenuGroups _slashGroups = const SlashMenuGroups(
+    hive: <HiveSlashMenuEntry>[],
+    skills: <CommandSlashMenuEntry>[],
+    harness: <CommandSlashMenuEntry>[],
+  );
+  Map<HiveSlashCommandId, VoidCallback> _hiveActions =
+      const <HiveSlashCommandId, VoidCallback>{};
 
   @override
   late final FocusNode inputFocusNode = FocusNode(
@@ -130,14 +172,165 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
   );
 
   @override
+  void initState() {
+    super.initState();
+    _textController.addListener(_onTextChanged);
+  }
+
+  @override
   void dispose() {
-    _textController.dispose();
+    _textController
+      ..removeListener(_onTextChanged)
+      ..dispose();
     inputFocusNode.dispose();
     super.dispose();
   }
 
+  void _onTextChanged() {
+    final text = _textController.text;
+    if (_dismissedText != null && text != _dismissedText) {
+      _dismissedText = null;
+    }
+    final query = _currentSlashQuery();
+    if (query != _lastSlashQuery) {
+      _lastSlashQuery = query;
+      _selectedCommandIndex = 0;
+    }
+    if (mounted) setState(() {});
+  }
+
+  String? _currentSlashQuery() {
+    if (!widget.enabled || widget.readOnly) return null;
+    final value = _textController.value;
+    if (value.composing.isValid) return null;
+    final selection = value.selection;
+    final cursor = selection.isValid && selection.isCollapsed
+        ? selection.baseOffset
+        : value.text.length;
+    return extractSlashQuery(value.text, cursor);
+  }
+
+  void _openMenuAfterClear(MenuController controller) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!controller.isOpen) controller.open();
+    });
+  }
+
+  Map<HiveSlashCommandId, VoidCallback> _buildHiveActions({
+    required bool hasEffortMenu,
+  }) => <HiveSlashCommandId, VoidCallback>{
+    HiveSlashCommandId.mcp: ?widget.onOpenMcp,
+    HiveSlashCommandId.skills: ?widget.onOpenSkills,
+    HiveSlashCommandId.model: () => _openMenuAfterClear(_modelMenuController),
+    if (hasEffortMenu)
+      HiveSlashCommandId.effort: () =>
+          _openMenuAfterClear(_effortMenuController),
+    HiveSlashCommandId.agent: () => _openMenuAfterClear(_agentMenuController),
+    HiveSlashCommandId.newChat: ?widget.onNewChat,
+    HiveSlashCommandId.changes: ?widget.onOpenChanges,
+  };
+
+  bool get _canSendNow =>
+      widget.enabled &&
+      !widget.isTurnActive &&
+      !widget.isSending &&
+      !widget.offline &&
+      !widget.readOnly;
+
+  void _activateCommand(SlashMenuEntry entry, {required bool completeOnly}) {
+    switch (entry) {
+      case HiveSlashMenuEntry(:final spec):
+        if (completeOnly) {
+          final text = entry.displayLabel;
+          _dismissedText = text;
+          _textController.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          return;
+        }
+        _runHiveCommand(spec.id);
+      case CommandSlashMenuEntry(:final command):
+        final hasHint =
+            command.inputHint != null && command.inputHint!.isNotEmpty;
+        if (completeOnly || hasHint || !_canSendNow) {
+          final text = '${slashCommandText(command)} ';
+          _dismissedText = text;
+          _textController.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          inputFocusNode.requestFocus();
+          return;
+        }
+        final composer = ref.read(
+          chatComposerControllerProvider(widget.chatKey),
+        );
+        final composerNotifier = ref.read(
+          chatComposerControllerProvider(widget.chatKey).notifier,
+        );
+        final attachments = List<ChatAttachmentDraft>.of(composer.attachments);
+        _dismissedText = null;
+        _selectedCommandIndex = 0;
+        _textController.clear();
+        composerNotifier.clear();
+        widget.onSend(slashCommandText(command), attachments);
+    }
+  }
+
+  void _runHiveCommand(HiveSlashCommandId id) {
+    final action = _hiveActions[id];
+    if (action == null) return;
+    _dismissedText = null;
+    _selectedCommandIndex = 0;
+    _textController.clear();
+    if (id == HiveSlashCommandId.newChat) {
+      ref.read(chatComposerControllerProvider(widget.chatKey).notifier).clear();
+    }
+    action();
+  }
+
+  void _moveSelection(int delta) {
+    final count = _slashGroups.all.length;
+    if (count == 0) return;
+    setState(() {
+      _selectedCommandIndex = (_selectedCommandIndex + delta) % count;
+      if (_selectedCommandIndex < 0) _selectedCommandIndex += count;
+    });
+  }
+
   KeyEventResult _handleInputKeyEvent(FocusNode node, KeyEvent event) {
+    final isKeyDownOrRepeat = event is KeyDownEvent || event is KeyRepeatEvent;
+    if (!isKeyDownOrRepeat) return KeyEventResult.ignored;
+
+    if (_slashMenuOpen) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        _moveSelection(1);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        _moveSelection(-1);
+        return KeyEventResult.handled;
+      }
+    }
+
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    if (_slashMenuOpen) {
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() => _dismissedText = _textController.text);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.tab) {
+        final entries = _slashGroups.all;
+        if (entries.isNotEmpty) {
+          final index = _selectedCommandIndex.clamp(0, entries.length - 1);
+          _activateCommand(entries[index], completeOnly: true);
+          return KeyEventResult.handled;
+        }
+      }
+    }
 
     final isPaste =
         event.logicalKey == LogicalKeyboardKey.keyV &&
@@ -159,6 +352,24 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       return KeyEventResult.ignored;
     }
 
+    if (_slashMenuOpen) {
+      final entries = _slashGroups.all;
+      if (entries.isNotEmpty) {
+        final index = _selectedCommandIndex.clamp(0, entries.length - 1);
+        _activateCommand(entries[index], completeOnly: false);
+        return KeyEventResult.handled;
+      }
+    }
+
+    final exactHive = matchExactHiveSlashCommand(
+      _textController.text,
+      _hiveActions.keys.toSet(),
+    );
+    if (exactHive != null) {
+      _runHiveCommand(exactHive);
+      return KeyEventResult.handled;
+    }
+
     final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
     final composerNotifier = ref.read(
       chatComposerControllerProvider(widget.chatKey).notifier,
@@ -171,13 +382,15 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     ChatComposerState composer,
     ChatComposerController composerNotifier,
   ) {
-    if (!widget.enabled ||
-        widget.isTurnActive ||
-        widget.isSending ||
-        widget.offline ||
-        widget.readOnly) {
+    final exactHive = matchExactHiveSlashCommand(
+      _textController.text,
+      _hiveActions.keys.toSet(),
+    );
+    if (exactHive != null) {
+      _runHiveCommand(exactHive);
       return;
     }
+    if (!_canSendNow) return;
     final text = _textController.text;
     if (text.trim().isEmpty && composer.attachments.isEmpty) return;
     final attachments = List<ChatAttachmentDraft>.of(composer.attachments);
@@ -211,7 +424,47 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
             locked: widget.locked,
             enabled: widget.enabled,
             onChanged: widget.onModelEffortChanged,
+            controller: _effortMenuController,
           );
+
+    _hiveActions = _buildHiveActions(hasEffortMenu: effortMenu != null);
+
+    final slashQuery = _currentSlashQuery();
+    final shouldShowMenu =
+        slashQuery != null && _dismissedText != _textController.text;
+    _slashMenuOpen = shouldShowMenu;
+
+    final commandsAsync = widget.enabled && !widget.readOnly && !widget.offline
+        ? ref.watch(
+            chatCommandsProvider(
+              chatId: widget.chatId,
+              harnessId: harnessId,
+              workspaceId: widget.workspaceId,
+            ),
+          )
+        : null;
+    final availableCommands =
+        commandsAsync?.asData?.value ?? const <ChatAvailableCommand>[];
+    final commandsLoading = commandsAsync?.isLoading ?? false;
+
+    final groups = shouldShowMenu
+        ? buildSlashMenuGroups(
+            availableHiveCommands: _hiveActions.keys.toSet(),
+            commands: availableCommands,
+            query: slashQuery,
+            hiveDescription: (id) => hiveSlashCommandDescription(l10n, id),
+          )
+        : const SlashMenuGroups(
+            hive: <HiveSlashMenuEntry>[],
+            skills: <CommandSlashMenuEntry>[],
+            harness: <CommandSlashMenuEntry>[],
+          );
+    _slashGroups = groups;
+
+    final entryCount = groups.all.length;
+    final clampedIndex = entryCount == 0
+        ? 0
+        : _selectedCommandIndex.clamp(0, entryCount - 1);
 
     final toolbar = <Widget>[
       ChatAttachButton(
@@ -231,6 +484,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
         fullPermissions: widget.fullPermissions,
         locked: widget.locked,
         enabled: widget.enabled,
+        controller: _modelMenuController,
         onHarnessChanged: widget.onHarnessChanged,
         onModelEffortChanged: widget.onModelEffortChanged,
         onFullPermissionsChanged: widget.onFullPermissionsChanged,
@@ -243,6 +497,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
           agentId: widget.agentId,
           locked: widget.locked,
           enabled: widget.enabled,
+          controller: _agentMenuController,
           onChanged: widget.onAgentChanged,
         ),
       ),
@@ -289,6 +544,21 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                 ),
                 toolbar: toolbar,
                 footer: widget.workspaceRow,
+                overlay: shouldShowMenu
+                    ? buildChatSlashCommandMenu(
+                        l10n: l10n,
+                        groups: groups,
+                        harnessId: harnessId,
+                        selectedIndex: clampedIndex,
+                        loading: commandsLoading,
+                        onHighlightChanged: (i) =>
+                            setState(() => _selectedCommandIndex = i),
+                        onSelected: (entry) =>
+                            _activateCommand(entry, completeOnly: false),
+                      )
+                    : null,
+                onOverlayDismissed: () =>
+                    setState(() => _dismissedText = _textController.text),
                 action: action,
               ),
             );

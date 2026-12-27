@@ -116,6 +116,7 @@ final class ChatSessionOpener {
     live =
         ChatLiveSession(
             harnessId: chat.harnessId,
+            workingDirectory: chat.targetPath,
             process: process,
             client: client,
             stderrDone: stderrDone,
@@ -126,7 +127,9 @@ final class ChatSessionOpener {
             hasHiveMcp: hiveMcp != null,
           )
           ..updatesSub = client.updates.listen((update) {
-            if (live.discardUpdates) return;
+            if (live.discardUpdates && update is! AcpAvailableCommandsUpdate) {
+              return;
+            }
             onUpdate(update);
           })
           ..stderrSub = const Utf8Decoder(allowMalformed: true)

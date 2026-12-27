@@ -408,6 +408,204 @@ class _SingleSettingDemoState extends State<_SingleSettingDemo> {
   }
 }
 
+/// `HiveCommandMenu`: grouped commands, loading, empty, narrow width, and
+/// anchored above `HiveChatComposer`.
+WidgetbookComponent commandMenuComponent() {
+  const sampleGroups = <HiveCommandGroup>[
+    HiveCommandGroup(
+      label: 'HIVE',
+      items: <HiveCommandItem>[
+        HiveCommandItem(
+          id: 'hive:model',
+          label: '/model',
+          description: 'Change harness or model',
+          icon: HiveIcons.model,
+        ),
+        HiveCommandItem(
+          id: 'hive:effort',
+          label: '/effort',
+          description: 'Change reasoning effort',
+          icon: HiveIcons.effort,
+        ),
+        HiveCommandItem(
+          id: 'hive:agent',
+          label: '/agent',
+          description: 'Change agent',
+          icon: HiveIcons.agents,
+        ),
+        HiveCommandItem(
+          id: 'hive:new',
+          label: '/new',
+          description: 'Start a new chat',
+          icon: HiveIcons.add,
+        ),
+      ],
+    ),
+    HiveCommandGroup(
+      label: 'SKILLS',
+      items: <HiveCommandItem>[
+        HiveCommandItem(
+          id: 'skill:tdd',
+          label: '/tdd',
+          description: 'Test-driven development workflow',
+          icon: HiveIcons.tool,
+        ),
+      ],
+    ),
+    HiveCommandGroup(
+      label: 'CLAUDE CODE',
+      items: <HiveCommandItem>[
+        HiveCommandItem(
+          id: 'harness:compact',
+          label: '/compact',
+          description: 'Summarize conversation history',
+          icon: HiveIcons.terminal,
+        ),
+        HiveCommandItem(
+          id: 'harness:review',
+          label: '/review',
+          inputHint: '<PR or focus>',
+          description: 'Review code changes',
+          icon: HiveIcons.terminal,
+        ),
+      ],
+    ),
+  ];
+
+  return WidgetbookComponent(
+    name: 'HiveCommandMenu',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Grouped',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 9,
+            child: HiveCommandMenu(
+              groups: sampleGroups,
+              selectedIndex: 0,
+              semanticLabel: 'Slash commands',
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Loading',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 9,
+            child: HiveCommandMenu(
+              groups: <HiveCommandGroup>[sampleGroups.first],
+              selectedIndex: 0,
+              loading: true,
+              loadingLabel: 'Loading commands…',
+              semanticLabel: 'Slash commands',
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Empty',
+        builder: (context) => UseCaseFrame(
+          child: SizedBox(
+            width: context.hiveSpacing.space8 * 9,
+            child: HiveCommandMenu(
+              groups: const <HiveCommandGroup>[],
+              selectedIndex: 0,
+              emptyLabel: 'No matching commands',
+              semanticLabel: 'Slash commands',
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Above composer',
+        builder: (context) =>
+            const UseCaseFrame(child: _CommandMenuAboveComposerDemo()),
+      ),
+    ],
+  );
+}
+
+class _CommandMenuAboveComposerDemo extends StatefulWidget {
+  const new();
+
+  @override
+  State<_CommandMenuAboveComposerDemo> createState() =>
+      _CommandMenuAboveComposerDemoState();
+}
+
+class _CommandMenuAboveComposerDemoState
+    extends State<_CommandMenuAboveComposerDemo> {
+  final TextEditingController _controller = TextEditingController(text: '/');
+  int _selected = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.hiveSpacing;
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: EdgeInsets.all(spacing.space3),
+        child: HiveChatComposer(
+          controller: _controller,
+          semanticLabel: 'Message',
+          hintText: 'Ask anything… Type / for commands',
+          overlay: HiveCommandMenu(
+            groups: const <HiveCommandGroup>[
+              HiveCommandGroup(
+                label: 'HIVE',
+                items: <HiveCommandItem>[
+                  HiveCommandItem(
+                    id: 'model',
+                    label: '/model',
+                    description: 'Change harness or model',
+                    icon: HiveIcons.model,
+                  ),
+                  HiveCommandItem(
+                    id: 'new',
+                    label: '/new',
+                    description: 'Start a new chat',
+                    icon: HiveIcons.add,
+                  ),
+                ],
+              ),
+              HiveCommandGroup(
+                label: 'CLAUDE CODE',
+                items: <HiveCommandItem>[
+                  HiveCommandItem(
+                    id: 'compact',
+                    label: '/compact',
+                    description: 'Compact context',
+                    icon: HiveIcons.terminal,
+                  ),
+                ],
+              ),
+            ],
+            selectedIndex: _selected,
+            semanticLabel: 'Slash commands',
+            onHighlightChanged: (i) => setState(() => _selected = i),
+            onSelected: (_) {},
+          ),
+          action: const HiveChatComposerSend(
+            semanticLabel: 'Send',
+            tooltip: 'Send message',
+            onPressed: _noop,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WorkspaceMenuDemo extends StatefulWidget {
   const new();
 

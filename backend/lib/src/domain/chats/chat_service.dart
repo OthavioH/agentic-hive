@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
@@ -37,6 +38,7 @@ final class ChatService {
     required this._executionSettings,
     required this._sessions,
     required this._agentPrompts,
+    this._commands,
     this._mcpManagers,
     String Function()? generateId,
     DateTime Function()? now,
@@ -54,6 +56,7 @@ final class ChatService {
   final ExecutionSettingsService _executionSettings;
   final ChatSessionManager _sessions;
   final AgentPromptResolver _agentPrompts;
+  final ChatCommandsService? _commands;
   final HarnessMcpManagerRegistry? _mcpManagers;
   final String Function() _generateId;
   final DateTime Function() _now;
@@ -795,6 +798,62 @@ final class ChatService {
       workspaceRoot: workspaceRoot,
     );
     return resolved.map((agent) => agent);
+  }
+
+  /// Returns available slash commands for chat [id], using the live session
+  /// first, then the cache, then a short-lived probe when the chat is idle.
+  Future<Result<ChatCommandsResponse>> listCommands(String id) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = _withFolderStatus(existingResult.valueOrNull!);
+    final live = _sessions.liveCommands(id);
+    if (live != null) {
+      return Success(ChatCommandsResponse(commands: live));
+    }
+    final commands = _commands;
+    if (commands == null) {
+      return const Success(ChatCommandsResponse(commands: []));
+    }
+    if (chat.folderMissing || _sessions.isLive(id)) {
+      return Success(
+        ChatCommandsResponse(
+          commands:
+              commands.cached(chat.harnessId, chat.targetPath) ?? const [],
+        ),
+      );
+    }
+    final fetched = await commands.read(
+      harnessId: chat.harnessId,
+      workingDirectory: chat.targetPath,
+    );
+    return Success(ChatCommandsResponse(commands: fetched));
+  }
+
+  /// Returns available slash commands for [harnessId] in [workspaceId] (or
+  /// global scope when null) before a chat is created.
+  Future<Result<ChatCommandsResponse>> listHarnessCommands({
+    required HarnessId harnessId,
+    String? workspaceId,
+  }) async {
+    String? workingDirectory;
+    if (workspaceId != null) {
+      final wsResult = await _workspaces.getById(workspaceId);
+      if (wsResult case FailureResult<Workspace>(:final failure)) {
+        return FailureResult(failure);
+      }
+      workingDirectory = wsResult.valueOrNull!.rootPath;
+    }
+    final commands = _commands;
+    if (commands == null) {
+      return const Success(ChatCommandsResponse(commands: []));
+    }
+    final fetched = await commands.read(
+      harnessId: harnessId,
+      workingDirectory: workingDirectory,
+    );
+    return Success(ChatCommandsResponse(commands: fetched));
   }
 
   /// Lists MCP servers configured in chat [id]'s harness for its target
