@@ -15,6 +15,8 @@ final class ChatTranscriptScope {
     required this.getAttachment,
     required this.onCopy,
     this.openBlockId,
+    this.diffsByTurn = const <String?, Map<String, List<ChatFileDiff>>>{},
+    this.buildDiff,
   });
 
   /// Localized strings.
@@ -38,6 +40,26 @@ final class ChatTranscriptScope {
   /// The block the agent is adding to now, or null while no turn runs or it
   /// waits for the user.
   final String? openBlockId;
+
+  /// Non-failed file diffs reported by tool calls, grouped by turn id and path.
+  final Map<String?, Map<String, List<ChatFileDiff>>> diffsByTurn;
+
+  /// Optional memoizing builder for [HiveDiffDocument]s.
+  final HiveDiffDocument Function(String key, List<ChatFileDiff> diffs)?
+  buildDiff;
+
+  /// File diffs recorded for [path] in [turnId].
+  List<ChatFileDiff> diffsFor(String? turnId, String path) =>
+      diffsByTurn[turnId]?[path] ?? const <ChatFileDiff>[];
+
+  /// Returns a [HiveDiffDocument] for [diffs], reusing cached results when
+  /// [buildDiff] is supplied.
+  HiveDiffDocument diffDocument(String key, List<ChatFileDiff> diffs) =>
+      buildDiff?.call(key, diffs) ??
+      HiveDiffDocument.fromEdits(<HiveDiffEdit>[
+        for (final diff in diffs)
+          (oldText: diff.oldText, newText: diff.newText),
+      ]);
 
   /// Whether [call] still runs. A turn can end without its calls reporting
   /// how they did.

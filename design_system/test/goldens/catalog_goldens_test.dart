@@ -2404,6 +2404,138 @@ void main() {
           size: const Size(960, 320),
         );
       });
+
+      testWidgets('HiveDiffView', (tester) async {
+        final doc = HiveDiffDocument.fromTexts(
+          oldText:
+              "import 'package:design_system/design_system.dart';\n\n"
+              'class Greeter {\n'
+              "  String greet(String name) => 'Hello, \$name';\n"
+              '  int count = 1;\n'
+              '}\n',
+          newText:
+              "import 'package:design_system/design_system.dart';\n\n"
+              'class Greeter {\n'
+              "  String greet(String name) => 'Welcome, \$name!';\n"
+              '  int count = 2;\n'
+              '  bool active = true;\n'
+              '}\n',
+        );
+        await pumpAndMatch(
+          tester,
+          'hive_diff_view',
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: 680,
+              child: HiveDiffView(
+                document: doc,
+                path: 'lib/greeter.dart',
+                framed: true,
+                maxHeight: 320,
+                labels: HiveDiffLabels(
+                  semanticLabel: 'Diff',
+                  addedLine: 'Added',
+                  removedLine: 'Removed',
+                  empty: 'No changes',
+                  truncated: (shown, total) =>
+                      'Showing first $shown of $total lines',
+                ),
+              ),
+            ),
+          ),
+          size: const Size(760, 320),
+        );
+      });
+
+      testWidgets('HiveTranscriptView edited files diff', (tester) async {
+        final diffLabels = HiveDiffLabels(
+          semanticLabel: 'Diff',
+          addedLine: 'Added',
+          removedLine: 'Removed',
+          empty: 'No changes',
+          truncated: (shown, total) => 'Showing first $shown of $total lines',
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptEditedFiles(
+              id: 'ef-1',
+              title: 'Edited files',
+              labels: HiveTranscriptEditedFilesLabels(
+                created: 'Created',
+                deleted: 'Deleted',
+                lineCounts: (added, removed) =>
+                    '$added added, $removed removed',
+                diff: diffLabels,
+              ),
+              files: <HiveTranscriptEditedFile>[
+                HiveTranscriptEditedFile(
+                  path: 'lib/greeter.dart',
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText:
+                        "String greet(String name) => 'Hello, \$name';\n"
+                        'final retries = 2;\n',
+                    newText:
+                        "String greet(String name) => 'Welcome, \$name!';\n"
+                        'final retries = 2;\n'
+                        'final enabled = true;\n',
+                  ),
+                ),
+                HiveTranscriptEditedFile(
+                  path: 'lib/new_helper.dart',
+                  status: HiveDiffFileStatus.created,
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText: null,
+                    newText: 'bool isReady() => true;\n',
+                  ),
+                ),
+                HiveTranscriptEditedFile(
+                  path: 'lib/legacy_helper.dart',
+                  status: HiveDiffFileStatus.deleted,
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText: 'void unused() {}\n',
+                    newText: '',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(760, 420));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: HiveTranscriptLabels(
+                  semanticLabel: 'Transcript',
+                  jumpToBottom: 'Jump to bottom',
+                  thinking: 'Thinking',
+                  toolResult: 'Tool result',
+                  error: 'Error',
+                  stderr: 'Error',
+                  showLess: 'Show less',
+                  showAll: (lines) => 'Show all ($lines lines)',
+                ),
+              ),
+            ),
+          ),
+        );
+        tester
+            .state<HiveTranscriptViewState>(find.byType(HiveTranscriptView))
+            .setBlockExpanded('ef-1#file0', expanded: true);
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_edited_files_diff_$themeName.png',
+          ),
+        );
+      });
     });
   }
 }

@@ -1598,6 +1598,65 @@ WidgetbookComponent transcriptViewComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Edited files · Diffs',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            expandIds: const <String>['edited-diffs-1#file0'],
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptEditedFiles(
+                id: 'edited-diffs-1',
+                title: 'Edited files',
+                labels: HiveTranscriptEditedFilesLabels(
+                  created: 'Created',
+                  deleted: 'Deleted',
+                  lineCounts: (added, removed) =>
+                      '$added added, $removed removed',
+                  diff: _diffLabels,
+                ),
+                files: <HiveTranscriptEditedFile>[
+                  HiveTranscriptEditedFile(
+                    path: 'lib/greeter.dart',
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText:
+                          "import 'dart:core';\n\n"
+                          'class Greeter {\n'
+                          "  String greet(String name) => 'Hello, \$name';\n"
+                          '  int retries = 2;\n'
+                          '}\n',
+                      newText:
+                          "import 'dart:core';\n\n"
+                          'class Greeter {\n'
+                          "  String greet(String name) => 'Welcome, \$name!';\n"
+                          '  int retries = 2;\n'
+                          '  bool enabled = true;\n'
+                          '}\n',
+                    ),
+                  ),
+                  HiveTranscriptEditedFile(
+                    path: 'lib/new_helper.dart',
+                    status: HiveDiffFileStatus.created,
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText: null,
+                      newText: 'bool isReady() => true;\n',
+                    ),
+                  ),
+                  HiveTranscriptEditedFile(
+                    path: 'lib/legacy_helper.dart',
+                    status: HiveDiffFileStatus.deleted,
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText: 'void unused() {}\n',
+                      newText: '',
+                    ),
+                  ),
+                  const HiveTranscriptEditedFile(path: 'lib/no_diff.dart'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Dividers',
         builder: (context) => frame(
           context,
@@ -1901,4 +1960,145 @@ class _TranscriptHostState extends State<_TranscriptHost> {
       framed: widget.framed,
     );
   }
+}
+
+final HiveDiffLabels _diffLabels = HiveDiffLabels(
+  semanticLabel: 'Diff',
+  addedLine: 'Added',
+  removedLine: 'Removed',
+  empty: 'No changes',
+  truncated: (shown, total) => 'Showing first $shown of $total lines',
+);
+
+/// `HiveDiffView`: modified, created, deleted, unified patch, large, empty.
+WidgetbookComponent diffViewComponent() {
+  Widget frame(BuildContext context, Widget child) => Padding(
+    padding: EdgeInsets.all(context.hiveSpacing.space3),
+    child: SizedBox(width: 720, child: child),
+  );
+
+  return WidgetbookComponent(
+    name: 'HiveDiffView',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Diff · Modified (Dart)',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/greeter.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText:
+                  "import 'dart:core';\n\n"
+                  'class Greeter {\n'
+                  "  String greet(String name) => 'Hello, \$name';\n"
+                  '  int count = 1;\n'
+                  '}\n',
+              newText:
+                  "import 'dart:core';\n\n"
+                  'class Greeter {\n'
+                  "  String greet(String name) => 'Welcome, \$name!';\n"
+                  '  int count = 2;\n'
+                  '  bool active = true;\n'
+                  '}\n',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Created',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 240,
+            path: 'lib/helper.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: null,
+              newText: 'bool isReady() => true;\nint version() => 1;\n',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Deleted',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 240,
+            path: 'lib/old.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: 'void unused() {}\n',
+              newText: '',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Unified patch',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/main.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromUnifiedDiff('''
+diff --git a/lib/main.dart b/lib/main.dart
+index 1111111..2222222 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -10,3 +10,3 @@ void main() {
+   final a = 1;
+-  final b = 'old';
++  final b = 'new';
+   print(a);
+@@ -30,2 +30,3 @@ void helper() {
+   final x = 0;
++  final y = 1;
+   return;
+'''),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Large (5,000+ lines)',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/generated.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: null,
+              newText: <String>[
+                for (var i = 1; i <= 6000; i++) 'final value$i = $i;',
+              ].join('\n'),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Empty',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            labels: _diffLabels,
+            document: const HiveDiffDocument(
+              hunks: <HiveDiffHunk>[],
+              addedCount: 0,
+              removedCount: 0,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }

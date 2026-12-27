@@ -18,6 +18,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/user_message_mapper.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -87,6 +88,9 @@ class ChatTranscript extends StatefulWidget {
 
 class _ChatTranscriptState extends State<ChatTranscript> {
   HiveTranscriptController? _ownedController;
+  final Map<String, ({List<ChatFileDiff> diffs, HiveDiffDocument document})>
+  _diffCache =
+      <String, ({List<ChatFileDiff> diffs, HiveDiffDocument document})>{};
 
   HiveTranscriptController get _controller =>
       widget.controller ?? (_ownedController ??= HiveTranscriptController());
@@ -110,8 +114,21 @@ class _ChatTranscriptState extends State<ChatTranscript> {
 
   @override
   void dispose() {
+    _diffCache.clear();
     _ownedController?.dispose();
     super.dispose();
+  }
+
+  HiveDiffDocument _cachedDiff(String key, List<ChatFileDiff> diffs) {
+    final existing = _diffCache[key];
+    if (existing != null && listEquals(existing.diffs, diffs)) {
+      return existing.document;
+    }
+    final document = HiveDiffDocument.fromEdits(<HiveDiffEdit>[
+      for (final diff in diffs) (oldText: diff.oldText, newText: diff.newText),
+    ]);
+    _diffCache[key] = (diffs: List<ChatFileDiff>.of(diffs), document: document);
+    return document;
   }
 
   void _syncBlocks() {
@@ -131,9 +148,22 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     }
 
     final blocksByTurn = <String?, List<ChatBlock>>{};
+    final diffsByTurn = <String?, Map<String, List<ChatFileDiff>>>{};
     for (final block in detail.blocks) {
       blocksByTurn.putIfAbsent(block.turnId, () => <ChatBlock>[]).add(block);
+      if (block is ChatBlockToolCall &&
+          block.status != 'failed' &&
+          block.diffs.isNotEmpty) {
+        final byPath = diffsByTurn.putIfAbsent(
+          block.turnId,
+          () => <String, List<ChatFileDiff>>{},
+        );
+        for (final diff in block.diffs) {
+          byPath.putIfAbsent(diff.path, () => <ChatFileDiff>[]).add(diff);
+        }
+      }
     }
+    final usedDiffKeys = <String>{};
 
     final permissionsByTurn = <String, List<ChatEventPermissionRequested>>{};
     for (final p in widget.pendingPermissions.values) {
@@ -170,6 +200,11 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       getAttachment: widget.getAttachment,
       onCopy: _copy,
       openBlockId: workingTurn == null ? null : openBlock?.id,
+      diffsByTurn: diffsByTurn,
+      buildDiff: (key, diffs) {
+        usedDiffKeys.add(key);
+        return _cachedDiff(key, diffs);
+      },
     );
     final mapped = <HiveTranscriptBlock>[];
 
@@ -262,6 +297,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       }
     }
 
+    _diffCache.removeWhere((key, _) => !usedDiffKeys.contains(key));
     _controller
       ..clear()
       ..upsertAll(mapped);
