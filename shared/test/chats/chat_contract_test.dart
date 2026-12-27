@@ -174,7 +174,16 @@ void main() {
           toolCallId: 'tc-1',
           title: 'Read file',
           kind: 'read',
-          status: 'completed',
+          status: 'failed',
+          toolName: 'mcp__files__read',
+          mcpServer: 'files',
+          mcpTool: 'read',
+          parentToolCallId: 'tc-0',
+          exitCode: 1,
+          output: 'last lines',
+          outputTruncated: true,
+          input: 'text: hi',
+          inputTruncated: true,
           paths: const ['a.dart'],
           diffs: const [
             ChatFileDiff(path: 'a.dart', oldText: 'old', newText: 'new'),
@@ -224,6 +233,26 @@ void main() {
         {'content': 'Step 3', 'status': 'completed'},
       ]);
       expect(blocks[6].toJson()['kind'], 'harness_changed');
+    });
+
+    test('decodes a tool call stored before outputs were recorded', () {
+      final block = ChatBlock.fromJson(<String, Object?>{
+        'type': 'toolCall',
+        'id': 'b-1',
+        'sequence': 1,
+        'createdAt': now.toIso8601String(),
+        'toolCallId': 'tc-1',
+        'title': 'npm test',
+        'kind': 'execute',
+        'status': 'completed',
+        'paths': <String>[],
+        'diffs': <Object?>[],
+      }) as ChatBlockToolCall;
+
+      expect(block.output, isNull);
+      expect(block.outputTruncated, isFalse);
+      expect((block.input, block.inputTruncated), (null, false));
+      expect(block.exitCode, isNull);
     });
 
     test('throws FormatException on unknown type', () {

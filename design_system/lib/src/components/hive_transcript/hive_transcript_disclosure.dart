@@ -5,9 +5,12 @@ class _Disclosure extends StatelessWidget {
     required this.title,
     required this.expanded,
     required this.onToggle,
-    required this.body,
+    this.body,
     this.icon,
     this.subtitle,
+    this.subtitleStyle,
+    this.semanticNote,
+    this.status,
     this.dense = false,
     this.busy = false,
   });
@@ -15,9 +18,14 @@ class _Disclosure extends StatelessWidget {
   final HiveIconData? icon;
   final String title;
   final String? subtitle;
+  final TextStyle? subtitleStyle;
+  final _ToolStatus? status;
+
+  /// Said by a screen reader before [subtitle], for what only the layout shows.
+  final String? semanticNote;
   final bool expanded;
   final VoidCallback onToggle;
-  final Widget body;
+  final Widget? body;
   final bool dense;
 
   /// Whether a spinner takes the place of [icon].
@@ -32,6 +40,7 @@ class _Disclosure extends StatelessWidget {
     final radius = context.hiveRadii.control;
     final leading = icon;
     final preview = subtitle;
+    final status = this.status;
 
     final titleWidget = HiveTooltip(
       message: title,
@@ -52,7 +61,7 @@ class _Disclosure extends StatelessWidget {
               preview,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: typography.bodySmall.copyWith(
+              style: (subtitleStyle ?? typography.bodySmall).copyWith(
                 color: colors.onSurfaceMuted,
               ),
             ),
@@ -60,7 +69,9 @@ class _Disclosure extends StatelessWidget {
 
     final header = HiveInteraction(
       semanticLabel: title,
-      semanticValue: preview,
+      semanticValue: status == null && semanticNote == null
+          ? preview
+          : <String>[?semanticNote, ?preview, ?status?.label].join(', '),
       expanded: expanded,
       onPressed: onToggle,
       builder: (context, states) => HiveFocusRing(
@@ -107,7 +118,11 @@ class _Disclosure extends StatelessWidget {
                       children: <Widget>[
                         Flexible(child: titleWidget),
                         SizedBox(width: spacing.space1),
-                        Flexible(child: previewWidget),
+                        // A target is longer than the short name before it.
+                        Flexible(
+                          flex: subtitleStyle == null ? 1 : 4,
+                          child: previewWidget,
+                        ),
                       ],
                     ),
                   ),
@@ -121,6 +136,10 @@ class _Disclosure extends StatelessWidget {
                     children: <Widget>[titleWidget, ?previewWidget],
                   ),
                 ),
+              if (status != null) ...<Widget>[
+                SizedBox(width: spacing.space1),
+                status,
+              ],
               SizedBox(width: spacing.space1),
               AnimatedRotation(
                 turns: expanded ? 0.5 : 0,
@@ -151,7 +170,7 @@ class _Disclosure extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           header,
-          if (expanded)
+          if (expanded && body != null)
             Padding(
               padding: EdgeInsets.fromLTRB(
                 spacing.space2,

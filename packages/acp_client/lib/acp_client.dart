@@ -6,5 +6,6 @@
 library;
 
 export 'src/acp_client.dart';
+export 'src/acp_tool_call_fields.dart';
 export 'src/acp_types.dart';
 export 'src/json_rpc.dart';

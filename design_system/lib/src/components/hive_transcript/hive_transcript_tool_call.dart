@@ -13,24 +13,64 @@ class HiveTranscriptDiff {
   final String diff;
 }
 
-/// A tool invocation block showing [name] and a one-line preview of [input]
-/// in a thin header, expanding to optional [paths], [diffs], and the full
-/// mono [input].
+/// How a [HiveTranscriptToolCall] ended, or whether it still runs.
+enum HiveTranscriptToolStatus {
+  /// Nothing to point out.
+  none,
+
+  /// Still running: a spinner.
+  running,
+
+  /// Failed: the only red icon of a tool row.
+  failed,
+}
+
+/// A tool invocation block showing [name] and its [target] in a thin header,
+/// expanding to optional [paths], [diffs], the full mono [input], the
+/// [arguments] and the [result].
 final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// Creates a tool call block.
   const new({
     required super.id,
     required this.name,
     required this.input,
+    this.icon = HiveIcons.tool,
+    this.target,
     this.paths = const <String>[],
     this.diffs = const <HiveTranscriptDiff>[],
-  });
+    this.arguments,
+    this.argumentsLabel,
+    this.result,
+    this.resultNote,
+    this.status = HiveTranscriptToolStatus.none,
+    this.statusLabel,
+    this.depth = 0,
+    this.nestedLabel,
+  }) : assert(
+         status == HiveTranscriptToolStatus.none || statusLabel != null,
+         'A status needs a label.',
+       ),
+       assert(
+         arguments == null || argumentsLabel != null,
+         'Arguments need a label.',
+       ),
+       assert(
+         depth == 0 || nestedLabel != null,
+         'A nested call needs a label, since the indent is only visual.',
+       );
 
   /// Tool name.
   final String name;
 
-  /// Full tool input payload.
+  /// Full tool input payload; empty shows none.
   final String input;
+
+  /// Icon of the action.
+  final HiveIconData icon;
+
+  /// What the call acted on, such as a file or a command, shown mono in the
+  /// header. Null previews the first line of [input] instead.
+  final String? target;
 
   /// File paths touched or inspected by the tool call.
   final List<String> paths;
@@ -38,12 +78,43 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
   /// File diffs produced by the tool call.
   final List<HiveTranscriptDiff> diffs;
 
+  /// What the call was given beyond [target], shown mono under
+  /// [argumentsLabel].
+  final String? arguments;
+
+  /// Localized label of [arguments], such as `Input`.
+  final String? argumentsLabel;
+
+  /// What the call returned.
+  final String? result;
+
+  /// Localized remark about [result], such as `Output not recorded`.
+  final String? resultNote;
+
+  /// How the call ended.
+  final HiveTranscriptToolStatus status;
+
+  /// Localized text of [status], such as `Failed`; shown even without an icon.
+  final String? statusLabel;
+
+  /// How many calls this one is nested in, inside a
+  /// [HiveTranscriptToolGroup].
+  final int depth;
+
+  /// Localized text a screen reader says for a call another call made, such as
+  /// `Called by a subagent`.
+  final String? nestedLabel;
+
   @override
   Widget _buildBlock(BuildContext context, _BlockScope scope) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
-    final preview = _firstNonEmptyLine(input);
+    final target = this.target;
+    final arguments = this.arguments;
+    final result = this.result;
+    final resultNote = this.resultNote;
+    final statusLabel = this.statusLabel;
     final entries = <Widget>[
       if (paths.isNotEmpty)
         Column(
@@ -79,23 +150,78 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
             ),
           ],
         ),
-      _CutText(
-        text: input,
-        showAll: scope.isShowAll(id),
-        labels: scope.labels,
-        onToggleShowAll: () => scope.toggleShowAll(id),
-        builder: (context, visible) => Text(
-          visible,
-          style: typography.mono.copyWith(color: colors.onSurface),
+      if (input.isNotEmpty)
+        _CutText(
+          text: input,
+          showAll: scope.isShowAll(id),
+          labels: scope.labels,
+          onToggleShowAll: () => scope.toggleShowAll(id),
+          builder: (context, visible) => Text(
+            visible,
+            style: typography.mono.copyWith(color: colors.onSurface),
+          ),
         ),
-      ),
+      if (arguments != null)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              argumentsLabel!,
+              style: typography.bodySmall.copyWith(
+                color: colors.onSurfaceMuted,
+              ),
+            ),
+            SizedBox(height: spacing.spaceHalf),
+            _CutText(
+              text: arguments,
+              showAll: scope.isShowAll('$id#arguments'),
+              labels: scope.labels,
+              onToggleShowAll: () => scope.toggleShowAll('$id#arguments'),
+              builder: (context, visible) => Text(
+                visible,
+                style: typography.mono.copyWith(color: colors.onSurface),
+              ),
+            ),
+          ],
+        ),
+      if (resultNote != null)
+        Text(
+          resultNote,
+          style: typography.bodySmall.copyWith(color: colors.onSurfaceMuted),
+        ),
+      if (result != null)
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface2,
+            borderRadius: context.hiveRadii.control,
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(spacing.space1),
+            child: _CutText(
+              text: result,
+              showAll: scope.isShowAll('$id#result'),
+              labels: scope.labels,
+              onToggleShowAll: () => scope.toggleShowAll('$id#result'),
+              builder: (context, visible) => Text(
+                visible,
+                style: typography.mono.copyWith(color: colors.onSurface),
+              ),
+            ),
+          ),
+        ),
     ];
 
     return _Disclosure(
       dense: true,
-      icon: HiveIcons.tool,
+      icon: icon,
       title: name,
-      subtitle: preview,
+      subtitle: target ?? _firstNonEmptyLine(input),
+      subtitleStyle: target == null ? null : _smallMono(typography),
+      semanticNote: nestedLabel,
+      status: statusLabel == null
+          ? null
+          : _ToolStatus(status: status, label: statusLabel),
       expanded: scope.isExpanded(id),
       onToggle: () => scope.toggleExpanded(id),
       body: Column(
@@ -108,6 +234,108 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Consecutive tool calls behind one line: [title] sums them up, and expanding
+/// shows one row per call.
+final class HiveTranscriptToolGroup extends HiveTranscriptBlock {
+  /// Creates a group of [calls].
+  const new({
+    required super.id,
+    required this.title,
+    required this.calls,
+    this.running = false,
+    this.statusLabel,
+  });
+
+  /// Localized summary, such as `Edited 3 files · Ran 2 commands`.
+  final String title;
+
+  /// The calls, in display order.
+  final List<HiveTranscriptToolCall> calls;
+
+  /// Whether a call still runs.
+  final bool running;
+
+  /// Localized state of the calls, such as `Running` or `1 failed`. The red
+  /// icon stays on the failed call itself.
+  final String? statusLabel;
+
+  @override
+  Widget _buildBlock(BuildContext context, _BlockScope scope) {
+    final spacing = context.hiveSpacing;
+    final statusLabel = this.statusLabel;
+    final expanded = scope.isExpanded(id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _Disclosure(
+          dense: true,
+          icon: HiveIcons.tool,
+          title: title,
+          status: statusLabel == null
+              ? null
+              : _ToolStatus(
+                  status: running
+                      ? HiveTranscriptToolStatus.running
+                      : HiveTranscriptToolStatus.none,
+                  label: statusLabel,
+                ),
+          expanded: expanded,
+          onToggle: () => scope.toggleExpanded(id),
+        ),
+        if (expanded)
+          for (final call in calls)
+            Padding(
+              key: ValueKey<String>(call.id),
+              padding: EdgeInsetsDirectional.only(
+                top: spacing.spaceHalf,
+                start: spacing.space3 * (call.depth + 1),
+              ),
+              child: call._buildBlock(context, scope),
+            ),
+      ],
+    );
+  }
+}
+
+/// The state of a tool row at the end of its header, always with its text.
+class _ToolStatus extends StatelessWidget {
+  const new({required this.status, required this.label});
+
+  final HiveTranscriptToolStatus status;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final icon = switch (status) {
+      HiveTranscriptToolStatus.none => null,
+      HiveTranscriptToolStatus.running => HiveSpinner(
+        size: spacing.space2,
+        color: colors.onSurfaceMuted,
+      ),
+      HiveTranscriptToolStatus.failed => HiveIcon(
+        HiveIcons.alert,
+        size: spacing.space2,
+        color: colors.danger,
+      ),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (icon != null) ...<Widget>[icon, SizedBox(width: spacing.spaceHalf)],
+        Text(
+          label,
+          style: context.hiveTypography.bodySmall.copyWith(
+            color: colors.onSurfaceMuted,
+          ),
+        ),
+      ],
     );
   }
 }
