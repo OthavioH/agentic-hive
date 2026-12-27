@@ -52,7 +52,7 @@ void main() {
   });
 
   group('addChatAttachments', () {
-    test('enforces tooLarge, unsupported, and count/total limits', () {
+    test('accepts any file type and enforces ADR 0050 limits', () {
       final exact10Mib = Uint8List(ChatAttachmentLimits.maxBytesEach)
         ..fillRange(0, ChatAttachmentLimits.maxBytesEach, 0x61);
       final over10Mib = Uint8List(ChatAttachmentLimits.maxBytesEach + 1)
@@ -77,20 +77,97 @@ void main() {
       ]);
       expect(resTooLarge.accepted, hasLength(1));
       expect(resTooLarge.rejected, [
-        ('null.png', ChatAttachmentRejection.tooLarge),
+        ('null.png', ChatAttachmentRejection.unreadable),
         ('big.txt', ChatAttachmentRejection.tooLarge),
       ]);
 
-      final resUnsupported = addChatAttachments(const [], [
+      // Arbitrary binary and 0-byte disk files are accepted.
+      final resAnyType = addChatAttachments(const [], [
         RunAttachmentCandidate(
-          fileName: 'bad.bin',
-          sizeBytes: 2,
-          bytes: Uint8List.fromList([0xC3, 0x28]),
+          fileName: 'archive.zip',
+          sizeBytes: 3,
+          bytes: Uint8List.fromList([0x50, 0x4B, 0xFF]),
+          path: '/tmp/archive.zip',
+        ),
+        RunAttachmentCandidate(
+          fileName: 'empty.gitkeep',
+          sizeBytes: 0,
+          bytes: Uint8List(0),
+          path: '/tmp/empty.gitkeep',
+        ),
+        const RunAttachmentCandidate(
+          fileName: 'clip.mp4',
+          sizeBytes: ChatAttachmentLimits.maxOtherFileBytesEach,
+          bytes: null,
+          path: '/tmp/clip.mp4',
+        ),
+        const RunAttachmentCandidate(
+          fileName: 'too-big.mp4',
+          sizeBytes: ChatAttachmentLimits.maxOtherFileBytesEach + 1,
+          bytes: null,
+          path: '/tmp/too-big.mp4',
         ),
       ]);
-      expect(resUnsupported.accepted, isEmpty);
-      expect(resUnsupported.rejected, [
-        ('bad.bin', ChatAttachmentRejection.unsupported),
+      expect(resAnyType.accepted, hasLength(3));
+      expect(resAnyType.accepted[0].mimeType, 'application/zip');
+      expect(resAnyType.accepted[0].bytes, isNull);
+      expect(resAnyType.accepted[0].path, '/tmp/archive.zip');
+      expect(
+        resAnyType.accepted[1].mimeType,
+        ChatAttachmentLimits.octetStreamMimeType,
+      );
+      expect(resAnyType.accepted[2].mimeType, 'video/mp4');
+      expect(
+        resAnyType.accepted[2].sizeBytes,
+        ChatAttachmentLimits.maxOtherFileBytesEach,
+      );
+      expect(resAnyType.rejected, [
+        ('too-big.mp4', ChatAttachmentRejection.otherTooLarge),
+      ]);
+
+      // Other files do not count toward the 25 MiB block total.
+      final nineMib = Uint8List(9 * 1024 * 1024)
+        ..fillRange(0, 9 * 1024 * 1024, 0x61);
+      final stagedWithVideo = [
+        const ChatAttachmentDraft(
+          fileName: 'big.mp4',
+          mimeType: 'video/mp4',
+          path: '/tmp/big.mp4',
+          sizeBytes: 80 * 1024 * 1024,
+        ),
+        ChatAttachmentDraft(
+          fileName: 'a.txt',
+          mimeType: 'text/plain',
+          bytes: nineMib,
+        ),
+        ChatAttachmentDraft(
+          fileName: 'b.txt',
+          mimeType: 'text/plain',
+          bytes: nineMib,
+        ),
+      ];
+      final resBlockBudget = addChatAttachments(stagedWithVideo, [
+        RunAttachmentCandidate(
+          fileName: 'ok.txt',
+          sizeBytes: 7 * 1024 * 1024,
+          bytes: Uint8List(7 * 1024 * 1024)
+            ..fillRange(0, 7 * 1024 * 1024, 0x62),
+          path: '/tmp/ok.txt',
+        ),
+        RunAttachmentCandidate(
+          fileName: 'c.txt',
+          sizeBytes: 1,
+          bytes: Uint8List.fromList([0x63]),
+        ),
+      ]);
+      expect(resBlockBudget.accepted, hasLength(1));
+      expect(resBlockBudget.accepted.single.bytes, isNull);
+      expect(
+        resBlockBudget.accepted.single.toPayload(),
+        const ChatAttachmentPayload(fileName: 'ok.txt', path: '/tmp/ok.txt'),
+      );
+      expect(resBlockBudget.rejected, [
+        ('c.txt', ChatAttachmentRejection.limits),
       ]);
 
       // Count > 10 across current + new.
@@ -116,31 +193,36 @@ void main() {
       ]);
       expect(resCount.accepted, hasLength(1));
       expect(resCount.rejected, [('11.txt', ChatAttachmentRejection.limits)]);
+    });
 
-      // Total > 25 MiB across current + new.
-      final nineMib = Uint8List(9 * 1024 * 1024)
-        ..fillRange(0, 9 * 1024 * 1024, 0x61);
-      final staged18 = [
-        ChatAttachmentDraft(
-          fileName: 'a.txt',
-          mimeType: 'text/plain',
-          bytes: nineMib,
+    test('toPayload sends disk files as path and clipboard images inline', () {
+      final diskPng = ChatAttachmentDraft(
+        fileName: 'shot.png',
+        mimeType: 'image/png',
+        bytes: pngBytes,
+        path: '/tmp/shot.png',
+      );
+      expect(
+        diskPng.toPayload(),
+        const ChatAttachmentPayload(
+          fileName: 'shot.png',
+          path: '/tmp/shot.png',
         ),
-        ChatAttachmentDraft(
-          fileName: 'b.txt',
-          mimeType: 'text/plain',
-          bytes: nineMib,
+      );
+
+      final clipPng = ChatAttachmentDraft(
+        fileName: 'Pasted image 1.png',
+        mimeType: 'image/png',
+        bytes: pngBytes,
+      );
+      expect(
+        clipPng.toPayload(),
+        ChatAttachmentPayload(
+          fileName: 'Pasted image 1.png',
+          mimeType: 'image/png',
+          data: base64Encode(pngBytes),
         ),
-      ];
-      final resTotal = addChatAttachments(staged18, [
-        RunAttachmentCandidate(
-          fileName: 'c.txt',
-          sizeBytes: nineMib.length,
-          bytes: nineMib,
-        ),
-      ]);
-      expect(resTotal.accepted, isEmpty);
-      expect(resTotal.rejected, [('c.txt', ChatAttachmentRejection.limits)]);
+      );
     });
   });
 }
