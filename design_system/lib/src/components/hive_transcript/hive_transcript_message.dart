@@ -29,6 +29,7 @@ final class HiveTranscriptMessage extends HiveTranscriptBlock {
         isNew: scope.isNew(id),
         showAll: scope.isShowAll(id),
         copyCodeLabel: scope.labels.copyCode,
+        mermaidLabels: scope.labels.mermaid,
       ),
     );
   }
@@ -41,6 +42,7 @@ class _StreamedMarkdown extends StatefulWidget {
     required this.isNew,
     required this.showAll,
     required this.copyCodeLabel,
+    required this.mermaidLabels,
   });
 
   final String visible;
@@ -48,6 +50,7 @@ class _StreamedMarkdown extends StatefulWidget {
   final bool isNew;
   final bool showAll;
   final String? copyCodeLabel;
+  final HiveMermaidLabels? mermaidLabels;
 
   @override
   State<_StreamedMarkdown> createState() => _StreamedMarkdownState();
@@ -71,6 +74,7 @@ class _StreamedMarkdownState extends State<_StreamedMarkdown> {
       data: widget.visible,
       selectable: false,
       copyCodeLabel: widget.copyCodeLabel,
+      mermaidLabels: widget.mermaidLabels,
     ),
   );
 }

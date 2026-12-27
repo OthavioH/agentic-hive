@@ -33,6 +33,8 @@ const Map<String, String> _useCases = <String, String>{
   'Parse error detail': 'This agent could not be read',
   'Agent prompt': 'Execution guidance',
   'Code and tables': 'mystery',
+  'Mermaid diagrams': 'mermaid',
+  'Mermaid fallback': 'mermaid',
   'Agent editor composition': 'Capabilities & tools',
   'Narrow · Master': 'Release manager',
   'Tray icons': 'Asset keys',

@@ -5280,6 +5280,18 @@
   "@markdownCopyCode": {
     "description": "Tooltip and semantics label of the copy button on a fenced code block in rendered Markdown."
   },
+  "markdownMermaidDiagram": "Diagram",
+  "@markdownMermaidDiagram": {
+    "description": "Accessible name of a Mermaid diagram drawn in rendered Markdown; its source is the semantics value."
+  },
+  "markdownMermaidShowSource": "Show source",
+  "@markdownMermaidShowSource": {
+    "description": "Tooltip and semantics label of the button that switches a Mermaid diagram to its source."
+  },
+  "markdownMermaidShowDiagram": "Show diagram",
+  "@markdownMermaidShowDiagram": {
+    "description": "Tooltip and semantics label of the button that switches a Mermaid source back to the diagram."
+  },
   "chatCopyMessage": "Copy message",
   "@chatCopyMessage": {
     "description": "Tooltip and semantics label for copying a chat message or turn."

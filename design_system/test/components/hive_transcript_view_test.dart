@@ -800,7 +800,7 @@ void main() {
       tester,
     ) async {
       State<StatefulWidget> fence() => tester.state(
-        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_CodeFenceView'),
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_CodeBody'),
       );
       final controller = await open(tester, 'Run:\n\n```dart\nfinal a');
       final state = fence();
