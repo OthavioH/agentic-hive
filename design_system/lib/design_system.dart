@@ -30,6 +30,7 @@ export 'src/components/hive_log_stream_viewer.dart';
 export 'src/components/hive_markdown_view.dart';
 export 'src/components/hive_master_detail.dart';
 export 'src/components/hive_menu_panel.dart';
+export 'src/components/hive_message_queue.dart';
 export 'src/components/hive_meter.dart';
 export 'src/components/hive_metric_tile.dart';
 export 'src/components/hive_page.dart';

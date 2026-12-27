@@ -98,6 +98,7 @@ void main() {
         'DROP TABLE IF EXISTS chat_pending_questions',
       );
       await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
+      await fresh.customStatement('DROP TABLE IF EXISTS chat_queued_messages');
       await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
       await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
       await fresh.customStatement('DROP TABLE IF EXISTS chats');
@@ -150,7 +151,7 @@ void main() {
       );
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 26);
+      expect(await readUserVersion(dbFile), 27);
     },
   );
 }

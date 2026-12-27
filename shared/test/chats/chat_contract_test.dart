@@ -342,6 +342,30 @@ void main() {
           chatId: 'chat-1',
           questionId: 'q-1',
         ),
+        ChatEventPayload.queueUpdated(
+          chatId: 'chat-1',
+          queue: ChatQueue(
+            messages: [
+              ChatQueuedMessage(
+                id: 'm-1',
+                text: 'Next',
+                createdAt: now,
+                attachments: [
+                  ChatAttachment(
+                    id: 'a-1',
+                    chatId: 'chat-1',
+                    fileName: 'a.txt',
+                    mimeType: 'text/plain',
+                    sizeBytes: 1,
+                    kind: ChatAttachmentKind.document,
+                    createdAt: now,
+                  ),
+                ],
+              ),
+            ],
+            pauseReason: ChatQueuePauseReason.notStarted,
+          ),
+        ),
       ];
 
       for (final event in events) {
@@ -616,6 +640,14 @@ void main() {
         ChatDetail.fromJson(detailWithPending.toJson()),
         detailWithPending,
       );
+
+      // A backend without the queue leaves it out.
+      final withoutQueue = detail.toJson()..remove('queue');
+      expect(ChatDetail.fromJson(withoutQueue).queue, const ChatQueue());
+      const reorder = ReorderChatQueueRequest(messageIds: ['b', 'a']);
+      expect(ReorderChatQueueRequest.fromJson(reorder.toJson()), reorder);
+      const edit = EditQueuedMessageRequest(text: 'New text');
+      expect(EditQueuedMessageRequest.fromJson(edit.toJson()), edit);
     });
 
     test('WsMessageType and ApiErrorCode expose chat constants', () {

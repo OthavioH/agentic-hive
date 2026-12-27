@@ -1,3 +1,5 @@
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+
 /// Where a discovered `.agents/skills` skill came from.
 enum DiscoveredSkillOrigin {
   /// Found under `<workspace>/.agents/skills`.
@@ -44,6 +46,10 @@ abstract interface class SkillDiscoveryService {
   /// and the user's home directory.
   ///
   /// Workspace skills win over global skills of the same name. Malformed or
-  /// unreadable skill folders are skipped without throwing.
-  List<DiscoveredSkill> discover({String? workspaceDirectory});
+  /// unreadable skill folders are skipped without throwing. Skills switched
+  /// off in [harnessId] are left out.
+  List<DiscoveredSkill> discover({
+    String? workspaceDirectory,
+    HarnessId? harnessId,
+  });
 }

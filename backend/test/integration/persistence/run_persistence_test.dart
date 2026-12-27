@@ -123,7 +123,7 @@ void main() {
         await db.close();
       }
 
-      expect(await readUserVersion(dbFile), 26);
+      expect(await readUserVersion(dbFile), 27);
       final metadata = await readMetadataRows(dbFile);
       expect(metadata['installed_at'], '2026-11-20T00:00:00.000Z');
       final indexes = await selectFromFile(
@@ -565,7 +565,7 @@ void main() {
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 26);
+    expect(db.schemaVersion, 27);
     final runsRepo = DriftRunRepository(db);
     final legacy = (await runsRepo.getById('legacy-r1')).valueOrNull!;
     expect(legacy.input, isNull);

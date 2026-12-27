@@ -174,6 +174,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveCommandMenu` (`HiveCommandGroup`, `HiveCommandItem`): floating grouped command picker (`surface2`, `radiusCard`, `shadowMedium`, `spaceHalf` padding, `radiusControl` rows with `hiveStateLayer`, `mono` command labels, `bodySmall` muted argument hints and descriptions, auto-scrolled `selectedIndex`, optional `loading` / `emptyLabel`).
 - `HiveChatComposer.overlay` / `onOverlayDismissed`: anchors a floating picker above the composer card via `OverlayPortal` + `CompositedTransformFollower` and dismisses on outside tap via a shared `TapRegion` group without shifting the transcript or losing input focus.
 
+#613 addition:
+- `HiveMessageQueue` (`surface1` card with `radiusCard` and a `borderSubtle` hairline, above `HiveChatComposer`): `title` and paused `notice` as live regions (`warning` colors only the pause icon), an optional trailing `action`, and `children`. The whole card scrolls when its bounded height is too short. `HiveQueuedMessage` is one row: place, text cut at two lines, optional `attachments` line, and small ghost buttons to edit, move up, move down and remove. Key each row by message id: the focus then follows a moved row, and hops to the other move button at either end.
+
 #617 addition:
 - `HiveDiffView.layout` (`HiveDiffLayout.unified` default / `HiveDiffLayout.sideBySide`): paired two-column side-by-side diff rows separated by a `borderSubtle` hairline with synchronized removed/added pairing, syntax colors, and word-level highlights.
 - `HiveFileViewer`: lazy `ListView.builder` full-file viewer with `SelectionArea`, 1-based tabular line numbers, `val_highlight` language colors (`HiveDiffColors.syntax`), and optional `highlightedLine` (`surface3` fill + `accent` start marker) with initial scroll-to-line.

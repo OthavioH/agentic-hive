@@ -272,7 +272,7 @@ void main() {
     expect(find.text('/effort'), findsOneWidget);
     expect(find.text('/agent'), findsOneWidget);
     expect(find.text('/new'), findsOneWidget);
-    expect(find.text('/skills'), findsNothing);
+    expect(find.text('/skills'), findsOneWidget);
     expect(find.text('/changes'), findsOneWidget);
     expect(find.text('Harness MCP should be shadowed'), findsNothing);
     expect(find.text('Harness model should be shadowed'), findsNothing);
@@ -446,7 +446,7 @@ void main() {
               onModelEffortChanged: (_, _) {},
               onAgentChanged: (_) {},
               onFullPermissionsChanged: (_) {},
-              onSend: (_, _) {},
+              onSend: (_, _) async => true,
               onStop: () {},
             ),
           ),

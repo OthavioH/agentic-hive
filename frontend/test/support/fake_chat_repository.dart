@@ -42,6 +42,7 @@ final class FakeChatRepository implements ChatRepository {
   Result<Chat>? renameResult;
   Result<Chat>? updateSettingsResult;
   Result<ChatTurn>? sendResult;
+  Result<ChatQueue>? queueResult;
   Result<ChatTurn>? stopResult;
   Result<ChatTurn>? retryResult;
   Result<void>? answerPermissionResult;
@@ -107,6 +108,9 @@ final class FakeChatRepository implements ChatRepository {
   /// Optional completer to hold [sendMessage] in flight.
   Completer<Result<ChatTurn>>? sendCompleter;
 
+  /// Optional completer to hold [queueMessage] in flight.
+  Completer<void>? queueCompleter;
+
   /// Optional completer to hold [stopTurn] in flight.
   Completer<Result<ChatTurn>>? stopCompleter;
 
@@ -126,6 +130,9 @@ final class FakeChatRepository implements ChatRepository {
       <({String id, String text})>[];
   final List<List<ChatAttachmentPayload>> sendAttachmentsCalls =
       <List<ChatAttachmentPayload>>[];
+
+  /// Queue calls in order, like `add text` or `order q-2 q-1`.
+  final List<String> queueCalls = <String>[];
   final List<String> stopCalls = <String>[];
   final List<String> retryCalls = <String>[];
   final List<({String id, String requestId, String optionId})>
@@ -293,6 +300,123 @@ final class FakeChatRepository implements ChatRepository {
       startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
     );
     return Success<ChatTurn>(turn);
+  }
+
+  /// Applies [change] to the queue of chat [id] and emits the event, like the
+  /// backend.
+  Result<ChatQueue> _changeQueue(
+    String id,
+    ChatQueue Function(ChatQueue queue) change,
+  ) {
+    if (queueResult != null) return queueResult!;
+    final detail = details[id]!;
+    final queue = change(detail.queue);
+    details[id] = detail.copyWith(queue: queue);
+    eventsController.add(
+      ChatEventPayload.queueUpdated(chatId: id, queue: queue),
+    );
+    return Success<ChatQueue>(queue);
+  }
+
+  @override
+  Future<Result<ChatQueue>> queueMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) async {
+    queueCalls.add('add $text');
+    if (queueCompleter != null) await queueCompleter!.future;
+    final messageId = 'q-${++_seq}';
+    final createdAt = DateTime.utc(2026, 12, 7, 10, 0, _seq);
+    return _changeQueue(
+      id,
+      (queue) => queue.copyWith(
+        messages: <ChatQueuedMessage>[
+          ...queue.messages,
+          ChatQueuedMessage(
+            id: messageId,
+            text: text,
+            createdAt: createdAt,
+            attachments: <ChatAttachment>[
+              for (final (index, file) in attachments.indexed)
+                ChatAttachment(
+                  id: '$messageId-$index',
+                  chatId: id,
+                  fileName: file.fileName,
+                  mimeType: file.mimeType ?? 'text/plain',
+                  sizeBytes: 1,
+                  kind: ChatAttachmentKind.document,
+                  createdAt: createdAt,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatQueue>> editQueuedMessage(
+    String id,
+    String messageId,
+    String text,
+  ) async {
+    queueCalls.add('edit $messageId $text');
+    if (!details[id]!.queue.messages.any((m) => m.id == messageId)) {
+      return const FailureResult<ChatQueue>(NotFoundFailure('Not queued'));
+    }
+    return _changeQueue(
+      id,
+      (queue) => queue.copyWith(
+        messages: <ChatQueuedMessage>[
+          for (final message in queue.messages)
+            if (message.id == messageId)
+              message.copyWith(text: text)
+            else
+              message,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatQueue>> removeQueuedMessage(
+    String id,
+    String messageId,
+  ) async {
+    queueCalls.add('remove $messageId');
+    return _changeQueue(
+      id,
+      (queue) => queue.copyWith(
+        messages: <ChatQueuedMessage>[
+          for (final message in queue.messages)
+            if (message.id != messageId) message,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatQueue>> reorderQueue(
+    String id,
+    List<String> messageIds,
+  ) async {
+    queueCalls.add('order ${messageIds.join(' ')}');
+    return _changeQueue(
+      id,
+      (queue) => queue.copyWith(
+        messages: <ChatQueuedMessage>[
+          for (final messageId in messageIds)
+            queue.messages.singleWhere((m) => m.id == messageId),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatQueue>> resumeQueue(String id) async {
+    queueCalls.add('resume');
+    return _changeQueue(id, (queue) => queue.copyWith(pauseReason: null));
   }
 
   @override
