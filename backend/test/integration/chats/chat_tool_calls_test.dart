@@ -381,6 +381,54 @@ void main() {
     expect('tick 1\n'.allMatches(calls.single.output!), hasLength(1));
   });
 
+  test(
+    'a failed Claude command shows the code its output starts with',
+    () async {
+      final calls = await play([
+        toolUpdate({
+          'title': 'python',
+          'kind': 'execute',
+          '_meta': {
+            'claudeCode': {'toolName': 'Bash'},
+          },
+        }),
+        liveOutput('Exit code 3\nboom'),
+        toolUpdate({
+          'status': 'failed',
+          '_meta': {
+            'terminal_exit': {'exit_code': 1},
+          },
+        }),
+      ]);
+
+      expect(
+        (calls.single.status, calls.single.exitCode, calls.single.output),
+        ('failed', 3, 'Exit code 3\nboom'),
+      );
+    },
+  );
+
+  test('a completed Claude command keeps its exit code', () async {
+    final calls = await play([
+      toolUpdate({
+        'title': 'python',
+        'kind': 'execute',
+        '_meta': {
+          'claudeCode': {'toolName': 'Bash'},
+        },
+      }),
+      liveOutput('Exit code 3\nboom'),
+      toolUpdate({
+        'status': 'completed',
+        '_meta': {
+          'terminal_exit': {'exit_code': 0},
+        },
+      }),
+    ]);
+
+    expect((calls.single.status, calls.single.exitCode), ('completed', 0));
+  });
+
   test('live output is stored once, when the call ends', () async {
     final calls = await play([
       toolUpdate({'title': 'build', 'kind': 'execute'}),

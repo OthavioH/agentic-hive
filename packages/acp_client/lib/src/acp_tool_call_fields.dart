@@ -65,8 +65,8 @@ extension AcpToolCallFields on AcpToolCallUpdate {
     {'_meta': {'terminal_exit': {'exit_code': final int code}}} => code,
     {'rawOutput': {'exit_code': final int code}} => code,
     // Claude Code only writes it at the start of a failed command's text.
-    {'status': 'failed', 'rawOutput': final String text} => int.tryParse(
-      _claudeExitCode.firstMatch(text)?[1] ?? '',
+    {'status': 'failed', 'rawOutput': final String text} => claudeExitCodeOf(
+      text,
     ),
     _ => null,
   };
@@ -126,6 +126,11 @@ extension AcpToolCallFields on AcpToolCallUpdate {
     return <String>{...fromContent, ...fromRaw}.toList();
   }
 }
+
+/// The code Claude Code writes at the start of a command's output text
+/// (`Exit code N`), or null when the text does not start with it.
+int? claudeExitCodeOf(String text) =>
+    int.tryParse(_claudeExitCode.firstMatch(text)?[1] ?? '');
 
 final RegExp _claudeMcpName = RegExp(
   '^mcp__(.+?)__(.+)'
