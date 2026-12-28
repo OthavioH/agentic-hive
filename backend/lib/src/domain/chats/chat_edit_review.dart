@@ -1,3 +1,4 @@
+import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:path/path.dart' as p;
 
@@ -72,15 +73,16 @@ Map<String, _ReportedFile> _collect(
 }
 
 /// [path] relative to [rootDir] with forward slashes when it is inside it;
-/// otherwise [path] unchanged.
+/// otherwise [path] unchanged. Stored `/C:/x` URI paths are normalized first.
 String _relativeToRoot(String path, String rootDir, p.Context pathContext) {
-  if (rootDir.isEmpty || !pathContext.isAbsolute(path)) return path;
-  final rel = pathContext.relative(path, from: rootDir);
+  final normalized = normalizeAcpPath(path);
+  if (rootDir.isEmpty || !pathContext.isAbsolute(normalized)) return normalized;
+  final rel = pathContext.relative(normalized, from: rootDir);
   if (rel == '.' ||
       pathContext.isAbsolute(rel) ||
       rel == '..' ||
       rel.startsWith('..${pathContext.separator}')) {
-    return path;
+    return normalized;
   }
   return rel.replaceAll(r'\', '/');
 }

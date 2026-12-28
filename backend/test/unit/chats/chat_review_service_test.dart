@@ -36,6 +36,22 @@ void main() {
         unorderedEquals(<String>['calc.py', 'lib/a.py', 'D:/other/b.py']),
       );
     });
+
+    test('stored file URI paths like /C:/x become relative', () {
+      final summary = chatEditSummary(
+        <ChatBlock>[
+          _toolCall('b', 1, <ChatFileDiff>[
+            const ChatFileDiff(
+              path: '/C:/Users/x/repo/calc.py',
+              newText: 'a\n',
+            ),
+          ]),
+        ],
+        rootDir: root,
+        pathContext: windows,
+      );
+      expect(summary.files.map((f) => f.path), <String>['calc.py']);
+    });
   });
 
   group('validateReviewRelativePath', () {
