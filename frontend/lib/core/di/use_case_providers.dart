@@ -35,11 +35,13 @@ import 'package:agentic_hive_frontend/domain/agents/get_agents_migration_status_
 import 'package:agentic_hive_frontend/domain/agents/list_agents_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/add_chat_review_comment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_form.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permission.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat_review_comment.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/discard_chat_review_file.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
@@ -740,6 +742,16 @@ GetChatReviewDiff getChatReviewDiff(Ref ref) =>
 @riverpod
 GetChatReviewFile getChatReviewFile(Ref ref) =>
     GetChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [AddChatReviewComment].
+@riverpod
+AddChatReviewComment addChatReviewComment(Ref ref) =>
+    AddChatReviewComment(ref.watch(chatRepositoryProvider));
+
+/// Provides [DeleteChatReviewComment].
+@riverpod
+DeleteChatReviewComment deleteChatReviewComment(Ref ref) =>
+    DeleteChatReviewComment(ref.watch(chatRepositoryProvider));
 
 /// Provides [DiscardChatReviewFile].
 @riverpod

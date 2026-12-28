@@ -18,6 +18,7 @@ export 'src/chats/chat_form.dart';
 export 'src/chats/chat_mention.dart';
 export 'src/chats/chat_queue.dart';
 export 'src/chats/chat_review.dart';
+export 'src/chats/chat_review_comment.dart';
 export 'src/chats/chat_target_kind.dart';
 export 'src/chats/chat_turn.dart';
 export 'src/chats/plain_terminal_text.dart';

@@ -1,4 +1,5 @@
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -33,6 +34,7 @@ sealed class ChatQueuedMessage with _$ChatQueuedMessage {
     required String text,
     required DateTime createdAt,
     @Default(<ChatAttachment>[]) List<ChatAttachment> attachments,
+    @Default(<ChatReviewComment>[]) List<ChatReviewComment> reviewComments,
   }) = _ChatQueuedMessage;
 
   /// Decodes a queued message; throws a [FormatException] on a bad shape.

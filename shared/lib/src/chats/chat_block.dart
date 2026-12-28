@@ -1,4 +1,5 @@
 import 'package:agentic_hive_shared/src/chats/chat_form.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -124,6 +125,7 @@ sealed class ChatBlock with _$ChatBlock {
     required String text,
     String? turnId,
     @Default(<String>[]) List<String> attachmentIds,
+    @Default(<ChatReviewComment>[]) List<ChatReviewComment> reviewComments,
     @Default(false) bool steered,
   }) = ChatBlockUserMessage;
 

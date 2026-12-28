@@ -190,6 +190,16 @@ final class ChatSessionManager {
   void emitQueue(String chatId, ChatQueue queue) =>
       _emit(ChatEventPayload.queueUpdated(chatId: chatId, queue: queue));
 
+  /// Broadcasts the unsent review comments of chat [chatId].
+  Future<void> emitReviewComments(String chatId) async {
+    final listed = await _chats.listReviewComments(chatId);
+    if (listed case Success<List<ChatReviewComment>>(:final value)) {
+      _emit(
+        ChatEventPayload.reviewCommentsUpdated(chatId: chatId, comments: value),
+      );
+    }
+  }
+
   /// Latest merged slash commands for the live session of [chatId], or `null`
   /// when no live session has announced commands yet.
   List<ChatAvailableCommand>? liveCommands(String chatId) =>
@@ -471,6 +481,7 @@ final class ChatSessionManager {
     String? answeredQuestionId,
     ({String turnId, ChatBlockUserMessage message})? retryOf,
     ChatQueuedMessage? queued,
+    List<ChatReviewComment> reviewComments = const [],
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
       return const FailureResult(ConflictFailure('Chat session is closing.'));
@@ -492,6 +503,7 @@ final class ChatSessionManager {
         answeredQuestionId: answeredQuestionId,
         retryOf: retryOf,
         queued: queued,
+        reviewComments: reviewComments,
       );
     } finally {
       unawaited(_starting.remove(chat.id));
@@ -513,6 +525,7 @@ final class ChatSessionManager {
     required String? answeredQuestionId,
     required ({String turnId, ChatBlockUserMessage message})? retryOf,
     required ChatQueuedMessage? queued,
+    required List<ChatReviewComment> reviewComments,
   }) async {
     final profile = _profiles[chat.harnessId];
     if (profile == null) {
@@ -582,6 +595,7 @@ final class ChatSessionManager {
           createdAt: stamp,
           text: text,
           attachmentIds: [for (final (att, _) in attachments) att.id],
+          reviewComments: queued?.reviewComments ?? reviewComments,
         );
 
     final started = await _chats.startTurn(
@@ -595,10 +609,12 @@ final class ChatSessionManager {
       ],
       answeredQuestionId: answeredQuestionId,
       queued: queued,
+      consumedReviewCommentIds: [for (final c in reviewComments) c.id],
     );
     if (started case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
     }
+    if (reviewComments.isNotEmpty) unawaited(emitReviewComments(chat.id));
     final queue = queued == null
         ? null
         : (await _chats.getQueue(chat.id)).valueOrNull;
@@ -656,6 +672,7 @@ final class ChatSessionManager {
             if (block.id != retryOf?.message.id) block,
         ],
         restoreSeq: restoreSeq,
+        reviewComments: userMessage.reviewComments,
       ),
     );
 
@@ -675,6 +692,7 @@ final class ChatSessionManager {
     List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
         const [],
     String? queuedMessageId,
+    List<ChatReviewComment> reviewComments = const [],
   }) async {
     if (_disposed || _closing.contains(chat.id)) {
       return const Success(null);
@@ -710,6 +728,7 @@ final class ChatSessionManager {
       agentPrompt: null,
       attachments: attachments,
       capabilities: session.capabilities,
+      reviewComments: reviewComments,
     );
 
     final AcpSteeringResult result;
@@ -749,6 +768,7 @@ final class ChatSessionManager {
         createdAt: stamp,
         text: text,
         attachmentIds: [for (final (att, _) in attachments) att.id],
+        reviewComments: reviewComments,
         steered: true,
       );
 
@@ -787,7 +807,9 @@ final class ChatSessionManager {
             for (final (att, storedFileName) in newAttachmentRows)
               (att.copyWith(blockId: userMessage.id), storedFileName),
           ],
+          consumedReviewCommentIds: [for (final c in reviewComments) c.id],
         );
+        if (reviewComments.isNotEmpty) unawaited(emitReviewComments(chat.id));
         if (saved case FailureResult<void>(:final failure)) {
           outcome = FailureResult(failure);
           return;
@@ -955,6 +977,7 @@ final class ChatSessionManager {
     required List<(ChatAttachment attachment, String path)> attachments,
     required List<ChatBlock> priorBlocks,
     required int? restoreSeq,
+    required List<ChatReviewComment> reviewComments,
   }) async {
     var session = _sessions[chat.id];
     if (session != null && session.killing != null) {
@@ -1057,6 +1080,7 @@ final class ChatSessionManager {
             replay: replay,
             attachments: attachments,
             capabilities: session.capabilities,
+            reviewComments: reviewComments,
           );
           final promptResult = await session.client.prompt(
             sessionId: session.sessionId!,

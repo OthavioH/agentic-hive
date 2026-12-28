@@ -14,5 +14,11 @@ final class QueueChatMessage {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
-  }) => _repository.queueMessage(id, text, attachments: attachments);
+    List<String> reviewCommentIds = const [],
+  }) => _repository.queueMessage(
+    id,
+    text,
+    attachments: attachments,
+    reviewCommentIds: reviewCommentIds,
+  );
 }

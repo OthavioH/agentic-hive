@@ -28,6 +28,7 @@ void main() {
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
     await dropMessageQueue(db);
+    await db.customStatement('DROP TABLE IF EXISTS chat_review_comments');
     await db.customStatement('DROP TABLE IF EXISTS subagent_blocks');
     await db.customStatement('DROP TABLE IF EXISTS subagents');
     await db.customStatement('PRAGMA user_version = 21');
@@ -36,7 +37,7 @@ void main() {
     final migrated = AppDatabase.open(dbFile);
     addTearDown(migrated.close);
     await migrated.customSelect('SELECT 1').get();
-    expect(await readUserVersion(dbFile), 28);
+    expect(await readUserVersion(dbFile), 29);
 
     final repo = DriftUsageSnapshotRepository(migrated);
     final usage = HarnessUsage(

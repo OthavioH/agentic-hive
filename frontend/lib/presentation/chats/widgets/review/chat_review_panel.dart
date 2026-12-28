@@ -247,6 +247,49 @@ class ChatReviewPanel extends ConsumerWidget {
             ? HiveDiffLayout.sideBySide
             : HiveDiffLayout.unified,
         onRetry: () => unawaited(notifier.retryDiff()),
+        onLineTap: selectedFile == null
+            ? null
+            : (line, {required oldSide, required extend}) =>
+                  notifier.startComment(
+                    selectedFile!.path,
+                    line: line,
+                    side: oldSide
+                        ? ChatReviewCommentSide.oldSide
+                        : ChatReviewCommentSide.newSide,
+                    extend: extend,
+                  ),
+        lineFooterBuilder: (line, {required oldSide}) {
+          final target = state.commentTarget;
+          if (target == null ||
+              target.path != selectedFile?.path ||
+              line != (target.endLine ?? target.startLine) ||
+              oldSide != (target.side == ChatReviewCommentSide.oldSide)) {
+            return null;
+          }
+          return _CommentEditor(
+            key: ValueKey<String>(
+              'comment:${target.path}:${target.startLine}:${target.endLine}',
+            ),
+            target: target,
+            notifier: notifier,
+            draft: state.commentDraft,
+            error: state.commentError?.message,
+            quotedCode: _quotedCode(state.diff, target),
+          );
+        },
+        fileCommentEditor:
+            state.commentTarget != null &&
+                state.commentTarget!.path == selectedFile?.path &&
+                state.commentTarget!.startLine == null
+            ? _CommentEditor(
+                key: ValueKey<String>('comment:${selectedFile!.path}'),
+                target: state.commentTarget!,
+                notifier: notifier,
+                draft: state.commentDraft,
+                error: state.commentError?.message,
+                quotedCode: '',
+              )
+            : null,
         actions: selectedFile == null
             ? null
             : _buildDiffActions(
@@ -257,6 +300,7 @@ class ChatReviewPanel extends ConsumerWidget {
                     unawaited(diffLayoutNotifier.setLayout(layout)),
                 onOpenFullFile: () =>
                     unawaited(notifier.openFullFile(selectedFile!.path)),
+                onComment: () => notifier.startComment(selectedFile!.path),
                 onDiscard:
                     summary.source != ChatReviewSource.uncommitted ||
                         state.discarding
@@ -385,6 +429,7 @@ class ChatReviewPanel extends ConsumerWidget {
     required ChatReviewDiffLayout diffLayout,
     required ValueChanged<ChatReviewDiffLayout> onLayoutChanged,
     required VoidCallback onOpenFullFile,
+    required VoidCallback onComment,
     required VoidCallback? onDiscard,
   }) {
     final l10n = AppLocalizations.of(context)!;
@@ -429,6 +474,13 @@ class ChatReviewPanel extends ConsumerWidget {
           )
         else
           fullFileButton,
+        HiveButton(
+          key: const Key('chat_review_comment_file'),
+          label: l10n.chatReviewCommentFile,
+          variant: HiveButtonVariant.ghost,
+          size: HiveButtonSize.small,
+          onPressed: onComment,
+        ),
         if (onDiscard != null)
           HiveButton(
             key: const Key('chat_review_discard'),
@@ -439,6 +491,116 @@ class ChatReviewPanel extends ConsumerWidget {
           ),
         ?extra,
       ],
+    );
+  }
+}
+
+/// The commented lines as they appear in the diff.
+String _quotedCode(ChatReviewFileDiff? diff, ChatReviewCommentTarget target) {
+  final start = target.startLine;
+  if (diff == null || start == null) return '';
+  final end = target.endLine ?? start;
+  final oldSide = target.side == ChatReviewCommentSide.oldSide;
+  return <String>[
+    for (final hunk in HiveDiffDocument.fromUnifiedDiff(diff.unifiedDiff).hunks)
+      for (final line in hunk.lines)
+        if (oldSide ? line.oldLineNumber : line.newLineNumber case final n?
+            when n >= start &&
+                n <= end &&
+                (oldSide || line.kind != HiveDiffLineKind.removed))
+          line.text,
+  ].join('\n');
+}
+
+class _CommentEditor extends StatefulWidget {
+  const new({
+    required this.target,
+    required this.notifier,
+    required this.quotedCode,
+    required this.draft,
+    this.error,
+    super.key,
+  });
+
+  final ChatReviewCommentTarget target;
+  final ChatReviewController notifier;
+  final String quotedCode;
+  final String draft;
+  final String? error;
+
+  @override
+  State<_CommentEditor> createState() => _CommentEditorState();
+}
+
+class _CommentEditorState extends State<_CommentEditor> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.draft,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+    final start = widget.target.startLine;
+    final end = widget.target.endLine;
+    final label = start == null
+        ? l10n.chatReviewCommentOnFile
+        : end == null
+        ? l10n.chatReviewCommentOnLine(start)
+        : l10n.chatReviewCommentOnLines(start, end);
+    return Padding(
+      padding: EdgeInsets.all(spacing.space1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          HiveTextField(
+            key: const Key('chat_review_comment_field'),
+            controller: _controller,
+            label: label,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 6,
+            onChanged: widget.notifier.updateCommentDraft,
+          ),
+          if (widget.error case final error?) ...<Widget>[
+            SizedBox(height: spacing.spaceHalf),
+            HiveBanner(
+              tone: HiveFeedbackTone.warning,
+              density: HiveBannerDensity.compact,
+              title: error,
+              liveRegion: true,
+            ),
+          ],
+          SizedBox(height: spacing.space1),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: spacing.space1,
+            children: <Widget>[
+              HiveButton(
+                label: l10n.chatCancel,
+                variant: HiveButtonVariant.ghost,
+                size: HiveButtonSize.small,
+                onPressed: widget.notifier.cancelComment,
+              ),
+              HiveButton(
+                key: const Key('chat_review_comment_save'),
+                label: l10n.chatReviewCommentAdd,
+                size: HiveButtonSize.small,
+                onPressed: () => unawaited(
+                  widget.notifier.saveComment(quotedCode: widget.quotedCode),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

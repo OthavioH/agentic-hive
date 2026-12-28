@@ -20,6 +20,9 @@ class ChatReviewDiffPane extends StatelessWidget {
     required this.onRetry,
     this.layout = HiveDiffLayout.unified,
     this.actions,
+    this.onLineTap,
+    this.lineFooterBuilder,
+    this.fileCommentEditor,
     super.key,
   });
 
@@ -40,6 +43,16 @@ class ChatReviewDiffPane extends StatelessWidget {
 
   /// Unified or side-by-side diff layout.
   final HiveDiffLayout layout;
+
+  /// Called when a diff line is activated, to comment on it.
+  final void Function(int line, {required bool oldSide, required bool extend})?
+  onLineTap;
+
+  /// Content shown below a diff line, such as the comment editor.
+  final Widget? Function(int line, {required bool oldSide})? lineFooterBuilder;
+
+  /// Editor of a comment on the whole file, shown above the diff.
+  final Widget? fileCommentEditor;
 
   /// Optional trailing actions slot in the file diff header (`#617`, `#620`).
   final Widget? actions;
@@ -88,8 +101,8 @@ class ChatReviewDiffPane extends StatelessWidget {
               bottom: BorderSide(color: colors.borderSubtle, width: hairline),
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
+          child: Builder(
+            builder: (context) {
               final stats = Wrap(
                 spacing: spacing.space1,
                 runSpacing: spacing.spaceHalf,
@@ -160,16 +173,10 @@ class ChatReviewDiffPane extends StatelessWidget {
                   ),
                   SizedBox(width: spacing.space1),
                   stats,
-                  if (actions != null &&
-                      constraints.maxWidth >= spacing.space8 * 10) ...<Widget>[
-                    SizedBox(width: spacing.space1),
-                    actions!,
-                  ],
                 ],
               );
 
-              if (actions == null ||
-                  constraints.maxWidth >= spacing.space8 * 10) {
+              if (actions == null) {
                 return titleRow;
               }
 
@@ -188,6 +195,7 @@ class ChatReviewDiffPane extends StatelessWidget {
             },
           ),
         ),
+        ?fileCommentEditor,
         Expanded(child: _buildBody(context, file, loadedDiff)),
       ],
     );
@@ -315,6 +323,8 @@ class ChatReviewDiffPane extends StatelessWidget {
       document: document,
       layout: layout,
       path: loadedDiff.path,
+      onLineTap: onLineTap,
+      lineFooterBuilder: lineFooterBuilder,
       labels: HiveDiffLabels(
         semanticLabel: l10n.chatReviewDiffRegionLabel,
         addedLine: l10n.chatReviewDiffAddedLine,

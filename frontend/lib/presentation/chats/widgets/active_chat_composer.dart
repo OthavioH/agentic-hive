@@ -6,8 +6,10 @@ import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_workspace_menu.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_format.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -136,6 +138,21 @@ class ActiveChatComposer extends ConsumerWidget {
       steeringSupported: state.detail.steeringSupported,
       queueing: state.selectorsLocked || state.detail.queue.messages.isNotEmpty,
       onStop: () => unawaited(notifier.stop()),
+      reviewCommentCards: <HiveAttachmentCard>[
+        for (final comment in state.detail.reviewComments)
+          HiveAttachmentCard.file(
+            key: Key('chat_review_comment_${comment.id}'),
+            fileName: reviewCommentLabel(comment),
+            removeSemanticLabel: l10n.chatReviewRemoveComment(comment.path),
+            onRemoved: () =>
+                unawaited(notifier.removeReviewComment(comment.id)),
+            onPressed: () => unawaited(
+              ref
+                  .read(chatReviewControllerProvider(chat.id).notifier)
+                  .openFullFile(comment.path, line: comment.startLine),
+            ),
+          ),
+      ],
     );
   }
 }

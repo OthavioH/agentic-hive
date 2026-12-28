@@ -13,6 +13,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_message_queue.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_comments.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
@@ -535,6 +536,18 @@ final class ChatService {
     }
     final stored = storedResult.valueOrNull!;
 
+    final commentsResult = await resolveReviewComments(
+      _chats,
+      id,
+      request.reviewCommentIds,
+    );
+    if (commentsResult case FailureResult<List<ChatReviewComment>>(
+      :final failure,
+    )) {
+      await stored.discard();
+      return FailureResult(failure);
+    }
+
     final sent = await _sessions.send(
       chat,
       request.text,
@@ -542,6 +555,7 @@ final class ChatService {
       attachments: stored.files,
       newAttachmentRows: stored.rows,
       answeredQuestionId: answeredQuestionId,
+      reviewComments: commentsResult.valueOrNull!,
     );
     if (sent.isFailure) await stored.discard();
     return sent;
@@ -584,9 +598,22 @@ final class ChatService {
       }
       final stored = storedResult.valueOrNull!;
 
+      final commentsResult = await resolveReviewComments(
+        _chats,
+        id,
+        request.reviewCommentIds,
+      );
+      if (commentsResult case FailureResult<List<ChatReviewComment>>(
+        :final failure,
+      )) {
+        await stored.discard();
+        return FailureResult(failure);
+      }
+
       final steered = await _sessions.steer(
         chat,
         request.text,
+        reviewComments: commentsResult.valueOrNull!,
         attachments: stored.files,
         newAttachmentRows: stored.rows,
       );
@@ -616,6 +643,58 @@ final class ChatService {
     return queued.map(
       (q) => ChatSteerResult(outcome: ChatSteerOutcome.queued, queue: q),
     );
+  }
+
+  /// Adds an unsent review comment to chat [id].
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String id,
+    CreateChatReviewCommentRequest request,
+  ) async {
+    if (validateReviewCommentRequest(request) case final problem?) {
+      return FailureResult(ValidationFailure(problem));
+    }
+    final added = await _chats.addReviewComment(
+      id,
+      ChatReviewComment(
+        id: _generateId(),
+        path: request.path.replaceAll(r'\', '/'),
+        body: request.body.trim(),
+        createdAt: _now(),
+        startLine: request.startLine,
+        endLine: request.endLine == request.startLine ? null : request.endLine,
+        side: request.side,
+        quotedCode: request.quotedCode,
+      ),
+    );
+    if (added.isSuccess) await _sessions.emitReviewComments(id);
+    return added;
+  }
+
+  /// Replaces the text of unsent review comment [commentId] of chat [id].
+  Future<Result<ChatReviewComment>> updateReviewComment(
+    String id,
+    String commentId,
+    UpdateChatReviewCommentRequest request,
+  ) async {
+    if (request.body.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('A review comment needs text.'),
+      );
+    }
+    final updated = await _chats.updateReviewComment(
+      id,
+      commentId,
+      request.body.trim(),
+    );
+    if (updated.isSuccess) await _sessions.emitReviewComments(id);
+    return updated;
+  }
+
+  /// Deletes unsent review comment [commentId] of chat [id].
+  Future<Result<void>> deleteReviewComment(String id, String commentId) async {
+    final deleted = await _chats.deleteReviewComment(id, commentId);
+    if (deleted.isSuccess) await _sessions.emitReviewComments(id);
+    return deleted;
   }
 
   /// Stops the active turn in chat [id] and all of its running subagents.

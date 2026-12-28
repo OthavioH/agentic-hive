@@ -328,7 +328,9 @@ final class FakeChatRepository implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) async {
+    sentReviewCommentIds.add(reviewCommentIds);
     sendCalls.add((id: id, text: text));
     sendAttachmentsCalls.add(attachments);
     if (sendCompleter != null) return await sendCompleter!.future;
@@ -348,7 +350,9 @@ final class FakeChatRepository implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) async {
+    sentReviewCommentIds.add(reviewCommentIds);
     steerCalls.add((id: id, text: text));
     steerAttachmentsCalls.add(attachments);
     if (steerCompleter != null) return await steerCompleter!.future;
@@ -462,7 +466,9 @@ final class FakeChatRepository implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) async {
+    sentReviewCommentIds.add(reviewCommentIds);
     queueCalls.add('add $text');
     if (queueCompleter != null) await queueCompleter!.future;
     final messageId = 'q-${++_seq}';
@@ -875,6 +881,31 @@ final class FakeChatRepository implements ChatRepository {
       NotFoundFailure('Diff not found for $path'),
     );
   }
+
+  final List<List<String>> sentReviewCommentIds = <List<String>>[];
+  final List<CreateChatReviewCommentRequest> addedComments =
+      <CreateChatReviewCommentRequest>[];
+
+  @override
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String id,
+    CreateChatReviewCommentRequest request,
+  ) async {
+    addedComments.add(request);
+    return Success<ChatReviewComment>(
+      ChatReviewComment(
+        id: 'comment-1',
+        path: request.path,
+        body: request.body,
+        startLine: request.startLine,
+        createdAt: DateTime.utc(2026),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<void>> deleteReviewComment(String id, String commentId) async =>
+      const Success<void>(null);
 
   final List<String> discardedPaths = <String>[];
   final List<String> undoneDiscards = <String>[];

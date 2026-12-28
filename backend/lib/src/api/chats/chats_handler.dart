@@ -35,6 +35,9 @@ final class ChatsHandler {
       ..get('/<id>/review', _getReview)
       ..get('/<id>/review/diff', _getReviewDiff)
       ..get('/<id>/review/file', _getReviewFile)
+      ..post('/<id>/review/comments', _addReviewComment)
+      ..patch('/<id>/review/comments/<commentId>', _updateReviewComment)
+      ..delete('/<id>/review/comments/<commentId>', _deleteReviewComment)
       ..post('/<id>/review/discard', _discardReviewFile)
       ..post('/<id>/review/undo', _undoReviewDiscard)
       ..patch('/<id>', _rename)
@@ -308,6 +311,45 @@ final class ChatsHandler {
       ),
     );
   }
+
+  Future<Response> _addReviewComment(Request request, String id) async {
+    final parsed = await _readBody(
+      request,
+      CreateChatReviewCommentRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.addReviewComment(id, parsed.value!),
+      201,
+    );
+  }
+
+  Future<Response> _updateReviewComment(
+    Request request,
+    String id,
+    String commentId,
+  ) async {
+    final parsed = await _readBody(
+      request,
+      UpdateChatReviewCommentRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(
+      request,
+      await _service.updateReviewComment(id, commentId, parsed.value!),
+      200,
+    );
+  }
+
+  Future<Response> _deleteReviewComment(
+    Request request,
+    String id,
+    String commentId,
+  ) async => switch (await _service.deleteReviewComment(id, commentId)) {
+    Success<void>() => jsonResponse(200, {'id': commentId, 'deleted': true}),
+    FailureResult<void>(:final failure) => failureResponse(request, failure),
+  };
 
   Future<Response> _create(Request request) async {
     final parsed = await _readBody(request, CreateChatRequest.fromJson);

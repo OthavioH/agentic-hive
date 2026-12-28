@@ -110,7 +110,7 @@ void main() {
 
     final db = AppDatabase.open(dbFile);
     addTearDown(db.close);
-    expect(db.schemaVersion, 28);
+    expect(db.schemaVersion, 29);
 
     final repo = DriftPauseRepository(db);
     addTearDown(repo.close);

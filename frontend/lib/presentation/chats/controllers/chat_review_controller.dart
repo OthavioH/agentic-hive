@@ -8,6 +8,30 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'chat_review_controller.g.dart';
 
+/// File, line or range the comment editor is writing about.
+@immutable
+final class ChatReviewCommentTarget {
+  /// Creates a target; a null [startLine] is the whole file.
+  const new({
+    required this.path,
+    this.startLine,
+    this.endLine,
+    this.side = ChatReviewCommentSide.newSide,
+  });
+
+  /// File being commented.
+  final String path;
+
+  /// First commented line, or null for the whole file.
+  final int? startLine;
+
+  /// Last commented line of a range.
+  final int? endLine;
+
+  /// Diff side the line numbers belong to.
+  final ChatReviewCommentSide side;
+}
+
 /// Immutable UI state for a chat's review panel.
 @immutable
 final class ChatReviewState {
@@ -34,6 +58,9 @@ final class ChatReviewState {
     this.fileContent,
     this.fileLoading = false,
     this.fileError,
+    this.commentTarget,
+    this.commentDraft = '',
+    this.commentError,
     this.lastDiscard,
     this.discardError,
     this.discarding = false,
@@ -104,6 +131,15 @@ final class ChatReviewState {
   /// Latest failure when loading [openFilePath], if any.
   final Failure? fileError;
 
+  /// Where the open comment editor is anchored, if any.
+  final ChatReviewCommentTarget? commentTarget;
+
+  /// Text of the open editor, kept here so scrolling its row away keeps it.
+  final String commentDraft;
+
+  /// Why the latest comment could not be saved.
+  final Failure? commentError;
+
   /// Last discard that can still be undone.
   final ChatReviewDiscardResult? lastDiscard;
 
@@ -136,6 +172,9 @@ final class ChatReviewState {
     ChatReviewFileContent? Function()? fileContent,
     bool? fileLoading,
     Failure? Function()? fileError,
+    ChatReviewCommentTarget? Function()? commentTarget,
+    String? commentDraft,
+    Failure? Function()? commentError,
     ChatReviewDiscardResult? Function()? lastDiscard,
     Failure? Function()? discardError,
     bool? discarding,
@@ -163,6 +202,9 @@ final class ChatReviewState {
     fileContent: fileContent != null ? fileContent() : this.fileContent,
     fileLoading: fileLoading ?? this.fileLoading,
     fileError: fileError != null ? fileError() : this.fileError,
+    commentTarget: commentTarget != null ? commentTarget() : this.commentTarget,
+    commentDraft: commentDraft ?? this.commentDraft,
+    commentError: commentError != null ? commentError() : this.commentError,
     lastDiscard: lastDiscard != null ? lastDiscard() : this.lastDiscard,
     discardError: discardError != null ? discardError() : this.discardError,
     discarding: discarding ?? this.discarding,
@@ -353,6 +395,77 @@ class ChatReviewController extends _$ChatReviewController {
         if (state.openFilePath case final openPath?) {
           await _loadFileContent(path: openPath, preserveCurrent: true);
         }
+    }
+  }
+
+  /// Opens the editor on a line, or extends it to a range when [extend].
+  void startComment(
+    String path, {
+    int? line,
+    ChatReviewCommentSide side = ChatReviewCommentSide.newSide,
+    bool extend = false,
+  }) {
+    final current = state.commentTarget;
+    final anchor = current?.startLine;
+    var start = line;
+    int? end;
+    var draft = '';
+    if (extend &&
+        line != null &&
+        anchor != null &&
+        current!.path == path &&
+        current.side == side) {
+      start = line < anchor ? line : anchor;
+      end = line < anchor ? anchor : line;
+      draft = state.commentDraft;
+    }
+    state = state.copyWith(
+      commentTarget: () => ChatReviewCommentTarget(
+        path: path,
+        startLine: start,
+        endLine: end,
+        side: side,
+      ),
+      commentDraft: draft,
+      commentError: () => null,
+    );
+  }
+
+  /// Remembers what the editor holds.
+  void updateCommentDraft(String text) {
+    state = state.copyWith(commentDraft: text);
+  }
+
+  /// Closes the comment editor.
+  void cancelComment() {
+    state = state.copyWith(
+      commentDraft: '',
+      commentTarget: () => null,
+      commentError: () => null,
+    );
+  }
+
+  /// Saves the draft as an unsent comment quoting [quotedCode].
+  Future<void> saveComment({String quotedCode = ''}) async {
+    final target = state.commentTarget;
+    if (target == null || state.commentDraft.trim().isEmpty) return;
+    final result = await ref.read(addChatReviewCommentProvider)(
+      chatId,
+      CreateChatReviewCommentRequest(
+        path: target.path,
+        body: state.commentDraft,
+        startLine: target.startLine,
+        endLine: target.endLine,
+        side: target.side,
+        quotedCode: quotedCode,
+      ),
+    );
+    if (!ref.mounted) return;
+    switch (result) {
+      case Success<ChatReviewComment>():
+        cancelComment();
+      case FailureResult<ChatReviewComment>(:final failure):
+        state = state.copyWith(commentError: () => failure);
     }
   }
 

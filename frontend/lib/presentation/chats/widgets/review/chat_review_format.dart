@@ -49,3 +49,15 @@ String formatReviewBytes(int bytes) {
   }
   return '$bytes B';
 }
+
+/// `path:12-14 · text`, the one-line form of a review comment.
+String reviewCommentLabel(ChatReviewComment comment) {
+  final start = comment.startLine;
+  final end = comment.endLine;
+  final lines = start == null
+      ? ''
+      : end == null
+      ? ':$start'
+      : ':$start-$end';
+  return '${comment.path}$lines · ${comment.body}';
+}

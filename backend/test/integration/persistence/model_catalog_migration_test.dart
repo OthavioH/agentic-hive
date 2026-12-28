@@ -27,6 +27,7 @@ void main() {
         'ALTER TABLE chats DROP COLUMN context_usage_json',
       );
       await dropMessageQueue(fresh);
+      await fresh.customStatement('DROP TABLE IF EXISTS chat_review_comments');
       await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
       await fresh.customStatement('DROP TABLE IF EXISTS subagents');
       await fresh.customStatement('PRAGMA user_version = 22');
@@ -62,7 +63,7 @@ void main() {
       expect(value.fingerprint, isNull);
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 28);
+      expect(await readUserVersion(dbFile), 29);
     },
   );
 }

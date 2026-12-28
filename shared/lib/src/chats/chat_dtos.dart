@@ -3,6 +3,7 @@ import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
@@ -102,6 +103,7 @@ sealed class ChatDetail with _$ChatDetail {
     List<ChatBackgroundShell> backgroundShells,
     @Default(<Subagent>[]) List<Subagent> subagents,
     @Default(ChatQueue()) ChatQueue queue,
+    @Default(<ChatReviewComment>[]) List<ChatReviewComment> reviewComments,
     @Default(false) bool steeringSupported,
   }) = _ChatDetail;
 
@@ -116,6 +118,7 @@ sealed class SendChatMessageRequest with _$SendChatMessageRequest {
   const factory({
     @Default('') String text,
     @Default(<ChatAttachmentPayload>[]) List<ChatAttachmentPayload> attachments,
+    @Default(<String>[]) List<String> reviewCommentIds,
   }) = _SendChatMessageRequest;
 
   /// Decodes a send-chat-message request; throws a [FormatException] on a bad

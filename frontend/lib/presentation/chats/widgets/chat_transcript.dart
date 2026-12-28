@@ -56,6 +56,7 @@ class ChatTranscript extends StatefulWidget {
     this.onAnswerPermission,
     this.onAnswerQuestion,
     this.onTapLink,
+    this.onOpenReviewComment,
     this.isRetrying = false,
     this.controller,
     super.key,
@@ -85,6 +86,9 @@ class ChatTranscript extends StatefulWidget {
   /// Called when the user submits answers on a pending question card.
   final void Function(String questionId, List<String> answers)?
   onAnswerQuestion;
+
+  /// Opens the file of a sent review comment at its line.
+  final void Function(ChatReviewComment comment)? onOpenReviewComment;
 
   /// Called when the user taps a link inside a Markdown message.
   final ValueChanged<String>? onTapLink;
@@ -222,6 +226,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       ),
       onCopy: _copy,
       openBlockId: workingTurn == null ? null : openBlock?.id,
+      onOpenReviewComment: widget.onOpenReviewComment,
       diffsByTurn: diffsByTurn,
       buildDiff: (key, diffs) {
         usedDiffKeys.add(key);

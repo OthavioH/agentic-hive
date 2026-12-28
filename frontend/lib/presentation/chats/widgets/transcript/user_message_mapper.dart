@@ -1,5 +1,6 @@
 import 'package:agentic_hive_frontend/presentation/chats/widgets/attachments/chat_attachment_preview.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/attachments/sent_attachment_image.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_format.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_block_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -29,12 +30,20 @@ final class UserMessageMapper extends ChatBlockMapper<ChatBlockUserMessage> {
       _answerMarkup,
       (match) => match[1] ?? match[2]!,
     );
-    if (text.trim().isEmpty && files.isEmpty) return null;
+    final comments = block.reviewComments;
+    if (text.trim().isEmpty && files.isEmpty && comments.isEmpty) return null;
     return HiveTranscriptUserMessage(
       id: block.id,
       text: text,
       badge: block.steered ? scope.l10n.chatSteeredBadge : null,
       attachments: <HiveAttachmentCard>[
+        for (final comment in comments)
+          HiveAttachmentCard.file(
+            fileName: reviewCommentLabel(comment),
+            onPressed: scope.onOpenReviewComment == null
+                ? null
+                : () => scope.onOpenReviewComment!(comment),
+          ),
         for (final file in files)
           ChatAttachmentPreview.of(file.mimeType).card(
             fileName: file.fileName,
