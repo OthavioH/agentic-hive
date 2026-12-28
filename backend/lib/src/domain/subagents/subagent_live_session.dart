@@ -67,6 +67,9 @@ final class SubagentLiveSession {
   /// Final answer locked by `finish_subagent` (ADR 0003).
   String? finalAnswer;
 
+  /// Number of non-reply `message_parent` messages already sent to the parent.
+  int nonReplyMessagesSent = 0;
+
   /// Pending permission requests keyed by `requestId`.
   final Map<String, PendingSubagentPermission> permissions =
       <String, PendingSubagentPermission>{};
@@ -87,8 +90,20 @@ final class SubagentLiveSession {
   /// Currently open streaming agent message block, if any.
   ChatBlockAgentMessage? openMessage;
 
+  /// Accumulated text for [openMessage], flushed on close or turn end.
+  final StringBuffer openMessageBuffer = StringBuffer();
+
+  /// Whether [openMessageBuffer] has unflushed chunks beyond [openMessage].
+  bool openMessageDirty = false;
+
   /// Currently open streaming thought block, if any.
   ChatBlockThought? openThought;
+
+  /// Accumulated text for [openThought], flushed on close or turn end.
+  final StringBuffer openThoughtBuffer = StringBuffer();
+
+  /// Whether [openThoughtBuffer] has unflushed chunks beyond [openThought].
+  bool openThoughtDirty = false;
 
   /// Tool call blocks indexed by ACP `toolCallId`.
   final Map<String, ChatBlockToolCall> toolBlocks =
@@ -112,11 +127,13 @@ final class SubagentLiveSession {
   Future<void> _writeChain = Future<void>.value();
 
   /// Enqueues an async transcript persistence task in order.
+  ///
+  /// Errors are absorbed so a failed write never skips subsequent writes or
+  /// surfaces as an unhandled async error.
   Future<void> enqueueWrite(Future<void> Function() task) {
-    final next = _writeChain.then(
-      (_) => task(),
-      onError: (Object _, StackTrace _) {},
-    );
+    final next = _writeChain
+        .then((_) => task())
+        .catchError((Object _, StackTrace _) {});
     _writeChain = next;
     return next;
   }
