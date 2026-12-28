@@ -147,6 +147,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('1 background shell'), findsOneWidget);
+      // No adapter moves a command to the background (docs/research), so
+      // the action stays hidden even with a running shell.
+      expect(find.textContaining('Move to background'), findsNothing);
       expect(
         find.byKey(const Key('chat_background_shells_list')),
         findsNothing,
