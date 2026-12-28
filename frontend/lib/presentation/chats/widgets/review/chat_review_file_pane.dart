@@ -17,6 +17,10 @@ class ChatReviewFilePane extends StatelessWidget {
     required this.onRetry,
     required this.onClose,
     this.highlightedLine,
+    this.onLineTap,
+    this.lineFooterBuilder,
+    this.onCommentFile,
+    this.fileCommentEditor,
     super.key,
   });
 
@@ -44,6 +48,18 @@ class ChatReviewFilePane extends StatelessWidget {
 
   /// Called when the user closes the full-file view.
   final VoidCallback onClose;
+
+  /// Called when a line is activated, to comment on it.
+  final void Function(int line, {required bool extend})? onLineTap;
+
+  /// Content shown below a line, such as the comment editor.
+  final Widget? Function(int line)? lineFooterBuilder;
+
+  /// Called when the user comments on the whole file.
+  final VoidCallback? onCommentFile;
+
+  /// Editor of a comment on the whole file, shown above the content.
+  final Widget? fileCommentEditor;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +116,14 @@ class ChatReviewFilePane extends StatelessWidget {
                     HiveBadge(
                       label: l10n.chatReviewFileLinesCount(loaded.lineCount),
                     ),
+                  if (onCommentFile != null)
+                    HiveButton(
+                      key: const Key('chat_review_comment_file_full'),
+                      label: l10n.chatReviewCommentFile,
+                      variant: HiveButtonVariant.ghost,
+                      size: HiveButtonSize.small,
+                      onPressed: onCommentFile,
+                    ),
                   HiveButton(
                     key: const Key('chat_review_close_full_file'),
                     label: hasDiffs
@@ -114,6 +138,7 @@ class ChatReviewFilePane extends StatelessWidget {
             ],
           ),
         ),
+        ?fileCommentEditor,
         Expanded(child: _buildBody(context, loaded)),
       ],
     );
@@ -201,6 +226,8 @@ class ChatReviewFilePane extends StatelessWidget {
       content: loaded.content,
       path: path,
       highlightedLine: highlightedLine,
+      onLineTap: onLineTap,
+      lineFooterBuilder: lineFooterBuilder,
       semanticLabel: l10n.chatReviewFileRegionLabel,
       emptyLabel: l10n.chatReviewFileEmpty,
     );

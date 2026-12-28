@@ -104,4 +104,31 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('tapping a line reports it and shows its footer below it', (
+    tester,
+  ) async {
+    final taps = <(int, bool)>[];
+    await tester.pumpWidget(
+      hiveTestApp(
+        child: SizedBox(
+          width: 640,
+          height: 300,
+          child: HiveFileViewer(
+            content: 'one\ntwo\nthree\n',
+            semanticLabel: 'File content',
+            onLineTap: (line, {required extend}) => taps.add((line, extend)),
+            lineFooterBuilder: (line) =>
+                line == 2 ? const Text('FOOTER TWO') : null,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('FOOTER TWO'), findsOneWidget);
+    await tester.tap(find.text('two', findRichText: true));
+    await tester.pump();
+    expect(taps, <(int, bool)>[(2, false)]);
+  });
 }

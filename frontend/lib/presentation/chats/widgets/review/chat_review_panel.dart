@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout.dart';
 import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout_controller.dart';
@@ -137,16 +138,7 @@ class ChatReviewPanel extends ConsumerWidget {
         summary != null && !summary.folderMissing && summary.files.isNotEmpty;
 
     if (state.openFilePath case final openPath? when !hasFileTree) {
-      return ChatReviewFilePane(
-        path: openPath,
-        content: state.fileContent,
-        isLoading: state.fileLoading,
-        error: state.fileError,
-        hasDiffs: false,
-        highlightedLine: state.openFileLine,
-        onRetry: () => unawaited(notifier.retryFullFile()),
-        onClose: notifier.closeFullFile,
-      );
+      return _filePane(state, notifier, openPath, hasDiffs: false);
     }
 
     if (state.summaryLoading && summary == null) {
@@ -227,16 +219,7 @@ class ChatReviewPanel extends ConsumerWidget {
 
     final Widget detailPane;
     if (state.openFilePath case final openPath?) {
-      detailPane = ChatReviewFilePane(
-        path: openPath,
-        content: state.fileContent,
-        isLoading: state.fileLoading,
-        error: state.fileError,
-        hasDiffs: true,
-        highlightedLine: state.openFileLine,
-        onRetry: () => unawaited(notifier.retryFullFile()),
-        onClose: notifier.closeFullFile,
-      );
+      detailPane = _filePane(state, notifier, openPath, hasDiffs: true);
     } else {
       detailPane = ChatReviewDiffPane(
         selectedFile: selectedFile,
@@ -493,6 +476,77 @@ class ChatReviewPanel extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The full-file view of [openPath], where lines and the file can be commented.
+ChatReviewFilePane _filePane(
+  ChatReviewState state,
+  ChatReviewController notifier,
+  String openPath, {
+  required bool hasDiffs,
+}) {
+  final commenting = state.commentTarget;
+  // Only new-side comments belong here; removed-side lines are not in the file.
+  final target =
+      commenting != null &&
+          commenting.path == openPath &&
+          commenting.side == ChatReviewCommentSide.newSide
+      ? commenting
+      : null;
+  return ChatReviewFilePane(
+    path: openPath,
+    content: state.fileContent,
+    isLoading: state.fileLoading,
+    error: state.fileError,
+    hasDiffs: hasDiffs,
+    highlightedLine: state.openFileLine,
+    onRetry: () => unawaited(notifier.retryFullFile()),
+    onClose: notifier.closeFullFile,
+    onLineTap: (line, {required extend}) =>
+        notifier.startComment(openPath, line: line, extend: extend),
+    lineFooterBuilder: (line) {
+      if (target == null ||
+          target.startLine == null ||
+          line != (target.endLine ?? target.startLine)) {
+        return null;
+      }
+      return _CommentEditor(
+        key: ValueKey<String>(
+          'comment:${target.path}:${target.startLine}:${target.endLine}',
+        ),
+        target: target,
+        notifier: notifier,
+        draft: state.commentDraft,
+        error: state.commentError?.message,
+        quotedCode: _fileQuotedCode(state.fileContent, target),
+      );
+    },
+    onCommentFile: () => notifier.startComment(openPath),
+    fileCommentEditor: target != null && target.startLine == null
+        ? _CommentEditor(
+            key: ValueKey<String>('comment:$openPath'),
+            target: target,
+            notifier: notifier,
+            draft: state.commentDraft,
+            error: state.commentError?.message,
+            quotedCode: '',
+          )
+        : null,
+  );
+}
+
+/// The commented lines of a full file.
+String _fileQuotedCode(
+  ChatReviewFileContent? content,
+  ChatReviewCommentTarget target,
+) {
+  final start = target.startLine;
+  if (content == null || start == null) return '';
+  final end = target.endLine ?? start;
+  return LineSplitter.split(content.content)
+      .skip(start - 1)
+      .take(end - start + 1)
+      .join('\n');
 }
 
 /// The commented lines as they appear in the diff.

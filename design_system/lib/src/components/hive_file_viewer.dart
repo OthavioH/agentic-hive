@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:design_system/src/tokens/hive_diff_colors.dart';
 import 'package:design_system/src/tokens/hive_syntax_colors.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:val_highlight/languages/all.dart';
 import 'package:val_highlight/val_highlight.dart';
@@ -30,6 +31,8 @@ class HiveFileViewer extends StatefulWidget {
     this.highlightedLine,
     this.emptyLabel,
     this.framed = false,
+    this.onLineTap,
+    this.lineFooterBuilder,
     super.key,
   });
 
@@ -54,6 +57,13 @@ class HiveFileViewer extends StatefulWidget {
 
   /// Whether to draw a `surface2` frame with `radiusCard` and a hairline.
   final bool framed;
+
+  /// Called when a line is activated, to comment on it. `extend` is true when
+  /// Shift is held to select a range from the previous activation.
+  final void Function(int line, {required bool extend})? onLineTap;
+
+  /// Content shown below a line, such as the comment editor.
+  final Widget? Function(int line)? lineFooterBuilder;
 
   @override
   State<HiveFileViewer> createState() => _HiveFileViewerState();
@@ -246,13 +256,28 @@ class _HiveFileViewerState extends State<HiveFileViewer> {
             itemBuilder: (context, index) {
               final lineNumber = index + 1;
               final isHighlighted = widget.highlightedLine == lineNumber;
-              return _FileLineRow(
+              Widget row = _FileLineRow(
                 lineNumber: lineNumber,
                 text: _lines[index],
                 colorSpans: _spansFor(index, diffColors.syntax),
                 numWidth: numWidth,
                 highlighted: isHighlighted,
                 plainColor: diffColors.syntax.plain,
+              );
+              if (widget.onLineTap case final onTap?) {
+                row = InkWell(
+                  onTap: () => onTap(
+                    lineNumber,
+                    extend: HardwareKeyboard.instance.isShiftPressed,
+                  ),
+                  child: row,
+                );
+              }
+              final footer = widget.lineFooterBuilder?.call(lineNumber);
+              if (footer == null) return row;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[row, footer],
               );
             },
           ),
@@ -264,7 +289,9 @@ class _HiveFileViewerState extends State<HiveFileViewer> {
       container: true,
       explicitChildNodes: true,
       label: widget.semanticLabel,
-      child: content,
+      child: widget.onLineTap == null
+          ? content
+          : Material(type: MaterialType.transparency, child: content),
     );
 
     if (!widget.framed) return semantic;

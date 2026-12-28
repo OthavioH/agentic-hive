@@ -895,6 +895,252 @@ void main() {
   );
 
   testWidgets(
+    'comments on a shift-selected range in the diff and on a line or the file '
+    'in the full-file view',
+    (tester) async {
+      const file = ChatReviewFile(
+        path: 'lib/app.dart',
+        status: ChatReviewFileStatus.modified,
+        unstaged: true,
+        addedLines: 1,
+        removedLines: 1,
+      );
+      final detail = buildDetail();
+      final repo =
+          FakeChatRepository(
+              initialChats: <Chat>[detail.chat],
+              initialDetails: <String, ChatDetail>{'c1': detail},
+            )
+            ..reviewByChat['c1'] = const ChatReviewSummary(
+              gitAvailable: true,
+              isGitRepo: true,
+              hasCommits: true,
+              folderMissing: false,
+              branch: 'main',
+              files: <ChatReviewFile>[file],
+              totalAddedLines: 1,
+              totalRemovedLines: 1,
+              totalFileCount: 1,
+            )
+            ..reviewDiffs['c1:lib/app.dart'] = const ChatReviewFileDiff(
+              path: 'lib/app.dart',
+              status: ChatReviewFileStatus.modified,
+              isBinary: false,
+              unifiedDiff:
+                  '@@ -1,2 +1,2 @@\n'
+                  " final a = 'old';\n"
+                  "-final b = 'before';\n"
+                  "+final b = 'after';\n",
+              addedLines: 1,
+              removedLines: 1,
+            )
+            ..reviewFiles['c1:lib/app.dart'] = const ChatReviewFileContent(
+              path: 'lib/app.dart',
+              isBinary: false,
+              content: "final a = 'old';\nfinal b = 'after';\nreturn;\n",
+              lineCount: 3,
+              sizeBytes: 44,
+            );
+      addTearDown(repo.dispose);
+
+      tester.view.physicalSize = const Size(1100, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            chatRepositoryProvider.overrideWithValue(repo),
+            chatReviewDiffLayoutStoreProvider.overrideWithValue(
+              _InMemoryDiffLayoutStore(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: HiveTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: _AutoOpenReviewPanelHost(chatId: 'c1')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Shift-click from line 1 to line 2 of the diff comments on the range.
+      await tester.tap(
+        find.textContaining("final a = 'old'", findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(
+        find.textContaining("final b = 'after'", findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(find.text('Comment on lines 1 to 2'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('chat_review_comment_field')),
+          matching: find.byType(EditableText),
+        ),
+        'split these',
+      );
+      await tester.tap(find.byKey(const Key('chat_review_comment_save')));
+      await tester.pumpAndSettle();
+      expect(repo.addedComments.last.startLine, 1);
+      expect(repo.addedComments.last.endLine, 2);
+      expect(
+        repo.addedComments.last.quotedCode,
+        "final a = 'old';\nfinal b = 'after';",
+      );
+
+      // The full-file view takes line comments too.
+      await tester.tap(find.byKey(const Key('chat_review_open_full_file')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.textContaining("final b = 'after';", findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Comment on line 2'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('chat_review_comment_field')),
+          matching: find.byType(EditableText),
+        ),
+        'from the file',
+      );
+      await tester.tap(find.byKey(const Key('chat_review_comment_save')));
+      await tester.pumpAndSettle();
+      expect(repo.addedComments.last.startLine, 2);
+      expect(repo.addedComments.last.endLine, isNull);
+      expect(repo.addedComments.last.quotedCode, "final b = 'after';");
+
+      // And on the whole file.
+      await tester.tap(find.byKey(const Key('chat_review_comment_file_full')));
+      await tester.pumpAndSettle();
+      expect(find.text('Comment on file'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('chat_review_comment_field')),
+          matching: find.byType(EditableText),
+        ),
+        'whole file',
+      );
+      await tester.tap(find.byKey(const Key('chat_review_comment_save')));
+      await tester.pumpAndSettle();
+      expect(repo.addedComments.last.startLine, isNull);
+      expect(repo.addedComments.last.body, 'whole file');
+    },
+  );
+
+  testWidgets(
+    'sent comment cards open the full file at a new-side line, and at the top '
+    'for a removed-side line',
+    (tester) async {
+      final chat = Chat(
+        id: 'c1',
+        title: 'Card chat',
+        targetKind: ChatTargetKind.primaryCheckout,
+        targetPath: '/tmp/repo',
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+        createdAt: _now,
+        updatedAt: _now,
+        lastUsedAt: _now,
+      );
+      final detail = ChatDetail(
+        chat: chat,
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            startedAt: _now,
+            finishedAt: _now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'u1',
+            turnId: 't1',
+            sequence: 1,
+            createdAt: _now,
+            text: 'please look',
+            reviewComments: <ChatReviewComment>[
+              ChatReviewComment(
+                id: 'new-side',
+                path: 'lib/app.dart',
+                body: 'new one',
+                createdAt: _now,
+                startLine: 2,
+              ),
+              ChatReviewComment(
+                id: 'old-side',
+                path: 'lib/app.dart',
+                body: 'old one',
+                createdAt: _now,
+                startLine: 1,
+                side: ChatReviewCommentSide.oldSide,
+              ),
+            ],
+          ),
+        ],
+        attachments: const <ChatAttachment>[],
+      );
+      final repo =
+          FakeChatRepository(
+              initialChats: <Chat>[chat],
+              initialDetails: <String, ChatDetail>{'c1': detail},
+            )
+            ..reviewByChat['c1'] = const ChatReviewSummary(
+              gitAvailable: true,
+              isGitRepo: true,
+              hasCommits: true,
+              folderMissing: false,
+              branch: 'main',
+              files: <ChatReviewFile>[
+                ChatReviewFile(
+                  path: 'lib/app.dart',
+                  status: ChatReviewFileStatus.modified,
+                  unstaged: true,
+                ),
+              ],
+              totalFileCount: 1,
+            )
+            ..reviewFiles['c1:lib/app.dart'] = const ChatReviewFileContent(
+              path: 'lib/app.dart',
+              isBinary: false,
+              content: 'a\nb\nc\n',
+              lineCount: 3,
+              sizeBytes: 6,
+            );
+      addTearDown(repo.dispose);
+
+      await mount(tester, repo: repo, viewport: const Size(1400, 800));
+
+      await tester.tap(find.textContaining('app.dart:2 · new one'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<HiveFileViewer>(find.byType(HiveFileViewer))
+            .highlightedLine,
+        2,
+      );
+
+      await tester.tap(find.byKey(const Key('chat_review_close_full_file')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('app.dart:1 · old one'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<HiveFileViewer>(find.byType(HiveFileViewer))
+            .highlightedLine,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
     'opens full file from diff header and from file links in the conversation',
     (tester) async {
       final chat = Chat(

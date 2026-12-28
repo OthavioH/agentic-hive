@@ -10,6 +10,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_background
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_form_panel.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_format.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/tasks/chat_task_list_panel.dart';
 import 'package:agentic_hive_frontend/presentation/subagents/widgets/chat_subagents_bar.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -78,7 +79,10 @@ class ActiveChatConversation extends ConsumerWidget {
                         chatReviewControllerProvider(state.detail.chat.id)
                             .notifier,
                       )
-                      .openFullFile(comment.path, line: comment.startLine),
+                      .openFullFile(
+                        comment.path,
+                        line: reviewCommentFileLine(comment),
+                      ),
                 ),
                 onTapLink: (href) => _handleConversationLink(
                   context,
