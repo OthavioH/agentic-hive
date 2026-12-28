@@ -2072,6 +2072,129 @@ void main() {
     expect(closedMessages.single.markdown, equals('hello world'));
   });
 
+  test('failed size-threshold flush backs off instead of retrying on every '
+      'chunk (#691)', () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final spyRepo = _SpySubagentRepository(subagentRepo);
+    var msgUpserts = 0;
+    var failCheckpoints = false;
+    spyRepo
+      ..onUpsertBlock = (_, block) {
+        if (block is ChatBlockAgentMessage) msgUpserts++;
+      }
+      ..shouldFailUpsert = (block) =>
+          failCheckpoints && block is ChatBlockAgentMessage;
+
+    final localService =
+        SubagentService(
+          repository: spyRepo,
+          worktreeHelper: worktreeHelper,
+          harnesses: _FakeHarnessService([
+            HarnessInfo(
+              id: HarnessId.codex,
+              displayName: 'Codex',
+              status: HarnessStatus.ready,
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+              checkedAt: now,
+            ),
+          ]),
+          modelCatalog: const _FakeModelCatalogService({}),
+          agents: AgentService(
+            LocalAgentRepository(agentsDir: p.join(tempDir.path, 'agents')),
+          ),
+          agentPrompts: const _FakeAgentPromptResolver(),
+          profiles: [
+            CodexAcpNode(
+              processLauncher: launcher,
+              resultContract: const _UnusedResultContract(),
+              agentPromptResolver: const _FakeAgentPromptResolver(),
+            ),
+          ],
+          subagentsDir: p.join(tempDir.path, 'subagents'),
+          cancelGrace: const Duration(milliseconds: 200),
+          checkpointInterval: const Duration(seconds: 5),
+          checkpointLength: 10,
+          generateId: () => 'backoff-${++nextId}',
+          now: () => now,
+        )..attachCallbacks(
+          resolveOwner: (o) async => Success(
+            ResolvedSubagentOwner(
+              owner: o,
+              workingDirectory: repoDir.path,
+              fullPermissions: false,
+              workspace: gitWorkspace,
+            ),
+          ),
+          deliverToChat: (chatId, msg) async =>
+              deliveredToChat.add((chatId, msg)),
+        );
+    addTearDown(localService.dispose);
+
+    final finishGate = Completer<void>();
+    String? subId;
+    launcher.onPrompt = (proc, prompt) async {
+      subId = proc.runId.replaceFirst('subagent:', '');
+      proc._send({
+        'jsonrpc': '2.0',
+        'method': 'session/update',
+        'params': {
+          'sessionId': 'sess-${proc.runId}',
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'a'},
+          },
+        },
+      });
+      await _until(() => msgUpserts >= 1);
+      failCheckpoints = true;
+      proc._send({
+        'jsonrpc': '2.0',
+        'method': 'session/update',
+        'params': {
+          'sessionId': 'sess-${proc.runId}',
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'X' * 12},
+          },
+        },
+      });
+      await _until(() => msgUpserts >= 2);
+      for (var i = 1; i <= 5; i++) {
+        proc._send({
+          'jsonrpc': '2.0',
+          'method': 'session/update',
+          'params': {
+            'sessionId': 'sess-${proc.runId}',
+            'update': {
+              'sessionUpdate': 'agent_message_chunk',
+              'content': {'type': 'text', 'text': '$i'},
+            },
+          },
+        });
+      }
+      await finishGate.future;
+      localService.handleFinish(subId!, answer: 'done');
+    };
+
+    await localService.start(
+      owner,
+      const StartSubagentInput(
+        name: 'backoff',
+        task: 'stream',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    await _until(() => msgUpserts >= 2);
+    // Give the 5 small chunks time to run through the write queue.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(msgUpserts, equals(2));
+
+    failCheckpoints = false;
+    finishGate.complete();
+    await localService.wait(owner, names: const ['backoff']);
+  });
+
   test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {

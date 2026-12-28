@@ -1503,6 +1503,8 @@ final class SubagentService {
                 ..openMessageBuffer.clear()
                 ..openMessageBuffer.write(text)
                 ..openMessageFlushedLength = text.length
+                ..openMessageNextCheckpointLength =
+                    text.length + _checkpointLength
                 ..openMessageDirty = false
                 ..openMessageHadDeltas = false;
               await _saveBlock(subagentId, block);
@@ -1518,9 +1520,8 @@ final class SubagentService {
                   text: text,
                 ),
               );
-              if (live.openMessageBuffer.length -
-                      live.openMessageFlushedLength >=
-                  _checkpointLength) {
+              if (live.openMessageBuffer.length >=
+                  live.openMessageNextCheckpointLength) {
                 live.cancelCheckpointTimer();
                 await _flushOpenMessage(live);
               } else {
@@ -1549,6 +1550,8 @@ final class SubagentService {
                 ..openThoughtBuffer.clear()
                 ..openThoughtBuffer.write(text)
                 ..openThoughtFlushedLength = text.length
+                ..openThoughtNextCheckpointLength =
+                    text.length + _checkpointLength
                 ..openThoughtDirty = false;
               await _saveBlock(subagentId, block);
             } else {
@@ -1562,9 +1565,8 @@ final class SubagentService {
                   text: text,
                 ),
               );
-              if (live.openThoughtBuffer.length -
-                      live.openThoughtFlushedLength >=
-                  _checkpointLength) {
+              if (live.openThoughtBuffer.length >=
+                  live.openThoughtNextCheckpointLength) {
                 live.cancelCheckpointTimer();
                 await _flushOpenThought(live);
               } else {
@@ -1730,12 +1732,15 @@ final class SubagentService {
             },
           ),
         );
+        live.openMessageNextCheckpointLength = text.length + _checkpointLength;
+        _scheduleCheckpoint(live);
         return;
       }
       live
         ..openMessage = flushed
         ..openMessageDirty = false
-        ..openMessageFlushedLength = text.length;
+        ..openMessageFlushedLength = text.length
+        ..openMessageNextCheckpointLength = text.length + _checkpointLength;
     } on Object catch (error) {
       _log.warning(
         LogEvent(
@@ -1747,6 +1752,8 @@ final class SubagentService {
           },
         ),
       );
+      live.openMessageNextCheckpointLength = text.length + _checkpointLength;
+      _scheduleCheckpoint(live);
     }
   }
 
@@ -1773,12 +1780,15 @@ final class SubagentService {
             },
           ),
         );
+        live.openThoughtNextCheckpointLength = text.length + _checkpointLength;
+        _scheduleCheckpoint(live);
         return;
       }
       live
         ..openThought = flushed
         ..openThoughtDirty = false
-        ..openThoughtFlushedLength = text.length;
+        ..openThoughtFlushedLength = text.length
+        ..openThoughtNextCheckpointLength = text.length + _checkpointLength;
     } on Object catch (error) {
       _log.warning(
         LogEvent(
@@ -1790,6 +1800,8 @@ final class SubagentService {
           },
         ),
       );
+      live.openThoughtNextCheckpointLength = text.length + _checkpointLength;
+      _scheduleCheckpoint(live);
     }
   }
 
@@ -1813,6 +1825,7 @@ final class SubagentService {
       ..openMessageDirty = false
       ..openMessageHadDeltas = false
       ..openMessageFlushedLength = 0
+      ..openMessageNextCheckpointLength = 0
       ..openMessageBuffer.clear();
     if (dirty) {
       final flushed = message.copyWith(markdown: text);
@@ -1839,6 +1852,7 @@ final class SubagentService {
     live
       ..openThoughtDirty = false
       ..openThoughtFlushedLength = 0
+      ..openThoughtNextCheckpointLength = 0
       ..openThoughtBuffer.clear();
     final closed = thought.copyWith(text: text, endedAt: _now());
     await _saveBlock(live.subagent.id, closed);

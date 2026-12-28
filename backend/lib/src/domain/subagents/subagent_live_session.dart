@@ -101,6 +101,9 @@ final class SubagentLiveSession {
   /// Length of [openMessageBuffer] already persisted.
   int openMessageFlushedLength = 0;
 
+  /// Buffer length at which the next size-triggered message checkpoint runs.
+  int openMessageNextCheckpointLength = 0;
+
   /// Whether [openMessageBuffer] has unflushed chunks beyond [openMessage].
   bool openMessageDirty = false;
 
@@ -116,6 +119,9 @@ final class SubagentLiveSession {
 
   /// Length of [openThoughtBuffer] already persisted.
   int openThoughtFlushedLength = 0;
+
+  /// Buffer length at which the next size-triggered thought checkpoint runs.
+  int openThoughtNextCheckpointLength = 0;
 
   /// Whether [openThoughtBuffer] has unflushed chunks beyond [openThought].
   bool openThoughtDirty = false;
