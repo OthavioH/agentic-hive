@@ -981,6 +981,14 @@ final class SubagentService {
     }
     for (final entry in byChat.entries) {
       await _recordChatRestartNotice?.call(entry.key, entry.value);
+      // The timeline divider is not sent to the harness, so the main agent is
+      // told through the chat message path as well (ADR 0052).
+      await _deliverToChat?.call(
+        entry.key,
+        'Subagent(s) ${entry.value.map((n) => '"$n"').join(', ')} were '
+        'cancelled because the backend restarted. Their work may be '
+        'incomplete; call list_subagents to check their state.',
+      );
     }
     return Success(running.length);
   }
