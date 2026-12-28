@@ -80,6 +80,16 @@ final class SubagentService {
        _now = now ?? _utcNow;
 
   static final Logger _log = Logger('subagents');
+  /// Maximum length (in UTF-16 code units) of a subagent message, question, or
+  /// final answer delivered to the parent. Longer text is truncated with an
+  /// explicit marker rather than dropped silently.
+  static const int maxParentMessageLength = 32 * 1024;
+
+  /// Maximum number of non-reply `message_parent` calls a single subagent may
+  /// send to its parent.
+  static const int maxNonReplyMessages = 20;
+
+  static const String _truncationMarker = '\n\n[truncated]';
   static const String _untrustedStart = '<<<SUBAGENT_OUTPUT>>>';
   static const String _untrustedEnd = '<<<END_SUBAGENT_OUTPUT>>>';
   static const int _maxStderrLength = 64 * 1024;
@@ -824,20 +834,32 @@ final class SubagentService {
 
     final subagent = live.subagent;
     if (!expectReply) {
+      if (live.nonReplyMessagesSent >= maxNonReplyMessages) {
+        return const FailureResult(
+          ConflictFailure(
+            'Message limit reached for this subagent '
+            '($maxNonReplyMessages non-reply messages). '
+            'Combine updates or call finish_subagent when done.',
+          ),
+        );
+      }
+      live.nonReplyMessagesSent++;
+      final bounded = _boundText(trimmed);
       if (subagent.chatId case final chatId?) {
         unawaited(
           _deliverToChat?.call(
             chatId,
             'Message from subagent "${subagent.name}":\n\n'
-            '${_delimitSubagentOutput(trimmed)}',
+            '${_delimitSubagentOutput(bounded)}',
           ),
         );
       }
       return const Success('Message sent to the main agent.');
     }
 
+    final bounded = _boundText(trimmed);
     final replyCompleter = Completer<String>();
-    live.pendingQuestion = (message: trimmed, reply: replyCompleter);
+    live.pendingQuestion = (message: bounded, reply: replyCompleter);
     _notifyWaiters();
 
     // If no wait_subagents call is watching right now and this is a chat
@@ -847,7 +869,7 @@ final class SubagentService {
         _deliverToChat?.call(
           subagent.chatId!,
           'Question from subagent "${subagent.name}" (reply with '
-          '`message_subagent`):\n\n${_delimitSubagentOutput(trimmed)}',
+          '`message_subagent`):\n\n${_delimitSubagentOutput(bounded)}',
         ),
       );
     }
@@ -880,7 +902,7 @@ final class SubagentService {
         ConflictFailure('Final answer was already reported.'),
       );
     }
-    live.finalAnswer = trimmed;
+    live.finalAnswer = _boundText(trimmed);
     return const Success('Final answer recorded.');
   }
 
@@ -1836,6 +1858,13 @@ final class SubagentService {
         .replaceAll(_untrustedStart, '<SUBAGENT_OUTPUT>')
         .replaceAll(_untrustedEnd, '<END_SUBAGENT_OUTPUT>');
     return '$_untrustedStart\n$safe\n$_untrustedEnd';
+  }
+
+  /// Truncates [text] to [maxParentMessageLength] with an explicit marker.
+  static String _boundText(String text) {
+    if (text.length <= maxParentMessageLength) return text;
+    final cut = maxParentMessageLength - _truncationMarker.length;
+    return '${text.substring(0, cut)}$_truncationMarker';
   }
 
   void _emitSubagent(Subagent subagent) =>

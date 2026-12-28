@@ -1122,6 +1122,63 @@ void main() {
       expect(secondWait.valueOrNull, contains('Final answer: Go'));
     },
   );
+
+  test(
+    'truncates oversized messages/answers and caps non-reply messages (#686)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final oversized = 'x' * (SubagentService.maxParentMessageLength + 500);
+      final results = <Result<String>>[];
+      Result<String>? excessResult;
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        results.add(
+          await service.handleMessageParent(subId, message: oversized),
+        );
+        for (var i = 1; i < SubagentService.maxNonReplyMessages; i++) {
+          results.add(
+            await service.handleMessageParent(subId, message: 'ping $i'),
+          );
+        }
+        excessResult = await service.handleMessageParent(
+          subId,
+          message: 'one too many',
+        );
+        service.handleFinish(subId, answer: oversized);
+      };
+
+      final res = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'noisy',
+          task: 'spam',
+          harness: 'codex',
+        ),
+      );
+      expect(res.isSuccess, isTrue);
+      expect(results.every((r) => r.isSuccess), isTrue);
+      expect(excessResult?.isFailure, isTrue);
+
+      await _until(
+        () => deliveredToChat.length >= SubagentService.maxNonReplyMessages,
+      );
+      expect(
+        deliveredToChat.length,
+        equals(SubagentService.maxNonReplyMessages),
+      );
+      expect(deliveredToChat.first.$2, contains('[truncated]'));
+
+      final sub = (await subagentRepo.listForChat('chat-1')).valueOrNull!
+          .singleWhere((s) => s.name == 'noisy');
+      expect(sub.finalAnswer, isNotNull);
+      expect(sub.finalAnswer, contains('[truncated]'));
+      expect(
+        sub.finalAnswer!.length,
+        lessThanOrEqualTo(SubagentService.maxParentMessageLength),
+      );
+    },
+  );
 }
 
 Future<void> _until(bool Function() condition) async {

@@ -67,6 +67,9 @@ final class SubagentLiveSession {
   /// Final answer locked by `finish_subagent` (ADR 0003).
   String? finalAnswer;
 
+  /// Number of non-reply `message_parent` messages already sent to the parent.
+  int nonReplyMessagesSent = 0;
+
   /// Pending permission requests keyed by `requestId`.
   final Map<String, PendingSubagentPermission> permissions =
       <String, PendingSubagentPermission>{};
