@@ -159,7 +159,7 @@ class HiveButton extends StatelessWidget {
             child: AnimatedContainer(
               duration: motion.resolve(context, motion.short),
               curve: motion.standardCurve,
-              height: size.height(spacing),
+              constraints: BoxConstraints(minHeight: size.height(spacing)),
               padding: EdgeInsets.symmetric(
                 horizontal: size.horizontalPadding(spacing),
               ),
