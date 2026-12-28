@@ -51,6 +51,7 @@ Set<String> _dotGitEntries(String repoPath) {
 }
 
 void main() {
+  _branchTests();
   late Directory tempDir;
   late GitChatReviewReader reader;
 
@@ -689,6 +690,83 @@ void main() {
     );
   });
 }
+
+void _branchTests() => group('branch source', () {
+  late Directory tempDir;
+  late GitChatReviewReader reader;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('git_review_branch_');
+    reader = GitChatReviewReader(processRunner: const IoProcessRunner());
+  });
+
+  tearDown(() async {
+    if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+  });
+
+  test('whole branch lists commits and tracked edits since its base', () async {
+    final repo = await _initRepo(
+      Directory(p.join(tempDir.path, 'branch'))..createSync(),
+    );
+    File(p.join(repo.path, 'base.txt')).writeAsStringSync('base\n');
+    await _git(repo.path, const <String>['add', 'base.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'base']);
+    await _git(repo.path, const <String>['checkout', '-b', 'feature/x']);
+    File(p.join(repo.path, 'feature.txt')).writeAsStringSync('one\ntwo\n');
+    await _git(repo.path, const <String>['add', 'feature.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'feature']);
+    File(p.join(repo.path, 'base.txt')).writeAsStringSync('base\nedited\n');
+
+    final summary = (await reader.summarize(
+      repo.path,
+      source: ChatReviewSource.branch,
+    )).valueOrNull!;
+    expect(summary.baseBranch, 'main');
+    expect(summary.branch, 'feature/x');
+    expect(
+      {for (final f in summary.files) f.path: f.status},
+      <String, ChatReviewFileStatus>{
+        'feature.txt': ChatReviewFileStatus.added,
+        'base.txt': ChatReviewFileStatus.modified,
+      },
+    );
+    expect(summary.totalAddedLines, 3);
+
+    final diff = (await reader.readFileDiff(
+      repo.path,
+      path: 'feature.txt',
+      source: ChatReviewSource.branch,
+    )).valueOrNull!;
+    expect(diff.status, ChatReviewFileStatus.added);
+    expect(diff.unifiedDiff, contains('+two'));
+  });
+
+  test('whole branch explains an unknown base instead of guessing', () async {
+    final repo = await _initRepo(
+      Directory(p.join(tempDir.path, 'trunk'))..createSync(),
+    );
+    File(p.join(repo.path, 'base.txt')).writeAsStringSync('base\n');
+    await _git(repo.path, const <String>['add', 'base.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'base']);
+    await _git(repo.path, const <String>['branch', '-m', 'trunk']);
+    await _git(repo.path, const <String>['checkout', '-b', 'feature']);
+
+    final summary = (await reader.summarize(
+      repo.path,
+      source: ChatReviewSource.branch,
+    )).valueOrNull!;
+    expect(summary.isGitRepo, isTrue);
+    expect(summary.baseBranch, isNull);
+    expect(summary.files, isEmpty);
+
+    final diff = await reader.readFileDiff(
+      repo.path,
+      path: 'base.txt',
+      source: ChatReviewSource.branch,
+    );
+    expect(diff.isFailure, isTrue);
+  });
+});
 
 /// Hands out `.txt` files that refuse to be opened synchronously.
 final class _NoSyncReads extends IOOverrides {

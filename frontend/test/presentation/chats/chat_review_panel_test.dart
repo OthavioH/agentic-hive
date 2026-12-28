@@ -458,6 +458,34 @@ void main() {
     expect(repo.sendCalls, isEmpty);
   });
 
+  testWidgets('explains a whole branch without a base branch', (tester) async {
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = const ChatReviewSummary(
+            gitAvailable: true,
+            isGitRepo: true,
+            hasCommits: true,
+            folderMissing: false,
+            branch: 'feature/x',
+            source: ChatReviewSource.branch,
+          );
+    addTearDown(repo.dispose);
+
+    await mount(tester, repo: repo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Whole branch'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat_review_base_unknown')), findsOneWidget);
+    expect(find.text('Base branch not found'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders non-git and clean states clearly', (tester) async {
     final detail = buildDetail();
     final nonGitRepo =
@@ -470,6 +498,7 @@ void main() {
             isGitRepo: false,
             hasCommits: false,
             folderMissing: false,
+            source: ChatReviewSource.thisChat,
           );
     addTearDown(nonGitRepo.dispose);
 
@@ -477,8 +506,13 @@ void main() {
     await tester.tap(find.byKey(const Key('chat_header_review')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('chat_review_no_git')), findsOneWidget);
-    expect(find.text('Not a git repository'), findsOneWidget);
+    // Without git the panel falls back to what the chat reported.
+    expect(
+      find.byKey(const Key('chat_review_this_chat_empty')),
+      findsOneWidget,
+    );
+    expect(find.text('Uncommitted'), findsNothing);
+    expect(find.text('This chat'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const Key('chat_review_close')));
