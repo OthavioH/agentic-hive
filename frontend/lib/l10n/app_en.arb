@@ -5439,6 +5439,40 @@
   "@chatSubmit": {
     "description": "Submit button label on the inline question card."
   },
+  "chatFormDismiss": "Dismiss",
+  "@chatFormDismiss": {
+    "description": "Button that declines a form an MCP server or harness asked the user to fill in."
+  },
+  "chatFormRequired": "Required",
+  "@chatFormRequired": {
+    "description": "Error under a required form field left empty."
+  },
+  "chatFormInvalidNumber": "Enter a number",
+  "@chatFormInvalidNumber": {
+    "description": "Error under a number form field whose text is not a number."
+  },
+  "chatFormInvalidInteger": "Enter a whole number",
+  "@chatFormInvalidInteger": {
+    "description": "Error under an integer form field whose text is not a whole number."
+  },
+  "chatFormSubmitted": "Form answered: {message}",
+  "@chatFormSubmitted": {
+    "description": "Transcript divider recording that the user submitted a form or answered a native question.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormDismissed": "Form dismissed: {message}",
+  "@chatFormDismissed": {
+    "description": "Transcript divider recording that the user dismissed a form.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormHiddenValue": "hidden",
+  "@chatFormHiddenValue": {
+    "description": "Shown instead of a sensitive answer in the record of a form."
+  },
   "chatDividerSwitchedTo": "Switched to {harness}",
   "@chatDividerSwitchedTo": {
     "description": "Transcript divider label when switching harnesses.",
