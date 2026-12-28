@@ -1,4 +1,11 @@
+// Not bundled by very_good test: the real GeistMono loaded here would leak
+// into other tests' text metrics and contrast checks.
+@Tags(<String>['skip_very_good_optimization'])
+library;
+
 import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +23,7 @@ String _truncated(int shown, int total) =>
     'Showing first $shown of $total lines';
 
 void main() {
+  setUpAll(loadPackageGeistMono);
   testWidgets(
     'renders line numbers, syntax colors, context, and word highlights',
     (tester) async {
@@ -256,4 +264,47 @@ void main() {
       }
     },
   );
+
+  for (final layout in HiveDiffLayout.values) {
+    testWidgets('line numbers do not wrap at 1.6x text scale ($layout)', (
+      tester,
+    ) async {
+      final lines = List<String>.generate(12, (i) => 'line ${i + 1}');
+      final doc = HiveDiffDocument.fromTexts(
+        oldText: '${lines.join('\n')}\n',
+        newText:
+            '${lines.map((l) => l == 'line 11' ? 'changed' : l).join('\n')}\n',
+      );
+
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: SizedBox(
+              width: 800,
+              height: 400,
+              child: HiveDiffView(
+                document: doc,
+                layout: layout,
+                path: 'lib/example.dart',
+                labels: _labels,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (final number in ['10', '11', '12']) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find
+              .descendant(
+                of: find.text(number),
+                matching: find.byType(RichText),
+              )
+              .first,
+        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: number);
+      }
+    });
+  }
 }
