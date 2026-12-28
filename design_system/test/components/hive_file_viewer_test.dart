@@ -1,3 +1,8 @@
+// Not bundled by very_good test: the real GeistMono loaded here would leak
+// into other tests' text metrics and contrast checks.
+@Tags(<String>['skip_very_good_optimization'])
+library;
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
