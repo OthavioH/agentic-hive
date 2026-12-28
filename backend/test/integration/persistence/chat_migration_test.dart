@@ -38,6 +38,8 @@ void main() {
       'ALTER TABLE runs DROP COLUMN paused_duration_ms',
     );
     await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagents');
     await fresh.customStatement('PRAGMA user_version = 19');
     await fresh.close();
 
@@ -111,7 +113,7 @@ void main() {
     expect(remainingChats, isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 27);
+    expect(await readUserVersion(dbFile), 28);
   });
 
   test('migrates schemaVersion 24 to 25 adding pending questions that go away '
@@ -123,6 +125,8 @@ void main() {
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
     await dropMessageQueue(fresh);
+    await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagents');
     await fresh.customStatement('PRAGMA user_version = 24');
     await fresh.close();
 
@@ -176,7 +180,7 @@ void main() {
     expect(await reopened.select(reopened.chatPendingQuestions).get(), isEmpty);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 27);
+    expect(await readUserVersion(dbFile), 28);
   });
 
   test('migrates schemaVersion 25 to 26 adding nullable context_usage_json '
@@ -203,6 +207,8 @@ void main() {
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
     await dropMessageQueue(fresh);
+    await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagents');
     await fresh.customStatement('PRAGMA user_version = 25');
     await fresh.close();
 
@@ -235,7 +241,7 @@ void main() {
     );
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 27);
+    expect(await readUserVersion(dbFile), 28);
   });
 
   test('migrates schemaVersion 26 to 27 adding the message queue without '
@@ -268,6 +274,8 @@ void main() {
       "'document', '2026-12-27T00:00:00.000Z')",
     );
     await dropMessageQueue(fresh);
+    await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagents');
     await fresh.customStatement('PRAGMA user_version = 26');
     await fresh.close();
 
@@ -298,7 +306,7 @@ void main() {
     expect(await reopened.select(reopened.chatQueuedMessages).get(), isEmpty);
     expect(await reopened.select(reopened.chatAttachments).get(), isEmpty);
     await reopened.close();
-    expect(await readUserVersion(dbFile), 27);
+    expect(await readUserVersion(dbFile), 28);
   });
 
   test('migrates schemaVersion 20 to 21 adding nullable turn settings columns '
@@ -349,6 +357,8 @@ void main() {
       'ALTER TABLE chats DROP COLUMN context_usage_json',
     );
     await dropMessageQueue(fresh);
+    await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+    await fresh.customStatement('DROP TABLE IF EXISTS subagents');
     await fresh.customStatement('PRAGMA user_version = 20');
     await fresh.close();
 
@@ -388,6 +398,6 @@ void main() {
     expect(detail.turns.single.agentId, isNull);
 
     await reopened.close();
-    expect(await readUserVersion(dbFile), 27);
+    expect(await readUserVersion(dbFile), 28);
   });
 }

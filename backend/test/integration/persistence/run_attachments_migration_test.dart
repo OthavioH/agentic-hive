@@ -106,6 +106,8 @@ void main() {
         'ALTER TABLE runs DROP COLUMN paused_duration_ms',
       );
       await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+      await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+      await fresh.customStatement('DROP TABLE IF EXISTS subagents');
       await fresh.customStatement('PRAGMA user_version = 11');
       await fresh.close();
 
@@ -151,7 +153,7 @@ void main() {
       );
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 27);
+      expect(await readUserVersion(dbFile), 28);
     },
   );
 }
