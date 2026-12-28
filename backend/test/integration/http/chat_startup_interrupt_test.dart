@@ -16,6 +16,15 @@ void main() {
     () async {
       final dataDir = (await createTempDir()).path;
       final at = DateTime.utc(2026, 12, 6, 10);
+      final queuedFile = ChatAttachment(
+        id: 'att-q',
+        chatId: 'chat-1',
+        fileName: 'spec.txt',
+        mimeType: 'text/plain',
+        sizeBytes: 1,
+        kind: ChatAttachmentKind.document,
+        createdAt: at,
+      );
       const question = ChatEventQuestionRequested(
         chatId: 'chat-2',
         turnId: 't-ask',
@@ -129,7 +138,7 @@ void main() {
           final queued = await repo.enqueueMessage(
             chatId,
             ChatQueuedMessage(id: 'q-$chatId', text: 'next', createdAt: at),
-            attachments: const [],
+            attachments: [if (chatId == 'chat-1') (queuedFile, 'att-q.txt')],
           );
           expect(queued.valueOrNull!.pauseReason, isNull);
         }
@@ -163,6 +172,7 @@ void main() {
         expect(restored.queue.pauseReason, ChatQueuePauseReason.interrupted);
       }
       expect(detail.turns, hasLength(3));
+      expect(detail.queue.messages.single.attachments, [queuedFile]);
     },
   );
 }
