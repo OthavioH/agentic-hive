@@ -1503,8 +1503,9 @@ final class SubagentService {
                 ..openMessageBuffer.clear()
                 ..openMessageBuffer.write(text)
                 ..openMessageFlushedLength = text.length
-                ..openMessageNextCheckpointLength =
-                    text.length + _checkpointLength
+                ..openMessageNextCheckpointLength = _nextCheckpointLength(
+                  text.length,
+                )
                 ..openMessageDirty = false
                 ..openMessageHadDeltas = false;
               await _saveBlock(subagentId, block);
@@ -1550,8 +1551,9 @@ final class SubagentService {
                 ..openThoughtBuffer.clear()
                 ..openThoughtBuffer.write(text)
                 ..openThoughtFlushedLength = text.length
-                ..openThoughtNextCheckpointLength =
-                    text.length + _checkpointLength
+                ..openThoughtNextCheckpointLength = _nextCheckpointLength(
+                  text.length,
+                )
                 ..openThoughtDirty = false;
               await _saveBlock(subagentId, block);
             } else {
@@ -1696,6 +1698,14 @@ final class SubagentService {
     });
   }
 
+  /// Buffer length at which the next size-triggered checkpoint runs.
+  ///
+  /// Scales with [currentLength] (at least [_checkpointLength]) so rewriting
+  /// the whole open buffer stays amortized linear instead of quadratic.
+  int _nextCheckpointLength(int currentLength) =>
+      currentLength +
+      (currentLength > _checkpointLength ? currentLength : _checkpointLength);
+
   void _scheduleCheckpoint(SubagentLiveSession live) {
     if (live.checkpointTimer != null) return;
     live.checkpointTimer = Timer(_checkpointInterval, () {
@@ -1732,7 +1742,9 @@ final class SubagentService {
             },
           ),
         );
-        live.openMessageNextCheckpointLength = text.length + _checkpointLength;
+        live.openMessageNextCheckpointLength = _nextCheckpointLength(
+          text.length,
+        );
         _scheduleCheckpoint(live);
         return;
       }
@@ -1740,7 +1752,7 @@ final class SubagentService {
         ..openMessage = flushed
         ..openMessageDirty = false
         ..openMessageFlushedLength = text.length
-        ..openMessageNextCheckpointLength = text.length + _checkpointLength;
+        ..openMessageNextCheckpointLength = _nextCheckpointLength(text.length);
     } on Object catch (error) {
       _log.warning(
         LogEvent(
@@ -1752,7 +1764,7 @@ final class SubagentService {
           },
         ),
       );
-      live.openMessageNextCheckpointLength = text.length + _checkpointLength;
+      live.openMessageNextCheckpointLength = _nextCheckpointLength(text.length);
       _scheduleCheckpoint(live);
     }
   }
@@ -1780,7 +1792,9 @@ final class SubagentService {
             },
           ),
         );
-        live.openThoughtNextCheckpointLength = text.length + _checkpointLength;
+        live.openThoughtNextCheckpointLength = _nextCheckpointLength(
+          text.length,
+        );
         _scheduleCheckpoint(live);
         return;
       }
@@ -1788,7 +1802,7 @@ final class SubagentService {
         ..openThought = flushed
         ..openThoughtDirty = false
         ..openThoughtFlushedLength = text.length
-        ..openThoughtNextCheckpointLength = text.length + _checkpointLength;
+        ..openThoughtNextCheckpointLength = _nextCheckpointLength(text.length);
     } on Object catch (error) {
       _log.warning(
         LogEvent(
@@ -1800,7 +1814,7 @@ final class SubagentService {
           },
         ),
       );
-      live.openThoughtNextCheckpointLength = text.length + _checkpointLength;
+      live.openThoughtNextCheckpointLength = _nextCheckpointLength(text.length);
       _scheduleCheckpoint(live);
     }
   }
