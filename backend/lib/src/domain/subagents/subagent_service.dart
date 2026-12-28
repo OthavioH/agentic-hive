@@ -1126,9 +1126,11 @@ final class SubagentService {
         ),
       );
 
+      final serverNote = profile.subagentMcpServerNote.trim();
       final promptText = _buildSubagentPrompt(
         subagent,
         agentPrompt: resolvedAgent?.prompt,
+        serverNote: serverNote,
       );
       await _appendParentMessageBlock(live, subagent.task);
 
@@ -1137,13 +1139,22 @@ final class SubagentService {
         content: [AcpTextBlock(promptText)],
       );
 
-      while (!live.stopRequested &&
-          live.finalAnswer == null &&
-          live.pendingParentMessages.isNotEmpty) {
-        final nextMsg = live.pendingParentMessages.removeAt(0);
+      var sentFinishReminder = false;
+      while (!live.stopRequested && live.finalAnswer == null) {
+        if (live.pendingParentMessages.isNotEmpty) {
+          final nextMsg = live.pendingParentMessages.removeAt(0);
+          await client.prompt(
+            sessionId: session.sessionId,
+            content: [AcpTextBlock(nextMsg)],
+          );
+          continue;
+        }
+        if (sentFinishReminder) break;
+        sentFinishReminder = true;
+        final reminder = _buildFinishReminderPrompt(serverNote: serverNote);
         await client.prompt(
           sessionId: session.sessionId,
-          content: [AcpTextBlock(nextMsg)],
+          content: [AcpTextBlock(reminder)],
         );
       }
 
@@ -1709,7 +1720,11 @@ final class SubagentService {
       s.runId == runId && s.nodeId == nodeId && s.attempt == attempt,
   };
 
-  static String _buildSubagentPrompt(Subagent s, {String? agentPrompt}) {
+  static String _buildSubagentPrompt(
+    Subagent s, {
+    String? agentPrompt,
+    String serverNote = '',
+  }) {
     final buf = StringBuffer();
     if (agentPrompt != null && agentPrompt.trim().isNotEmpty) {
       buf
@@ -1740,9 +1755,27 @@ final class SubagentService {
         '- When you are done, you MUST call `finish_subagent` with your final '
         'answer. Ending without calling `finish_subagent` is reported as a '
         'failure.',
-      )
-      ..writeln('- You cannot start subagents of your own.');
+      );
+    final trimmedServerNote = serverNote.trim();
+    if (trimmedServerNote.isNotEmpty) {
+      buf.writeln('- $trimmedServerNote');
+    }
+    buf.writeln('- You cannot start subagents of your own.');
     return buf.toString().trimRight();
+  }
+
+  static String _buildFinishReminderPrompt({String serverNote = ''}) {
+    final buf = StringBuffer(
+      'You ended your turn without calling `finish_subagent`. '
+      'Call `finish_subagent` now with your final answer; otherwise this '
+      'subagent will be marked as failed.',
+    );
+    if (serverNote.isNotEmpty) {
+      buf
+        ..write(' ')
+        ..write(serverNote);
+    }
+    return buf.toString();
   }
 
   static String _formatOutcomes(List<Subagent> subagents) {

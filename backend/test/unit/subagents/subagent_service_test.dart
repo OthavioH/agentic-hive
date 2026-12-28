@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
@@ -13,9 +12,11 @@ import 'package:agentic_hive_backend/src/data/subagents/drift_subagent_repositor
 import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
 import 'package:agentic_hive_backend/src/db/app_database.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
-import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/result_contract_coordinator.dart';
 import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
@@ -186,9 +187,21 @@ void main() {
           agents: AgentService(LocalAgentRepository(agentsDir: agentsDir.path)),
           agentPrompts: const _FakeAgentPromptResolver(),
           profiles: [
-            _FakeProfile(HarnessId.claudeCode, launcher),
-            _FakeProfile(HarnessId.codex, launcher),
-            _FakeProfile(HarnessId.antigravity, launcher),
+            ClaudeCodeAcpNode(
+              processLauncher: launcher,
+              resultContract: const _UnusedResultContract(),
+              agentPromptResolver: const _FakeAgentPromptResolver(),
+            ),
+            CodexAcpNode(
+              processLauncher: launcher,
+              resultContract: const _UnusedResultContract(),
+              agentPromptResolver: const _FakeAgentPromptResolver(),
+            ),
+            AntigravityNode(
+              processLauncher: launcher,
+              resultContract: const _UnusedResultContract(),
+              agentPromptResolver: const _FakeAgentPromptResolver(),
+            ),
           ],
           subagentsDir: p.join(tempDir.path, 'subagents'),
           cancelGrace: const Duration(milliseconds: 200),
@@ -778,6 +791,170 @@ void main() {
       expect(waited.valueOrNull, contains('Edited with approval.'));
     },
   );
+
+  test(
+    'Antigravity prompt names hive_session; other harnesses do not',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final prompts = <String>[];
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        prompts.add(prompt);
+        service.handleFinish(subId, answer: 'done');
+      };
+
+      final agyRes = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'agy-worker',
+          task: 'do agy work',
+          harness: 'antigravity',
+        ),
+      );
+      expect(agyRes.isSuccess, isTrue);
+      final agyPrompt = prompts.single;
+      expect(agyPrompt, contains('hive_session'));
+      expect(agyPrompt, contains('message_parent'));
+      expect(agyPrompt, contains('finish_subagent'));
+      expect(agyPrompt, isNot(contains('ask_human')));
+      expect(agyPrompt, isNot(contains('report_result')));
+
+      prompts.clear();
+      final codexRes = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'codex-worker',
+          task: 'do codex work',
+          harness: 'codex',
+        ),
+      );
+      expect(codexRes.isSuccess, isTrue);
+      final codexPrompt = prompts.single;
+      expect(codexPrompt, isNot(contains('hive_session')));
+
+      prompts.clear();
+      final claudeRes = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'claude-worker',
+          task: 'do claude work',
+          harness: 'claude_code',
+        ),
+      );
+      expect(claudeRes.isSuccess, isTrue);
+      final claudePrompt = prompts.single;
+      expect(claudePrompt, isNot(contains('hive_session')));
+    },
+  );
+
+  test(
+    'reminder prompt leads to finished when subagent reports on retry',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final prompts = <String>[];
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        prompts.add(prompt);
+        if (prompts.length == 2) {
+          service.handleFinish(subId, answer: 'Reported after reminder.');
+        }
+      };
+
+      final res = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'remind-ok',
+          task: 'do work',
+          harness: 'antigravity',
+        ),
+      );
+      expect(res.isSuccess, isTrue);
+      expect(res.valueOrNull, contains('finished'));
+      expect(res.valueOrNull, contains('Reported after reminder.'));
+      expect(prompts, hasLength(2));
+      expect(prompts[1], contains('finish_subagent'));
+      expect(prompts[1], contains('hive_session'));
+      expect(prompts[1], isNot(contains('ask_human')));
+      expect(prompts[1], isNot(contains('report_result')));
+    },
+  );
+
+  test('no report after reminder fails with exactly one reminder', () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final prompts = <String>[];
+
+    launcher.onPrompt = (proc, prompt) async {
+      prompts.add(prompt);
+      // Never calls finish_subagent.
+    };
+
+    final res = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'remind-fail',
+        task: 'do work',
+        harness: 'antigravity',
+      ),
+    );
+    expect(res.isSuccess, isTrue);
+    expect(res.valueOrNull, contains('failed'));
+    expect(
+      res.valueOrNull,
+      contains(
+        'Subagent ended without reporting a final answer via '
+        'finish_subagent.',
+      ),
+    );
+    expect(prompts, hasLength(2));
+    expect(prompts[1], contains('finish_subagent'));
+    expect(prompts[1], contains('hive_session'));
+  });
+
+  test('no reminder is sent when stopped or already finished', () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final finishedPrompts = <String>[];
+    final stoppedPrompts = <String>[];
+
+    launcher.onPrompt = (proc, prompt) async {
+      final subId = proc.runId.replaceFirst('subagent:', '');
+      if (prompt.contains('finish-first')) {
+        finishedPrompts.add(prompt);
+        service.handleFinish(subId, answer: 'Done first try.');
+      } else {
+        stoppedPrompts.add(prompt);
+        unawaited(service.stopById(subId, reason: 'Stopped by test.'));
+      }
+    };
+
+    final ok = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'already-done',
+        task: 'finish-first',
+        harness: 'codex',
+      ),
+    );
+    expect(ok.isSuccess, isTrue);
+    expect(ok.valueOrNull, contains('finished'));
+    expect(finishedPrompts, hasLength(1));
+
+    final stopped = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'stopped-mid-turn',
+        task: 'stop-me',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    expect(stopped.isSuccess, isTrue);
+    final waited = await service.wait(owner, names: const ['stopped-mid-turn']);
+    expect(waited.isSuccess, isTrue);
+    expect(waited.valueOrNull, contains('cancelled'));
+    expect(stoppedPrompts, hasLength(1));
+  });
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -855,69 +1032,11 @@ final class _FakeAgentPromptResolver implements AgentPromptResolver {
   }) async => Success(ResolvedAgent(prompt: 'Role prompt for $agentId'));
 }
 
-final class _FakeProfile implements AcpHarnessProfile {
-  const new(this.harnessId, this.processLauncher);
+final class _UnusedResultContract implements ResultContract {
+  const new();
 
   @override
-  final HarnessId harnessId;
-
-  @override
-  final DuplexProcessLauncher processLauncher;
-
-  @override
-  String get executable => 'fake-acp';
-
-  @override
-  RegExp get rateLimitPattern => RegExp('rate limit');
-
-  @override
-  String get askHumanNote => '';
-
-  @override
-  List<String> buildLaunchArguments({
-    String? resultsDir,
-    String? attachmentsDir,
-  }) => const <String>[];
-
-  @override
-  List<String> buildAdditionalDirectories({
-    String? resultsDir,
-    String? attachmentsDir,
-  }) => const <String>[];
-
-  @override
-  Future<HiveMcpLaunch> prepareHiveMcp(
-    AcpStdioMcpServer server, {
-    required String configDir,
-  }) async => (
-    arguments: const <String>[],
-    environment: const <String, String>{},
-    sessionServers: <AcpStdioMcpServer>[server],
-  );
-
-  @override
-  Future<List<AcpConfigOption>> configureSession(
-    AcpClient client,
-    AcpNewSessionResult session, {
-    required bool fullPermissions,
-    required void Function(String message) warn,
-    String? model,
-    String? effort,
-  }) async => const <AcpConfigOption>[];
-
-  @override
-  void reportSessionCatalog(List<AcpConfigOption> options) {}
-
-  @override
-  String? modelFromUsageUpdate(AcpUsageUpdate update) => null;
-
-  @override
-  Future<List<AcpAvailableCommand>> readAvailableCommands({
-    required String workingDirectory,
-    Duration timeout = const Duration(seconds: 15),
-    Duration waitForCommands = const Duration(seconds: 3),
-    Duration settle = const Duration(milliseconds: 100),
-  }) async => const <AcpAvailableCommand>[];
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _FakeDuplexLauncher implements DuplexProcessLauncher {

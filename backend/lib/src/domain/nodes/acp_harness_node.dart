@@ -135,6 +135,9 @@ abstract base class AcpHarnessNode extends HarnessNode
   @override
   String get askHumanNote => acpAskHumanNote;
 
+  @override
+  String get subagentMcpServerNote => '';
+
   /// Folders sent as `session/new` `additionalDirectories`; empty when the
   /// launch arguments already grant them (`--add-dir`).
   @override

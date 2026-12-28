@@ -46,6 +46,13 @@ abstract interface class AcpHarnessProfile {
   /// [prepareHiveMcp].
   String get askHumanNote;
 
+  /// Tells a subagent which MCP server exposes `message_parent` and
+  /// `finish_subagent` when the session does not use the default `hive` server.
+  ///
+  /// Empty when the default `hive` server is used, so other harnesses' prompts
+  /// stay unchanged.
+  String get subagentMcpServerNote;
+
   /// Folders sent as `session/new` `additionalDirectories`.
   List<String> buildAdditionalDirectories({
     String? resultsDir,
