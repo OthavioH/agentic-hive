@@ -34,8 +34,8 @@ void main() {
     await deleteFolder(tempDir);
   });
 
-  /// Plays [steps] as one turn and returns the stored tool calls.
-  Future<List<ChatBlockToolCall>> play(
+  /// Plays [steps] as one turn and returns every stored block.
+  Future<List<ChatBlock>> playBlocks(
     List<Object?> steps, {
     String? scratchPath,
   }) async {
@@ -84,8 +84,17 @@ void main() {
     final turn = (await done as ChatEventTurnFinished).turn;
     expect(turn.status, ChatTurnStatus.completed);
     final detail = (await chats.getDetail(chat.id)).valueOrNull!;
-    return detail.blocks.whereType<ChatBlockToolCall>().toList();
+    return detail.blocks;
   }
+
+  /// Plays [steps] as one turn and returns the stored tool calls.
+  Future<List<ChatBlockToolCall>> play(
+    List<Object?> steps, {
+    String? scratchPath,
+  }) async => (await playBlocks(
+    steps,
+    scratchPath: scratchPath,
+  )).whereType<ChatBlockToolCall>().toList();
 
   /// The session updates of a real capture, as scenario steps.
   List<Object?> capture(String name) => [
@@ -233,6 +242,118 @@ void main() {
     expect(
       [for (final c in calls) c.input],
       [null, null, null, null, null, null, 'text: hi', null, null],
+    );
+  });
+
+  group('Antigravity update_steps is the task list', () {
+    // Reads an update_steps call's steps as the plan's statuses.
+    Map<String, Object?> steps(List<(String, String)> list) => {
+      'steps': [
+        for (final (status, title) in list) {'status': status, 'title': title},
+      ],
+    };
+
+    Map<String, Object?> stepsCall(Map<String, Object?> rawInput) => {
+      'update': {
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'st-1',
+        'name': 'update_steps',
+        'kind': 'other',
+        'title': 'Run update_steps',
+        'status': 'in_progress',
+        'rawInput': rawInput,
+      },
+    };
+
+    Map<String, Object?> stepsFollowUp(Map<String, Object?> fields) => {
+      'update': {
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 'st-1',
+        ...fields,
+      },
+    };
+
+    test('the latest steps become the plan, not tool calls', () async {
+      final blocks = await playBlocks([
+        stepsCall(steps([('in_progress', 'Read'), ('pending', 'Edit')])),
+        stepsFollowUp({
+          'status': 'completed',
+          'rawInput': steps([('done', 'Read'), ('in_progress', 'Edit')]),
+        }),
+      ]);
+
+      expect(blocks.whereType<ChatBlockToolCall>(), isEmpty);
+      final plans = blocks.whereType<ChatBlockPlan>().toList();
+      expect(plans, hasLength(1));
+      expect(
+        [for (final i in plans.single.items) (i.content, i.status)],
+        [
+          ('Read', ChatPlanItemStatus.completed),
+          ('Edit', ChatPlanItemStatus.inProgress),
+        ],
+      );
+    });
+
+    test('steps that arrive in a later update still form the plan', () async {
+      final blocks = await playBlocks([
+        // No arguments yet, so nothing is shown.
+        {
+          'update': {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'st-1',
+            'name': 'update_steps',
+            'status': 'pending',
+          },
+        },
+        stepsFollowUp({
+          'rawInput': steps([('pending', 'Read')]),
+        }),
+      ]);
+
+      expect(blocks.whereType<ChatBlockToolCall>(), isEmpty);
+      expect(blocks.whereType<ChatBlockPlan>(), hasLength(1));
+    });
+
+    test('steps that never read stay a tool call', () async {
+      final blocks = await playBlocks([
+        stepsCall({
+          'steps': [
+            {'status': 'maybe', 'title': 'Read'},
+          ],
+        }),
+        stepsFollowUp({'status': 'completed'}),
+      ]);
+
+      expect(blocks.whereType<ChatBlockPlan>(), isEmpty);
+      final calls = blocks.whereType<ChatBlockToolCall>().toList();
+      expect(calls, hasLength(1));
+      expect(
+        (calls.single.toolName, calls.single.status),
+        ('update_steps', 'completed'),
+      );
+    });
+
+    test(
+      'a call still waiting for its steps is shown when the turn ends',
+      () async {
+        final blocks = await playBlocks([
+          {
+            'update': {
+              'sessionUpdate': 'tool_call',
+              'toolCallId': 'st-1',
+              'name': 'update_steps',
+              'status': 'in_progress',
+            },
+          },
+        ]);
+
+        expect(blocks.whereType<ChatBlockPlan>(), isEmpty);
+        final calls = blocks.whereType<ChatBlockToolCall>().toList();
+        expect(
+          (calls.single.toolName, calls.single.status),
+          ('update_steps', 'in_progress'),
+        );
+      },
     );
   });
 
