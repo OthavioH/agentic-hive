@@ -27,34 +27,28 @@ void main() {
     );
   }
 
-  test(
-    'enqueueWrite runs the next task after a failed write without unhandled '
-    'async errors (#683)',
-    () async {
-      final session = makeSession();
-      final order = <String>[];
-      final unhandled = <Object>[];
+  test('enqueueWrite runs the next task after a failed write without unhandled '
+      'async errors (#683)', () async {
+    final session = makeSession();
+    final order = <String>[];
+    final unhandled = <Object>[];
 
-      await runZonedGuarded(
-        () async {
-          unawaited(
-            session.enqueueWrite(() async {
-              order.add('first');
-              throw StateError('disk full');
-            }),
-          );
-          await session.enqueueWrite(() async {
-            order.add('second');
-          });
-          await session.enqueueWrite(() async {
-            order.add('third');
-          });
-        },
-        (error, _) => unhandled.add(error),
+    await runZonedGuarded(() async {
+      unawaited(
+        session.enqueueWrite(() async {
+          order.add('first');
+          throw StateError('disk full');
+        }),
       );
+      await session.enqueueWrite(() async {
+        order.add('second');
+      });
+      await session.enqueueWrite(() async {
+        order.add('third');
+      });
+    }, (error, _) => unhandled.add(error));
 
-      expect(order, equals(['first', 'second', 'third']));
-      expect(unhandled, isEmpty);
-    },
-  );
+    expect(order, equals(['first', 'second', 'third']));
+    expect(unhandled, isEmpty);
+  });
 }

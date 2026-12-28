@@ -80,6 +80,7 @@ final class SubagentService {
        _now = now ?? _utcNow;
 
   static final Logger _log = Logger('subagents');
+
   /// Maximum length (in UTF-16 code units) of a subagent message, question, or
   /// final answer delivered to the parent. Longer text is truncated with an
   /// explicit marker rather than dropped silently.
@@ -1863,7 +1864,7 @@ final class SubagentService {
   /// Truncates [text] to [maxParentMessageLength] with an explicit marker.
   static String _boundText(String text) {
     if (text.length <= maxParentMessageLength) return text;
-    final cut = maxParentMessageLength - _truncationMarker.length;
+    const cut = maxParentMessageLength - _truncationMarker.length;
     return '${text.substring(0, cut)}$_truncationMarker';
   }
 
