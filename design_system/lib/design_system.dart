@@ -20,6 +20,7 @@ export 'src/components/hive_diff_stat.dart';
 export 'src/components/hive_diff_view.dart';
 export 'src/components/hive_drop_zone.dart';
 export 'src/components/hive_empty_state.dart';
+export 'src/components/hive_file_viewer.dart';
 export 'src/components/hive_filter_chip.dart';
 export 'src/components/hive_hex_mark.dart';
 export 'src/components/hive_icon_button.dart';

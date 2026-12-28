@@ -26,6 +26,7 @@ class _BlockScope {
     required this.toggleExpanded,
     required this.isShowAll,
     required this.toggleShowAll,
+    this.onTapLink,
   });
 
   final HiveTranscriptLabels labels;
@@ -37,4 +38,7 @@ class _BlockScope {
   final ValueChanged<String> toggleExpanded;
   final bool Function(String id) isShowAll;
   final ValueChanged<String> toggleShowAll;
+
+  /// Called when a Markdown link inside a transcript message is activated.
+  final ValueChanged<String>? onTapLink;
 }

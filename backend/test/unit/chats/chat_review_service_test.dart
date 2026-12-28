@@ -146,6 +146,58 @@ void main() {
       expect(reader.summarizeCalls, isEmpty);
       expect(reader.diffCalls, isEmpty);
     });
+
+    test(
+      'getFileContent rejects invalid/traversal paths before touching reader',
+      () async {
+        for (final bad in <String>[
+          '',
+          '.',
+          './',
+          '../secret.txt',
+          'lib/../../secret.txt',
+          '/etc/passwd',
+          r'\windows\win.ini',
+          'C:/secret.txt',
+          'lib/a\x00b.dart',
+        ]) {
+          final res = await service.getFileContent('c1', path: bad);
+          expect(res.isFailure, isTrue, reason: bad);
+          expect(
+            (res as FailureResult<ChatReviewFileContent>).failure,
+            isA<ValidationFailure>(),
+            reason: bad,
+          );
+        }
+        expect(reader.fileCalls, isEmpty);
+      },
+    );
+
+    test(
+      'getFileContent normalizes relative paths and checks folder existence',
+      () async {
+        final ok = await service.getFileContent('c1', path: r'./lib\main.dart');
+        expect(ok.isSuccess, isTrue);
+        expect(reader.fileCalls, hasLength(1));
+        expect(reader.fileCalls.single.path, 'lib/main.dart');
+
+        final missingChat = await service.getFileContent(
+          'nope',
+          path: 'lib/main.dart',
+        );
+        expect(
+          (missingChat as FailureResult<ChatReviewFileContent>).failure,
+          isA<NotFoundFailure>(),
+        );
+
+        await tempDir.delete(recursive: true);
+        final gone = await service.getFileContent('c1', path: 'lib/main.dart');
+        expect(
+          (gone as FailureResult<ChatReviewFileContent>).failure,
+          isA<ChatFolderMissingFailure>(),
+        );
+      },
+    );
   });
 }
 
@@ -169,6 +221,8 @@ final class _FakeReader implements ChatReviewReader {
   final List<String> summarizeCalls = <String>[];
   final List<({String folder, String path, String? oldPath})> diffCalls =
       <({String folder, String path, String? oldPath})>[];
+  final List<({String folder, String path})> fileCalls =
+      <({String folder, String path})>[];
 
   @override
   Future<Result<ChatReviewSummary>> summarize(
@@ -201,6 +255,23 @@ final class _FakeReader implements ChatReviewReader {
         oldPath: oldPath,
         status: ChatReviewFileStatus.modified,
         isBinary: false,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> readFileContent(
+    String folderPath, {
+    required String path,
+  }) async {
+    fileCalls.add((folder: folderPath, path: path));
+    return Success<ChatReviewFileContent>(
+      ChatReviewFileContent(
+        path: path,
+        isBinary: false,
+        content: 'hello\n',
+        lineCount: 1,
+        sizeBytes: 6,
       ),
     );
   }
