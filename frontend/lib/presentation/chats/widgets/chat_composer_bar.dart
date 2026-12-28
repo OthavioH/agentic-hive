@@ -69,6 +69,7 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     this.onQueue,
     this.steeringSupported = false,
     this.queueing = false,
+    this.reviewCommentCards = const <HiveAttachmentCard>[],
     this.enabled = true,
     super.key,
   });
@@ -172,6 +173,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
 
   /// Called when clicking Stop while a turn is active.
   final VoidCallback onStop;
+
+  /// Unsent review comments, which go with the next message.
+  final List<HiveAttachmentCard> reviewCommentCards;
 
   @override
   ConsumerState<ChatComposerBar> createState() => _ChatComposerBarState();
@@ -559,7 +563,8 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
     final composer = ref.read(chatComposerControllerProvider(widget.chatKey));
     if (text.trim().isEmpty &&
         composer.attachments.isEmpty &&
-        composer.mentions.isEmpty) {
+        composer.mentions.isEmpty &&
+        widget.reviewCommentCards.isEmpty) {
       return;
     }
     final composedText = composeMessageWithMentions(text, composer.mentions);
@@ -728,7 +733,8 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                   widget.enabled &&
                   (value.text.trim().isNotEmpty ||
                       composer.attachments.isNotEmpty ||
-                      composer.mentions.isNotEmpty),
+                      composer.mentions.isNotEmpty ||
+                      widget.reviewCommentCards.isNotEmpty),
               onSend: _submitIfReady,
               onStop: widget.onStop,
             );
@@ -769,11 +775,14 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
                 semanticLabel: widget.hintText,
                 hintText: widget.hintText,
                 enabled: widget.enabled && !widget.readOnly,
-                attachments: chatAttachmentCards(
-                  l10n,
-                  composer.attachments,
-                  onRemoveAt: composerNotifier.removeAttachmentAt,
-                ),
+                attachments: <HiveAttachmentCard>[
+                  ...widget.reviewCommentCards,
+                  ...chatAttachmentCards(
+                    l10n,
+                    composer.attachments,
+                    onRemoveAt: composerNotifier.removeAttachmentAt,
+                  ),
+                ],
                 mentions: chatMentionChips(
                   l10n,
                   composer.mentions,

@@ -1004,9 +1004,9 @@ final class DriftChatRepository implements ChatRepository {
   ) async {
     try {
       final updated =
-          await (_db.update(_db.chatReviewComments)..where(
-                (r) => r.chatId.equals(chatId) & r.id.equals(commentId),
-              ))
+          await (_db.update(
+                _db.chatReviewComments,
+              )..where((r) => r.chatId.equals(chatId) & r.id.equals(commentId)))
               .write(ChatReviewCommentsCompanion(body: Value(body)));
       if (updated == 0) {
         return FailureResult(
@@ -1028,11 +1028,9 @@ final class DriftChatRepository implements ChatRepository {
     String commentId,
   ) async {
     try {
-      final deleted =
-          await (_db.delete(_db.chatReviewComments)..where(
-                (r) => r.chatId.equals(chatId) & r.id.equals(commentId),
-              ))
-              .go();
+      final deleted = await (_db.delete(
+        _db.chatReviewComments,
+      )..where((r) => r.chatId.equals(chatId) & r.id.equals(commentId))).go();
       if (deleted == 0) {
         return FailureResult(
           NotFoundFailure('Review comment "$commentId" not found.'),

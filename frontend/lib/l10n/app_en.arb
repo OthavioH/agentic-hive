@@ -7267,6 +7267,48 @@
   "@chatReviewFileRegionLabel": {
     "description": "Accessible region label for the full-file viewer inside the review panel."
   },
+  "chatReviewCommentFile": "Comment on file",
+  "@chatReviewCommentFile": {
+    "description": "Button that comments on a whole file."
+  },
+  "chatReviewCommentOnFile": "Comment on this file",
+  "@chatReviewCommentOnFile": {
+    "description": "Label of the editor for a file comment."
+  },
+  "chatReviewCommentOnLine": "Comment on line {line}",
+  "@chatReviewCommentOnLine": {
+    "description": "Label of the editor for one line.",
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewCommentOnLines": "Comment on lines {start} to {end}",
+  "@chatReviewCommentOnLines": {
+    "description": "Label of the editor for a range.",
+    "placeholders": {
+      "start": {
+        "type": "int"
+      },
+      "end": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewCommentAdd": "Add comment",
+  "@chatReviewCommentAdd": {
+    "description": "Saves the review comment being written."
+  },
+  "chatReviewRemoveComment": "Remove comment on {path}",
+  "@chatReviewRemoveComment": {
+    "description": "Semantic label of a comment card's remove button.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "chatReviewFileDeletedDisabled": "Deleted files cannot be opened in full.",
   "@chatReviewFileDeletedDisabled": {
     "description": "Tooltip shown when Full file is disabled for a deleted file."

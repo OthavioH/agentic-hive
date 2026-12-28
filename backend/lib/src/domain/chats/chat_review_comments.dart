@@ -34,7 +34,9 @@ Future<Result<List<ChatReviewComment>>> resolveReviewComments(
 String? validateReviewCommentRequest(CreateChatReviewCommentRequest request) {
   if (request.body.trim().isEmpty) return 'A review comment needs text.';
   final pathProblem = validateReviewRelativePath(request.path);
-  if (pathProblem != null) return pathProblem.replaceAll('Query parameter ', '');
+  if (pathProblem != null) {
+    return pathProblem.replaceAll('Query parameter ', '');
+  }
   final start = request.startLine;
   final end = request.endLine;
   if (start == null && end != null) {

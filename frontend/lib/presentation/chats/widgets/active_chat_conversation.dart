@@ -71,6 +71,14 @@ class ActiveChatConversation extends ConsumerWidget {
                     unawaited(notifier.answerPermission(requestId, optionId)),
                 onAnswerQuestion: (questionId, answers) =>
                     unawaited(notifier.answerQuestion(questionId, answers)),
+                onOpenReviewComment: (comment) => unawaited(
+                  ref
+                      .read(
+                        chatReviewControllerProvider(state.detail.chat.id)
+                            .notifier,
+                      )
+                      .openFullFile(comment.path, line: comment.startLine),
+                ),
                 onTapLink: (href) => _handleConversationLink(
                   context,
                   href: href,

@@ -845,6 +845,24 @@ void main() {
         HiveDiffLayout.unified,
       );
 
+      // Tapping a line opens the editor below it; saving adds a comment.
+      await tester.tap(find.textContaining('final b', findRichText: true).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Comment on line 2'), findsWidgets);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('chat_review_comment_field')),
+          matching: find.byType(EditableText),
+        ),
+        'rename this',
+      );
+      await tester.tap(find.byKey(const Key('chat_review_comment_save')));
+      await tester.pumpAndSettle();
+      expect(repo.addedComments.single.startLine, 2);
+      expect(repo.addedComments.single.body, 'rename this');
+      expect(repo.addedComments.single.quotedCode, "final b = 'after';");
+      expect(find.byKey(const Key('chat_review_comment_field')), findsNothing);
+
       await tester.tap(find.text('Side-by-side'));
       await tester.pumpAndSettle();
 

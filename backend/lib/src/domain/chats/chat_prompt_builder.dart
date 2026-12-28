@@ -28,10 +28,10 @@ String _commentLocation(ChatReviewComment comment) {
   final start = comment.startLine;
   if (start == null) return 'file';
   final end = comment.endLine;
-  final range = end != null && end > start ? 'lines $start-$end' : 'line $start';
-  return comment.side == ChatReviewCommentSide.oldSide
-      ? '$range, old'
-      : range;
+  final range = end != null && end > start
+      ? 'lines $start-$end'
+      : 'line $start';
+  return comment.side == ChatReviewCommentSide.oldSide ? '$range, old' : range;
 }
 
 String _codeFenceFor(String text) {

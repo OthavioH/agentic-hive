@@ -14,7 +14,6 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_message_queue.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_comments.dart';
-import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';

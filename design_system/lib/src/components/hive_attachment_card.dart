@@ -15,6 +15,7 @@ abstract class HiveAttachmentCard extends StatelessWidget {
     required this.fileName,
     this.removeSemanticLabel = '',
     this.onRemoved,
+    this.onPressed,
     super.key,
   }) : assert(
          onRemoved == null || removeSemanticLabel != '',
@@ -43,6 +44,7 @@ abstract class HiveAttachmentCard extends StatelessWidget {
     required String fileName,
     String removeSemanticLabel,
     VoidCallback? onRemoved,
+    VoidCallback? onPressed,
     Key? key,
   }) = HiveFileAttachmentCard;
 
@@ -54,6 +56,9 @@ abstract class HiveAttachmentCard extends StatelessWidget {
 
   /// Called when the remove button is activated; null hides it.
   final VoidCallback? onRemoved;
+
+  /// Called when the card itself is activated; null makes it inert.
+  final VoidCallback? onPressed;
 
   /// Whether screen readers announce the card as an image.
   bool get _isImage => false;
@@ -68,6 +73,15 @@ abstract class HiveAttachmentCard extends StatelessWidget {
       borderRadius: context.hiveRadii.control,
     );
     final remove = onRemoved;
+    final content = _buildContent(
+      context,
+      remove == null
+          ? null
+          : HiveRemoveButton(
+              semanticLabel: removeSemanticLabel,
+              onPressed: remove,
+            ),
+    );
     return HiveTooltip(
       message: fileName,
       child: Semantics(
@@ -87,15 +101,12 @@ abstract class HiveAttachmentCard extends StatelessWidget {
               ),
             ),
           ),
-          child: _buildContent(
-            context,
-            remove == null
-                ? null
-                : HiveRemoveButton(
-                    semanticLabel: removeSemanticLabel,
-                    onPressed: remove,
-                  ),
-          ),
+          child: onPressed == null
+              ? content
+              : Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(onTap: onPressed, child: content),
+                ),
         ),
       ),
     );
@@ -163,6 +174,7 @@ abstract class _NamedAttachmentCard extends HiveAttachmentCard {
     required super.fileName,
     super.removeSemanticLabel,
     super.onRemoved,
+    super.onPressed,
     super.key,
   });
 
@@ -231,6 +243,7 @@ class HiveFileAttachmentCard extends _NamedAttachmentCard {
     required super.fileName,
     super.removeSemanticLabel,
     super.onRemoved,
+    super.onPressed,
     super.key,
   });
 

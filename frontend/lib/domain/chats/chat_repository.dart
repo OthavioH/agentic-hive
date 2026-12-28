@@ -31,6 +31,7 @@ abstract interface class ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   });
 
   /// Steers the running turn of chat [id] with [text] and optional
@@ -39,6 +40,7 @@ abstract interface class ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   });
 
   /// Queues a message [text] with [attachments] behind the turns of chat [id].
@@ -46,6 +48,7 @@ abstract interface class ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   });
 
   /// Turns queued message [messageId] of chat [id] into a steer of the running
@@ -169,6 +172,15 @@ abstract interface class ChatRepository {
     String id, {
     required String path,
   });
+
+  /// Adds an unsent review comment to chat [id].
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String id,
+    CreateChatReviewCommentRequest request,
+  );
+
+  /// Deletes unsent review comment [commentId] of chat [id].
+  Future<Result<void>> deleteReviewComment(String id, String commentId);
 
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);

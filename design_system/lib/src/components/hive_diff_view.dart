@@ -4,6 +4,7 @@ import 'package:design_system/src/components/hive_diff/hive_diff_document.dart';
 import 'package:design_system/src/tokens/hive_diff_colors.dart';
 import 'package:design_system/src/tokens/hive_syntax_colors.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:val_highlight/languages/all.dart';
 import 'package:val_highlight/val_highlight.dart';
@@ -70,6 +71,8 @@ class HiveDiffView extends StatefulWidget {
     this.language,
     this.maxHeight,
     this.framed = false,
+    this.onLineTap,
+    this.lineFooterBuilder,
     super.key,
   }) : assert(maxHeight == null || maxHeight > 0, 'maxHeight must be > 0.');
 
@@ -94,6 +97,14 @@ class HiveDiffView extends StatefulWidget {
 
   /// Whether to draw a `surface2` frame with `radiusCard` and a hairline.
   final bool framed;
+
+  /// Makes code lines activatable. `line` is 1-based on the old side when
+  /// `oldSide` is true; `extend` is true when Shift is held to select a range.
+  final void Function(int line, {required bool oldSide, required bool extend})?
+  onLineTap;
+
+  /// Builds content shown below a code line, such as a comment editor.
+  final Widget? Function(int line, {required bool oldSide})? lineFooterBuilder;
 
   @override
   State<HiveDiffView> createState() => _HiveDiffViewState();
@@ -413,6 +424,52 @@ class _HiveDiffViewState extends State<HiveDiffView> {
     return spans;
   }
 
+  /// Adds the tap target and footer of the line or lines [row] shows.
+  Widget _withLine(_DiffRow row, Widget child) {
+    final lines = switch (row) {
+      _CodeLineRow(:final line) => <(int?, bool)>[
+        if (line.kind == HiveDiffLineKind.removed)
+          (line.oldLineNumber, true)
+        else
+          (line.newLineNumber, false),
+      ],
+      _SplitCodeRow(:final oldLine, :final newLine) => <(int?, bool)>[
+        if (oldLine?.kind == HiveDiffLineKind.removed)
+          (oldLine!.oldLineNumber, true),
+        (newLine?.newLineNumber, false),
+      ],
+      _HunkHeaderRow() || _TruncatedRow() => const <(int?, bool)>[],
+    };
+    final present = <(int, bool)>[
+      for (final (line, oldSide) in lines)
+        if (line != null) (line, oldSide),
+    ];
+    if (present.isEmpty) return child;
+
+    var result = child;
+    if (widget.onLineTap case final onTap?) {
+      // A split row holds both sides; the new side wins the row tap.
+      final (line, oldSide) = present.last;
+      result = InkWell(
+        onTap: () => onTap(
+          line,
+          oldSide: oldSide,
+          extend: HardwareKeyboard.instance.isShiftPressed,
+        ),
+        child: result,
+      );
+    }
+    final footers = <Widget>[
+      for (final (line, oldSide) in present)
+        ?widget.lineFooterBuilder?.call(line, oldSide: oldSide),
+    ];
+    if (footers.isEmpty) return result;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[result, ...footers],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.hiveColors;
@@ -439,44 +496,45 @@ class _HiveDiffViewState extends State<HiveDiffView> {
           controller: _scrollController,
           shrinkWrap: useShrinkWrap,
           itemCount: _rows.length,
-          itemBuilder: (context, index) => switch (_rows[index]) {
-            _HunkHeaderRow(:final text) => _HunkHeader(
-              text: text,
-              diffColors: diffColors,
-            ),
-            final _CodeLineRow row => _DiffCodeRow(
-              line: row.line,
-              colorSpans: _spansFor(row, diffColors.syntax),
-              lineDigits: _maxLineDigits,
-              diffColors: diffColors,
-              labels: labels,
-            ),
-            final _SplitCodeRow row => _DiffSplitRow(
-              oldLine: row.oldLine,
-              oldColorSpans: _spansForLine(
-                row.oldLine,
-                hunkIndex: row.hunkIndex,
-                sideIndex: row.oldSideIndex,
-                useOldSide: true,
-                syntax: diffColors.syntax,
-              ),
-              newLine: row.newLine,
-              newColorSpans: _spansForLine(
-                row.newLine,
-                hunkIndex: row.hunkIndex,
-                sideIndex: row.newSideIndex,
-                useOldSide: false,
-                syntax: diffColors.syntax,
-              ),
-              lineDigits: _maxLineDigits,
-              diffColors: diffColors,
-              labels: labels,
-            ),
-            _TruncatedRow(:final shown, :final total) => _NoticeRow(
-              text: labels.truncated(shown, total),
-              diffColors: diffColors,
-            ),
-          },
+          itemBuilder: (context, index) =>
+              _withLine(_rows[index], switch (_rows[index]) {
+                _HunkHeaderRow(:final text) => _HunkHeader(
+                  text: text,
+                  diffColors: diffColors,
+                ),
+                final _CodeLineRow row => _DiffCodeRow(
+                  line: row.line,
+                  colorSpans: _spansFor(row, diffColors.syntax),
+                  lineDigits: _maxLineDigits,
+                  diffColors: diffColors,
+                  labels: labels,
+                ),
+                final _SplitCodeRow row => _DiffSplitRow(
+                  oldLine: row.oldLine,
+                  oldColorSpans: _spansForLine(
+                    row.oldLine,
+                    hunkIndex: row.hunkIndex,
+                    sideIndex: row.oldSideIndex,
+                    useOldSide: true,
+                    syntax: diffColors.syntax,
+                  ),
+                  newLine: row.newLine,
+                  newColorSpans: _spansForLine(
+                    row.newLine,
+                    hunkIndex: row.hunkIndex,
+                    sideIndex: row.newSideIndex,
+                    useOldSide: false,
+                    syntax: diffColors.syntax,
+                  ),
+                  lineDigits: _maxLineDigits,
+                  diffColors: diffColors,
+                  labels: labels,
+                ),
+                _TruncatedRow(:final shown, :final total) => _NoticeRow(
+                  text: labels.truncated(shown, total),
+                  diffColors: diffColors,
+                ),
+              }),
         ),
       );
       if (widget.maxHeight case final maxHeight?) {
@@ -495,7 +553,9 @@ class _HiveDiffViewState extends State<HiveDiffView> {
       container: true,
       explicitChildNodes: true,
       label: labels.semanticLabel,
-      child: content,
+      child: widget.onLineTap == null
+          ? content
+          : Material(type: MaterialType.transparency, child: content),
     );
 
     if (!widget.framed) return semantic;

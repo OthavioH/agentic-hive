@@ -312,9 +312,13 @@ class ActiveChatController extends _$ActiveChatController {
   }
 
   Future<bool> _send(String text, List<ChatAttachmentDraft> attachments) async {
-    if (text.trim().isEmpty && attachments.isEmpty) return false;
     final current = state.asData?.value;
     if (current == null || current.isSending || current.readOnly) return false;
+    if (text.trim().isEmpty &&
+        attachments.isEmpty &&
+        current.detail.reviewComments.isEmpty) {
+      return false;
+    }
 
     state = AsyncData<ActiveChatState>(
       current.copyWith(isSending: true, sendError: () => null),
@@ -324,6 +328,7 @@ class ActiveChatController extends _$ActiveChatController {
       chatId,
       text,
       attachments: [for (final d in attachments) d.toPayload()],
+      reviewCommentIds: _reviewCommentIds,
     );
     if (!ref.mounted) return result.isSuccess;
 
@@ -374,7 +379,28 @@ class ActiveChatController extends _$ActiveChatController {
         chatId,
         text,
         attachments: [for (final d in attachments) d.toPayload()],
+        reviewCommentIds: _reviewCommentIds,
       ),
+    );
+  }
+
+  /// Every unsent review comment goes with the next message.
+  List<String> get _reviewCommentIds => <String>[
+    for (final comment in [...?state.asData?.value.detail.reviewComments])
+      comment.id,
+  ];
+
+  /// Removes unsent review comment [commentId]; the backend broadcasts the
+  /// remaining ones.
+  Future<void> removeReviewComment(String commentId) async {
+    final result = await ref.read(deleteChatReviewCommentProvider)(
+      chatId,
+      commentId,
+    );
+    final latest = state.asData?.value;
+    if (!ref.mounted || latest == null) return;
+    state = AsyncData<ActiveChatState>(
+      latest.copyWith(sendError: () => result.failureOrNull),
     );
   }
 
@@ -426,6 +452,7 @@ class ActiveChatController extends _$ActiveChatController {
         chatId,
         text,
         attachments: [for (final d in attachments) d.toPayload()],
+        reviewCommentIds: _reviewCommentIds,
       ),
     );
   }
@@ -730,6 +757,7 @@ class ActiveChatController extends _$ActiveChatController {
         );
       case ChatEventContextUsageUpdated() ||
           ChatEventQueueUpdated() ||
+          ChatEventReviewCommentsUpdated() ||
           ChatEventSteeringSupportChanged():
         state = AsyncData<ActiveChatState>(
           current.copyWith(detail: applyChatEvent(current.detail, event)),

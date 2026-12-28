@@ -54,9 +54,14 @@ final class ChatRepositoryImpl implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) => _remoteDataSource.sendMessage(
     id,
-    SendChatMessageRequest(text: text, attachments: attachments),
+    SendChatMessageRequest(
+      text: text,
+      attachments: attachments,
+      reviewCommentIds: reviewCommentIds,
+    ),
   );
 
   @override
@@ -64,9 +69,14 @@ final class ChatRepositoryImpl implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) => _remoteDataSource.steerMessage(
     id,
-    SendChatMessageRequest(text: text, attachments: attachments),
+    SendChatMessageRequest(
+      text: text,
+      attachments: attachments,
+      reviewCommentIds: reviewCommentIds,
+    ),
   );
 
   @override
@@ -74,9 +84,14 @@ final class ChatRepositoryImpl implements ChatRepository {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
+    List<String> reviewCommentIds = const [],
   }) => _remoteDataSource.queueMessage(
     id,
-    SendChatMessageRequest(text: text, attachments: attachments),
+    SendChatMessageRequest(
+      text: text,
+      attachments: attachments,
+      reviewCommentIds: reviewCommentIds,
+    ),
   );
 
   @override
@@ -232,6 +247,16 @@ final class ChatRepositoryImpl implements ChatRepository {
     String id, {
     required String path,
   }) => _remoteDataSource.getReviewFileContent(id, path: path);
+
+  @override
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String id,
+    CreateChatReviewCommentRequest request,
+  ) => _remoteDataSource.addReviewComment(id, request);
+
+  @override
+  Future<Result<void>> deleteReviewComment(String id, String commentId) =>
+      _remoteDataSource.deleteReviewComment(id, commentId);
 
   @override
   Future<Result<void>> deleteChat(String id) =>

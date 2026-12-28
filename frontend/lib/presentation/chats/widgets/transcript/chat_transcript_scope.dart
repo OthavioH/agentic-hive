@@ -20,6 +20,7 @@ final class ChatTranscriptScope {
     required this.onOpenToolImage,
     required this.onCopy,
     this.openBlockId,
+    this.onOpenReviewComment,
     this.diffsByTurn = const <String?, Map<String, List<ChatFileDiff>>>{},
     this.buildDiff,
   });
@@ -32,6 +33,9 @@ final class ChatTranscriptScope {
 
   /// Turns that have not ended.
   final Set<String> activeTurnIds;
+
+  /// Opens the file of a sent review comment at its line.
+  final void Function(ChatReviewComment comment)? onOpenReviewComment;
 
   /// Language tag used to format dates and times.
   final String locale;

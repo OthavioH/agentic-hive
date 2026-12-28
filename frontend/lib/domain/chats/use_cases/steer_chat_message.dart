@@ -14,5 +14,11 @@ final class SteerChatMessage {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
-  }) => _repository.steerMessage(id, text, attachments: attachments);
+    List<String> reviewCommentIds = const [],
+  }) => _repository.steerMessage(
+    id,
+    text,
+    attachments: attachments,
+    reviewCommentIds: reviewCommentIds,
+  );
 }
