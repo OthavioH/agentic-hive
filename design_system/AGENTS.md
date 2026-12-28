@@ -180,6 +180,9 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 #613 addition:
 - `HiveMessageQueue` (`surface1` card with `radiusCard` and a `borderSubtle` hairline, above `HiveChatComposer`): `title` and paused `notice` as live regions (`warning` colors only the pause icon), an optional trailing `action`, and `children`. The whole card scrolls when its bounded height is too short. `HiveQueuedMessage` is one row: place, text cut at two lines, optional `attachments` line, and small ghost buttons to edit, move up, move down and remove. Key each row by message id: the focus then follows a moved row, and hops to the other move button at either end.
 
+#615 addition:
+- `HiveTaskList` (`surface1` card with `radiusCard` and a `borderSubtle` hairline, above `HiveChatComposer`): collapsed to one line showing the current task's status icon (`HiveTaskStatus`), ellipsized `currentTask` text, tabular `progress` count, and a rotating chevron; expands (with `HiveMotion` respecting `MediaQuery.disableAnimations`) to the list of `HiveTaskItem`s below a `borderSubtle` hairline, with completed items muted (`onSurfaceMuted`) and struck through. Scrolls when given a bounded height.
+
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
 ## Do and Don't

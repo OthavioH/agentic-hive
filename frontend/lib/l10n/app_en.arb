@@ -5672,6 +5672,33 @@
   "@chatPlanCompleted": {
     "description": "Label for a completed item in a chat plan block."
   },
+  "chatTaskListProgress": "{completed}/{total}",
+  "@chatTaskListProgress": {
+    "description": "Progress count shown on the collapsed task list above the chat composer.",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTaskListSemanticLabel": "Tasks, {completed} of {total} completed. Current task: {task}",
+  "@chatTaskListSemanticLabel": {
+    "description": "Screen reader label for the collapsible task list toggle above the chat composer.",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
+  },
   "chatDropCaption": "Drop files to attach",
   "@chatDropCaption": {
     "description": "Overlay caption shown when dragging files onto the chat drop zone."
