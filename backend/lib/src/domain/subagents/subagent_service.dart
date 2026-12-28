@@ -93,6 +93,7 @@ final class SubagentService {
   static const String _truncationMarker = '\n\n[truncated]';
   static const String _untrustedStart = '<<<SUBAGENT_OUTPUT>>>';
   static const String _untrustedEnd = '<<<END_SUBAGENT_OUTPUT>>>';
+  static final RegExp _delimiterRun = RegExp(r'<{3,}|>{3,}');
   static const int _maxStderrLength = 64 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
 
@@ -1893,11 +1894,13 @@ final class SubagentService {
   }
 
   /// Wraps subagent-authored text in explicit untrusted-output delimiters,
-  /// neutralizing any embedded delimiter markers.
+  /// breaking every `<<<` / `>>>` run so nested or overlapping inputs cannot
+  /// rebuild a delimiter marker.
   static String _delimitSubagentOutput(String text) {
-    final safe = text
-        .replaceAll(_untrustedStart, '<SUBAGENT_OUTPUT>')
-        .replaceAll(_untrustedEnd, '<END_SUBAGENT_OUTPUT>');
+    final safe = text.replaceAllMapped(
+      _delimiterRun,
+      (match) => match[0]!.split('').join(' '),
+    );
     return '$_untrustedStart\n$safe\n$_untrustedEnd';
   }
 
