@@ -778,6 +778,52 @@ void main() {
       expect(waited.valueOrNull, contains('Edited with approval.'));
     },
   );
+
+  test(
+    'stopping during startup does not prompt or leak the process (#680)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final startEntered = Completer<void>();
+      final startGate = Completer<void>();
+      var prompted = false;
+
+      launcher
+        ..beforeStart = () async {
+          startEntered.complete();
+          await startGate.future;
+        }
+        ..onPrompt = (proc, prompt) async {
+          prompted = true;
+        };
+
+      final started = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'slow-start',
+          task: 'work',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      expect(started.isSuccess, isTrue);
+
+      await startEntered.future;
+      final sub = (await subagentRepo.listForChat('chat-1')).valueOrNull!
+          .singleWhere((s) => s.name == 'slow-start');
+
+      // Start stopping while start() is still blocked; cancelGrace (200ms)
+      // expires before live.process is assigned.
+      final stopFuture = service.stopById(sub.id, reason: 'Cancelled early.');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      startGate.complete();
+
+      final stopRes = await stopFuture;
+      expect(stopRes.isSuccess, isTrue);
+      expect(stopRes.valueOrNull!.status, equals(SubagentStatus.cancelled));
+      expect(prompted, isFalse);
+      expect(launcher.processes.single.killed, isTrue);
+    },
+  );
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -921,11 +967,13 @@ final class _FakeProfile implements AcpHarnessProfile {
 }
 
 final class _FakeDuplexLauncher implements DuplexProcessLauncher {
+  Future<void> Function()? beforeStart;
   Future<void> Function(_FakeDuplexProcess process, String prompt)? onPrompt;
   final List<_FakeDuplexProcess> processes = <_FakeDuplexProcess>[];
 
   @override
   Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async {
+    await beforeStart?.call();
     final proc = _FakeDuplexProcess(
       runId: invocation.runId ?? '',
       workingDirectory: invocation.workingDirectory,

@@ -1045,6 +1045,7 @@ final class SubagentService {
       final hiveMcp = server == null
           ? null
           : await profile.prepareHiveMcp(server, configDir: mcpDir);
+      if (live.stopRequested) return;
 
       final started = await profile.processLauncher.start(
         ProcessInvocation(
@@ -1064,6 +1065,7 @@ final class SubagentService {
       }
       final process = started.valueOrNull!;
       live.process = process;
+      if (live.stopRequested) return;
 
       final client = AcpClient(
         input: process.stdout,
@@ -1104,6 +1106,7 @@ final class SubagentService {
         clientVersion: backendVersion,
       );
       live.capabilities = init.capabilities;
+      if (live.stopRequested) return;
 
       final session = await client.newSession(
         cwd: subagent.targetPath,
@@ -1111,6 +1114,7 @@ final class SubagentService {
         additionalDirectories: profile.buildAdditionalDirectories(),
       );
       live.sessionId = session.sessionId;
+      if (live.stopRequested) return;
 
       await profile.configureSession(
         client,
@@ -1125,6 +1129,7 @@ final class SubagentService {
           ),
         ),
       );
+      if (live.stopRequested) return;
 
       final promptText = _buildSubagentPrompt(
         subagent,
@@ -1170,6 +1175,10 @@ final class SubagentService {
             : '$error';
       }
     } finally {
+      if (live.stopRequested) {
+        finalStatus = SubagentStatus.cancelled;
+        errorMessage = live.stopReason ?? 'Stopped.';
+      }
       _cancelPendingInteractive(live);
       await _killProcessTree(live);
       await live.enqueueWrite(() => _closeOpenBlocks(live));
@@ -1343,7 +1352,14 @@ final class SubagentService {
   }
 
   Future<void> _killProcessTree(SubagentLiveSession live) {
-    return live.killing ??= _performKill(live);
+    final existing = live.killing;
+    if (existing != null) return existing;
+    final hasTarget = live.process != null || live.client != null;
+    final future = _performKill(live);
+    if (hasTarget) {
+      live.killing = future;
+    }
+    return future;
   }
 
   Future<void> _performKill(SubagentLiveSession live) async {
