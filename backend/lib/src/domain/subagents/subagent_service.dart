@@ -1131,7 +1131,7 @@ final class SubagentService {
             .listen((line) {
               final trimmed = line.trim();
               if (trimmed.isNotEmpty && stderrLen < _maxStderrLength) {
-                live.lastStderrLine = trimmed;
+                live.lastStderrLine = _boundText(trimmed);
                 stderrLen += line.length;
               }
             }, onError: (Object _) {});
@@ -1233,9 +1233,10 @@ final class SubagentService {
       } else {
         finalStatus = SubagentStatus.failed;
         final stderr = live.lastStderrLine;
-        errorMessage = stderr != null && stderr.isNotEmpty
+        final rawError = stderr != null && stderr.isNotEmpty
             ? '$error ($stderr)'
             : '$error';
+        errorMessage = _boundText(rawError);
       }
     } finally {
       if (live.stopRequested) {

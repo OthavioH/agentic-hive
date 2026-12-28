@@ -1505,6 +1505,37 @@ void main() {
     );
   });
 
+  test('bounds oversized errorMessage built from ACP error and stderr (#691)',
+      () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final hugeStderr = 'e' * (SubagentService.maxParentMessageLength + 1000);
+    launcher.onPrompt = (proc, prompt) async {
+      proc._stderrController.add(utf8.encode('$hugeStderr\n'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await proc.killTree();
+    };
+
+    final res = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'huge-err',
+        task: 'fail-loudly',
+        harness: 'codex',
+      ),
+    );
+    expect(res.isSuccess, isTrue);
+
+    final sub = (await subagentRepo.listForChat('chat-1')).valueOrNull!
+        .singleWhere((s) => s.name == 'huge-err');
+    expect(sub.status, equals(SubagentStatus.failed));
+    expect(sub.errorMessage, isNotNull);
+    expect(
+      sub.errorMessage!.length,
+      lessThanOrEqualTo(SubagentService.maxParentMessageLength),
+    );
+    expect(sub.errorMessage, contains('[truncated]'));
+  });
+
   test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {
