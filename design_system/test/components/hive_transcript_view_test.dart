@@ -1400,6 +1400,62 @@ void main() {
       expect(hairlines.length, 2);
     });
 
+    testWidgets('running announces its label beside a spinner', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(id: 'd', label: 'Compacting', running: true),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+
+      expect(find.byType(HiveSpinner), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Compacting')),
+        isSemantics(isLiveRegion: true),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('markdown opens and closes by click and keyboard', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(
+            id: 'd',
+            label: 'Compacted',
+            markdown: 'The summary',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Compacted')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
+      );
+
+      final ring = find.byType(HiveFocusRing);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (tester.widget<HiveFocusRing>(ring).focused) break;
+      }
+      expect(tester.widget<HiveFocusRing>(ring).focused, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsOneWidget);
+
+      await tester.tap(find.text('Compacted'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      semantics.dispose();
+    });
+
     testWidgets('dense tool call chevron sits at trailing edge', (
       tester,
     ) async {

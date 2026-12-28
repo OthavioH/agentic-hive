@@ -51,11 +51,16 @@ final class AcpClient {
   }
 
   /// Sends `initialize` with protocol version 1. The client offers no file
-  /// system or terminal access. Set [elicitationForm] to true to advertise
-  /// `clientCapabilities.elicitation.form` so the agent can send form requests.
+  /// system or terminal access.
+  ///
+  /// With [compactionUpdates] the agent reports context compaction as
+  /// [AcpCompactionReport]s instead of a tool call. With [elicitationForm] it
+  /// advertises `clientCapabilities.elicitation.form` so the agent can send
+  /// form requests.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
+    bool compactionUpdates = false,
     bool elicitationForm = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
@@ -63,6 +68,7 @@ final class AcpClient {
       'clientCapabilities': {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
+        if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
         if (elicitationForm)
           'elicitation': const {'form': <String, Object?>{}},
       },

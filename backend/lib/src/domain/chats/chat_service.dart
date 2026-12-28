@@ -9,6 +9,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_storage.da
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_message_queue.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
@@ -23,6 +24,7 @@ import 'package:agentic_hive_backend/src/domain/settings/execution_settings_serv
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
+import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
@@ -43,6 +45,7 @@ final class ChatService {
     required this._sessions,
     required this._agentPrompts,
     this._commands,
+    this._mentionSearch,
     this._mcpManagers,
     this._skills,
     p.Context? pathContext,
@@ -81,6 +84,7 @@ final class ChatService {
   final ChatSessionManager _sessions;
   final AgentPromptResolver _agentPrompts;
   final ChatCommandsService? _commands;
+  final ChatMentionSearch? _mentionSearch;
   final HarnessMcpManagerRegistry? _mcpManagers;
   final HarnessSkillService? _skills;
   final p.Context _path;
@@ -535,8 +539,12 @@ final class ChatService {
     return await _sessions.stop(id);
   }
 
-  /// Retries the latest failed turn in chat [id] with the same user message.
-  Future<Result<ChatTurn>> retry(String id) async {
+  /// Retries the failed turn [turnId] in chat [id] with the same user message,
+  /// which is not added to the history again.
+  ///
+  /// Only the last turn can be retried, so a repeated or late request is
+  /// rejected with [ConflictFailure].
+  Future<Result<ChatTurn>> retry(String id, String turnId) async {
     final detailResult = await _chats.getDetail(id);
     if (detailResult case FailureResult<ChatDetail>(:final failure)) {
       return FailureResult(failure);
@@ -558,15 +566,21 @@ final class ChatService {
       );
     }
 
-    if (detail.turns.isEmpty ||
-        detail.turns.last.status != ChatTurnStatus.failed) {
+    final last = detail.turns.lastOrNull;
+    if (last == null ||
+        last.id != turnId ||
+        last.status != ChatTurnStatus.failed) {
       return const FailureResult(
-        ConflictFailure('Only a failed turn can be retried.'),
+        ConflictFailure('Only the last failed turn can be retried.'),
       );
     }
 
-    final lastUser = detail.blocks.whereType<ChatBlockUserMessage>().lastOrNull;
-    if (lastUser == null) {
+    // A turn that was itself a retry has no message of its own.
+    final messages = detail.blocks.whereType<ChatBlockUserMessage>();
+    final message = messages
+        .where((m) => m.turnId == messages.last.turnId)
+        .firstOrNull;
+    if (message == null) {
       return const FailureResult(
         ConflictFailure('No user message found to retry.'),
       );
@@ -577,7 +591,7 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    final files = await _attachments.find(id, lastUser.attachmentIds);
+    final files = await _attachments.find(id, message.attachmentIds);
     if (files case FailureResult<List<(ChatAttachment, String)>>(
       :final failure,
     )) {
@@ -586,9 +600,10 @@ final class ChatService {
 
     return await _sessions.send(
       detail.chat,
-      lastUser.text,
+      message.text,
       agent: agentResult.valueOrNull,
       attachments: files.valueOrNull!,
+      retryOf: (turnId: turnId, message: message),
     );
   }
 
@@ -873,6 +888,160 @@ final class ChatService {
       workingDirectory: workingDirectory,
     );
     return Success(ChatCommandsResponse(commands: fetched));
+  }
+
+  /// Searches `@` mention candidates for chat [id].
+  ///
+  /// For a chat with a workspace or worktree, searches files and folders inside
+  /// `chat.targetPath` excluding git-ignored paths and never leaving that
+  /// folder. For a chat without a workspace (`workspaceId == null`), returns
+  /// only that chat's persisted attachments.
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+    int limit = ChatMentionSearch.defaultLimit,
+  }) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+    final cappedLimit = limit.clamp(1, ChatMentionSearch.maxLimit);
+
+    if (chat.workspaceId == null) {
+      return await _searchChatAttachments(id, query: query, limit: cappedLimit);
+    }
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final mentionSearch = _mentionSearch;
+    if (mentionSearch == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    return await mentionSearch.searchFolder(
+      chat.targetPath,
+      query: query,
+      limit: cappedLimit,
+    );
+  }
+
+  /// Searches `@` mention candidates for a New Chat draft before a chat exists.
+  ///
+  /// Without a workspace, returns an empty list (there are no persisted chat
+  /// attachments yet). With a workspace (and optional [worktreeId]), searches
+  /// that folder.
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+    int limit = ChatMentionSearch.defaultLimit,
+  }) async {
+    if (workspaceId == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    final wsResult = await _workspaces.getById(workspaceId);
+    if (wsResult case FailureResult<Workspace>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final workspace = wsResult.valueOrNull!;
+    var folderPath = workspace.rootPath;
+    if (worktreeId != null && worktreeId.isNotEmpty && workspace.isGit) {
+      final found = await _worktrees.find(workspace, worktreeId);
+      if (found case FailureResult<Worktree?>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final worktree = found.valueOrNull;
+      if (worktree == null) {
+        return FailureResult(
+          NotFoundFailure('Worktree "$worktreeId" not found.'),
+        );
+      }
+      folderPath = worktree.path;
+    }
+    final mentionSearch = _mentionSearch;
+    if (mentionSearch == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    return await mentionSearch.searchFolder(
+      folderPath,
+      query: query,
+      limit: limit.clamp(1, ChatMentionSearch.maxLimit),
+    );
+  }
+
+  Future<Result<ChatMentionsResponse>> _searchChatAttachments(
+    String chatId, {
+    required String query,
+    required int limit,
+  }) async {
+    final filesResult = await _chats.listAttachmentFiles(chatId);
+    if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final attDir = _folders.attachmentsDir(chatId);
+    if (!Directory(attDir).existsSync()) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    final canonicalAttDir = canonicalFolder(attDir, _path);
+    final normalizedQuery = query.trim().toLowerCase();
+
+    final scored = <({int score, ChatMentionCandidate candidate})>[];
+    for (final (att, storedName) in filesResult.valueOrNull!) {
+      final fullPath = _path.join(attDir, storedName);
+      final String resolved;
+      try {
+        resolved = File(fullPath).resolveSymbolicLinksSync();
+      } on FileSystemException {
+        continue;
+      }
+      if (FileSystemEntity.typeSync(resolved, followLinks: false) !=
+          FileSystemEntityType.file) {
+        continue;
+      }
+      if (!_path.isWithin(canonicalAttDir, _path.canonicalize(resolved))) {
+        continue;
+      }
+      final score = scoreMentionMatch(
+        haystack: att.fileName,
+        label: att.fileName,
+        query: normalizedQuery,
+      );
+      if (score == null) continue;
+      scored.add((
+        score: score,
+        candidate: ChatMentionCandidate(
+          path: resolved,
+          label: att.fileName,
+          kind: ChatMentionKind.attachment,
+        ),
+      ));
+    }
+
+    scored.sort((a, b) {
+      final byScore = a.score.compareTo(b.score);
+      if (byScore != 0) return byScore;
+      return a.candidate.label.toLowerCase().compareTo(
+        b.candidate.label.toLowerCase(),
+      );
+    });
+
+    final truncated = scored.length > limit;
+    final items = <ChatMentionCandidate>[
+      for (final item in scored.take(limit)) item.candidate,
+    ];
+    return Success(ChatMentionsResponse(items: items, truncated: truncated));
   }
 
   /// Lists MCP servers configured in chat [id]'s harness for its target

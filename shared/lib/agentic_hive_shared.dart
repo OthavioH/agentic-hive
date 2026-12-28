@@ -14,6 +14,7 @@ export 'src/chats/chat_command.dart';
 export 'src/chats/chat_context_usage.dart';
 export 'src/chats/chat_dtos.dart';
 export 'src/chats/chat_form.dart';
+export 'src/chats/chat_mention.dart';
 export 'src/chats/chat_queue.dart';
 export 'src/chats/chat_review.dart';
 export 'src/chats/chat_target_kind.dart';

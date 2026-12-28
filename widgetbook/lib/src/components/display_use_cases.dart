@@ -1715,6 +1715,16 @@ WidgetbookComponent transcriptViewComponent() {
                 label: 'Harness changed to Codex',
               ),
               HiveTranscriptDivider(id: 'div-2', label: 'Session restored'),
+              HiveTranscriptDivider(
+                id: 'div-3',
+                label: 'Compacting',
+                running: true,
+              ),
+              HiveTranscriptDivider(
+                id: 'div-4',
+                label: 'Compacted',
+                markdown: '**Goal:** fix the scheduler.\n\n- Tests pass',
+              ),
             ],
           ),
         ),

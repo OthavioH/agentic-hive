@@ -21,8 +21,8 @@ final RegExp _urlPattern = RegExp(
   caseSensitive: false,
 );
 final RegExp _secretAssignmentPattern = RegExp(
-  r'\b(token|secret|password|passwd|api[_-]?key|authorization|cookie|'
-  r'credential|x-api-key)\s*([=:])\s*([^\s,;&"'
+  r'\b([\w-]*(?:token|secret|password|passwd|api[_-]?key|authorization|'
+  r'cookie|credential))("?\s*[=:]\s*"?)((?:(?:basic|bearer)\s+)?[^\s,;&"'
   "'"
   ']+)',
   caseSensitive: false,
@@ -84,11 +84,21 @@ bool _isDefaultPort(String scheme, int port) =>
     ((scheme == 'http' || scheme == 'ws') && port == 80) ||
     ((scheme == 'https' || scheme == 'wss') && port == 443);
 
-/// Removes ANSI escapes, collapses whitespace, redacts [secrets], `Bearer`
-/// credentials, secret key/value pairs, and URL paths/queries/userinfo.
+/// Makes an MCP status reason safe to show, see [sanitizeHarnessText].
 String? sanitizeMcpReason(
   String? raw, {
   Iterable<String> secrets = const <String>[],
+}) => sanitizeHarnessText(raw, secrets: secrets, maxLength: maxMcpReasonLength);
+
+/// Makes text a harness wrote, such as an error, safe to store and show.
+///
+/// Removes ANSI escapes, collapses whitespace, redacts [secrets], `Bearer`
+/// credentials, secret key/value pairs, and URL paths/queries/userinfo, and
+/// cuts the result to [maxLength].
+String? sanitizeHarnessText(
+  String? raw, {
+  Iterable<String> secrets = const <String>[],
+  int maxLength = 4000,
 }) {
   if (raw == null) return null;
   final stripped = raw
@@ -112,8 +122,8 @@ String? sanitizeMcpReason(
   // Second pass catches any secrets revealed after URL decoding/trimming.
   scrubbed = redactor.redactText(scrubbed);
   if (scrubbed.isEmpty) return null;
-  if (scrubbed.length <= maxMcpReasonLength) return scrubbed;
-  return '${scrubbed.substring(0, maxMcpReasonLength - 3)}...';
+  if (scrubbed.length <= maxLength) return scrubbed;
+  return '${scrubbed.substring(0, maxLength - 3)}...';
 }
 
 /// Orders [servers] with `hive` first, then case-insensitively by name.

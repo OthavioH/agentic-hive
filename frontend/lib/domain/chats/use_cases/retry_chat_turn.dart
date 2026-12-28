@@ -10,5 +10,6 @@ final class RetryChatTurn {
   final ChatRepository _repository;
 
   /// Executes the use case.
-  Future<Result<ChatTurn>> call(String id) => _repository.retryTurn(id);
+  Future<Result<ChatTurn>> call(String id, String turnId) =>
+      _repository.retryTurn(id, turnId);
 }

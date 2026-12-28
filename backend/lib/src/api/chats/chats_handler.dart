@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
@@ -20,9 +21,11 @@ final class ChatsHandler {
       ..get('/', _list)
       ..get('/preset', _preset)
       ..get('/commands', _commandsForHarness)
+      ..get('/mentions', _mentionsForWorkspace)
       ..post('/', _create)
       ..get('/<id>', _getById)
       ..get('/<id>/commands', _commandsForChat)
+      ..get('/<id>/mentions', _mentionsForChat)
       ..get('/<id>/review', _getReview)
       ..get('/<id>/review/diff', _getReviewDiff)
       ..patch('/<id>', _rename)
@@ -34,7 +37,7 @@ final class ChatsHandler {
       ..put('/<id>/queue/<messageId>', _editQueued)
       ..delete('/<id>/queue/<messageId>', _removeQueued)
       ..post('/<id>/stop', _stop)
-      ..post('/<id>/retry', _retry)
+      ..post('/<id>/turns/<turnId>/retry', _retry)
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
       ..post('/<id>/forms/<formId>/answer', _answerForm)
@@ -108,6 +111,55 @@ final class ChatsHandler {
 
   Future<Response> _commandsForChat(Request request, String id) async =>
       _mapResult(request, await _service.listCommands(id), 200);
+
+  Future<Response> _mentionsForWorkspace(Request request) async {
+    final limit = _parseMentionLimit(request);
+    if (limit.error != null) return limit.error!;
+    return _mapResult(
+      request,
+      await _service.searchWorkspaceMentions(
+        workspaceId: _optionalQuery(request, 'workspaceId'),
+        worktreeId: _optionalQuery(request, 'worktreeId'),
+        query: _optionalQuery(request, 'q') ?? '',
+        limit: limit.value!,
+      ),
+      200,
+    );
+  }
+
+  Future<Response> _mentionsForChat(Request request, String id) async {
+    final limit = _parseMentionLimit(request);
+    if (limit.error != null) return limit.error!;
+    return _mapResult(
+      request,
+      await _service.searchMentions(
+        id,
+        query: _optionalQuery(request, 'q') ?? '',
+        limit: limit.value!,
+      ),
+      200,
+    );
+  }
+
+  ({int? value, Response? error}) _parseMentionLimit(Request request) {
+    final raw = _optionalQuery(request, 'limit');
+    if (raw == null) {
+      return (value: ChatMentionSearch.defaultLimit, error: null);
+    }
+    final parsed = int.tryParse(raw);
+    if (parsed == null || parsed <= 0) {
+      return (
+        value: null,
+        error: errorResponse(
+          request,
+          400,
+          code: ApiErrorCode.badRequest,
+          message: 'Query parameter "limit" must be a positive integer.',
+        ),
+      );
+    }
+    return (value: parsed.clamp(1, ChatMentionSearch.maxLimit), error: null);
+  }
 
   Future<Response> _getReview(Request request, String id) async {
     final reviewService = _reviewService;
@@ -272,8 +324,8 @@ final class ChatsHandler {
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);
 
-  Future<Response> _retry(Request request, String id) async =>
-      _mapResult(request, await _service.retry(id), 202);
+  Future<Response> _retry(Request request, String id, String turnId) async =>
+      _mapResult(request, await _service.retry(id, turnId), 202);
 
   Future<Response> _answerPermission(
     Request request,
