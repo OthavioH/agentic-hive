@@ -3,6 +3,7 @@ import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_command.dart';
 import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
+import 'package:agentic_hive_shared/src/chats/chat_form.dart';
 import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
@@ -96,6 +97,20 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String chatId,
     required String questionId,
   }) = ChatEventQuestionResolved;
+
+  /// An MCP server or harness asked the user to fill in a form.
+  const factory formRequested({
+    required String chatId,
+    required String turnId,
+    required String formId,
+    required String message,
+    required List<ChatFormField> fields,
+    String? description,
+  }) = ChatEventFormRequested;
+
+  /// A pending form request was resolved.
+  const factory formResolved({required String chatId, required String formId}) =
+      ChatEventFormResolved;
 
   /// The harness reported updated context or turn token usage, or usage was
   /// cleared when switching harness or agent.
