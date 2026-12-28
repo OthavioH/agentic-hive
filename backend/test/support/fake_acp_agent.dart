@@ -47,11 +47,13 @@ Future<void> main(List<String> args) async {
             'protocolVersion': 1,
             'agentCapabilities':
                 scenario['agentCapabilities'] ?? <String, Object?>{},
-            '_meta': <String, Object?>{
-              'tier': 'pro',
-              if (steeringSupported)
-                'steering': <String, Object?>{'supported': true},
-            },
+            '_meta':
+                scenario['initializeMeta'] ??
+                <String, Object?>{
+                  'tier': 'pro',
+                  if (steeringSupported)
+                    'steering': <String, Object?>{'supported': true},
+                },
           },
         });
       case 'session/new':
@@ -194,6 +196,35 @@ Future<void> main(List<String> args) async {
             : scenario['steps']! as List<Object?>;
         promptIndex++;
         await _runSteps(steps, id, lines);
+      case '_session/async_task/stop':
+        _append('async_task_stop.jsonl', params);
+        final stopError = scenario['asyncTaskStopError'];
+        if (stopError != null) {
+          await _send(<String, Object?>{'id': id, 'error': stopError});
+          break;
+        }
+        final stopParams = params! as Map<String, Object?>;
+        final sessionId = stopParams['sessionId'] as String? ?? 'sess-1';
+        final asyncTaskId = stopParams['asyncTaskId'] as String? ?? '';
+        final emitState = scenario['asyncTaskStopEmitState'] != false;
+        final stopped = scenario['asyncTaskStopResult'] != false;
+        if (stopped && emitState) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': sessionId,
+              'update': <String, Object?>{
+                'sessionUpdate': 'async_task_state_update',
+                'asyncTaskId': asyncTaskId,
+                'state': 'stopped',
+              },
+            },
+          });
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{'stopped': stopped},
+        });
     }
   }
   stderr.writeln(

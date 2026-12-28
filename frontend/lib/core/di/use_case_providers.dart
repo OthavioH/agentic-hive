@@ -63,6 +63,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_queued_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_background_shell.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
@@ -784,6 +785,11 @@ ResumeChatQueue resumeChatQueue(Ref ref) =>
 @riverpod
 StopChatTurn stopChatTurn(Ref ref) =>
     StopChatTurn(ref.watch(chatRepositoryProvider));
+
+/// Provides [StopChatBackgroundShell].
+@riverpod
+StopChatBackgroundShell stopChatBackgroundShell(Ref ref) =>
+    StopChatBackgroundShell(ref.watch(chatRepositoryProvider));
 
 /// Provides [AnswerChatPermission].
 @riverpod

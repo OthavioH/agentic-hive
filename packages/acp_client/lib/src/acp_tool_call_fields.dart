@@ -83,6 +83,25 @@ extension AcpToolCallFields on AcpToolCallUpdate {
     _ => null,
   };
 
+  /// Whether this tool call update marks the command as detached to the
+  /// background via JetBrains Air `asyncTasks`.
+  bool get isBackgrounded => switch (raw) {
+    {'_meta': {'jetbrains': {'air': {'asyncTasks': {'backgrounded': true}}}}} =>
+      true,
+    _ => false,
+  };
+
+  /// The shell command text from `rawInput`, when present.
+  String? get commandText => switch (raw) {
+    {'rawInput': {'command': final String command}}
+        when command.trim().isNotEmpty =>
+      command,
+    {'rawInput': {'CommandLine': final String command}}
+        when command.trim().isNotEmpty =>
+      command,
+    _ => null,
+  };
+
   /// The result as text, with a `[mime type]` mark where an image or other
   /// media was.
   String? get resultText =>
