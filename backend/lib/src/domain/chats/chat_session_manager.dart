@@ -5,6 +5,7 @@ import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_active_turn.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_background_shells.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_context_usage_merge.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
@@ -92,6 +93,32 @@ final class ChatSessionManager {
     _timeline,
   );
   late final ChatQuestionRequests _questions = ChatQuestionRequests(_timeline);
+  late final ChatBackgroundShells _backgroundShells = ChatBackgroundShells(
+    timeline: _timeline,
+    onShellFinishedDivider: (chatId, kind, {label}) async {
+      final activeTurn = _activeTurns[chatId];
+      if (activeTurn != null) {
+        await activeTurn.enqueue(() async {
+          final divider = ChatBlock.divider(
+            id: _generateId(),
+            sequence: activeTurn.nextBlockSeq(),
+            createdAt: _now(),
+            kind: kind,
+            label: label,
+          );
+          await _timeline.saveBlock(chatId, divider);
+        });
+      } else {
+        await addDivider(chatId, kind, label: label);
+      }
+    },
+    onShellCountChanged: (chatId) {
+      final session = _sessions[chatId];
+      if (session != null && !_activeTurns.containsKey(chatId)) {
+        _scheduleOrEndIdle(chatId, session);
+      }
+    },
+  );
 
   /// One handler per kind of session update; other kinds are ignored.
   late final List<ChatUpdateHandler> _updateHandlers = <ChatUpdateHandler>[
@@ -169,6 +196,16 @@ final class ChatSessionManager {
     });
     return completer.future;
   }
+
+  /// Returns all currently tracked background shells for [chatId].
+  List<ChatBackgroundShell> backgroundShells(String chatId) =>
+      _backgroundShells.list(chatId);
+
+  /// Requests stopping background shell [shellId] in [chatId].
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String chatId,
+    String shellId,
+  ) => _backgroundShells.stop(chatId, _sessions[chatId], shellId);
 
   /// Returns all currently pending permission and question requests for
   /// [chatId].
@@ -641,6 +678,7 @@ final class ChatSessionManager {
   /// Kills all live sessions on backend shutdown.
   Future<void> dispose() async {
     _disposed = true;
+    _backgroundShells.dispose();
     await Future.wait(_starting.values.toList());
     for (final (chatId, turn) in [
       for (final entry in _activeTurns.entries) (entry.key, entry.value),
@@ -1020,6 +1058,21 @@ final class ChatSessionManager {
       }
       return;
     }
+    if (update is AcpAsyncTaskSpawned) {
+      _backgroundShells.handleSpawned(chatId, update);
+      return;
+    }
+    if (update is AcpAsyncTaskProgress) {
+      _backgroundShells.handleProgress(chatId, update);
+      return;
+    }
+    if (update is AcpAsyncTaskStateUpdate) {
+      _backgroundShells.handleStateUpdate(chatId, update);
+      return;
+    }
+    if (update is AcpToolCallUpdate) {
+      _backgroundShells.handleToolCallUpdate(chatId, update);
+    }
     if (activeTurn != null) {
       for (final handler in _updateHandlers) {
         if (handler.accepts(update)) {
@@ -1068,6 +1121,11 @@ final class ChatSessionManager {
 
   void _scheduleOrEndIdle(String chatId, ChatLiveSession session) {
     if (_sessions[chatId] != session) return;
+    if (_backgroundShells.hasRunning(chatId)) {
+      session.idleTimer?.cancel();
+      session.idleTimer = null;
+      return;
+    }
     final hasViewers = _viewers[chatId]?.isNotEmpty ?? false;
     if (!hasViewers) {
       unawaited(_killAndDrop(chatId, session));
@@ -1076,6 +1134,7 @@ final class ChatSessionManager {
     session.idleTimer?.cancel();
     session.idleTimer = Timer(_idleTimeout, () {
       if (isTurnActive(chatId)) return;
+      if (_backgroundShells.hasRunning(chatId)) return;
       unawaited(_killAndDrop(chatId, session));
     });
   }
@@ -1084,6 +1143,7 @@ final class ChatSessionManager {
     final session = _sessions[chatId];
     if (session == null) return;
     if (isTurnActive(chatId)) return;
+    if (_backgroundShells.hasRunning(chatId)) return;
     if (_viewers[chatId]?.isNotEmpty ?? false) return;
     unawaited(_killAndDrop(chatId, session));
   }
@@ -1107,6 +1167,7 @@ final class ChatSessionManager {
       if (_sessions[chatId] == session) {
         _sessions.remove(chatId);
       }
+      _backgroundShells.clearSession(chatId, notify: !_disposed);
       await session.client.close();
       await session.close();
     } else {

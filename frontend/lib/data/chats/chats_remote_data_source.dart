@@ -62,6 +62,13 @@ abstract interface class ChatsRemoteDataSource {
   /// Requests stopping the active turn (`POST /api/v1/chats/:id/stop`).
   Future<Result<ChatTurn>> stopTurn(String id);
 
+  /// Requests stopping a background shell
+  /// (`POST /api/v1/chats/:id/background-shells/:shellId/stop`).
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  );
+
   /// Retries the last failed turn
   /// (`POST /api/v1/chats/:id/turns/:turnId/retry`).
   Future<Result<ChatTurn>> retryTurn(String id, String turnId);
@@ -306,6 +313,20 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
       '$_basePath/$encodedId/stop',
     );
     return _decode(result, ChatTurn.fromJson);
+  }
+
+  @override
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedShellId = Uri.encodeComponent(shellId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/background-shells/$encodedShellId/stop',
+    );
+    return _decode(result, ChatBackgroundShell.fromJson);
   }
 
   @override

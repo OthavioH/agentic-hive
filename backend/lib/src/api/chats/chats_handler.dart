@@ -38,6 +38,7 @@ final class ChatsHandler {
       ..put('/<id>/queue/<messageId>', _editQueued)
       ..delete('/<id>/queue/<messageId>', _removeQueued)
       ..post('/<id>/stop', _stop)
+      ..post('/<id>/background-shells/<shellId>/stop', _stopBackgroundShell)
       ..post('/<id>/turns/<turnId>/retry', _retry)
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
@@ -349,6 +350,27 @@ final class ChatsHandler {
 
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);
+
+  Future<Response> _stopBackgroundShell(
+    Request request,
+    String id,
+    String shellId,
+  ) async {
+    final decodedShellId = decodePathSegment(shellId);
+    if (decodedShellId == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Invalid background shell id encoding.',
+      );
+    }
+    return _mapResult(
+      request,
+      await _service.stopBackgroundShell(id, decodedShellId),
+      200,
+    );
+  }
 
   Future<Response> _retry(Request request, String id, String turnId) async =>
       _mapResult(request, await _service.retry(id, turnId), 202);

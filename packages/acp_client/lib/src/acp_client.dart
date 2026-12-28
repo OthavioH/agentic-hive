@@ -53,11 +53,17 @@ final class AcpClient {
   /// Sends `initialize` with protocol version 1. The client offers no file
   /// system or terminal access.
   ///
-  /// With [compactionUpdates] the agent reports context compaction as
+  /// When [terminalOutputDelta] is true, declares
+  /// `clientCapabilities._meta.terminal_output_delta` so adapters stream live
+  /// terminal chunks. When [asyncTasks] is true, declares the JetBrains Air
+  /// `asyncTasks` extension so adapters report background shells. With
+  /// [compactionUpdates] the agent reports context compaction as
   /// [AcpCompactionReport]s instead of a tool call.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
+    bool terminalOutputDelta = false,
+    bool asyncTasks = false,
     bool compactionUpdates = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
@@ -65,6 +71,17 @@ final class AcpClient {
       'clientCapabilities': {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
+        if (terminalOutputDelta || asyncTasks)
+          '_meta': {
+            if (terminalOutputDelta) 'terminal_output_delta': true,
+            if (asyncTasks)
+              'jetbrains': {
+                'air': {
+                  'version': 1,
+                  'capabilities': ['asyncTasks'],
+                },
+              },
+          },
         if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
@@ -196,6 +213,21 @@ final class AcpClient {
   /// it has no reply.
   void cancel(String sessionId) {
     _connection.sendNotification('session/cancel', {'sessionId': sessionId});
+  }
+
+  /// Asks the agent to stop a running background async task via the
+  /// `_session/async_task/stop` extension. Returns `true` when the adapter
+  /// confirms the task was stopped, `false` otherwise.
+  Future<bool> stopAsyncTask({
+    required String sessionId,
+    required String asyncTaskId,
+  }) async {
+    final result = await _connection.sendRequest('_session/async_task/stop', {
+      'sessionId': sessionId,
+      'asyncTaskId': asyncTaskId,
+    });
+    final json = _asResultMap('_session/async_task/stop', result);
+    return json['stopped'] == true;
   }
 
   void _onNotification(String method, Map<String, Object?> params) {

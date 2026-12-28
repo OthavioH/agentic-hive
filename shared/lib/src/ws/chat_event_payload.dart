@@ -1,4 +1,5 @@
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
+import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_command.dart';
 import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
@@ -119,6 +120,19 @@ sealed class ChatEventPayload with _$ChatEventPayload {
   /// Files in the chat's folder changed so an open review panel can refresh.
   const factory reviewChanged({required String chatId}) =
       ChatEventReviewChanged;
+
+  /// A background shell was started, updated, or finished.
+  const factory backgroundShellUpserted({
+    required String chatId,
+    required ChatBackgroundShell shell,
+  }) = ChatEventBackgroundShellUpserted;
+
+  /// Incremental plain-text output appended to a running background shell.
+  const factory backgroundShellOutputDelta({
+    required String chatId,
+    required String shellId,
+    required String text,
+  }) = ChatEventBackgroundShellOutputDelta;
 
   /// Decodes a chat event payload; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatEventPayloadFromJson);
