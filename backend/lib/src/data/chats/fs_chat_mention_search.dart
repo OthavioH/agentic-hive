@@ -137,7 +137,13 @@ final class FsChatMentionSearch implements ChatMentionSearch {
     }
 
     final gitIndex = await _indexViaGit(folderPath);
-    final index = gitIndex ?? _indexViaFilesystem(canonicalRoot);
+    // Inside a repository, a failed git listing must not fall back to a walk
+    // that would expose git-ignored paths.
+    final index =
+        gitIndex ??
+        (_isInsideGitWorkTree(canonicalRoot)
+            ? _FolderIndex(entries: const [], fetchedAt: now, truncated: false)
+            : _indexViaFilesystem(canonicalRoot));
     _cache.remove(canonicalRoot);
     _cache[canonicalRoot] = index;
     while (_cache.length > _maxCachedFolders) {
@@ -218,6 +224,20 @@ final class FsChatMentionSearch implements ChatMentionSearch {
     }
 
     return _FolderIndex(entries: entries, fetchedAt: _now(), truncated: false);
+  }
+
+  /// Whether [folder] or one of its ancestors holds a `.git` entry.
+  bool _isInsideGitWorkTree(String folder) {
+    var dir = folder;
+    while (true) {
+      if (FileSystemEntity.typeSync(_path.join(dir, '.git')) !=
+          FileSystemEntityType.notFound) {
+        return true;
+      }
+      final parent = _path.dirname(dir);
+      if (parent == dir) return false;
+      dir = parent;
+    }
   }
 
   _FolderIndex _indexViaFilesystem(String canonicalRoot) {
