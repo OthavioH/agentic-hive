@@ -185,8 +185,12 @@ A node of an active run that is executing or paused right now.
 _Avoid_: current step, live node
 
 **Active agent**:
-An agent that an active node is executing right now. An agent is never active on its own: it is only active through a node of a run.
+An agent currently executing in an active node of a run, an active chat turn, or a running subagent. An agent is never active on its own outside one of those executions.
 _Avoid_: online agent, running agent (an agent is a file, not a service)
+
+**Subagent**:
+A helper agent started by a main agent in a chat or a workflow node and run by Agentic Hive on any chosen harness, model, effort and agent. It works in the main agent's folder or its own worktree, cannot start subagents of its own, and is shown as a read-only session.
+_Avoid_: worker agent, child agent, helper bot
 
 **Desktop notification**:
 An operating system notification the app shows while it is running, for a usage limit or for one of four kinds of run activity: run succeeded, run failed, human asked or permission requested.

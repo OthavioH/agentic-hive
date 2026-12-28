@@ -16,6 +16,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divi
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/form_response_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/subagent_started_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/thought_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_group_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_mapper.dart';
@@ -36,6 +37,7 @@ const List<ChatBlockMapper> _blockMappers = <ChatBlockMapper>[
   EditedFilesMapper(),
   DividerMapper(),
   CompactionMapper(),
+  SubagentStartedMapper(),
   FormResponseMapper(),
 ];
 

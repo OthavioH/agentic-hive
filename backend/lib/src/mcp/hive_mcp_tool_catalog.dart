@@ -211,4 +211,212 @@ abstract final class HiveMcpToolCatalog {
       ),
     ),
   ];
+
+  /// Subagent management tools exposed to main agents in chats and workflow
+  /// nodes (ADR 0052).
+  static final List<Tool> subagentTools = <Tool>[
+    Tool(
+      name: 'list_subagent_options',
+      description:
+          'List the available harnesses, models, effort levels and agents for '
+          'starting hive subagents.',
+      inputSchema: ObjectSchema(
+        properties: const <String, Schema>{},
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'start_subagent',
+      description:
+          'Start a hive subagent on any available harness, model, effort and '
+          'agent, in the same folder or a new git worktree, in wait or '
+          'parallel mode. Always delegate through hive subagents instead of '
+          "the harness's own subagent feature.",
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'name': StringSchema(
+            minLength: 1,
+            description: 'Unique name for this subagent among your subagents.',
+          ),
+          'task': StringSchema(
+            minLength: 1,
+            description: 'Clear task instructions for the subagent.',
+          ),
+          'harness': StringSchema(
+            minLength: 1,
+            description:
+                'Harness id from list_subagent_options (for example '
+                'claude_code, codex, antigravity).',
+          ),
+          'model': StringSchema(
+            description:
+                'Optional model id from list_subagent_options; omit to use '
+                'the harness default.',
+          ),
+          'effort': StringSchema(
+            description:
+                'Optional effort level from list_subagent_options; omit to '
+                'use the harness default.',
+          ),
+          'agent': StringSchema(
+            description:
+                'Optional agent id from list_subagent_options; omit to run '
+                'without an agent role.',
+          ),
+          'folder': UntitledSingleSelectEnumSchema(
+            values: const <String>['same', 'worktree'],
+            defaultValue: 'same',
+            description:
+                'same (default): share your current folder. worktree: create '
+                'a new git worktree branched from your current commit.',
+          ),
+          'mode': UntitledSingleSelectEnumSchema(
+            values: const <String>['wait', 'parallel'],
+            defaultValue: 'wait',
+            description:
+                'wait (default): block until the subagent finishes or asks a '
+                'question. parallel: return at once and deliver the answer '
+                'later.',
+          ),
+        },
+        required: const <String>['name', 'task', 'harness'],
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'wait_subagents',
+      description:
+          'Wait for one or more subagents to finish, fail, cancel, or ask a '
+          'question. Never expires; returns early if a subagent asks a '
+          'question so you can reply with message_subagent and wait again.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'names': ListSchema(
+            description:
+                'Optional list of subagent names to wait for. Omit to wait '
+                'for all currently running subagents.',
+            items: StringSchema(minLength: 1),
+          ),
+          'wait_for': UntitledSingleSelectEnumSchema(
+            values: const <String>['all', 'any'],
+            defaultValue: 'all',
+            description:
+                'all (default): wait until every listed subagent finishes. '
+                'any: return as soon as any one finishes or asks a question.',
+          ),
+        },
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'message_subagent',
+      description:
+          'Send a message or reply to a running hive subagent. Unblocks a '
+          'subagent waiting for an answer to its question.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'name': StringSchema(
+            minLength: 1,
+            description: 'Name of the running subagent.',
+          ),
+          'message': StringSchema(
+            minLength: 1,
+            description: 'Message or reply to deliver to the subagent.',
+          ),
+        },
+        required: const <String>['name', 'message'],
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'list_subagents',
+      description:
+          'List all hive subagents you started with their status, settings, '
+          'branch and any pending question.',
+      inputSchema: ObjectSchema(
+        properties: const <String, Schema>{},
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'stop_subagent',
+      description:
+          'Stop a running hive subagent and wait until its process tree '
+          'exits. Keeps its worktree if it had one.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'name': StringSchema(
+            minLength: 1,
+            description: 'Name of the subagent to stop.',
+          ),
+        },
+        required: const <String>['name'],
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'remove_subagent_worktree',
+      description:
+          'Remove a finished or stopped subagent worktree after you have '
+          'merged its branch. Refuses while uncommitted changes or unmerged '
+          'commits remain.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'name': StringSchema(
+            minLength: 1,
+            description: 'Name of the subagent whose worktree to remove.',
+          ),
+        },
+        required: const <String>['name'],
+        additionalProperties: false,
+      ),
+    ),
+  ];
+
+  /// Tools exposed only inside a running hive subagent process (ADR 0052).
+  static final List<Tool> subagentWorkerTools = <Tool>[
+    Tool(
+      name: 'message_parent',
+      description:
+          'Send a message or question to your main agent while working. Set '
+          'expect_reply to true to block until the main agent replies.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'message': StringSchema(
+            minLength: 1,
+            description: 'Message or question for your main agent.',
+          ),
+          'expect_reply': BooleanSchema(
+            description:
+                'Set true when you need a reply before continuing; false '
+                '(default) sends an update and returns immediately.',
+          ),
+        },
+        required: const <String>['message'],
+        additionalProperties: false,
+      ),
+    ),
+    Tool(
+      name: 'finish_subagent',
+      description:
+          'Report your final answer to the main agent and finish the '
+          'subagent task. Ending without calling this tool is a failure.',
+      inputSchema: ObjectSchema(
+        properties: <String, Schema>{
+          'answer': StringSchema(
+            minLength: 1,
+            description: 'Your final answer to the main agent.',
+          ),
+        },
+        required: const <String>['answer'],
+        additionalProperties: false,
+      ),
+    ),
+  ];
+
+  /// All tools documented in the bundled `agentic-hive` skill.
+  static final List<Tool> skillDocumentedTools = <Tool>[
+    ...backendTools,
+    ...subagentTools,
+  ];
 }

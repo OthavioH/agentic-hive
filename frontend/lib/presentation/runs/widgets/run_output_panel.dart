@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:agentic_hive_frontend/core/backend/backend_connection.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/runs/controllers/run_detail_controller.dart';
 import 'package:agentic_hive_frontend/presentation/runs/utils/run_l10n.dart';
 import 'package:agentic_hive_frontend/presentation/runs/widgets/pty_terminal_panel.dart';
 import 'package:agentic_hive_frontend/presentation/shared/transcript_tool_call_details.dart';
+import 'package:agentic_hive_frontend/presentation/subagents/controllers/run_subagents_controller.dart';
+import 'package:agentic_hive_frontend/presentation/subagents/widgets/run_node_subagents_section.dart';
+import 'package:agentic_hive_frontend/presentation/subagents/widgets/subagent_session_panel.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/rendering.dart';
@@ -49,6 +53,7 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
       HiveTranscriptController();
 
   _OutputViewMode _viewMode = _OutputViewMode.transcript;
+  String? _selectedSubagentId;
   String? _lastSyncedNodeId;
   int? _lastSyncedAttempt;
   List<TranscriptEntry> _lastSyncedEntries = const <TranscriptEntry>[];
@@ -79,6 +84,7 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
     if (nodeChanged || attemptChanged) {
       _lastSyncedNodeId = detail.inspectedNodeId;
       _lastSyncedAttempt = detail.selectedAttempt;
+      _selectedSubagentId = null;
       _lastSyncedEntries = const <TranscriptEntry>[];
       _transcriptController.clear();
     }
@@ -317,6 +323,25 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
         ? (detailState.nodeStatuses[nodeId] ?? HiveNodeStatus.idle)
         : null;
 
+    final allRunSubagents =
+        ref.watch(runSubagentsControllerProvider(widget.runId)).asData?.value ??
+        const <Subagent>[];
+    final nodeSubagents = nodeId == null
+        ? const <Subagent>[]
+        : <Subagent>[
+            for (final s in allRunSubagents)
+              if (s.nodeId == nodeId) s,
+          ];
+    final offline = !ref.watch(backendConnectionProvider).isConnected;
+    if (_selectedSubagentId case final openSubagentId?) {
+      return SubagentSessionPanel(
+        key: ValueKey<String>('run_subagent_panel:$openSubagentId'),
+        subagentId: openSubagentId,
+        offline: offline,
+        onClose: () => setState(() => _selectedSubagentId = null),
+      );
+    }
+
     final isTerminalNode = node?.type == NodeTypeId.terminal;
     final attempt = detailState.selectedAttempt ?? 1;
     final isActive = _isNodeActive(nodeStatus);
@@ -539,6 +564,14 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   header,
+                  if (nodeSubagents.isNotEmpty) ...<Widget>[
+                    SizedBox(height: spacing.space2),
+                    RunNodeSubagentsSection(
+                      subagents: nodeSubagents,
+                      onSelect: (id) =>
+                          setState(() => _selectedSubagentId = id),
+                    ),
+                  ],
                   if (banner != null) ...<Widget>[
                     SizedBox(height: spacing.space2),
                     banner,
@@ -554,6 +587,13 @@ class _RunOutputPanelState extends ConsumerState<RunOutputPanel> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               header,
+              if (nodeSubagents.isNotEmpty) ...<Widget>[
+                SizedBox(height: spacing.space2),
+                RunNodeSubagentsSection(
+                  subagents: nodeSubagents,
+                  onSelect: (id) => setState(() => _selectedSubagentId = id),
+                ),
+              ],
               if (banner != null) ...<Widget>[
                 SizedBox(height: spacing.space2),
                 banner,

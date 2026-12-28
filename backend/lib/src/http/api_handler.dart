@@ -12,6 +12,7 @@ import 'package:agentic_hive_backend/src/api/runs/runs_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/execution_settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/skills/skill_auto_install_handler.dart';
+import 'package:agentic_hive_backend/src/api/subagents/subagents_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_deletion_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_handler.dart';
 import 'package:agentic_hive_backend/src/api/workspace/workspace_handler.dart';
@@ -58,6 +59,7 @@ Handler buildApiHandler({
   SettingsHandler? settingsHandler,
   ExecutionSettingsHandler? executionSettingsHandler,
   SkillAutoInstallHandler? skillAutoInstallHandler,
+  SubagentsHandler? subagentsHandler,
 }) {
   final router = Router(notFoundHandler: _notFound)
     ..get('/health', healthHandler)
@@ -241,6 +243,28 @@ Handler buildApiHandler({
   }
   if (mcpToolsHandler != null) {
     router.post('/api/v1/internal/mcp/tools/<name>', mcpToolsHandler.call);
+  }
+  if (subagentsHandler != null) {
+    router
+      ..get('/api/v1/subagents/<id>', subagentsHandler.getDetail)
+      ..post('/api/v1/subagents/<id>/stop', subagentsHandler.stop)
+      ..post(
+        '/api/v1/subagents/<id>/permissions/<requestId>/answer',
+        subagentsHandler.answerPermission,
+      )
+      ..get('/api/v1/runs/<runId>/subagents', subagentsHandler.listForRun)
+      ..post(
+        '/api/v1/internal/chats/<chatId>/subagents/tools/<toolName>',
+        subagentsHandler.chatTool,
+      )
+      ..post(
+        '/api/v1/internal/runs/<runId>/nodes/<nodeId>/attempts/<attempt>/subagents/tools/<toolName>',
+        subagentsHandler.runNodeTool,
+      )
+      ..post(
+        '/api/v1/internal/subagents/<subagentId>/tools/<toolName>',
+        subagentsHandler.workerTool,
+      );
   }
 
   return const Pipeline()

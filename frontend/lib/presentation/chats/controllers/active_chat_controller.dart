@@ -22,6 +22,7 @@ final class ActiveChatState {
     this.pendingForms = const <String, ChatEventFormRequested>{},
     this.answeringIds = const <String>{},
     this.stoppingShellIds = const <String>{},
+    this.selectedSubagentId,
     this.availableCommands,
     this.isSending = false,
     this.isStopping = false,
@@ -45,6 +46,9 @@ final class ActiveChatState {
 
   /// Background shell IDs whose stop call is currently in flight.
   final Set<String> stoppingShellIds;
+
+  /// Currently open subagent ID in the right-hand session panel, or `null`.
+  final String? selectedSubagentId;
 
   /// Latest slash commands announced over WebSocket, or `null` before any
   /// live update arrives.
@@ -88,6 +92,7 @@ final class ActiveChatState {
     Map<String, ChatEventFormRequested>? pendingForms,
     Set<String>? answeringIds,
     Set<String>? stoppingShellIds,
+    String? Function()? selectedSubagentId,
     List<ChatAvailableCommand>? Function()? availableCommands,
     bool? isSending,
     bool? isStopping,
@@ -99,6 +104,9 @@ final class ActiveChatState {
     pendingForms: pendingForms ?? this.pendingForms,
     answeringIds: answeringIds ?? this.answeringIds,
     stoppingShellIds: stoppingShellIds ?? this.stoppingShellIds,
+    selectedSubagentId: selectedSubagentId != null
+        ? selectedSubagentId()
+        : this.selectedSubagentId,
     availableCommands: availableCommands != null
         ? availableCommands()
         : this.availableCommands,
@@ -118,13 +126,16 @@ class ActiveChatController extends _$ActiveChatController {
   @override
   Future<ActiveChatState> build(String chatId) async {
     final watchEvents = ref.watch(watchChatEventsProvider);
+    final watchSubagentEvents = ref.watch(watchSubagentEventsProvider);
     final setPresence = ref.watch(setChatPresenceProvider);
     final getChat = ref.watch(getChatProvider);
 
     final sub = watchEvents().listen(_onEvent);
+    final subagentSub = watchSubagentEvents().listen(_onSubagentEvent);
     unawaited(setPresence(chatId, viewed: true));
     ref.onDispose(() {
       unawaited(sub.cancel());
+      unawaited(subagentSub.cancel());
       unawaited(setPresence(chatId, viewed: false));
     });
 
@@ -163,6 +174,42 @@ class ActiveChatController extends _$ActiveChatController {
       pendingForms: forms,
       isSending: false,
       isStopping: false,
+    );
+  }
+
+  /// Opens [subagentId] in the chat's right-hand session panel.
+  void openSubagent(String subagentId) {
+    final current = state.asData?.value;
+    if (current == null) return;
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(selectedSubagentId: () => subagentId),
+    );
+  }
+
+  /// Closes any open subagent session panel.
+  void closeSubagent() {
+    final current = state.asData?.value;
+    if (current == null || current.selectedSubagentId == null) return;
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(selectedSubagentId: () => null),
+    );
+  }
+
+  void _onSubagentEvent(SubagentEventPayload event) {
+    if (event is! SubagentEventUpserted) return;
+    final subagent = event.subagent;
+    if (subagent.chatId != chatId) return;
+    final current = state.asData?.value;
+    if (current == null) return;
+    final next = List<Subagent>.of(current.detail.subagents);
+    final idx = next.indexWhere((s) => s.id == subagent.id);
+    if (idx >= 0) {
+      next[idx] = subagent;
+    } else {
+      next.add(subagent);
+    }
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(detail: current.detail.copyWith(subagents: next)),
     );
   }
 

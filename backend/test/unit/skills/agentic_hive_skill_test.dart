@@ -51,8 +51,8 @@ void main() {
       expect(skillText.length, lessThanOrEqualTo(5000));
     });
 
-    test('R5: named tools match HiveMcpToolCatalog.backendTools', () {
-      final registry = HiveMcpToolCatalog.backendTools
+    test('R5: named tools match HiveMcpToolCatalog.skillDocumentedTools', () {
+      final registry = HiveMcpToolCatalog.skillDocumentedTools
           .map((t) => t.name)
           .toSet();
       final named = workflowToolNamesIn(skillText);
@@ -87,6 +87,13 @@ void main() {
 
     test('documents fallback', () {
       expect(skillText, contains('fallback'));
+    });
+
+    test('documents hive subagents and forbids native subagents', () {
+      expect(skillText, contains('subagents'));
+      expect(skillText, contains('delegation'));
+      expect(skillText, contains('start_subagent'));
+      expect(skillText, contains('worktree'));
     });
   });
 }

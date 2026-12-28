@@ -39,6 +39,7 @@ final class WsGateway {
     Stream<SkillAutoInstallNotice>? skillAutoInstalls,
     Stream<UsageLimitThresholdCrossed>? usageThresholdCrossings,
     Stream<HarnessUsageReport>? usageUpdates,
+    Stream<SubagentEventPayload>? subagentEvents,
     this._generateId = randomId,
   }) : _ptySessions = ptySessions,
        _chatSessions = chatSessions {
@@ -68,6 +69,9 @@ final class WsGateway {
     _usageUpdatesSubscription = usageUpdates?.listen(_broadcastUsageUpdated);
     _chatEventsSubscription = chatSessions?.events.listen(_broadcastChatEvent);
     _reviewEventsSubscription = reviewEvents?.listen(_broadcastChatEvent);
+    _subagentEventsSubscription = subagentEvents?.listen(
+      _broadcastSubagentEvent,
+    );
   }
 
   static final _log = Logger('ws');
@@ -99,6 +103,7 @@ final class WsGateway {
   StreamSubscription<HarnessUsageReport>? _usageUpdatesSubscription;
   StreamSubscription<ChatEventPayload>? _chatEventsSubscription;
   StreamSubscription<ChatEventPayload>? _reviewEventsSubscription;
+  StreamSubscription<SubagentEventPayload>? _subagentEventsSubscription;
 
   void _broadcastSkillAutoInstalled(SkillAutoInstallNotice notice) =>
       _registry.broadcast(
@@ -134,6 +139,15 @@ final class WsGateway {
     ),
   );
 
+  void _broadcastSubagentEvent(SubagentEventPayload event) =>
+      _registry.broadcast(
+        WsEnvelope(
+          type: WsMessageType.subagentEvent,
+          id: _generateId(),
+          payload: event.toJson(),
+        ),
+      );
+
   /// Releases subscriptions held by the gateway.
   Future<void> close() async {
     await _harnessUpdatesSubscription?.cancel();
@@ -164,6 +178,8 @@ final class WsGateway {
     _chatEventsSubscription = null;
     await _reviewEventsSubscription?.cancel();
     _reviewEventsSubscription = null;
+    await _subagentEventsSubscription?.cancel();
+    _subagentEventsSubscription = null;
     _pauseResolvedSubscription = null;
   }
 

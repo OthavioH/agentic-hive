@@ -1,4 +1,5 @@
 import 'package:agentic_hive_shared/src/chats/chat_form.dart';
+import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -237,6 +238,21 @@ sealed class ChatBlock with _$ChatBlock {
     String? summary,
     String? error,
   }) = ChatBlockCompaction;
+
+  /// A hive subagent was started from this chat (ADR 0052).
+  const factory subagentStarted({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String subagentId,
+    required String name,
+    required HarnessId harnessId,
+    String? turnId,
+    String? model,
+    String? effort,
+    String? agentId,
+    String? branch,
+  }) = ChatBlockSubagentStarted;
 
   /// Decodes a chat block; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatBlockFromJson);

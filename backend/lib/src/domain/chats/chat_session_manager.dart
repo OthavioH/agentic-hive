@@ -161,6 +161,13 @@ final class ChatSessionManager {
   bool isTurnActive(String chatId) =>
       _activeTurns.containsKey(chatId) || _starting.containsKey(chatId);
 
+  /// Identifier of the currently active turn in [chatId], or `null`.
+  String? activeTurnId(String chatId) => _activeTurns[chatId]?.turn.id;
+
+  /// Broadcasts an external [ChatEventPayload] (such as a subagent permission
+  /// request) on the chat event stream.
+  void emitEvent(ChatEventPayload event) => _emit(event);
+
   /// Snapshot of every chat id that currently has an active or starting turn.
   Set<String> get activeTurnChatIds => <String>{
     ..._activeTurns.keys,
@@ -334,6 +341,63 @@ final class ChatSessionManager {
       return FailureResult(failure);
     }
     _emit(ChatEventPayload.blockUpserted(chatId: chatId, block: divider));
+    return const Success<void>(null);
+  }
+
+  /// Persists and emits a `subagentStarted` block in [chatId]'s timeline
+  /// (ADR 0052).
+  Future<Result<void>> addSubagentStarted(
+    String chatId, {
+    required Subagent subagent,
+    String? turnId,
+  }) async {
+    final activeTurn = _activeTurns[chatId];
+    if (activeTurn != null) {
+      await activeTurn.enqueue(() async {
+        final block = ChatBlock.subagentStarted(
+          id: _generateId(),
+          sequence: activeTurn.nextBlockSeq(),
+          createdAt: _now(),
+          turnId: turnId ?? activeTurn.turn.id,
+          subagentId: subagent.id,
+          name: subagent.name,
+          harnessId: subagent.harnessId,
+          model: subagent.model,
+          effort: subagent.effort,
+          agentId: subagent.agentId,
+          branch: subagent.worktreeBranch,
+        );
+        await _timeline.saveBlock(chatId, block);
+      });
+      return const Success<void>(null);
+    }
+    final detailResult = await _chats.getDetail(chatId);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final blocks = detailResult.valueOrNull!.blocks;
+    final seq = blocks.isEmpty
+        ? 1
+        : blocks.map((b) => b.sequence).reduce((a, b) => a > b ? a : b) + 1;
+    final stamp = _now();
+    final block = ChatBlock.subagentStarted(
+      id: _generateId(),
+      sequence: seq,
+      createdAt: stamp,
+      turnId: turnId,
+      subagentId: subagent.id,
+      name: subagent.name,
+      harnessId: subagent.harnessId,
+      model: subagent.model,
+      effort: subagent.effort,
+      agentId: subagent.agentId,
+      branch: subagent.worktreeBranch,
+    );
+    final saved = await _chats.upsertBlock(chatId, block, now: stamp);
+    if (saved case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    _emit(ChatEventPayload.blockUpserted(chatId: chatId, block: block));
     return const Success<void>(null);
   }
 

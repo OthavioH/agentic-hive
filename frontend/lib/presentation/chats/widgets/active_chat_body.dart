@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_header.dar
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_loading_skeleton.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_tools_dialog.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_panel.dart';
+import 'package:agentic_hive_frontend/presentation/subagents/widgets/subagent_session_panel.dart';
 import 'package:agentic_hive_frontend/presentation/workspace/controllers/workspace_registry_controller.dart';
 import 'package:agentic_hive_frontend/routes/app_routes.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -100,8 +101,23 @@ class ActiveChatBody extends ConsumerWidget {
                   constraints: paneConstraints,
                 );
 
+            final selectedSubagentId = state.selectedSubagentId;
+            final Widget? rightPanel;
+            if (selectedSubagentId != null) {
+              rightPanel = SubagentSessionPanel(
+                key: ValueKey<String>('subagent_panel:$selectedSubagentId'),
+                subagentId: selectedSubagentId,
+                offline: offline,
+                onClose: notifier.closeSubagent,
+              );
+            } else if (reviewState.isOpen) {
+              rightPanel = ChatReviewPanel(chatId: chatId);
+            } else {
+              rightPanel = null;
+            }
+
             final Widget body;
-            if (!reviewState.isOpen) {
+            if (rightPanel == null) {
               body = buildConversation(constraints);
             } else if (wideEnoughForSplit) {
               body = HiveSplitter(
@@ -115,14 +131,14 @@ class ActiveChatBody extends ConsumerWidget {
                   builder: (context, leftConstraints) =>
                       buildConversation(leftConstraints),
                 ),
-                second: ChatReviewPanel(chatId: chatId),
+                second: rightPanel,
               );
             } else {
               body = Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
                   buildConversation(constraints),
-                  Positioned.fill(child: ChatReviewPanel(chatId: chatId)),
+                  Positioned.fill(child: rightPanel),
                 ],
               );
             }
@@ -136,8 +152,11 @@ class ActiveChatBody extends ConsumerWidget {
                   userMessageCount: userMessageCount,
                   agentMessageCount: agentMessageCount,
                   turnCount: turnCount,
-                  reviewOpen: reviewState.isOpen,
-                  onToggleReview: () => unawaited(reviewNotifier.toggle()),
+                  reviewOpen: reviewState.isOpen && selectedSubagentId == null,
+                  onToggleReview: () {
+                    notifier.closeSubagent();
+                    unawaited(reviewNotifier.toggle());
+                  },
                   onRename: () =>
                       unawaited(_handleRename(context, notifier, chat)),
                   onDelete: () => unawaited(_handleDelete(context, ref, chat)),

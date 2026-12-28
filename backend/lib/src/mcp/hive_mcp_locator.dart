@@ -39,6 +39,19 @@ final class HiveMcpLaunchCommand {
     required String socketPath,
     required String chatId,
   }) => <String>[...baseArguments, '--socket', socketPath, '--chat-id', chatId];
+
+  /// Returns full CLI arguments for a subagent-scoped `hive-mcp` session
+  /// (ADR 0052).
+  List<String> subagentArgumentsFor({
+    required String socketPath,
+    required String subagentId,
+  }) => <String>[
+    ...baseArguments,
+    '--socket',
+    socketPath,
+    '--subagent-id',
+    subagentId,
+  ];
 }
 
 /// OS-specific companion binary names for `hive-mcp` (ADR 0012).

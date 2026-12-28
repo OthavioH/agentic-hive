@@ -1,0 +1,849 @@
+@Timeout(Duration(seconds: 60))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:acp_client/acp_client.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
+import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
+import 'package:agentic_hive_backend/src/data/subagents/drift_subagent_repository.dart';
+import 'package:agentic_hive_backend/src/data/workspace/git_client.dart';
+import 'package:agentic_hive_backend/src/db/app_database.dart';
+import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/acp_harness_profile.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/result_contract/result_contract_coordinator.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_worktree_helper.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
+import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
+import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+void main() {
+  late Directory tempDir;
+  late Directory repoDir;
+  late Directory nonGitDir;
+  late AppDatabase db;
+  late DriftSubagentRepository subagentRepo;
+  late GitClient git;
+  late WorktreeService worktreeService;
+  late SubagentWorktreeHelper worktreeHelper;
+  late _FakeDuplexLauncher launcher;
+  late SubagentService service;
+  late List<(String chatId, String message)> deliveredToChat;
+  late List<(String chatId, List<String> names)> restartNotices;
+  late Workspace gitWorkspace;
+  final now = DateTime.utc(2026, 12, 28, 12);
+  var nextId = 0;
+
+  Future<void> gitRun(String dir, List<String> args) async {
+    final res = await Process.run('git', ['-C', dir, ...args]);
+    expect(
+      res.exitCode,
+      0,
+      reason: 'git ${args.join(' ')} failed: ${res.stderr}',
+    );
+  }
+
+  Future<void> insertChat(String id, String targetPath) async {
+    final stamp = now.toIso8601String();
+    await db
+        .into(db.chats)
+        .insert(
+          ChatsCompanion.insert(
+            id: id,
+            title: 'Test chat',
+            targetKind: 'primary_checkout',
+            targetPath: targetPath,
+            harnessId: HarnessId.claudeCode.wireName,
+            fullPermissions: false,
+            createdAt: stamp,
+            updatedAt: stamp,
+            lastUsedAt: stamp,
+          ),
+        );
+  }
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('subagent_svc_');
+    repoDir = Directory(p.join(tempDir.path, 'repo'))..createSync();
+    nonGitDir = Directory(p.join(tempDir.path, 'plain'))..createSync();
+
+    await gitRun(repoDir.path, ['init', '-b', 'main']);
+    await gitRun(repoDir.path, ['config', 'user.email', 'test@example.com']);
+    await gitRun(repoDir.path, ['config', 'user.name', 'Test User']);
+    File(p.join(repoDir.path, 'README.md')).writeAsStringSync('# Base\n');
+    await gitRun(repoDir.path, ['add', '.']);
+    await gitRun(repoDir.path, ['commit', '-m', 'init']);
+
+    db = AppDatabase.open(File(p.join(tempDir.path, 'app.db')));
+    subagentRepo = DriftSubagentRepository(db);
+    git = const GitClient(IoProcessRunner());
+    worktreeService = WorktreeService(
+      git: git,
+      activeRuns: _NoActiveRuns(),
+      worktreesDir: p.join(tempDir.path, 'worktrees'),
+    );
+    worktreeHelper = SubagentWorktreeHelper(
+      worktrees: worktreeService,
+      git: git,
+    );
+    gitWorkspace = Workspace(
+      id: 'ws-1',
+      name: 'repo',
+      rootPath: repoDir.path,
+      isGit: true,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await insertChat('chat-1', repoDir.path);
+    await insertChat('chat-plain', nonGitDir.path);
+    await db
+        .into(db.runs)
+        .insert(
+          RunsCompanion.insert(
+            id: 'run-1',
+            workflowName: 'Test Workflow',
+            workflowDefinitionJson: '{}',
+            workspaceRoot: repoDir.path,
+            status: 'running',
+            startedAt: now.toIso8601String(),
+          ),
+        );
+
+    final agentsDir = Directory(p.join(tempDir.path, 'agents'))..createSync();
+    File(p.join(agentsDir.path, 'reviewer.md')).writeAsStringSync(
+      '---\n'
+      'name: Reviewer\n'
+      'description: Reviews code\n'
+      '---\n'
+      'You are a careful reviewer.\n',
+    );
+
+    launcher = _FakeDuplexLauncher();
+    deliveredToChat = <(String, String)>[];
+    restartNotices = <(String, List<String>)>[];
+    nextId = 0;
+
+    service =
+        SubagentService(
+          repository: subagentRepo,
+          worktreeHelper: worktreeHelper,
+          harnesses: _FakeHarnessService([
+            HarnessInfo(
+              id: HarnessId.claudeCode,
+              displayName: 'Claude Code',
+              status: HarnessStatus.ready,
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+              checkedAt: now,
+            ),
+            HarnessInfo(
+              id: HarnessId.codex,
+              displayName: 'Codex',
+              status: HarnessStatus.ready,
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+              checkedAt: now,
+            ),
+            HarnessInfo(
+              id: HarnessId.antigravity,
+              displayName: 'Antigravity',
+              status: HarnessStatus.ready,
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+              checkedAt: now,
+            ),
+          ]),
+          modelCatalog: const _FakeModelCatalogService({
+            NodeTypeId.codex: ModelCatalog(
+              nodeType: NodeTypeId.codex,
+              defaultModelId: 'gpt-5.4',
+              models: [
+                CatalogModel(
+                  id: 'gpt-5.4',
+                  label: 'GPT-5.4',
+                  levels: [
+                    EffortLevel(id: 'low', label: 'Low'),
+                    EffortLevel(id: 'high', label: 'High'),
+                  ],
+                ),
+              ],
+            ),
+            NodeTypeId.antigravity: ModelCatalog(
+              nodeType: NodeTypeId.antigravity,
+              defaultModelId: 'gemini-3',
+              models: [CatalogModel(id: 'gemini-3', label: 'Gemini 3')],
+            ),
+          }),
+          agents: AgentService(LocalAgentRepository(agentsDir: agentsDir.path)),
+          agentPrompts: const _FakeAgentPromptResolver(),
+          profiles: [
+            _FakeProfile(HarnessId.claudeCode, launcher),
+            _FakeProfile(HarnessId.codex, launcher),
+            _FakeProfile(HarnessId.antigravity, launcher),
+          ],
+          subagentsDir: p.join(tempDir.path, 'subagents'),
+          cancelGrace: const Duration(milliseconds: 200),
+          generateId: () => 'sub-${++nextId}',
+          now: () => now,
+        )..attachCallbacks(
+          resolveOwner: (owner) async => switch (owner) {
+            ChatSubagentOwner(chatId: 'chat-plain') => Success(
+              ResolvedSubagentOwner(
+                owner: owner,
+                workingDirectory: nonGitDir.path,
+                fullPermissions: false,
+              ),
+            ),
+            ChatSubagentOwner() => Success(
+              ResolvedSubagentOwner(
+                owner: owner,
+                workingDirectory: repoDir.path,
+                fullPermissions: false,
+                workspace: gitWorkspace,
+              ),
+            ),
+            RunNodeSubagentOwner() => Success(
+              ResolvedSubagentOwner(
+                owner: owner,
+                workingDirectory: repoDir.path,
+                fullPermissions: true,
+                workspace: gitWorkspace,
+              ),
+            ),
+          },
+          deliverToChat: (chatId, msg) async =>
+              deliveredToChat.add((chatId, msg)),
+          recordChatRestartNotice: (chatId, names) async =>
+              restartNotices.add((chatId, names)),
+        );
+  });
+
+  tearDown(() async {
+    await service.dispose();
+    await db.close();
+    if (tempDir.existsSync()) {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  test(
+    'refuses invalid harness, model, effort, and agent with valid choices',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+
+      final badHarness = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'w1',
+          task: 'Do work',
+          harness: 'unknown_cli',
+        ),
+      );
+      expect(badHarness.isFailure, isTrue);
+      expect(badHarness.failureOrNull!.message, contains('codex'));
+
+      final badModel = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'w1',
+          task: 'Do work',
+          harness: 'codex',
+          model: 'nope-model',
+        ),
+      );
+      expect(badModel.isFailure, isTrue);
+      expect(badModel.failureOrNull!.message, contains('gpt-5.4'));
+
+      final badEffort = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'w1',
+          task: 'Do work',
+          harness: 'codex',
+          model: 'gpt-5.4',
+          effort: 'ultra',
+        ),
+      );
+      expect(badEffort.isFailure, isTrue);
+      expect(badEffort.failureOrNull!.message, contains('high'));
+
+      final badAgent = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'w1',
+          task: 'Do work',
+          harness: 'codex',
+          agent: 'nonexistent',
+        ),
+      );
+      expect(badAgent.isFailure, isTrue);
+      expect(badAgent.failureOrNull!.message, contains('reviewer'));
+    },
+  );
+
+  test(
+    'wait mode returns final answer; missing finish_subagent fails',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        if (prompt.contains('report-ok')) {
+          service.handleFinish(subId, answer: 'All checks passed.');
+        }
+        // Second subagent does NOT call finish_subagent.
+      };
+
+      final ok = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'good',
+          task: 'report-ok',
+          harness: 'codex',
+          model: 'gpt-5.4',
+          effort: 'high',
+          agent: 'reviewer',
+        ),
+      );
+      expect(ok.isSuccess, isTrue);
+      expect(ok.valueOrNull, contains('finished'));
+      expect(ok.valueOrNull, contains('All checks passed.'));
+
+      final missing = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'silent',
+          task: 'forget-finish',
+          harness: 'antigravity',
+        ),
+      );
+      expect(missing.isSuccess, isTrue);
+      expect(missing.valueOrNull, contains('failed'));
+      expect(missing.valueOrNull, contains('finish_subagent'));
+    },
+  );
+
+  test(
+    'question during Wait ends wait early without deadlock and resumes',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      String? receivedReply;
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        final replyRes = await service.handleMessageParent(
+          subId,
+          message: 'Should I keep legacy behavior?',
+          expectReply: true,
+        );
+        receivedReply = replyRes.valueOrNull;
+        service.handleFinish(subId, answer: 'Used reply: $receivedReply');
+      };
+
+      final firstWait = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'asker',
+          task: 'ask-parent',
+          harness: 'codex',
+        ),
+      );
+      expect(firstWait.isSuccess, isTrue);
+      expect(firstWait.valueOrNull, contains('Should I keep legacy behavior?'));
+
+      final replied = await service.messageSubagent(
+        owner,
+        name: 'asker',
+        message: 'Yes, keep it.',
+      );
+      expect(replied.isSuccess, isTrue);
+
+      final secondWait = await service.wait(owner, names: const ['asker']);
+      expect(secondWait.isSuccess, isTrue);
+      expect(secondWait.valueOrNull, contains('Used reply: Yes, keep it.'));
+      expect(receivedReply, equals('Yes, keep it.'));
+    },
+  );
+
+  test(
+    'parallel mode returns immediately and delivers answer later to chat',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final gate = Completer<void>();
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        await gate.future;
+        service.handleFinish(subId, answer: 'Background task complete.');
+      };
+
+      final started = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'bg',
+          task: 'run-later',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      expect(started.isSuccess, isTrue);
+      expect(
+        started.valueOrNull,
+        contains('Started subagent "bg" in parallel'),
+      );
+      expect(deliveredToChat, isEmpty);
+
+      gate.complete();
+      final waited = await service.wait(owner, names: const ['bg']);
+      expect(waited.isSuccess, isTrue);
+      expect(waited.valueOrNull, contains('Background task complete.'));
+    },
+  );
+
+  test(
+    'two worktree subagents edit files concurrently; removal guards work',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        final fileName = prompt.contains('file-a') ? 'a.txt' : 'b.txt';
+        File(p.join(proc.workingDirectory, fileName))
+            .writeAsStringSync('from $fileName\n');
+        await gitRun(proc.workingDirectory, ['add', fileName]);
+        await gitRun(proc.workingDirectory, ['commit', '-m', 'add $fileName']);
+        service.handleFinish(subId, answer: 'Committed $fileName');
+      };
+
+      final s1 = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'wt-a',
+          task: 'file-a',
+          harness: 'codex',
+          folder: 'worktree',
+          mode: 'parallel',
+        ),
+      );
+      final s2 = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'wt-b',
+          task: 'file-b',
+          harness: 'antigravity',
+          folder: 'worktree',
+          mode: 'parallel',
+        ),
+      );
+      expect(s1.isSuccess, isTrue);
+      expect(s2.isSuccess, isTrue);
+
+      final waited = await service.wait(owner, names: const ['wt-a', 'wt-b']);
+      expect(waited.isSuccess, isTrue);
+      expect(waited.valueOrNull, contains('Committed a.txt'));
+      expect(waited.valueOrNull, contains('Committed b.txt'));
+
+      final subs = (await service.listForChat('chat-1')).valueOrNull!;
+      final subA = subs.firstWhere((s) => s.name == 'wt-a');
+      final subB = subs.firstWhere((s) => s.name == 'wt-b');
+
+      // Refused while commits are unmerged.
+      final refusedUnmerged = await service.removeWorktree(owner, 'wt-a');
+      expect(refusedUnmerged.isFailure, isTrue);
+      expect(refusedUnmerged.failureOrNull!.message, contains('unmerged'));
+
+      // Refused while uncommitted changes exist.
+      File(p.join(subA.worktreePath!, 'dirty.txt')).writeAsStringSync('wip');
+      final refusedDirty = await service.removeWorktree(owner, 'wt-a');
+      expect(refusedDirty.isFailure, isTrue);
+      expect(refusedDirty.failureOrNull!.message, contains('uncommitted'));
+      File(p.join(subA.worktreePath!, 'dirty.txt')).deleteSync();
+
+      // Main agent merges both branches into its folder.
+      await gitRun(repoDir.path, ['merge', '--no-edit', subA.worktreeBranch!]);
+      await gitRun(repoDir.path, ['merge', '--no-edit', subB.worktreeBranch!]);
+      expect(File(p.join(repoDir.path, 'a.txt')).existsSync(), isTrue);
+      expect(File(p.join(repoDir.path, 'b.txt')).existsSync(), isTrue);
+
+      // Now removal succeeds!
+      final removedA = await service.removeWorktree(owner, 'wt-a');
+      expect(removedA.isSuccess, isTrue);
+      final removedB = await service.removeWorktree(owner, 'wt-b');
+      expect(removedB.isSuccess, isTrue);
+    },
+  );
+
+  test('non-git folder refuses worktree but allows same folder', () async {
+    const owner = ChatSubagentOwner('chat-plain');
+
+    final refused = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'wt-nope',
+        task: 'work',
+        harness: 'codex',
+        folder: 'worktree',
+      ),
+    );
+    expect(refused.isFailure, isTrue);
+    expect(refused.failureOrNull!.message, contains('not a git repository'));
+
+    launcher.onPrompt = (proc, prompt) async {
+      final subId = proc.runId.replaceFirst('subagent:', '');
+      service.handleFinish(subId, answer: 'Worked in plain folder.');
+    };
+    final ok = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'plain-ok',
+        task: 'work',
+        harness: 'codex',
+      ),
+    );
+    expect(ok.isSuccess, isTrue);
+    expect(ok.valueOrNull, contains('Worked in plain folder.'));
+  });
+
+  test(
+    'ResultContractCoordinator refuses report_result while subagents run',
+    () async {
+      final coordinator =
+          ResultContractCoordinator(
+            activeSubagentNames: service.activeSubagentNamesForAttempt,
+          )..registerAttempt(
+            runId: 'run-1',
+            nodeId: 'node-1',
+            attempt: 1,
+            targetFolder: repoDir.path,
+            availableOutputs: const ['onSuccess'],
+          );
+
+      final gate = Completer<void>();
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        await gate.future;
+        service.handleFinish(subId, answer: 'done');
+      };
+
+      const owner = RunNodeSubagentOwner(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        attempt: 1,
+      );
+      await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'node-worker',
+          task: 'run',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+
+      final refused = coordinator.submitMcpReport(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        attempt: 1,
+        payload: const {'status': 'onSuccess', 'summary': 'Done'},
+      );
+      expect(refused.isFailure, isTrue);
+      expect(refused.failureOrNull!.message, contains('node-worker'));
+
+      gate.complete();
+      await service.wait(owner, names: const ['node-worker']);
+
+      final accepted = coordinator.submitMcpReport(
+        runId: 'run-1',
+        nodeId: 'node-1',
+        attempt: 1,
+        payload: const {'status': 'onSuccess', 'summary': 'Done'},
+      );
+      expect(accepted.isSuccess, isTrue);
+    },
+  );
+
+  test(
+    'recoverInterruptedOnStartup marks running subagents cancelled',
+    () async {
+      await subagentRepo.create(
+        Subagent(
+          id: 'orphan-1',
+          ownerKind: SubagentOwnerKind.chat,
+          chatId: 'chat-1',
+          name: 'orphan-worker',
+          task: 'work',
+          harnessId: HarnessId.codex,
+          fullPermissions: false,
+          targetPath: repoDir.path,
+          status: SubagentStatus.running,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final recovered = await service.recoverInterruptedOnStartup();
+      expect(recovered.valueOrNull, equals(1));
+      final updated = (await subagentRepo.getById('orphan-1')).valueOrNull!;
+      expect(updated.status, equals(SubagentStatus.cancelled));
+      expect(updated.errorMessage, contains('restarted'));
+      expect(restartNotices, hasLength(1));
+      expect(restartNotices.first.$2, equals(['orphan-worker']));
+    },
+  );
+}
+
+final class _NoActiveRuns implements ActiveRunLookup {
+  @override
+  Future<Result<Set<String>>> activeTargetFolders(String workspaceId) async =>
+      const Success(<String>{});
+
+  @override
+  Future<Result<List<({String path, String? branch})>>> preparingWorktrees(
+    String workspaceId,
+  ) async => const Success([]);
+}
+
+final class _FakeHarnessService implements HarnessService {
+  const new(this._items);
+
+  final List<HarnessInfo> _items;
+
+  @override
+  Future<Result<List<HarnessInfo>>> listHarnesses() async => Success(_items);
+
+  @override
+  HarnessInfo? cachedInfo(HarnessId id) =>
+      _items.where((i) => i.id == id).firstOrNull;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeModelCatalogService implements ModelCatalogService {
+  const new(this._catalogs);
+
+  final Map<String, ModelCatalog> _catalogs;
+
+  @override
+  Future<Result<ModelCatalogResponse>> read(
+    String nodeType, {
+    bool refresh = false,
+  }) async {
+    final catalog = _catalogs[nodeType];
+    if (catalog == null) {
+      return Success(
+        ModelCatalogResponse.unavailable(
+          nodeType: nodeType,
+          reason: ModelCatalogUnavailableReason.empty,
+        ),
+      );
+    }
+    return Success(ModelCatalogResponse.available(catalog: catalog));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeAgentPromptResolver implements AgentPromptResolver {
+  const new();
+
+  @override
+  Future<Result<String>> resolvePrompt(
+    String agentId, {
+    String? workspaceRoot,
+  }) async => Success('Role prompt for $agentId');
+
+  @override
+  Future<Result<ResolvedAgent>> resolveAgent(
+    String agentId, {
+    String? workspaceRoot,
+  }) async => Success(ResolvedAgent(prompt: 'Role prompt for $agentId'));
+}
+
+final class _FakeProfile implements AcpHarnessProfile {
+  const new(this.harnessId, this.processLauncher);
+
+  @override
+  final HarnessId harnessId;
+
+  @override
+  final DuplexProcessLauncher processLauncher;
+
+  @override
+  String get executable => 'fake-acp';
+
+  @override
+  RegExp get rateLimitPattern => RegExp('rate limit');
+
+  @override
+  String get askHumanNote => '';
+
+  @override
+  List<String> buildLaunchArguments({
+    String? resultsDir,
+    String? attachmentsDir,
+  }) => const <String>[];
+
+  @override
+  List<String> buildAdditionalDirectories({
+    String? resultsDir,
+    String? attachmentsDir,
+  }) => const <String>[];
+
+  @override
+  Future<HiveMcpLaunch> prepareHiveMcp(
+    AcpStdioMcpServer server, {
+    required String configDir,
+  }) async => (
+    arguments: const <String>[],
+    environment: const <String, String>{},
+    sessionServers: <AcpStdioMcpServer>[server],
+  );
+
+  @override
+  Future<List<AcpConfigOption>> configureSession(
+    AcpClient client,
+    AcpNewSessionResult session, {
+    required bool fullPermissions,
+    required void Function(String message) warn,
+    String? model,
+    String? effort,
+  }) async => const <AcpConfigOption>[];
+
+  @override
+  void reportSessionCatalog(List<AcpConfigOption> options) {}
+
+  @override
+  String? modelFromUsageUpdate(AcpUsageUpdate update) => null;
+
+  @override
+  Future<List<AcpAvailableCommand>> readAvailableCommands({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 15),
+    Duration waitForCommands = const Duration(seconds: 3),
+    Duration settle = const Duration(milliseconds: 100),
+  }) async => const <AcpAvailableCommand>[];
+}
+
+final class _FakeDuplexLauncher implements DuplexProcessLauncher {
+  Future<void> Function(_FakeDuplexProcess process, String prompt)? onPrompt;
+
+  @override
+  Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async {
+    final proc = _FakeDuplexProcess(
+      runId: invocation.runId ?? '',
+      workingDirectory: invocation.workingDirectory,
+      onPrompt: onPrompt,
+    );
+    return Success(proc);
+  }
+}
+
+final class _FakeDuplexProcess implements DuplexProcess {
+  new({
+    required this.runId,
+    required this.workingDirectory,
+    required this.onPrompt,
+  }) {
+    _stdinSub = _stdinController.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(_onLine);
+  }
+
+  final String runId;
+  final String workingDirectory;
+  final Future<void> Function(_FakeDuplexProcess process, String prompt)?
+  onPrompt;
+
+  final StreamController<List<int>> _stdinController =
+      StreamController<List<int>>();
+  final StreamController<List<int>> _stdoutController =
+      StreamController<List<int>>.broadcast();
+  final StreamController<List<int>> _stderrController =
+      StreamController<List<int>>.broadcast();
+  final Completer<int> _exit = Completer<int>();
+  late final StreamSubscription<String> _stdinSub;
+
+  @override
+  StreamSink<List<int>> get stdin => _stdinController.sink;
+
+  @override
+  Stream<List<int>> get stdout => _stdoutController.stream;
+
+  @override
+  Stream<List<int>> get stderr => _stderrController.stream;
+
+  @override
+  Future<int> get exitCode => _exit.future;
+
+  int get pid => 9999;
+
+  void _send(Map<String, Object?> msg) {
+    if (!_stdoutController.isClosed) {
+      _stdoutController.add(utf8.encode('${jsonEncode(msg)}\n'));
+    }
+  }
+
+  Future<void> _onLine(String line) async {
+    if (line.trim().isEmpty) return;
+    final msg = jsonDecode(line) as Map<String, Object?>;
+    final id = msg['id'];
+    final method = msg['method'] as String?;
+    final params = msg['params'] as Map<String, Object?>? ?? const {};
+    switch (method) {
+      case 'initialize':
+        _send({
+          'jsonrpc': '2.0',
+          'id': id,
+          'result': {
+            'protocolVersion': 1,
+            'agentCapabilities': {'loadSession': false},
+          },
+        });
+      case 'session/new':
+        _send({
+          'jsonrpc': '2.0',
+          'id': id,
+          'result': {'sessionId': 'sess-$runId'},
+        });
+      case 'session/prompt':
+        final blocks = params['prompt'] as List<Object?>? ?? const [];
+        final text = blocks
+            .whereType<Map<String, Object?>>()
+            .map((b) => b['text'] as String? ?? '')
+            .join('\n');
+        await onPrompt?.call(this, text);
+        _send({
+          'jsonrpc': '2.0',
+          'id': id,
+          'result': {'stopReason': 'end_turn'},
+        });
+      default:
+        if (id != null) {
+          _send({
+            'jsonrpc': '2.0',
+            'id': id,
+            'result': const <String, Object?>{},
+          });
+        }
+    }
+  }
+
+  @override
+  Future<Result<void>> killTree() async {
+    if (!_exit.isCompleted) _exit.complete(0);
+    await _stdinSub.cancel();
+    if (!_stdoutController.isClosed) await _stdoutController.close();
+    if (!_stderrController.isClosed) await _stderrController.close();
+    return const Success<void>(null);
+  }
+}

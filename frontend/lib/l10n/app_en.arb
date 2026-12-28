@@ -7341,5 +7341,128 @@
   "chatCompactionStopped": "Compaction stopped",
   "@chatCompactionStopped": {
     "description": "Transcript divider when the turn ended before the summary was ready"
+  },
+  "subagentDefaultValue": "Default",
+  "@subagentDefaultValue": {
+    "description": "Shown for a subagent setting (model, effort, or agent) left to the harness default."
+  },
+  "subagentStartedTitle": "Started subagent {name}",
+  "@subagentStartedTitle": {
+    "description": "Heading of the chat timeline row when a subagent starts.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentStatusRunning": "Running",
+  "@subagentStatusRunning": {
+    "description": "Status label for a running subagent."
+  },
+  "subagentStatusFinished": "Finished",
+  "@subagentStatusFinished": {
+    "description": "Status label for a finished subagent."
+  },
+  "subagentStatusFailed": "Failed",
+  "@subagentStatusFailed": {
+    "description": "Status label for a failed subagent."
+  },
+  "subagentStatusCancelled": "Cancelled",
+  "@subagentStatusCancelled": {
+    "description": "Status label for a cancelled subagent."
+  },
+  "subagentChipSemantic": "Subagent {name}, {status}. Open session",
+  "@subagentChipSemantic": {
+    "description": "Screen reader label for a subagent chip above the chat composer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionPanelLabel": "Subagent session: {name}",
+  "@subagentSessionPanelLabel": {
+    "description": "Semantics label for the read-only subagent session panel.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionCloseTooltip": "Close subagent session",
+  "@subagentSessionCloseTooltip": {
+    "description": "Tooltip and semantic label for closing the subagent session panel."
+  },
+  "subagentSessionStop": "Stop",
+  "@subagentSessionStop": {
+    "description": "Button label to stop a running subagent."
+  },
+  "subagentSessionStopSemantic": "Stop subagent {name}",
+  "@subagentSessionStopSemantic": {
+    "description": "Screen reader label for stopping a running subagent.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionEmpty": "Waiting for subagent activity...",
+  "@subagentSessionEmpty": {
+    "description": "Placeholder text inside a subagent session before any blocks arrive."
+  },
+  "subagentSessionLoadError": "Failed to load subagent session",
+  "@subagentSessionLoadError": {
+    "description": "Error heading when a subagent session fails to load."
+  },
+  "subagentPermissionTitle": "Subagent {subagentName} ({harnessName}) wants to use a tool",
+  "@subagentPermissionTitle": {
+    "description": "Title of a permission request card originating from a hive subagent.",
+    "placeholders": {
+      "subagentName": {
+        "type": "String"
+      },
+      "harnessName": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentMetaHarness": "Harness",
+  "@subagentMetaHarness": {
+    "description": "Metadata label for a subagent's harness."
+  },
+  "subagentMetaModel": "Model",
+  "@subagentMetaModel": {
+    "description": "Metadata label for a subagent's model."
+  },
+  "subagentMetaEffort": "Effort",
+  "@subagentMetaEffort": {
+    "description": "Metadata label for a subagent's effort level."
+  },
+  "subagentMetaAgent": "Agent",
+  "@subagentMetaAgent": {
+    "description": "Metadata label for a subagent's agent role."
+  },
+  "subagentMetaBranch": "Branch",
+  "@subagentMetaBranch": {
+    "description": "Metadata label for a subagent's git worktree branch."
+  },
+  "runDetailSubagentsTitle": "Subagents",
+  "@runDetailSubagentsTitle": {
+    "description": "Section heading for subagents started by a selected harness node in a workflow run."
+  },
+  "runDetailSubagentOpenSemantic": "Open subagent {name}, {status}",
+  "@runDetailSubagentOpenSemantic": {
+    "description": "Screen reader label for opening a subagent session from a workflow run node.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
   }
 }

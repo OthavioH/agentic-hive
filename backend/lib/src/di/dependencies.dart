@@ -16,6 +16,7 @@ import 'package:agentic_hive_backend/src/api/runs/runs_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/execution_settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/skills/skill_auto_install_handler.dart';
+import 'package:agentic_hive_backend/src/api/subagents/subagents_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_deletion_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_handler.dart';
 import 'package:agentic_hive_backend/src/api/workspace/workspace_handler.dart';
@@ -79,6 +80,7 @@ import 'package:agentic_hive_backend/src/data/skills/local_agents_skill_discover
 import 'package:agentic_hive_backend/src/data/skills/located_bundled_skill_loader.dart';
 import 'package:agentic_hive_backend/src/data/skills/metadata_skill_auto_install_mark_store.dart';
 import 'package:agentic_hive_backend/src/data/skills/os_file_system_opener.dart';
+import 'package:agentic_hive_backend/src/data/subagents/drift_subagent_repository.dart';
 import 'package:agentic_hive_backend/src/data/watching/folder_tree_watcher.dart';
 import 'package:agentic_hive_backend/src/data/workflows/drift_workflow_repository.dart';
 import 'package:agentic_hive_backend/src/data/workflows/file_workspace_workflow_repository.dart';
@@ -177,6 +179,10 @@ import 'package:agentic_hive_backend/src/domain/skills/file_system_opener.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_mark_store.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_service.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_discovery_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_repository.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_worktree_helper.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_events.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_deletion_registry.dart';
 import 'package:agentic_hive_backend/src/domain/workflows/workflow_events.dart';
@@ -1089,6 +1095,57 @@ Future<void> registerDependencies(
       dependsOn: [SettingsRepository],
     )
     ..registerSingleton<AgentsHandler>(AgentsHandler(di<AgentService>()))
+    ..registerSingletonWithDependencies<SubagentRepository>(
+      () => DriftSubagentRepository(di<AppDatabase>()),
+      dependsOn: [AppDatabase],
+    )
+    ..registerSingletonWithDependencies<SubagentWorktreeHelper>(
+      () => SubagentWorktreeHelper(
+        worktrees: di<WorktreeService>(),
+        git: di<GitClient>(),
+        pathContext: platformPaths.context,
+      ),
+      dependsOn: [WorktreeService],
+    )
+    ..registerSingletonWithDependencies<SubagentService>(
+      () => SubagentService(
+        repository: di<SubagentRepository>(),
+        worktreeHelper: di<SubagentWorktreeHelper>(),
+        harnesses: di<HarnessService>(),
+        modelCatalog: di<ModelCatalogService>(),
+        agents: di<AgentService>(),
+        agentPrompts: di<AgentPromptResolver>(),
+        profiles: di<List<AcpHarnessProfile>>(),
+        subagentsDir: platformPaths.context.join(config.dataDir, 'subagents'),
+        humanPauseGateway: di<HumanPauseGateway>(),
+        hiveMcpServer: (subagentId) {
+          final cmd = di<HiveMcpLocator>().resolve().valueOrNull;
+          if (cmd == null) return null;
+          return AcpStdioMcpServer(
+            name: 'hive',
+            command: cmd.executable,
+            args: cmd.subagentArgumentsFor(
+              socketPath: config.socketPath,
+              subagentId: subagentId,
+            ),
+            env: <String, String>{
+              'HIVE_SOCKET_PATH': config.socketPath,
+              'HIVE_SUBAGENT_ID': subagentId,
+            },
+          );
+        },
+      ),
+      dependsOn: [
+        SubagentRepository,
+        SubagentWorktreeHelper,
+        ModelCatalogService,
+      ],
+      dispose: (service) => service.dispose(),
+    )
+    ..registerSingletonWithDependencies<SubagentsHandler>(
+      () => SubagentsHandler(service: di<SubagentService>()),
+      dependsOn: [SubagentService],
+    )
     ..registerSingletonWithDependencies<ChatService>(
       () => ChatService(
         chats: di<ChatRepository>(),
@@ -1104,6 +1161,7 @@ Future<void> registerDependencies(
         mentionSearch: di<ChatMentionSearch>(),
         mcpManagers: di<HarnessMcpManagerRegistry>(),
         skills: di<HarnessSkillService>(),
+        subagents: di<SubagentService>(),
         pathContext: platformPaths.context,
       ),
       dependsOn: [
@@ -1112,6 +1170,7 @@ Future<void> registerDependencies(
         WorktreeService,
         ExecutionSettingsService,
         ChatSessionManager,
+        SubagentService,
       ],
     )
     ..registerSingletonWithDependencies<ChatReviewService>(
@@ -1311,6 +1370,7 @@ Future<void> registerDependencies(
         skillAutoInstalls: di<SkillAutoInstallService>().notices,
         usageThresholdCrossings: di<UsageThresholdDetector>().crossings,
         usageUpdates: di<HarnessUsageService>().updates,
+        subagentEvents: di<SubagentService>().events,
       ),
       dependsOn: [
         SettingsService,
@@ -1322,6 +1382,7 @@ Future<void> registerDependencies(
         HarnessUsageService,
         ChatSessionManager,
         HarnessMcpSignInService,
+        SubagentService,
       ],
       dispose: (gateway) => gateway.close(),
     )
@@ -1362,6 +1423,7 @@ Future<void> registerDependencies(
           settingsHandler: di<SettingsHandler>(),
           executionSettingsHandler: di<ExecutionSettingsHandler>(),
           skillAutoInstallHandler: di<SkillAutoInstallHandler>(),
+          subagentsHandler: di<SubagentsHandler>(),
         ),
         socket: LocalSocket(
           config.socketPath,
@@ -1388,12 +1450,80 @@ Future<void> registerDependencies(
         HarnessUsageHandler,
         ExecutionSettingsHandler,
         SkillAutoInstallHandler,
+        SubagentsHandler,
         WsGateway,
       ],
       dispose: (server) => server.stop(),
     );
 
   await di.allReady();
+
+  final subagents = di<SubagentService>();
+  di<ResultContractCoordinator>().activeSubagentNames =
+      subagents.activeSubagentNamesForAttempt;
+  di<RunService>().onRunCancelling = subagents.stopAllForRun;
+  subagents.attachCallbacks(
+    resolveOwner: (owner) async {
+      switch (owner) {
+        case ChatSubagentOwner(:final chatId):
+          final chatRes = await di<ChatRepository>().getById(chatId);
+          if (chatRes case FailureResult<Chat>(:final failure)) {
+            return FailureResult(failure);
+          }
+          final chat = chatRes.valueOrNull!;
+          Workspace? ws;
+          if (chat.workspaceId case final wsId?) {
+            ws = (await di<WorkspaceRepository>().getById(wsId)).valueOrNull;
+          }
+          return Success(
+            ResolvedSubagentOwner(
+              owner: owner,
+              workingDirectory: chat.targetPath,
+              fullPermissions: chat.fullPermissions,
+              workspace: ws,
+              turnId: di<ChatSessionManager>().activeTurnId(chatId),
+            ),
+          );
+        case RunNodeSubagentOwner(:final runId):
+          final runRes = await di<RunRepository>().getById(runId);
+          if (runRes case FailureResult<Run>(:final failure)) {
+            return FailureResult(failure);
+          }
+          final run = runRes.valueOrNull!;
+          Workspace? ws;
+          if (run.workspaceId case final wsId?) {
+            ws = (await di<WorkspaceRepository>().getById(wsId)).valueOrNull;
+          }
+          return Success(
+            ResolvedSubagentOwner(
+              owner: owner,
+              workingDirectory: run.worktreePath ?? run.workspaceRoot,
+              fullPermissions: run.fullPermissions,
+              workspace: ws,
+            ),
+          );
+      }
+    },
+    deliverToChat: di<ChatService>().deliverSubagentMessage,
+    recordChatSubagentStarted: (chatId, {required subagent, turnId}) async {
+      await di<ChatSessionManager>().addSubagentStarted(
+        chatId,
+        subagent: subagent,
+        turnId: turnId,
+      );
+    },
+    emitChatEvent: di<ChatSessionManager>().emitEvent,
+    recordChatRestartNotice: (chatId, names) async {
+      await di<ChatSessionManager>().addDivider(
+        chatId,
+        ChatDividerKind.sessionRestored,
+        label:
+            'Subagent(s) cancelled by backend restart: '
+            '${names.join(', ')}',
+      );
+    },
+  );
+
   await di<WorkspaceAgentWatchers>().sync();
   await di<WorkspaceWorkflowWatcher>().start();
   await di<WorkspaceBranchWatcher>().start();

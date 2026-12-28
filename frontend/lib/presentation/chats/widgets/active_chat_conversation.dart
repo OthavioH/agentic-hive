@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_form_panel
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/tasks/chat_task_list_panel.dart';
+import 'package:agentic_hive_frontend/presentation/subagents/widgets/chat_subagents_bar.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,6 +125,17 @@ class ActiveChatConversation extends ConsumerWidget {
               canSteer:
                   state.activeTurn != null && state.detail.steeringSupported,
             ),
+            if (state.detail.subagents.isNotEmpty) ...<Widget>[
+              SizedBox(height: spacing.space2),
+              ChatSubagentsBar(
+                subagents: state.detail.subagents,
+                selectedSubagentId: state.selectedSubagentId,
+                onSelect: (subagentId) {
+                  reviewNotifier.close();
+                  notifier.openSubagent(subagentId);
+                },
+              ),
+            ],
             SizedBox(height: spacing.space2),
             ConstrainedBox(
               constraints: BoxConstraints(
