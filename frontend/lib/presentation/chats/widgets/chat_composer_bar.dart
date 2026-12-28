@@ -65,7 +65,9 @@ class ChatComposerBar extends ConsumerStatefulWidget {
     this.onOpenMcp,
     this.onOpenSkills,
     this.onOpenChanges,
+    this.onSteer,
     this.onQueue,
+    this.steeringSupported = false,
     this.queueing = false,
     this.enabled = true,
     super.key,
@@ -153,8 +155,16 @@ class ChatComposerBar extends ConsumerStatefulWidget {
   /// whether the message was taken; otherwise it goes back into the draft.
   final ChatMessageSubmit onSend;
 
-  /// Called like [onSend] by Ctrl+Enter or Cmd+Enter while [queueing].
+  /// Called like [onSend] by Enter while [isTurnActive] and
+  /// [steeringSupported].
+  final ChatMessageSubmit? onSteer;
+
+  /// Called like [onSend] by Ctrl+Enter or Cmd+Enter while [queueing], or by
+  /// Enter while [isTurnActive] and not [steeringSupported].
   final ChatMessageSubmit? onQueue;
+
+  /// Whether the active harness supports steering the running turn.
+  final bool steeringSupported;
 
   /// Whether a new message has to wait: a turn is running, a message is being
   /// sent, or others are queued.
@@ -531,8 +541,17 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       _runHiveCommand(exactHive);
       return;
     }
-    final onQueue = queue && widget.queueing ? widget.onQueue : null;
-    final canSubmit = onQueue == null
+    final ChatMessageSubmit? target;
+    if (queue && widget.queueing && widget.onQueue != null) {
+      target = widget.onQueue;
+    } else if (widget.isTurnActive) {
+      target = widget.steeringSupported && widget.onSteer != null
+          ? widget.onSteer
+          : widget.onQueue;
+    } else {
+      target = null;
+    }
+    final canSubmit = target == null
         ? _canSendNow
         : widget.enabled && !widget.offline && !widget.readOnly;
     if (!canSubmit) return;
@@ -544,7 +563,7 @@ class _ChatComposerBarState extends ConsumerState<ChatComposerBar>
       return;
     }
     final composedText = composeMessageWithMentions(text, composer.mentions);
-    unawaited(_submit(onQueue ?? widget.onSend, composedText));
+    unawaited(_submit(target ?? widget.onSend, composedText));
   }
 
   @override

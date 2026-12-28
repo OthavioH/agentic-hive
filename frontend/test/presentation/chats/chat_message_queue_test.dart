@@ -52,13 +52,16 @@ void main() {
     Size size = const Size(1280, 800),
     double textScale = 1,
     ThemeData Function() theme = HiveTheme.dark,
+    bool steering = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     reduceMotion(tester);
     repo = FakeChatRepository(
-      initialDetails: <String, ChatDetail>{'c1': _detail(status, queue)},
+      initialDetails: <String, ChatDetail>{
+        'c1': _detail(status, queue).copyWith(steeringSupported: steering),
+      },
     );
     inputSource = FakeAttachmentInputSource();
     connection = FakeBackendConnection(FakeBackendSession());
@@ -126,8 +129,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Ctrl+Enter queues the draft and its files during a turn, and '
-      'Enter keeps doing nothing', (tester) async {
+  testWidgets('Ctrl+Enter queues the draft and its files during a turn', (
+    tester,
+  ) async {
     await mount(tester);
     inputSource.pickedFiles = <RunAttachmentCandidate>[
       const RunAttachmentCandidate(
@@ -140,10 +144,6 @@ void main() {
     await tester.tap(find.byKey(const Key('chat_attach_button')));
     await tester.enterText(composer(), 'Then run the tests');
     await tester.pumpAndSettle();
-
-    await press(tester, LogicalKeyboardKey.enter);
-    expect(repo.queueCalls, isEmpty);
-    expect(draft(tester), 'Then run the tests');
 
     await press(
       tester,
@@ -204,6 +204,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(draft(tester), 'first\nsecond');
     expect(find.text('The disk is full.'), findsOneWidget);
+  });
+
+  testWidgets('Enter steers the running turn and marks the message', (
+    tester,
+  ) async {
+    await mount(tester, steering: true);
+    expect(find.text('Steer the running turn… Ctrl+Enter to queue'), findsOne);
+    await tester.enterText(composer(), 'Use the other API');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(repo.steerCalls.single.text, 'Use the other API');
+    expect(repo.queueCalls, isEmpty);
+    expect(draft(tester), isEmpty);
+    expect(find.text('Use the other API'), findsOneWidget);
+    expect(find.text('Steered'), findsOneWidget);
+
+    // Ctrl+Enter still queues.
+    await tester.enterText(composer(), 'After that');
+    await press(
+      tester,
+      LogicalKeyboardKey.enter,
+      holding: LogicalKeyboardKey.controlLeft,
+    );
+    expect(repo.queueCalls, ['add After that']);
+  });
+
+  testWidgets('Enter queues when the harness cannot steer, and the composer '
+      'says so', (tester) async {
+    await mount(tester);
+    expect(find.text('Write the next message… Enter to queue'), findsOne);
+    expect(find.bySemanticsLabel('Steer with message 1'), findsNothing);
+    await tester.enterText(composer(), 'Then run the tests');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(repo.queueCalls, ['add Then run the tests']);
+    expect(repo.steerCalls, isEmpty);
+    expect(draft(tester), isEmpty);
+  });
+
+  testWidgets('a queued message is turned into a steer', (tester) async {
+    await mount(tester, steering: true, queue: _queue(['alpha', 'beta']));
+    await tester.tap(find.bySemanticsLabel('Steer with message 2'));
+    await tester.pumpAndSettle();
+    expect(repo.steerQueuedCalls.single.messageId, 'beta');
+    expect(find.text('1 queued message'), findsOneWidget);
+    expect(find.text('Steered'), findsOneWidget);
   });
 
   testWidgets('messages are edited, moved and removed without losing the '

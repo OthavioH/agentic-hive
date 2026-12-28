@@ -117,6 +117,12 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required ChatQueue queue,
   }) = ChatEventQueueUpdated;
 
+  /// Whether the live session of [chatId] supports steering the running turn.
+  const factory steeringSupportChanged({
+    required String chatId,
+    required bool supported,
+  }) = ChatEventSteeringSupportChanged;
+
   /// Files in the chat's folder changed so an open review panel can refresh.
   const factory reviewChanged({required String chatId}) =
       ChatEventReviewChanged;

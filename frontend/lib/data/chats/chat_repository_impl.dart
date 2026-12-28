@@ -60,6 +60,16 @@ final class ChatRepositoryImpl implements ChatRepository {
   );
 
   @override
+  Future<Result<ChatSteerResult>> steerMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) => _remoteDataSource.steerMessage(
+    id,
+    SendChatMessageRequest(text: text, attachments: attachments),
+  );
+
+  @override
   Future<Result<ChatQueue>> queueMessage(
     String id,
     String text, {
@@ -68,6 +78,12 @@ final class ChatRepositoryImpl implements ChatRepository {
     id,
     SendChatMessageRequest(text: text, attachments: attachments),
   );
+
+  @override
+  Future<Result<ChatSteerResult>> steerQueuedMessage(
+    String id,
+    String messageId,
+  ) => _remoteDataSource.steerQueuedMessage(id, messageId);
 
   @override
   Future<Result<ChatQueue>> editQueuedMessage(

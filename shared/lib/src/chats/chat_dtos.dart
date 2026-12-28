@@ -100,6 +100,7 @@ sealed class ChatDetail with _$ChatDetail {
     @Default(<ChatBackgroundShell>[])
     List<ChatBackgroundShell> backgroundShells,
     @Default(ChatQueue()) ChatQueue queue,
+    @Default(false) bool steeringSupported,
   }) = _ChatDetail;
 
   /// Decodes a chat detail response; throws a [FormatException] on a bad shape.
@@ -119,6 +120,34 @@ sealed class SendChatMessageRequest with _$SendChatMessageRequest {
   /// shape.
   factory fromJson(JsonMap json) =>
       parseJson(json, _$SendChatMessageRequestFromJson);
+}
+
+/// Outcome of a steer request (`POST /api/v1/chats/:id/steer` or
+/// `POST /api/v1/chats/:id/queue/:messageId/steer`).
+enum ChatSteerOutcome {
+  /// The message joined the running turn.
+  @JsonValue('steered')
+  steered,
+
+  /// No running turn accepted the steer, so the message was queued (and
+  /// started a new turn when the chat was idle).
+  @JsonValue('queued')
+  queued,
+}
+
+/// Response body for `POST /api/v1/chats/:id/steer` and
+/// `POST /api/v1/chats/:id/queue/:messageId/steer`.
+@freezed
+sealed class ChatSteerResult with _$ChatSteerResult {
+  /// Creates a steer result.
+  const factory({
+    required ChatSteerOutcome outcome,
+    ChatBlockUserMessage? block,
+    ChatQueue? queue,
+  }) = _ChatSteerResult;
+
+  /// Decodes a steer result; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatSteerResultFromJson);
 }
 
 /// Request body for `POST /api/v1/chats/:id/permissions/:requestId/answer`.

@@ -147,6 +147,74 @@ final class ChatMessageQueue {
     return await _chats.getQueue(chatId);
   }
 
+  /// Turns queued message [messageId] of chat [chatId] into a steer of the
+  /// running turn. If the turn already ended or the harness does not support
+  /// steering, the message stays in the queue (and starts if the chat is idle
+  /// and not paused) so it is never lost.
+  Future<Result<ChatSteerResult>> steer(String chatId, String messageId) async {
+    final chatResult = (await _chats.getById(chatId)).flatMap(_checkFolder);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = chatResult.valueOrNull!;
+    final queueResult = await _chats.getQueue(chatId);
+    if (queueResult case FailureResult<ChatQueue>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final message = queueResult.valueOrNull!.messages
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    if (message == null) {
+      return FailureResult(
+        NotFoundFailure('Message "$messageId" is no longer queued.'),
+      );
+    }
+
+    if (_sessions.supportsSteering(chatId) && _sessions.isTurnActive(chatId)) {
+      final filesResult = await _attachments.find(
+        chatId,
+        message.attachments.map((a) => a.id),
+      );
+      if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final steered = await _sessions.steer(
+        chat,
+        message.text,
+        attachments: filesResult.valueOrNull!,
+        queuedMessageId: messageId,
+      );
+      switch (steered) {
+        case FailureResult<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          :final failure,
+        ):
+          return FailureResult(failure);
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: final injected?,
+        ):
+          return Success(
+            ChatSteerResult(
+              outcome: ChatSteerOutcome.steered,
+              block: injected.block,
+              queue: injected.queue,
+            ),
+          );
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: null,
+        ):
+          break;
+      }
+    }
+
+    await startNext(chatId);
+    final latestQueue = await _chats.getQueue(chatId);
+    return latestQueue.map(
+      (q) => ChatSteerResult(outcome: ChatSteerOutcome.queued, queue: q),
+    );
+  }
+
   /// Starts the first queued message of chat [chatId] unless the queue is
   /// empty or paused, or the chat is busy. Pauses the queue on failure.
   Future<Result<void>> startNext(String chatId) async {
