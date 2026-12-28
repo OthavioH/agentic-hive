@@ -1,3 +1,8 @@
+// Not bundled by very_good test: the real Geist loaded here would leak
+// into other tests' text metrics and contrast checks.
+@Tags(<String>['skip_very_good_optimization'])
+library;
+
 import 'dart:ui';
 
 import 'package:design_system/design_system.dart';
@@ -167,7 +172,12 @@ void main() {
               tester,
               find.text('Change harness'),
             );
-            expect(buttonSize.height, greaterThanOrEqualTo(textHeight));
+            expect(
+              buttonSize.height,
+              greaterThanOrEqualTo(
+                textHeight + HiveSpacing.standard.spaceHalf * 2,
+              ),
+            );
             expect(
               buttonSize.height,
               greaterThanOrEqualTo(expected1xHeights[size]!),
@@ -176,6 +186,64 @@ void main() {
             expect(tester.takeException(), isNull);
           },
         );
+      }
+
+      for (final scale in <double>[1, 1.3, 2]) {
+        for (final size in HiveButtonSize.values) {
+          testWidgets(
+            'all variants share equal ${size.name} height at ${scale}x',
+            (tester) async {
+              final heights = <HiveButtonVariant, double>{};
+              for (final variant in HiveButtonVariant.values) {
+                await tester.pumpWidget(
+                  hiveTestApp(
+                    child: MediaQuery(
+                      data: MediaQueryData(
+                        textScaler: TextScaler.linear(scale),
+                      ),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 200),
+                          child: HiveButton(
+                            key: ValueKey<HiveButtonVariant>(variant),
+                            label: 'Change harness',
+                            variant: variant,
+                            size: size,
+                            onPressed: () {},
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+                heights[variant] = tester
+                    .getSize(find.byType(HiveButton))
+                    .height;
+                if (scale == 1) {
+                  expect(
+                    heights[variant],
+                    expected1xHeights[size],
+                    reason:
+                        '${variant.name} ${size.name} should stay '
+                        '${expected1xHeights[size]}px at 1x',
+                  );
+                }
+              }
+
+              final expected = heights[HiveButtonVariant.primary]!;
+              for (final entry in heights.entries) {
+                expect(
+                  entry.value,
+                  expected,
+                  reason:
+                      '${entry.key.name} ${size.name} height (${entry.value}) '
+                      'must match primary ($expected) at ${scale}x',
+                );
+              }
+            },
+          );
+        }
       }
 
       testWidgets(

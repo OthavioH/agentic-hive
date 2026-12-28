@@ -46,18 +46,19 @@ Color _transparent(HiveColors c) => c.background.withValues(alpha: 0);
 
 /// Button size, as spacing and typography tokens.
 enum HiveButtonSize {
-  /// Height `space4` (32), label 12/16.
+  /// Minimum height `space4` (32), label 12/16.
   small(_space4, _space2, _label),
 
-  /// Height `space5` (40), label 16/24.
+  /// Minimum height `space5` (40), label 16/24.
   medium(_space5, _space3, _labelLarge),
 
-  /// Height `space6` (48), label 16/24.
+  /// Minimum height `space6` (48), label 16/24.
   large(_space6, _space3, _labelLarge);
 
   new(this.height, this.horizontalPadding, this.textStyle);
 
-  /// Height of the button.
+  /// Minimum height of the button. `HiveIconButton` uses this value as its
+  /// fixed diameter.
   final double Function(HiveSpacing spacing) height;
 
   /// Horizontal padding inside the button.
@@ -162,19 +163,25 @@ class HiveButton extends StatelessWidget {
               constraints: BoxConstraints(minHeight: size.height(spacing)),
               padding: EdgeInsets.symmetric(
                 horizontal: size.horizontalPadding(spacing),
+                vertical: spacing.spaceHalf,
               ),
               decoration: ShapeDecoration(
                 color: background,
                 shape: RoundedRectangleBorder(
                   borderRadius: context.hiveRadii.control,
-                  side: borderRole == null
-                      ? BorderSide.none
-                      : BorderSide(
+                ),
+              ),
+              foregroundDecoration: borderRole == null
+                  ? null
+                  : ShapeDecoration(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: context.hiveRadii.control,
+                        side: BorderSide(
                           color: borderRole(colors),
                           width: context.hiveElevation.hairline,
                         ),
-                ),
-              ),
+                      ),
+                    ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[

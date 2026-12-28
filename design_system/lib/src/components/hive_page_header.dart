@@ -61,9 +61,17 @@ class HivePageHeader extends StatelessWidget {
               ],
             ),
           ),
-          for (final action in actions) ...<Widget>[
+          if (actions.isNotEmpty) ...<Widget>[
             SizedBox(width: spacing.space1),
-            action,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (var i = 0; i < actions.length; i++) ...<Widget>[
+                  if (i > 0) SizedBox(width: spacing.space1),
+                  actions[i],
+                ],
+              ],
+            ),
           ],
         ],
       ),
