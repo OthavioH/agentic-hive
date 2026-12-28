@@ -87,8 +87,20 @@ final class SubagentLiveSession {
   /// Currently open streaming agent message block, if any.
   ChatBlockAgentMessage? openMessage;
 
+  /// Accumulated text for [openMessage], flushed on close or turn end.
+  final StringBuffer openMessageBuffer = StringBuffer();
+
+  /// Whether [openMessageBuffer] has unflushed chunks beyond [openMessage].
+  bool openMessageDirty = false;
+
   /// Currently open streaming thought block, if any.
   ChatBlockThought? openThought;
+
+  /// Accumulated text for [openThought], flushed on close or turn end.
+  final StringBuffer openThoughtBuffer = StringBuffer();
+
+  /// Whether [openThoughtBuffer] has unflushed chunks beyond [openThought].
+  bool openThoughtDirty = false;
 
   /// Tool call blocks indexed by ACP `toolCallId`.
   final Map<String, ChatBlockToolCall> toolBlocks =

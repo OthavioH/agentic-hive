@@ -1407,18 +1407,20 @@ final class SubagentService {
                 createdAt: _now(),
                 markdown: text,
               );
-              live.openMessage = block;
+              live
+                ..openMessage = block
+                ..openMessageBuffer.clear()
+                ..openMessageBuffer.write(text)
+                ..openMessageDirty = false;
               await _saveBlock(subagentId, block);
             } else {
-              final updated = existing.copyWith(
-                markdown: '${existing.markdown}$text',
-              );
-              live.openMessage = updated;
-              await _repository.upsertBlock(subagentId, updated, now: _now());
+              live
+                ..openMessageBuffer.write(text)
+                ..openMessageDirty = true;
               _emitEvent(
                 SubagentEventPayload.markdownDelta(
                   subagentId: subagentId,
-                  blockId: updated.id,
+                  blockId: existing.id,
                   text: text,
                 ),
               );
@@ -1430,7 +1432,7 @@ final class SubagentService {
         unawaited(
           live.enqueueWrite(() async {
             if (live.openMessage != null) {
-              live.openMessage = null;
+              await _closeOpenMessage(live);
             }
             final existing = live.openThought;
             if (existing == null) {
@@ -1440,16 +1442,20 @@ final class SubagentService {
                 createdAt: _now(),
                 text: text,
               );
-              live.openThought = block;
+              live
+                ..openThought = block
+                ..openThoughtBuffer.clear()
+                ..openThoughtBuffer.write(text)
+                ..openThoughtDirty = false;
               await _saveBlock(subagentId, block);
             } else {
-              final updated = existing.copyWith(text: '${existing.text}$text');
-              live.openThought = updated;
-              await _repository.upsertBlock(subagentId, updated, now: _now());
+              live
+                ..openThoughtBuffer.write(text)
+                ..openThoughtDirty = true;
               _emitEvent(
                 SubagentEventPayload.thinkingDelta(
                   subagentId: subagentId,
-                  blockId: updated.id,
+                  blockId: existing.id,
                   text: text,
                 ),
               );
@@ -1578,15 +1584,35 @@ final class SubagentService {
   }
 
   Future<void> _closeOpenBlocks(SubagentLiveSession live) async {
-    live.openMessage = null;
+    await _closeOpenMessage(live);
     await _closeOpenThought(live);
+  }
+
+  Future<void> _closeOpenMessage(SubagentLiveSession live) async {
+    final message = live.openMessage;
+    if (message == null) return;
+    live.openMessage = null;
+    final dirty = live.openMessageDirty;
+    final text = dirty ? live.openMessageBuffer.toString() : message.markdown;
+    live
+      ..openMessageDirty = false
+      ..openMessageBuffer.clear();
+    if (dirty) {
+      final flushed = message.copyWith(markdown: text);
+      await _repository.upsertBlock(live.subagent.id, flushed, now: _now());
+    }
   }
 
   Future<void> _closeOpenThought(SubagentLiveSession live) async {
     final thought = live.openThought;
     if (thought == null) return;
     live.openThought = null;
-    final closed = thought.copyWith(endedAt: _now());
+    final dirty = live.openThoughtDirty;
+    final text = dirty ? live.openThoughtBuffer.toString() : thought.text;
+    live
+      ..openThoughtDirty = false
+      ..openThoughtBuffer.clear();
+    final closed = thought.copyWith(text: text, endedAt: _now());
     await _saveBlock(live.subagent.id, closed);
   }
 

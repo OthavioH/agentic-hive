@@ -958,6 +958,117 @@ void main() {
       expect(res.valueOrNull, contains('failed'));
     },
   );
+
+  test(
+    'coalesces streamed message and thought chunk upserts until close (#684)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final spyRepo = _SpySubagentRepository(subagentRepo);
+      var msgUpserts = 0;
+      var thoughtUpserts = 0;
+      spyRepo.onUpsertBlock = (subagentId, block) {
+        if (block is ChatBlockAgentMessage) msgUpserts++;
+        if (block is ChatBlockThought) thoughtUpserts++;
+      };
+
+      final localService =
+          SubagentService(
+            repository: spyRepo,
+            worktreeHelper: worktreeHelper,
+            harnesses: _FakeHarnessService([
+              HarnessInfo(
+                id: HarnessId.codex,
+                displayName: 'Codex',
+                status: HarnessStatus.ready,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
+                checkedAt: now,
+              ),
+            ]),
+            modelCatalog: const _FakeModelCatalogService({}),
+            agents: AgentService(
+              LocalAgentRepository(agentsDir: p.join(tempDir.path, 'agents')),
+            ),
+            agentPrompts: const _FakeAgentPromptResolver(),
+            profiles: [_FakeProfile(HarnessId.codex, launcher)],
+            subagentsDir: p.join(tempDir.path, 'subagents'),
+            cancelGrace: const Duration(milliseconds: 200),
+            generateId: () => 'coalesce-${++nextId}',
+            now: () => now,
+          )..attachCallbacks(
+            resolveOwner: (o) async => Success(
+              ResolvedSubagentOwner(
+                owner: o,
+                workingDirectory: repoDir.path,
+                fullPermissions: false,
+                workspace: gitWorkspace,
+              ),
+            ),
+            deliverToChat: (chatId, msg) async =>
+                deliveredToChat.add((chatId, msg)),
+          );
+      addTearDown(localService.dispose);
+
+      const chunkCount = 20;
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        for (var i = 0; i < chunkCount; i++) {
+          proc._send({
+            'jsonrpc': '2.0',
+            'method': 'session/update',
+            'params': {
+              'sessionId': 'sess-${proc.runId}',
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': 'm$i '},
+              },
+            },
+          });
+        }
+        for (var i = 0; i < chunkCount; i++) {
+          proc._send({
+            'jsonrpc': '2.0',
+            'method': 'session/update',
+            'params': {
+              'sessionId': 'sess-${proc.runId}',
+              'update': {
+                'sessionUpdate': 'agent_thought_chunk',
+                'content': {'type': 'text', 'text': 't$i '},
+              },
+            },
+          });
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        localService.handleFinish(subId, answer: 'Done streaming.');
+      };
+
+      final res = await localService.start(
+        owner,
+        const StartSubagentInput(
+          name: 'streamer',
+          task: 'stream',
+          harness: 'codex',
+        ),
+      );
+      expect(res.isSuccess, isTrue);
+
+      final sub = (await subagentRepo.listForChat('chat-1')).valueOrNull!
+          .singleWhere((s) => s.name == 'streamer');
+      final detail = (await localService.getDetail(sub.id)).valueOrNull!;
+      final msgBlock = detail.blocks.whereType<ChatBlockAgentMessage>().single;
+      final thoughtBlock = detail.blocks.whereType<ChatBlockThought>().single;
+
+      expect(
+        msgBlock.markdown,
+        equals(List.generate(chunkCount, (i) => 'm$i ').join()),
+      );
+      expect(
+        thoughtBlock.text,
+        equals(List.generate(chunkCount, (i) => 't$i ').join()),
+      );
+      expect(msgUpserts, lessThanOrEqualTo(2));
+      expect(thoughtUpserts, lessThanOrEqualTo(2));
+    },
+  );
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -971,6 +1082,7 @@ final class _SpySubagentRepository implements SubagentRepository {
 
   final SubagentRepository _inner;
   Future<void> Function(String id)? onGetById;
+  void Function(String subagentId, ChatBlock block)? onUpsertBlock;
 
   @override
   Future<Result<Subagent>> getById(String id) async {
@@ -1006,7 +1118,10 @@ final class _SpySubagentRepository implements SubagentRepository {
     String subagentId,
     ChatBlock block, {
     required DateTime now,
-  }) => _inner.upsertBlock(subagentId, block, now: now);
+  }) {
+    onUpsertBlock?.call(subagentId, block);
+    return _inner.upsertBlock(subagentId, block, now: now);
+  }
 }
 
 final class _NoActiveRuns implements ActiveRunLookup {
