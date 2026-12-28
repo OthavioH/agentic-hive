@@ -50,6 +50,8 @@ final class ChatSessionOpener {
     required void Function(AcpSessionUpdate update) onUpdate,
     required Future<Map<String, Object?>> Function(AcpPermissionRequest request)
     onPermissionRequest,
+    required Future<Map<String, Object?>> Function(AcpQuestionRequest request)
+    onQuestionRequest,
   }) async {
     // Granted for every session: a live session cannot gain a folder when a
     // later turn first attaches files.
@@ -105,7 +107,7 @@ final class ChatSessionOpener {
                 deniedTools: live.tools.denied,
               ) ??
               onPermissionRequest(request),
-        AcpQuestionRequest() => AcpQuestionRequest.declined(),
+        AcpQuestionRequest() => onQuestionRequest(request),
         AcpOtherRequest() => throw AcpRpcError.methodNotFound(request.method),
       },
     );
@@ -179,6 +181,7 @@ final class ChatSessionOpener {
       clientVersion: backendVersion,
       terminalOutputDelta: true,
       asyncTasks: true,
+      elicitationForm: true,
       compactionUpdates: true,
     );
     session.capabilities = init.capabilities;

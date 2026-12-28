@@ -5439,6 +5439,40 @@
   "@chatSubmit": {
     "description": "Submit button label on the inline question card."
   },
+  "chatFormDismiss": "Dismiss",
+  "@chatFormDismiss": {
+    "description": "Button that declines a form an MCP server or harness asked the user to fill in."
+  },
+  "chatFormRequired": "Required",
+  "@chatFormRequired": {
+    "description": "Error under a required form field left empty."
+  },
+  "chatFormInvalidNumber": "Enter a number",
+  "@chatFormInvalidNumber": {
+    "description": "Error under a number form field whose text is not a number."
+  },
+  "chatFormInvalidInteger": "Enter a whole number",
+  "@chatFormInvalidInteger": {
+    "description": "Error under an integer form field whose text is not a whole number."
+  },
+  "chatFormSubmitted": "Form answered: {message}",
+  "@chatFormSubmitted": {
+    "description": "Transcript divider recording that the user submitted a form or answered a native question.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormDismissed": "Form dismissed: {message}",
+  "@chatFormDismissed": {
+    "description": "Transcript divider recording that the user dismissed a form.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormHiddenValue": "hidden",
+  "@chatFormHiddenValue": {
+    "description": "Shown instead of a sensitive answer in the record of a form."
+  },
   "chatDividerSwitchedTo": "Switched to {harness}",
   "@chatDividerSwitchedTo": {
     "description": "Transcript divider label when switching harnesses.",
@@ -6722,6 +6756,56 @@
   "@chatReviewSourceUncommitted": {
     "description": "Label for the default review source showing staged, unstaged, and untracked changes."
   },
+  "chatReviewSourceLabel": "Changes source",
+  "@chatReviewSourceLabel": {
+    "description": "Accessible label for the control that chooses the review source."
+  },
+  "chatReviewSourceBranch": "Whole branch",
+  "@chatReviewSourceBranch": {
+    "description": "Review source segment comparing the whole branch with its base."
+  },
+  "chatReviewSourceThisChat": "This chat",
+  "@chatReviewSourceThisChat": {
+    "description": "Review source segment showing the changes the chat reported."
+  },
+  "chatReviewAgainstBase": "Against {base}",
+  "@chatReviewAgainstBase": {
+    "description": "Header note naming the base branch of the whole-branch review.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewThisChatEmptyTitle": "No changes from this chat",
+  "@chatReviewThisChatEmptyTitle": {
+    "description": "Empty state title when the chat reported no file changes."
+  },
+  "chatReviewThisChatEmptyMessage": "The agent has not reported any file changes in this chat yet.",
+  "@chatReviewThisChatEmptyMessage": {
+    "description": "Empty state message when the chat reported no file changes."
+  },
+  "chatReviewBaseUnknownTitle": "Base branch not found",
+  "@chatReviewBaseUnknownTitle": {
+    "description": "Empty state title when the whole-branch review cannot find a base branch."
+  },
+  "chatReviewBaseUnknownMessage": "No main, master or development branch was found to compare this branch with, so its changes cannot be shown.",
+  "@chatReviewBaseUnknownMessage": {
+    "description": "Empty state message explaining why the whole-branch review has no base."
+  },
+  "chatReviewBranchCleanTitle": "No changes on this branch",
+  "@chatReviewBranchCleanTitle": {
+    "description": "Empty state title when the branch matches its base branch."
+  },
+  "chatReviewBranchCleanMessage": "This branch has no changes compared with {base}.",
+  "@chatReviewBranchCleanMessage": {
+    "description": "Empty state message when the branch matches its base branch.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
   "chatReviewRefreshTooltip": "Refresh changes",
   "@chatReviewRefreshTooltip": {
     "description": "Tooltip and semantic label for manually refreshing the review panel."
@@ -6811,22 +6895,6 @@
   "chatReviewRetry": "Retry",
   "@chatReviewRetry": {
     "description": "Button label to retry loading review changes or a file diff."
-  },
-  "chatReviewNoGitTitle": "Not a git repository",
-  "@chatReviewNoGitTitle": {
-    "description": "Empty state title when the chat folder is not a git repository."
-  },
-  "chatReviewNoGitMessage": "This folder does not use git, so there are no git changes to show here.",
-  "@chatReviewNoGitMessage": {
-    "description": "Empty state message explaining there is nothing to show from git."
-  },
-  "chatReviewGitUnavailableTitle": "Git is unavailable",
-  "@chatReviewGitUnavailableTitle": {
-    "description": "Empty state title when git is not installed or cannot run."
-  },
-  "chatReviewGitUnavailableMessage": "Install git and ensure it is on PATH to inspect changes in this folder.",
-  "@chatReviewGitUnavailableMessage": {
-    "description": "Empty state message when git is missing on the machine."
   },
   "chatReviewFolderMissingTitle": "Folder not found",
   "@chatReviewFolderMissingTitle": {

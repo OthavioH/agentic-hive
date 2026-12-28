@@ -102,6 +102,10 @@ sealed class ChatReviewSummary with _$ChatReviewSummary {
     /// Current branch name, or `null` when detached or unavailable.
     String? branch,
 
+    /// Branch that [ChatReviewSource.branch] is compared with, or `null` when
+    /// the base is unknown or another source is shown.
+    String? baseBranch,
+
     /// Optional status note (for example when git or the folder is missing).
     String? message,
 

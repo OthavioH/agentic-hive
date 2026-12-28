@@ -13,25 +13,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Resizable review panel displaying uncommitted changes in a chat's folder.
+/// Resizable review panel showing the changes of a chat: uncommitted or whole
+/// branch in its folder, or what the chat reported (ADR 0051).
 ///
-/// Designed with clean extension slots for `#617` ([diffActionsBuilder]),
-/// `#618` ([sourceSelector]), and `#620` (discard action inside
+/// Designed with a clean extension slot for `#620` (discard action inside
 /// [diffActionsBuilder]).
 class ChatReviewPanel extends ConsumerWidget {
   /// Creates a [ChatReviewPanel] for [chatId].
-  const new({
-    required this.chatId,
-    this.sourceSelector,
-    this.diffActionsBuilder,
-    super.key,
-  });
+  const new({required this.chatId, this.diffActionsBuilder, super.key});
 
-  /// Identifier of the chat whose folder is reviewed.
+  /// Identifier of the chat whose changes are reviewed.
   final String chatId;
-
-  /// Optional review source switcher slot (`#618`).
-  final Widget? sourceSelector;
 
   /// Optional per-file diff actions builder (`#617`, `#620`).
   final Widget? Function(BuildContext context, ChatReviewFile file)?
@@ -76,7 +68,12 @@ class ChatReviewPanel extends ConsumerWidget {
                   _PanelHeader(
                     summary: summary,
                     isRefreshing: state.isRefreshing,
-                    sourceSelector: sourceSelector,
+                    sourceSelector: _SourceSelector(
+                      selected: state.source,
+                      hasGitRepo: state.hasGitRepo,
+                      onChanged: (source) =>
+                          unawaited(notifier.setSource(source)),
+                    ),
                     onRefresh: () => unawaited(notifier.refresh()),
                     onClose: notifier.close,
                   ),
@@ -128,10 +125,7 @@ class ChatReviewPanel extends ConsumerWidget {
     final typography = context.hiveTypography;
     final summary = state.summary;
     final hasFileTree =
-        summary != null &&
-        summary.isGitRepo &&
-        !summary.folderMissing &&
-        summary.files.isNotEmpty;
+        summary != null && !summary.folderMissing && summary.files.isNotEmpty;
 
     if (state.openFilePath case final openPath? when !hasFileTree) {
       return ChatReviewFilePane(
@@ -198,39 +192,8 @@ class ChatReviewPanel extends ConsumerWidget {
       );
     }
 
-    if (!summary.gitAvailable) {
-      return SingleChildScrollView(
-        child: HiveEmptyState(
-          key: const Key('chat_review_git_unavailable'),
-          icon: HiveIcons.alert,
-          title: l10n.chatReviewGitUnavailableTitle,
-          message: l10n.chatReviewGitUnavailableMessage,
-        ),
-      );
-    }
-
-    if (!summary.isGitRepo) {
-      return SingleChildScrollView(
-        child: HiveEmptyState(
-          key: const Key('chat_review_no_git'),
-          icon: HiveIcons.branch,
-          title: l10n.chatReviewNoGitTitle,
-          message: l10n.chatReviewNoGitMessage,
-        ),
-      );
-    }
-
     if (summary.files.isEmpty) {
-      return SingleChildScrollView(
-        child: HiveEmptyState(
-          key: const Key('chat_review_clean'),
-          icon: HiveIcons.success,
-          title: l10n.chatReviewCleanTitle,
-          message: summary.hasCommits
-              ? l10n.chatReviewCleanMessage
-              : l10n.chatReviewCleanUnbornMessage,
-        ),
-      );
+      return SingleChildScrollView(child: _emptyChanges(context, summary));
     }
 
     ChatReviewFile? selectedFile;
@@ -319,6 +282,38 @@ class ChatReviewPanel extends ConsumerWidget {
     );
   }
 
+  Widget _emptyChanges(BuildContext context, ChatReviewSummary summary) {
+    final l10n = AppLocalizations.of(context)!;
+    return switch (summary.source) {
+      ChatReviewSource.thisChat => HiveEmptyState(
+        key: const Key('chat_review_this_chat_empty'),
+        icon: HiveIcons.success,
+        title: l10n.chatReviewThisChatEmptyTitle,
+        message: l10n.chatReviewThisChatEmptyMessage,
+      ),
+      ChatReviewSource.branch when summary.baseBranch == null => HiveEmptyState(
+        key: const Key('chat_review_base_unknown'),
+        icon: HiveIcons.alert,
+        title: l10n.chatReviewBaseUnknownTitle,
+        message: l10n.chatReviewBaseUnknownMessage,
+      ),
+      ChatReviewSource.branch => HiveEmptyState(
+        key: const Key('chat_review_branch_clean'),
+        icon: HiveIcons.success,
+        title: l10n.chatReviewBranchCleanTitle,
+        message: l10n.chatReviewBranchCleanMessage(summary.baseBranch!),
+      ),
+      ChatReviewSource.uncommitted => HiveEmptyState(
+        key: const Key('chat_review_clean'),
+        icon: HiveIcons.success,
+        title: l10n.chatReviewCleanTitle,
+        message: summary.hasCommits
+            ? l10n.chatReviewCleanMessage
+            : l10n.chatReviewCleanUnbornMessage,
+      ),
+    };
+  }
+
   Widget _buildDiffActions(
     BuildContext context, {
     required ChatReviewFile file,
@@ -374,6 +369,50 @@ class ChatReviewPanel extends ConsumerWidget {
   }
 }
 
+class _SourceSelector extends StatelessWidget {
+  const new({
+    required this.selected,
+    required this.hasGitRepo,
+    required this.onChanged,
+  });
+
+  final ChatReviewSource selected;
+  final bool? hasGitRepo;
+  final ValueChanged<ChatReviewSource> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    // Without git only what the chat reported can be reviewed (ADR 0051).
+    final sources = <ChatReviewSource>[
+      if (hasGitRepo != false) ...<ChatReviewSource>[
+        ChatReviewSource.uncommitted,
+        ChatReviewSource.branch,
+      ],
+      ChatReviewSource.thisChat,
+    ];
+    String labelOf(ChatReviewSource source) => switch (source) {
+      ChatReviewSource.uncommitted => l10n.chatReviewSourceUncommitted,
+      ChatReviewSource.branch => l10n.chatReviewSourceBranch,
+      ChatReviewSource.thisChat => l10n.chatReviewSourceThisChat,
+    };
+    // A segmented control needs two choices; a single one is only a label.
+    if (sources.length == 1) {
+      return HiveBadge(label: labelOf(sources.single));
+    }
+    return HiveSegmentedControl<ChatReviewSource>(
+      key: const Key('chat_review_source_toggle'),
+      semanticLabel: l10n.chatReviewSourceLabel,
+      selected: selected,
+      onChanged: onChanged,
+      segments: <HiveSegment<ChatReviewSource>>[
+        for (final source in sources)
+          HiveSegment<ChatReviewSource>(value: source, label: labelOf(source)),
+      ],
+    );
+  }
+}
+
 class _PanelHeader extends StatelessWidget {
   const new({
     required this.summary,
@@ -385,7 +424,7 @@ class _PanelHeader extends StatelessWidget {
 
   final ChatReviewSummary? summary;
   final bool isRefreshing;
-  final Widget? sourceSelector;
+  final Widget sourceSelector;
   final VoidCallback onRefresh;
   final VoidCallback onClose;
 
@@ -427,11 +466,17 @@ class _PanelHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                sourceSelector ??
-                    HiveBadge(label: l10n.chatReviewSourceUncommitted),
-                if (s != null && s.isGitRepo && s.branch != null)
+                sourceSelector,
+                if (s != null && s.branch != null)
                   HiveBadge(icon: HiveIcons.branch, label: s.branch!),
-                if (s != null && s.isGitRepo && s.files.isNotEmpty)
+                if (s != null && s.baseBranch != null)
+                  Text(
+                    l10n.chatReviewAgainstBase(s.baseBranch!),
+                    style: typography.bodySmall.copyWith(
+                      color: colors.onSurfaceMuted,
+                    ),
+                  ),
+                if (s != null && s.files.isNotEmpty)
                   Text(
                     l10n.chatReviewFilesCount(s.totalFileCount),
                     style: typography.bodySmall.copyWith(
@@ -439,7 +484,6 @@ class _PanelHeader extends StatelessWidget {
                     ),
                   ),
                 if (s != null &&
-                    s.isGitRepo &&
                     (s.totalAddedLines > 0 || s.totalRemovedLines > 0))
                   Row(
                     mainAxisSize: MainAxisSize.min,

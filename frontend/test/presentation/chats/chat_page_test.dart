@@ -963,6 +963,148 @@ void main() {
       },
     );
 
+    testWidgets('a form replaces the composer, checks required fields, '
+        'submits values, and its record hides sensitive answers', (
+      tester,
+    ) async {
+      const formEvent = ChatEventFormRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        formId: 'f-1',
+        message: 'Sign in',
+        fields: [
+          ChatFormField(
+            name: 'user',
+            label: 'User',
+            type: ChatFormFieldType.text,
+            required: true,
+          ),
+          ChatFormField(
+            name: 'count',
+            label: 'Count',
+            type: ChatFormFieldType.integer,
+          ),
+          ChatFormField(
+            name: 'rush',
+            label: 'Rush',
+            type: ChatFormFieldType.boolean,
+          ),
+        ],
+      );
+      final baseDetail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.waiting,
+            startedAt: now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: now,
+            text: 'Do work',
+          ),
+          ChatBlock.formResponse(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: now,
+            message: 'Token',
+            action: ChatFormAction.submitted,
+            entries: const [
+              ChatFormAnswerEntry(label: 'API key', value: '', sensitive: true),
+            ],
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{
+          'c1': baseDetail.copyWith(pendingRequests: const [formEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      expect(find.byType(HiveChatComposer), findsNothing);
+      expect(find.text('Form answered: Token'), findsOneWidget);
+      await tester.tap(find.text('Form answered: Token'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('hidden'), findsOneWidget);
+
+      final submit = find.byKey(const ValueKey<String>('chat_form_submit_f-1'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(find.text('Required'), findsOneWidget);
+      expect(repo.answerFormCalls, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('chat_form_field_user')),
+        'ana',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('chat_form_field_count')),
+        '3',
+      );
+      await tester.tap(find.text('Rush'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      final call = repo.answerFormCalls.single;
+      expect(call.formId, 'f-1');
+      expect(call.request.action, ChatFormAction.submitted);
+      expect(call.request.values, {'user': 'ana', 'count': 3, 'rush': true});
+      expect(find.byType(HiveChatComposer), findsOneWidget);
+    });
+
+    testWidgets('Dismiss declines the form', (tester) async {
+      const formEvent = ChatEventFormRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        formId: 'f-2',
+        message: 'Pick',
+        fields: [
+          ChatFormField(
+            name: 'color',
+            label: 'Color',
+            type: ChatFormFieldType.choice,
+            required: true,
+            options: [ChatFormOption(value: 'red', label: 'Red')],
+          ),
+        ],
+      );
+      final baseDetail = makeDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{
+          'c1': baseDetail.copyWith(pendingRequests: const [formEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      final dismiss = find.byKey(
+        const ValueKey<String>('chat_form_dismiss_f-2'),
+      );
+      await tester.ensureVisible(dismiss);
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+
+      expect(
+        repo.answerFormCalls.single.request.action,
+        ChatFormAction.dismissed,
+      );
+    });
+
     testWidgets('Full permissions in model menu sends '
         'UpdateChatSettingsRequest(fullPermissions: true)', (tester) async {
       final baseDetail = makeDetail(

@@ -131,19 +131,51 @@ void main() {
       expect(reader.diffCalls, isEmpty);
     });
 
-    test('rejects unavailable review sources', () async {
-      final summary = await service.getSummary(
+    test(
+      'whole branch goes to the reader, with the folder from chatId',
+      () async {
+        final res = await service.getSummary(
+          'c1',
+          source: ChatReviewSource.branch,
+        );
+        expect(res.valueOrNull!.source, ChatReviewSource.branch);
+        expect(reader.summarizeCalls, <String>[tempDir.path]);
+      },
+    );
+
+    test('this chat is built from reported diffs without the folder', () async {
+      await tempDir.delete(recursive: true);
+      chats.blocks.addAll(<ChatBlock>[
+        _toolCall('b1', 1, <ChatFileDiff>[
+          const ChatFileDiff(path: 'lib/new.dart', newText: 'a\nb\n'),
+        ]),
+        _toolCall('b2', 2, <ChatFileDiff>[
+          const ChatFileDiff(
+            path: 'lib/new.dart',
+            oldText: 'a\nb\n',
+            newText: 'a\nc\n',
+          ),
+        ]),
+      ]);
+
+      final summary = (await service.getSummary(
         'c1',
-        source: ChatReviewSource.branch,
-      );
-      expect(summary.isFailure, isTrue);
-      final diff = await service.getFileDiff(
-        'c1',
-        path: 'a.dart',
         source: ChatReviewSource.thisChat,
-      );
-      expect(diff.isFailure, isTrue);
+      )).valueOrNull!;
+      expect(summary.source, ChatReviewSource.thisChat);
+      expect(summary.files.single.status, ChatReviewFileStatus.added);
+      // First edit adds two lines, the second replaces "b" with "c".
+      expect(summary.totalAddedLines, 3);
+      expect(summary.totalRemovedLines, 1);
       expect(reader.summarizeCalls, isEmpty);
+      expect(watcher.watched, isEmpty);
+
+      final diff = (await service.getFileDiff(
+        'c1',
+        path: 'lib/new.dart',
+        source: ChatReviewSource.thisChat,
+      )).valueOrNull!;
+      expect(diff.unifiedDiff, '+a\n+b\n-b\n+c\n');
       expect(reader.diffCalls, isEmpty);
     });
 
@@ -203,6 +235,25 @@ void main() {
 
 final class _FakeChatRepo implements ChatRepository {
   final Map<String, Chat> items = <String, Chat>{};
+  final List<ChatBlock> blocks = <ChatBlock>[];
+
+  @override
+  Future<Result<ChatDetail>> getDetail(String id) async {
+    final chat = items[id];
+    if (chat == null) {
+      return FailureResult<ChatDetail>(
+        NotFoundFailure('Chat "$id" not found.'),
+      );
+    }
+    return Success<ChatDetail>(
+      ChatDetail(
+        chat: chat,
+        turns: const [],
+        blocks: blocks,
+        attachments: const [],
+      ),
+    );
+  }
 
   @override
   Future<Result<Chat>> getById(String id) async {
@@ -216,6 +267,16 @@ final class _FakeChatRepo implements ChatRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+ChatBlock _toolCall(String id, int sequence, List<ChatFileDiff> diffs) =>
+    ChatBlock.toolCall(
+      id: id,
+      sequence: sequence,
+      createdAt: DateTime.utc(2026, 12, 27, 12),
+      toolCallId: 'tc-$id',
+      title: 'Edit',
+      diffs: diffs,
+    );
 
 final class _FakeReader implements ChatReviewReader {
   final List<String> summarizeCalls = <String>[];

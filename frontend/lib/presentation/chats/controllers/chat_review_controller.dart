@@ -17,6 +17,7 @@ final class ChatReviewState {
     this.splitFraction = 0.40,
     this.treeSplitFraction = 0.37,
     this.source = ChatReviewSource.uncommitted,
+    this.hasGitRepo,
     this.summary,
     this.summaryLoading = false,
     this.isRefreshing = false,
@@ -46,6 +47,10 @@ final class ChatReviewState {
 
   /// Active review source (default [ChatReviewSource.uncommitted]).
   final ChatReviewSource source;
+
+  /// Whether the chat folder is a git repository, or `null` until a git source
+  /// has answered. When `false` only [ChatReviewSource.thisChat] is offered.
+  final bool? hasGitRepo;
 
   /// Latest summary loaded from the backend, or `null` before first load.
   final ChatReviewSummary? summary;
@@ -102,6 +107,7 @@ final class ChatReviewState {
     double? splitFraction,
     double? treeSplitFraction,
     ChatReviewSource? source,
+    bool? hasGitRepo,
     ChatReviewSummary? Function()? summary,
     bool? summaryLoading,
     bool? isRefreshing,
@@ -123,6 +129,7 @@ final class ChatReviewState {
     splitFraction: splitFraction ?? this.splitFraction,
     treeSplitFraction: treeSplitFraction ?? this.treeSplitFraction,
     source: source ?? this.source,
+    hasGitRepo: hasGitRepo ?? this.hasGitRepo,
     summary: summary != null ? summary() : this.summary,
     summaryLoading: summaryLoading ?? this.summaryLoading,
     isRefreshing: isRefreshing ?? this.isRefreshing,
@@ -196,7 +203,7 @@ class ChatReviewController extends _$ChatReviewController {
     state = state.copyWith(treeSplitFraction: fraction.clamp(0.15, 0.75));
   }
 
-  /// Changes the review source (`#618` plugs `branch` and `thisChat` in here).
+  /// Changes the review source.
   Future<void> setSource(ChatReviewSource source) async {
     if (source == state.source) return;
     _diffRequestSeq++;
@@ -272,9 +279,25 @@ class ChatReviewController extends _$ChatReviewController {
           summaryError: () => failure,
         );
       case Success<ChatReviewSummary>(:final value):
+        if (source != ChatReviewSource.thisChat && !value.folderMissing) {
+          if (!value.isGitRepo) {
+            // Without git only the changes reported by the chat can be shown.
+            state = state.copyWith(
+              hasGitRepo: false,
+              source: ChatReviewSource.thisChat,
+              summary: () => null,
+              selectedPath: () => null,
+              selectedOldPath: () => null,
+              diff: () => null,
+              diffError: () => null,
+            );
+            return await _runRefreshOnce();
+          }
+          state = state.copyWith(hasGitRepo: true);
+        }
         final prevSelected = state.selectedPath;
         ChatReviewFile? nextSelected;
-        if (value.isGitRepo && !value.folderMissing && value.files.isNotEmpty) {
+        if (!value.folderMissing && value.files.isNotEmpty) {
           if (prevSelected != null) {
             for (final file in value.files) {
               if (file.path == prevSelected) {
@@ -478,6 +501,11 @@ class ChatReviewController extends _$ChatReviewController {
   void _onChatEvent(ChatEventPayload event) {
     if (!state.isOpen) return;
     if (event is ChatEventReviewChanged && event.chatId == chatId) {
+      unawaited(refresh());
+    } else if (event is ChatEventTurnFinished &&
+        event.chatId == chatId &&
+        state.source == ChatReviewSource.thisChat) {
+      // Reported diffs of this chat only change when a turn ends.
       unawaited(refresh());
     }
   }

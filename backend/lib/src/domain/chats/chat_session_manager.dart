@@ -9,6 +9,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_background_shells.dar
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_context_usage_merge.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_form_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_live_session.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_permission_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_prompt_builder.dart';
@@ -93,6 +94,7 @@ final class ChatSessionManager {
     _timeline,
   );
   late final ChatQuestionRequests _questions = ChatQuestionRequests(_timeline);
+  late final ChatFormRequests _forms = ChatFormRequests(_timeline);
   late final ChatBackgroundShells _backgroundShells = ChatBackgroundShells(
     timeline: _timeline,
     onShellFinishedDivider: (chatId, kind, {label}) async {
@@ -222,14 +224,16 @@ final class ChatSessionManager {
     String shellId,
   ) => _backgroundShells.stop(chatId, _sessions[chatId], shellId);
 
-  /// Returns all currently pending permission and question requests for
+  /// Returns all currently pending permission, question and form requests for
   /// [chatId].
   List<ChatEventPayload> pendingRequests(String chatId) {
     final turn = _activeTurns[chatId];
-    if (turn == null) return const <ChatEventPayload>[];
     return <ChatEventPayload>[
-      for (final entry in turn.permissions.values) entry.event,
-      for (final entry in turn.questions.values) entry.event,
+      if (turn != null) ...[
+        for (final entry in turn.permissions.values) entry.event,
+        for (final entry in turn.questions.values) entry.event,
+      ],
+      ..._forms.pendingFor(chatId),
     ];
   }
 
@@ -260,7 +264,24 @@ final class ChatSessionManager {
     String questionId,
     List<String> answers,
   ) {
+    if (_forms.hasNativeQuestion(chatId, questionId)) {
+      return _forms.answerNativeQuestion(
+        chatId,
+        _activeTurns[chatId],
+        questionId,
+        answers,
+      );
+    }
     return _questions.answer(chatId, _activeTurns[chatId], questionId, answers);
+  }
+
+  /// Submits or dismisses a pending form [formId] in [chatId].
+  Future<Result<void>> answerForm(
+    String chatId,
+    String formId,
+    AnswerChatFormRequest request,
+  ) {
+    return _forms.answerForm(chatId, _activeTurns[chatId], formId, request);
   }
 
   /// Ends any live ACP process for [chatId] without clearing viewer presence.
@@ -960,6 +981,8 @@ final class ChatSessionManager {
                   chat.harnessId,
                   request,
                 ),
+                onQuestionRequest: (request) =>
+                    _forms.handle(chat.id, _activeTurns[chat.id], request),
               )
               ..contextUsage = chat.contextUsage
               ..selectedModel = chat.model;
@@ -1388,6 +1411,7 @@ final class ChatSessionManager {
     String chatId,
     ChatLiveSession session,
   ) async {
+    _forms.cancelAll(chatId);
     final killed = await session.process.killTree();
     if (killed.isSuccess) {
       if (_sessions[chatId] == session) {
@@ -1413,6 +1437,7 @@ final class ChatSessionManager {
   void _resolvePending(String chatId, ChatActiveTurn activeTurn) {
     _permissions.cancelPending(chatId, activeTurn);
     _questions.cancelPending(chatId, activeTurn);
+    _forms.cancelForTurn(chatId, activeTurn);
   }
 
   void _emit(ChatEventPayload payload) {

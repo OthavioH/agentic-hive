@@ -127,11 +127,9 @@ final class GitChatReviewReader implements ChatReviewReader {
     String folderPath, {
     ChatReviewSource source = ChatReviewSource.uncommitted,
   }) async {
-    if (source != ChatReviewSource.uncommitted) {
-      return FailureResult(
-        ValidationFailure(
-          'Review source "${source.name}" is not available yet.',
-        ),
+    if (source == ChatReviewSource.thisChat) {
+      return const FailureResult(
+        ValidationFailure("This chat's changes are not read from git."),
       );
     }
     if (!Directory(folderPath).existsSync()) {
@@ -171,6 +169,9 @@ final class GitChatReviewReader implements ChatReviewReader {
         ),
       );
     }
+    if (source == ChatReviewSource.branch) {
+      return await _summarizeBranch(folderPath, repoInfo);
+    }
 
     final statusResult = await _runGit(folderPath, const <String>[
       'status',
@@ -202,9 +203,10 @@ final class GitChatReviewReader implements ChatReviewReader {
         ? parsedEntries.sublist(0, _maxFiles)
         : parsedEntries;
 
-    final numstats = repoInfo.hasCommits
-        ? await _readNumstatMap(folderPath, cachedOnly: false, vsHead: true)
-        : await _readNumstatMap(folderPath, cachedOnly: true, vsHead: false);
+    final numstats = await _readNumstatMap(
+      folderPath,
+      against: repoInfo.hasCommits ? 'HEAD' : null,
+    );
 
     final realTarget = _resolveRealDir(folderPath);
 
@@ -251,11 +253,9 @@ final class GitChatReviewReader implements ChatReviewReader {
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
   }) async {
-    if (source != ChatReviewSource.uncommitted) {
-      return FailureResult(
-        ValidationFailure(
-          'Review source "${source.name}" is not available yet.',
-        ),
+    if (source == ChatReviewSource.thisChat) {
+      return const FailureResult(
+        ValidationFailure("This chat's changes are not read from git."),
       );
     }
     if (!Directory(folderPath).existsSync()) {
@@ -280,13 +280,31 @@ final class GitChatReviewReader implements ChatReviewReader {
     }
 
     final realTarget = _resolveRealDir(folderPath);
+    // The point the diff is taken against: the branch base for `branch`,
+    // HEAD for `uncommitted` (null on an unborn branch, which uses the index).
+    final base = source == ChatReviewSource.branch
+        ? await _branchBase(folderPath, repoInfo)
+        : null;
+    if (source == ChatReviewSource.branch && base == null) {
+      return const FailureResult(
+        ValidationFailure('The base branch is unknown, so there is no diff.'),
+      );
+    }
+    final against = base?.commit ?? (repoInfo.hasCommits ? 'HEAD' : null);
 
-    final statusEntry = await _statusForPath(
-      folderPath,
-      folderPrefix: repoInfo.folderPrefix,
-      path: path,
-      oldPath: oldPath,
-    );
+    final statusEntry = base == null
+        ? await _statusForPath(
+            folderPath,
+            folderPrefix: repoInfo.folderPrefix,
+            path: path,
+            oldPath: oldPath,
+          )
+        : await _branchStatusForPath(
+            folderPath,
+            against: base.commit,
+            path: path,
+            oldPath: oldPath,
+          );
     final status = statusEntry?.status ?? ChatReviewFileStatus.modified;
     // Only git decides the rename source; the requested one just lets git see
     // both sides.
@@ -315,8 +333,7 @@ final class GitChatReviewReader implements ChatReviewReader {
     ];
     final numstatMap = await _readNumstatMap(
       folderPath,
-      cachedOnly: !repoInfo.hasCommits,
-      vsHead: repoInfo.hasCommits,
+      against: against,
       pathspecs: pathspecs,
     );
     final stat = _lookupNumstat(numstatMap, path, effectiveOldPath);
@@ -325,9 +342,9 @@ final class GitChatReviewReader implements ChatReviewReader {
     final diskSize = isDiskDeleted ? null : _safeFileSize(realTarget, path);
 
     if (stat?.isBinary ?? false) {
-      final oldSize = repoInfo.hasCommits
-          ? await _readHeadBlobSize(folderPath, effectiveOldPath ?? path)
-          : null;
+      final oldSize = against == null
+          ? null
+          : await _readBlobSize(folderPath, against, effectiveOldPath ?? path);
       return Success(
         ChatReviewFileDiff(
           path: path,
@@ -345,9 +362,13 @@ final class GitChatReviewReader implements ChatReviewReader {
     if (!isDiskDeleted && status == ChatReviewFileStatus.renamed) {
       final sniff = await _sniffDiskFile(realTarget, path);
       if (sniff.isBinary) {
-        final oldSize = repoInfo.hasCommits
-            ? await _readHeadBlobSize(folderPath, effectiveOldPath ?? path)
-            : null;
+        final oldSize = against == null
+            ? null
+            : await _readBlobSize(
+                folderPath,
+                against,
+                effectiveOldPath ?? path,
+              );
         return Success(
           ChatReviewFileDiff(
             path: path,
@@ -363,14 +384,14 @@ final class GitChatReviewReader implements ChatReviewReader {
 
     final diffSubcommand = <String>[
       'diff',
-      if (!repoInfo.hasCommits) '--cached',
+      if (against == null) '--cached',
       '--relative',
       '-U3',
       '-M',
       '--no-ext-diff',
       '--no-textconv',
       '--no-color',
-      if (repoInfo.hasCommits) 'HEAD',
+      ?against,
       '--',
       ...pathspecs,
     ];
@@ -400,9 +421,9 @@ final class GitChatReviewReader implements ChatReviewReader {
     }
 
     if (_containsNul(bounded.bytes)) {
-      final oldSize = repoInfo.hasCommits
-          ? await _readHeadBlobSize(folderPath, effectiveOldPath ?? path)
-          : null;
+      final oldSize = against == null
+          ? null
+          : await _readBlobSize(folderPath, against, effectiveOldPath ?? path);
       return Success(
         ChatReviewFileDiff(
           path: path,
@@ -537,22 +558,23 @@ final class GitChatReviewReader implements ChatReviewReader {
     ).where((entry) => entry.path == path).firstOrNull;
   }
 
+  /// Line counts per path against [against], or against the index when it is
+  /// null.
   Future<Map<String, _NumstatEntry>> _readNumstatMap(
     String folderPath, {
-    required bool cachedOnly,
-    required bool vsHead,
+    String? against,
     List<String>? pathspecs,
   }) async {
     final args = <String>[
       'diff',
-      if (cachedOnly) '--cached',
+      if (against == null) '--cached',
       '--relative',
       '--numstat',
       '-z',
       '-M',
       '--no-ext-diff',
       '--no-textconv',
-      if (vsHead) 'HEAD',
+      ?against,
       '--',
       if (pathspecs != null) ...pathspecs else '.',
     ];
@@ -608,8 +630,9 @@ final class GitChatReviewReader implements ChatReviewReader {
 
     int? oldSize;
     if (isBinary && hasCommits && entry.status != ChatReviewFileStatus.added) {
-      oldSize = await _readHeadBlobSize(
+      oldSize = await _readBlobSize(
         folderPath,
+        'HEAD',
         entry.oldPath ?? entry.path,
       );
     }
@@ -628,16 +651,184 @@ final class GitChatReviewReader implements ChatReviewReader {
     );
   }
 
-  Future<int?> _readHeadBlobSize(String folderPath, String relativePath) async {
+  Future<int?> _readBlobSize(
+    String folderPath,
+    String ref,
+    String relativePath,
+  ) async {
     final result = await _runGit(folderPath, <String>[
       'cat-file',
       '-s',
-      'HEAD:./$relativePath',
+      '$ref:./$relativePath',
     ]);
     if (result.launchError != null || result.timedOut || result.exitCode != 0) {
       return null;
     }
     return int.tryParse(result.stdout.trim());
+  }
+
+  static const List<String> _baseBranchNames = <String>[
+    'main',
+    'master',
+    'development',
+  ];
+
+  /// The branch's base: the merge base with the first existing candidate, the
+  /// remote default branch first, then the usual base names.
+  /// shortcut: a fixed list of names instead of the branch's real parent,
+  /// upgrade when a branch needs a configured base.
+  Future<({String name, String commit})?> _branchBase(
+    String folderPath,
+    _RepoInfo repoInfo,
+  ) async {
+    final remoteHead = await _runGit(folderPath, const <String>[
+      'symbolic-ref',
+      '--short',
+      '-q',
+      'refs/remotes/origin/HEAD',
+    ]);
+    final candidates = <String>[
+      if (remoteHead.exitCode == 0 && remoteHead.stdout.trim().isNotEmpty)
+        remoteHead.stdout.trim(),
+      ..._baseBranchNames,
+      for (final name in _baseBranchNames) 'origin/$name',
+    ];
+    for (final candidate in candidates) {
+      final branch = repoInfo.branch;
+      if (branch != null &&
+          (candidate == branch || candidate == 'origin/$branch')) {
+        continue;
+      }
+      final result = await _runGit(folderPath, <String>[
+        'merge-base',
+        'HEAD',
+        candidate,
+      ]);
+      final commit = result.stdout.trim();
+      if (result.launchError == null &&
+          !result.timedOut &&
+          result.exitCode == 0 &&
+          commit.isNotEmpty) {
+        return (name: candidate, commit: commit);
+      }
+    }
+    return null;
+  }
+
+  /// Every file changed since the branch base, including commits and
+  /// working-tree changes of tracked files. Untracked files are not part of a
+  /// branch yet.
+  Future<Result<ChatReviewSummary>> _summarizeBranch(
+    String folderPath,
+    _RepoInfo repoInfo,
+  ) async {
+    final base = await _branchBase(folderPath, repoInfo);
+    if (base == null) {
+      return Success(
+        ChatReviewSummary(
+          gitAvailable: true,
+          isGitRepo: true,
+          hasCommits: repoInfo.hasCommits,
+          folderMissing: false,
+          source: ChatReviewSource.branch,
+          branch: repoInfo.branch,
+        ),
+      );
+    }
+
+    final nameStatus = await _runGit(folderPath, <String>[
+      'diff',
+      '--name-status',
+      '-z',
+      '-M',
+      '--relative',
+      base.commit,
+      '--',
+      '.',
+    ], timeout: GitClient.longTimeout);
+    if (nameStatus.launchError != null ||
+        nameStatus.timedOut ||
+        nameStatus.exitCode != 0) {
+      final detail = nameStatus.stderr.trim();
+      return FailureResult(
+        UnexpectedFailure(
+          detail.isEmpty ? 'Could not read the branch changes.' : detail,
+        ),
+      );
+    }
+
+    final entries = _parseNameStatusZ(nameStatus.stdout);
+    final totalFileCount = entries.length;
+    final truncated = totalFileCount > _maxFiles;
+    final visibleEntries = truncated ? entries.sublist(0, _maxFiles) : entries;
+    final numstats = await _readNumstatMap(folderPath, against: base.commit);
+    final realTarget = _resolveRealDir(folderPath);
+    final files = <ChatReviewFile>[
+      for (final entry in visibleEntries)
+        _buildBranchFileEntry(realTarget, entry, numstats),
+    ]..sort((a, b) => a.path.compareTo(b.path));
+
+    return Success(
+      ChatReviewSummary(
+        gitAvailable: true,
+        isGitRepo: true,
+        hasCommits: true,
+        folderMissing: false,
+        source: ChatReviewSource.branch,
+        branch: repoInfo.branch,
+        baseBranch: base.name,
+        files: files,
+        totalAddedLines: files.fold(0, (sum, f) => sum + f.addedLines),
+        totalRemovedLines: files.fold(0, (sum, f) => sum + f.removedLines),
+        truncated: truncated,
+        totalFileCount: totalFileCount,
+      ),
+    );
+  }
+
+  ChatReviewFile _buildBranchFileEntry(
+    String realTarget,
+    _StatusEntry entry,
+    Map<String, _NumstatEntry> numstats,
+  ) {
+    final stat = _lookupNumstat(numstats, entry.path, entry.oldPath);
+    final isBinary = stat?.isBinary ?? false;
+    return ChatReviewFile(
+      path: entry.path,
+      oldPath: entry.oldPath,
+      status: entry.status,
+      isBinary: isBinary,
+      addedLines: isBinary ? 0 : (stat?.added ?? 0),
+      removedLines: isBinary ? 0 : (stat?.removed ?? 0),
+      newSizeBytes: entry.status == ChatReviewFileStatus.deleted
+          ? null
+          : _safeFileSize(realTarget, entry.path),
+    );
+  }
+
+  Future<_StatusEntry?> _branchStatusForPath(
+    String folderPath, {
+    required String against,
+    required String path,
+    String? oldPath,
+  }) async {
+    final result = await _runGit(folderPath, <String>[
+      'diff',
+      '--name-status',
+      '-z',
+      '-M',
+      '--relative',
+      against,
+      '--',
+      if (oldPath != null && oldPath != path) oldPath,
+      path,
+    ], literalPathspecs: true);
+    if (result.launchError != null || result.timedOut || result.exitCode != 0) {
+      return null;
+    }
+    return _parseNameStatusZ(result.stdout)
+        .where((entry) => entry.path == path)
+        .firstOrNull;
   }
 
   Future<ChatReviewFileDiff> _readAddedFileDiffFromDisk({
@@ -1321,6 +1512,38 @@ List<_StatusEntry> _parseStatusV2Z(
   for (final entry in _parseRootStatusV2Z(stdout))
     if (entry.path.startsWith(folderPrefix)) entry.relativeTo(folderPrefix),
 ];
+
+/// Parses `git diff --name-status -z` run with `--relative`, so paths are
+/// already relative to the chat folder.
+List<_StatusEntry> _parseNameStatusZ(String stdout) {
+  final tokens = stdout.split('\x00');
+  final entries = <_StatusEntry>[];
+  var i = 0;
+  while (i < tokens.length) {
+    final code = tokens[i++];
+    if (code.isEmpty) continue;
+    final letter = code[0];
+    if (i >= tokens.length) break;
+    final first = tokens[i++];
+    final twoPaths = letter == 'R' || letter == 'C';
+    final second = twoPaths && i < tokens.length ? tokens[i++] : null;
+    entries.add(
+      _StatusEntry(
+        path: second ?? first,
+        oldPath: letter == 'R' ? first : null,
+        status: switch (letter) {
+          'A' || 'C' => ChatReviewFileStatus.added,
+          'D' => ChatReviewFileStatus.deleted,
+          'R' => ChatReviewFileStatus.renamed,
+          _ => ChatReviewFileStatus.modified,
+        },
+        staged: false,
+        unstaged: false,
+      ),
+    );
+  }
+  return entries;
+}
 
 List<_StatusEntry> _parseRootStatusV2Z(String stdout) {
   if (stdout.isEmpty) return const <_StatusEntry>[];
