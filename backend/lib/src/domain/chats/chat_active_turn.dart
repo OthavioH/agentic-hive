@@ -51,6 +51,10 @@ final class ChatActiveTurn {
   /// The turn's plan block, once the agent sent a plan.
   ChatBlockPlan? planBlock;
 
+  /// ACP ids of the `update_steps` calls that fed the plan. They are not shown
+  /// as tool calls.
+  final Set<String> planCallIds = <String>{};
+
   /// Pending permission requests by id.
   final Map<
     String,

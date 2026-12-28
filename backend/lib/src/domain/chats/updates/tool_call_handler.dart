@@ -6,6 +6,7 @@ import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_input.dart';
 import 'package:agentic_hive_backend/src/domain/chats/tool_output.dart';
 import 'package:agentic_hive_backend/src/domain/chats/updates/chat_update_handler.dart';
+import 'package:agentic_hive_backend/src/domain/chats/updates/plan_handler.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
@@ -25,6 +26,7 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
 
   final ChatFolderStore? _folders;
   final p.Context _path;
+  late final PlanHandler _plan = PlanHandler(timeline);
 
   @override
   Future<void> apply(
@@ -33,6 +35,22 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
     AcpToolCallUpdate update,
   ) async {
     final prev = turn.toolCalls[update.toolCallId];
+    final arguments = update.toolArguments ?? prev?.arguments;
+    // An update_steps call is the task list, so it goes to the plan. Follow-ups
+    // may lack the name, so the stored block or the plan ids identify it too.
+    final isSteps =
+        update.toolName == updateStepsTool ||
+        prev?.block.toolName == updateStepsTool ||
+        turn.planCallIds.contains(update.toolCallId);
+    if (isSteps) {
+      final entries = stepsPlanEntries(arguments);
+      if (entries != null) {
+        turn.planCallIds.add(update.toolCallId);
+        await _plan.applyEntries(chatId, turn, entries);
+        return;
+      }
+      if (turn.planCallIds.contains(update.toolCallId)) return;
+    }
     // Output that arrives while the agent writes again belongs to an earlier
     // block, so it does not split the text.
     if (prev == null) await timeline.endOpenText(chatId, turn);
@@ -75,7 +93,6 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
         ? (terminal.isEmpty ? result : terminal).stored()
         : null;
     final mcp = update.mcpTool;
-    final arguments = update.toolArguments ?? prev?.arguments;
 
     final fileImages = _mergeFileImages(
       existing: prev?.fileImages ?? const <ChatToolImage>[],
@@ -132,7 +149,12 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
       inlineImageHashes: inlineHashes,
       fileImages: fileImages,
     );
-    if (block != prev?.block) await timeline.saveBlock(chatId, block);
+    // An update_steps call whose steps are not readable yet waits for them, so
+    // it is not shown as a row that the plan would replace.
+    final waiting = isSteps && !_isFinished(status);
+    if (block != prev?.block && !waiting) {
+      await timeline.saveBlock(chatId, block);
+    }
   }
 
   List<ChatToolImage> _mergeFileImages({
@@ -248,6 +270,15 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
 
   @override
   Future<void> endTurn(String chatId, ChatActiveTurn turn) async {
+    // An update_steps call that never read as steps is still a tool call.
+    for (final entry in turn.toolCalls.entries) {
+      final call = entry.value;
+      if (call.block.toolName == updateStepsTool &&
+          !turn.planCallIds.contains(entry.key) &&
+          !_isFinished(call.block.status)) {
+        await timeline.saveBlock(chatId, call.block);
+      }
+    }
     for (final call in turn.toolCalls.values) {
       if (_isFinished(call.block.status) || call.terminal.isEmpty) continue;
       final output = call.terminal.stored();
