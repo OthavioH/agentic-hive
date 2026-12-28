@@ -44,6 +44,7 @@ export 'src/components/hive_status_dot.dart';
 export 'src/components/hive_string_list_field.dart';
 export 'src/components/hive_suggestion_button.dart';
 export 'src/components/hive_switch.dart';
+export 'src/components/hive_task_list.dart';
 export 'src/components/hive_terminal_view.dart';
 export 'src/components/hive_text_area.dart';
 export 'src/components/hive_text_field.dart';

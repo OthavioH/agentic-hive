@@ -2842,6 +2842,54 @@ void main() {
           size: const Size(640, 380),
         );
       });
+
+      testWidgets('HiveTaskList', (tester) async {
+        const items = <HiveTaskItem>[
+          HiveTaskItem(
+            text: 'Inspect scheduler loop and exit path',
+            status: HiveTaskStatus.completed,
+            statusLabel: 'Completed',
+          ),
+          HiveTaskItem(
+            text: 'Patch cancellation handling in scheduler',
+            status: HiveTaskStatus.inProgress,
+            statusLabel: 'In progress',
+          ),
+          HiveTaskItem(
+            text: 'Run scheduler and cancellation tests',
+            status: HiveTaskStatus.pending,
+            statusLabel: 'Pending',
+          ),
+        ];
+        await pumpAndMatch(
+          tester,
+          'hive_task_list',
+          const SizedBox(
+            width: 560,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                HiveTaskList(
+                  currentTask: 'Patch cancellation handling in scheduler',
+                  currentStatus: HiveTaskStatus.inProgress,
+                  progress: '1/3',
+                  items: items,
+                ),
+                SizedBox(height: 16),
+                HiveTaskList(
+                  currentTask: 'Patch cancellation handling in scheduler',
+                  currentStatus: HiveTaskStatus.inProgress,
+                  progress: '1/3',
+                  items: items,
+                  initiallyExpanded: true,
+                ),
+              ],
+            ),
+          ),
+          size: const Size(640, 300),
+        );
+      });
     });
   }
 }
