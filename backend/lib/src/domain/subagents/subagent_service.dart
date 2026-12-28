@@ -95,7 +95,7 @@ final class SubagentService {
   static const String _truncationMarker = '\n\n[truncated]';
   static const String _untrustedStart = '<<<SUBAGENT_OUTPUT>>>';
   static const String _untrustedEnd = '<<<END_SUBAGENT_OUTPUT>>>';
-  static final RegExp _delimiterRun = RegExp(r'<{3,}|>{3,}');
+  static final RegExp _delimiterRun = RegExp('<{3,}|>{3,}');
   static const int _maxStderrLength = 64 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
 
