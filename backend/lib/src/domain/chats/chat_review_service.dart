@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_edit_review.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
@@ -48,11 +49,19 @@ final class ChatReviewService {
   final ChatReviewWatcher _watcher;
 
   /// Returns changed files in chat [chatId]'s folder for [source] and activates
-  /// live watching for that chat's folder.
+  /// live watching for that chat's folder. [ChatReviewSource.thisChat] is read
+  /// from the chat's reported diffs and does not touch the folder.
   Future<Result<ChatReviewSummary>> getSummary(
     String chatId, {
     ChatReviewSource source = ChatReviewSource.uncommitted,
   }) async {
+    if (source == ChatReviewSource.thisChat) {
+      final detail = await _chats.getDetail(chatId);
+      if (detail case FailureResult<ChatDetail>(:final failure)) {
+        return FailureResult(failure);
+      }
+      return Success(chatEditSummary(detail.valueOrNull!.blocks));
+    }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
@@ -68,13 +77,6 @@ final class ChatReviewService {
           folderMissing: true,
           source: source,
           message: "This chat's folder no longer exists.",
-        ),
-      );
-    }
-    if (source != ChatReviewSource.uncommitted) {
-      return FailureResult(
-        ValidationFailure(
-          'Review source "${source.name}" is not available yet.',
         ),
       );
     }
@@ -102,12 +104,18 @@ final class ChatReviewService {
         );
       }
     }
-    if (source != ChatReviewSource.uncommitted) {
-      return FailureResult(
-        ValidationFailure(
-          'Review source "${source.name}" is not available yet.',
-        ),
-      );
+    if (source == ChatReviewSource.thisChat) {
+      final detail = await _chats.getDetail(chatId);
+      if (detail case FailureResult<ChatDetail>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final diff = chatEditFileDiff(detail.valueOrNull!.blocks, path);
+      if (diff == null) {
+        return FailureResult(
+          NotFoundFailure('The chat reported no change to "$path".'),
+        );
+      }
+      return Success(diff);
     }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {

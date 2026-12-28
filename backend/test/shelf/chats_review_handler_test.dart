@@ -211,14 +211,6 @@ void main() {
       ),
     );
     expect(badSource.statusCode, 400);
-
-    final futureSource = await api(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/v1/chats/c1/review?source=branch'),
-      ),
-    );
-    expect(futureSource.statusCode, 400);
   });
 
   test(
