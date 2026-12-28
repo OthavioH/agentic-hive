@@ -5,6 +5,11 @@ library;
 
 final RegExp _leadingSlashDrive = RegExp(r'^/[A-Za-z]:[/\\]');
 
+/// Turns a file URI style Windows path (`/C:/x`) into `C:/x`. Other paths are
+/// returned unchanged. Harnesses send the first form; stored chats may hold it.
+String normalizeAcpPath(String path) =>
+    _leadingSlashDrive.hasMatch(path) ? path.substring(1) : path;
+
 /// Capabilities advertised by the agent in `initialize`.
 final class AcpAgentCapabilities {
   /// Creates agent capabilities.
@@ -659,7 +664,7 @@ sealed class AcpSessionUpdate {
           items.add(
             AcpToolCallDiff._(
               raw: item,
-              path: _acpPath(path),
+              path: normalizeAcpPath(path),
               oldText: oldText is String ? oldText : null,
               newText: newText,
             ),
@@ -683,15 +688,14 @@ sealed class AcpSessionUpdate {
       final path = item['path'];
       if (path is! String) continue;
       items.add(
-        AcpToolCallLocation(path: _acpPath(path), line: _int(item['line'])),
+        AcpToolCallLocation(
+          path: normalizeAcpPath(path),
+          line: _int(item['line']),
+        ),
       );
     }
     return items;
   }
-
-  /// Antigravity sends file URI paths, so `/C:/x` must become `C:/x`.
-  static String _acpPath(String path) =>
-      _leadingSlashDrive.hasMatch(path) ? path.substring(1) : path;
 
   static List<AcpPlanEntry> _planEntries(Object? entries) {
     if (entries is! List<Object?>) throw const FormatException('entries');
