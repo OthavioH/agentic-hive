@@ -159,7 +159,10 @@ final class SubagentLiveSession {
       _log.warning(
         LogEvent(
           'subagent.block_write_failed',
-          fields: {'subagentId': subagent.id, 'error': '$error'},
+          fields: {
+            'subagentId': subagent.id,
+            'errorType': '${error.runtimeType}',
+          },
         ),
       );
     });

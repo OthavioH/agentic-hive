@@ -1723,7 +1723,8 @@ final class SubagentService {
             fields: {
               'subagentId': live.subagent.id,
               'blockId': message.id,
-              'error': failure.message,
+              'errorType':
+                  '${failure.cause?.runtimeType ?? failure.runtimeType}',
             },
           ),
         );
@@ -1740,7 +1741,7 @@ final class SubagentService {
           fields: {
             'subagentId': live.subagent.id,
             'blockId': message.id,
-            'error': '$error',
+            'errorType': '${error.runtimeType}',
           },
         ),
       );
@@ -1765,7 +1766,8 @@ final class SubagentService {
             fields: {
               'subagentId': live.subagent.id,
               'blockId': thought.id,
-              'error': failure.message,
+              'errorType':
+                  '${failure.cause?.runtimeType ?? failure.runtimeType}',
             },
           ),
         );
@@ -1782,7 +1784,7 @@ final class SubagentService {
           fields: {
             'subagentId': live.subagent.id,
             'blockId': thought.id,
-            'error': '$error',
+            'errorType': '${error.runtimeType}',
           },
         ),
       );
