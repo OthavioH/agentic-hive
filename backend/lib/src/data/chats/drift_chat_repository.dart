@@ -378,6 +378,7 @@ final class DriftChatRepository implements ChatRepository {
             ),
         ],
         queue: await _readQueue(id),
+        reviewComments: await _readReviewComments(id),
       ),
     );
   }
@@ -392,6 +393,7 @@ final class DriftChatRepository implements ChatRepository {
         const [],
     String? answeredQuestionId,
     ChatQueuedMessage? queued,
+    List<String> consumedReviewCommentIds = const [],
   }) async {
     try {
       return await _db.transaction(() async {
@@ -484,6 +486,14 @@ final class DriftChatRepository implements ChatRepository {
             _db.chatQueuedMessages,
           )..where((r) => r.id.equals(queued.id))).go();
         }
+        if (consumedReviewCommentIds.isNotEmpty) {
+          await (_db.delete(_db.chatReviewComments)..where(
+                (r) =>
+                    r.chatId.equals(chatId) &
+                    r.id.isIn(consumedReviewCommentIds),
+              ))
+              .go();
+        }
         var derivedTitle = chatRow.title;
         if (derivedTitle.isEmpty && userMessage != null) {
           derivedTitle = chatTitleFromMessage(userMessage.text);
@@ -491,6 +501,10 @@ final class DriftChatRepository implements ChatRepository {
               attachments.firstOrNull?.$1 ?? queued?.attachments.firstOrNull;
           if (derivedTitle.isEmpty && firstFile != null) {
             derivedTitle = chatTitleFromMessage(firstFile.fileName);
+          }
+          final firstComment = userMessage.reviewComments.firstOrNull;
+          if (derivedTitle.isEmpty && firstComment != null) {
+            derivedTitle = chatTitleFromMessage(firstComment.body);
           }
         }
         await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
@@ -699,6 +713,7 @@ final class DriftChatRepository implements ChatRepository {
     ChatQueuedMessage message, {
     required List<(ChatAttachment attachment, String storedFileName)>
     attachments,
+    List<String> consumedReviewCommentIds = const [],
   }) => _queueTransaction(chatId, () async {
     final chat = await (_db.select(
       _db.chats,
@@ -720,10 +735,20 @@ final class DriftChatRepository implements ChatRepository {
             chatId: chatId,
             position: (last?.position ?? 0) + 1,
             body: message.text,
+            reviewCommentsJson: Value(
+              jsonEncode([for (final c in message.reviewComments) c.toJson()]),
+            ),
             createdAt: message.createdAt.toUtc().toIso8601String(),
           ),
         );
     await _insertAttachments(attachments, queuedMessageId: message.id);
+    if (consumedReviewCommentIds.isNotEmpty) {
+      await (_db.delete(_db.chatReviewComments)..where(
+            (r) =>
+                r.chatId.equals(chatId) & r.id.isIn(consumedReviewCommentIds),
+          ))
+          .go();
+    }
     if (chat.queuePauseReason == null) {
       final latest = (await _latestTurnStatuses(chatIds: [chatId]))[chatId];
       final reason = switch (latest) {
@@ -804,6 +829,7 @@ final class DriftChatRepository implements ChatRepository {
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
+    List<String> consumedReviewCommentIds = const [],
   }) => _queueTransaction(chatId, () async {
     final stamp = now.toUtc().toIso8601String();
     await _db
@@ -821,6 +847,13 @@ final class DriftChatRepository implements ChatRepository {
           ),
         );
     await _insertAttachments(attachments);
+    if (consumedReviewCommentIds.isNotEmpty) {
+      await (_db.delete(_db.chatReviewComments)..where(
+            (r) =>
+                r.chatId.equals(chatId) & r.id.isIn(consumedReviewCommentIds),
+          ))
+          .go();
+    }
     await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
       ChatsCompanion(lastUsedAt: Value(stamp), updatedAt: Value(stamp)),
     );
@@ -912,6 +945,138 @@ final class DriftChatRepository implements ChatRepository {
         ChatsCompanion(queuePauseReason: Value(reason?.name)),
       );
 
+  @override
+  Future<Result<List<ChatReviewComment>>> listReviewComments(
+    String chatId,
+  ) async {
+    try {
+      return Success(await _readReviewComments(chatId));
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure(
+          'Failed to list review comments of chat "$chatId".',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String chatId,
+    ChatReviewComment comment,
+  ) async {
+    try {
+      final chat = await (_db.select(
+        _db.chats,
+      )..where((r) => r.id.equals(chatId))).getSingleOrNull();
+      if (chat == null) {
+        return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+      }
+      await _db
+          .into(_db.chatReviewComments)
+          .insert(
+            ChatReviewCommentsCompanion.insert(
+              id: comment.id,
+              chatId: chatId,
+              path: comment.path,
+              startLine: Value(comment.startLine),
+              endLine: Value(comment.endLine),
+              side: Value(comment.side.name == 'oldSide' ? 'old' : 'new'),
+              quotedCode: Value(comment.quotedCode),
+              body: comment.body,
+              createdAt: comment.createdAt.toUtc().toIso8601String(),
+            ),
+          );
+      return Success(comment);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure('Failed to add a review comment.', cause: error),
+      );
+    }
+  }
+
+  @override
+  Future<Result<ChatReviewComment>> updateReviewComment(
+    String chatId,
+    String commentId,
+    String body,
+  ) async {
+    try {
+      final updated =
+          await (_db.update(_db.chatReviewComments)..where(
+                (r) => r.chatId.equals(chatId) & r.id.equals(commentId),
+              ))
+              .write(ChatReviewCommentsCompanion(body: Value(body)));
+      if (updated == 0) {
+        return FailureResult(
+          NotFoundFailure('Review comment "$commentId" not found.'),
+        );
+      }
+      final comments = await _readReviewComments(chatId);
+      return Success(comments.firstWhere((c) => c.id == commentId));
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure('Failed to update a review comment.', cause: error),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteReviewComment(
+    String chatId,
+    String commentId,
+  ) async {
+    try {
+      final deleted =
+          await (_db.delete(_db.chatReviewComments)..where(
+                (r) => r.chatId.equals(chatId) & r.id.equals(commentId),
+              ))
+              .go();
+      if (deleted == 0) {
+        return FailureResult(
+          NotFoundFailure('Review comment "$commentId" not found.'),
+        );
+      }
+      return const Success<void>(null);
+    } on Object catch (error) {
+      return FailureResult(
+        PersistenceFailure('Failed to delete a review comment.', cause: error),
+      );
+    }
+  }
+
+  Future<List<ChatReviewComment>> _readReviewComments(String chatId) async {
+    final rows =
+        await (_db.select(_db.chatReviewComments)
+              ..where((r) => r.chatId.equals(chatId))
+              ..orderBy([
+                (r) => OrderingTerm.asc(r.createdAt),
+                (r) => OrderingTerm.asc(r.rowId),
+              ]))
+            .get();
+    return [
+      for (final row in rows)
+        ChatReviewComment(
+          id: row.id,
+          path: row.path,
+          body: row.body,
+          createdAt: DateTime.parse(row.createdAt),
+          startLine: row.startLine,
+          endLine: row.endLine,
+          side: row.side == 'old'
+              ? ChatReviewCommentSide.oldSide
+              : ChatReviewCommentSide.newSide,
+          quotedCode: row.quotedCode,
+        ),
+    ];
+  }
+
+  List<ChatReviewComment> _decodeReviewComments(String json) => [
+    for (final item in jsonDecode(json) as List)
+      ChatReviewComment.fromJson(item as Map<String, Object?>),
+  ];
+
   Future<ChatQueue> _readQueue(String chatId) async {
     final rows =
         await (_db.select(_db.chatQueuedMessages)
@@ -941,6 +1106,7 @@ final class DriftChatRepository implements ChatRepository {
               for (final file in files)
                 if (file.queuedMessageId == row.id) _attachmentFromRow(file),
             ],
+            reviewComments: _decodeReviewComments(row.reviewCommentsJson),
           ),
       ],
       pauseReason: pause == null

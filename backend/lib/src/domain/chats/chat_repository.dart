@@ -80,6 +80,7 @@ abstract interface class ChatRepository {
         const [],
     String? answeredQuestionId,
     ChatQueuedMessage? queued,
+    List<String> consumedReviewCommentIds = const [],
   });
 
   /// The queue of chat [chatId], empty when it has none.
@@ -95,6 +96,7 @@ abstract interface class ChatRepository {
     ChatQueuedMessage message, {
     required List<(ChatAttachment attachment, String storedFileName)>
     attachments,
+    List<String> consumedReviewCommentIds = const [],
   });
 
   /// Replaces the text of queued message [messageId], or returns
@@ -133,6 +135,7 @@ abstract interface class ChatRepository {
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
+    List<String> consumedReviewCommentIds = const [],
   });
 
   /// Moves queued message [messageId] out of the queue into the timeline as
@@ -200,4 +203,26 @@ abstract interface class ChatRepository {
     String chatId,
     ChatContextUsage? contextUsage,
   );
+
+  /// Lists all unsent review comments for [chatId], ordered by `createdAt`
+  /// ascending.
+  Future<Result<List<ChatReviewComment>>> listReviewComments(String chatId);
+
+  /// Persists a new unsent review [comment] for [chatId].
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String chatId,
+    ChatReviewComment comment,
+  );
+
+  /// Replaces the body of unsent review comment [commentId] in [chatId], or
+  /// returns `NotFoundFailure`.
+  Future<Result<ChatReviewComment>> updateReviewComment(
+    String chatId,
+    String commentId,
+    String body,
+  );
+
+  /// Deletes unsent review comment [commentId] in [chatId], or returns
+  /// `NotFoundFailure`.
+  Future<Result<void>> deleteReviewComment(String chatId, String commentId);
 }

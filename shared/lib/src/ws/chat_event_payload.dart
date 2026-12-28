@@ -4,6 +4,7 @@ import 'package:agentic_hive_shared/src/chats/chat_block.dart';
 import 'package:agentic_hive_shared/src/chats/chat_command.dart';
 import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
 import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/question.dart';
@@ -126,6 +127,12 @@ sealed class ChatEventPayload with _$ChatEventPayload {
   /// Files in the chat's folder changed so an open review panel can refresh.
   const factory reviewChanged({required String chatId}) =
       ChatEventReviewChanged;
+
+  /// Unsent review comments of [chatId] changed; [comments] is the full list.
+  const factory reviewCommentsUpdated({
+    required String chatId,
+    required List<ChatReviewComment> comments,
+  }) = ChatEventReviewCommentsUpdated;
 
   /// A background shell was started, updated, or finished.
   const factory backgroundShellUpserted({

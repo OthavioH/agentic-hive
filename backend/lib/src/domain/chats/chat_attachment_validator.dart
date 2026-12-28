@@ -106,13 +106,18 @@ final class _DiscardStringSink implements Sink<String> {
   void close() {}
 }
 
-/// Checks that [request] has text or attachments, and prepares the attachments
-/// with [prepareChatAttachments].
+/// Checks that [request] has text, attachments, or review comments, and
+/// prepares the attachments with [prepareChatAttachments].
 Result<List<PreparedChatAttachment>> prepareChatMessage(
   SendChatMessageRequest request,
-) => request.text.trim().isEmpty && request.attachments.isEmpty
+) =>
+    request.text.trim().isEmpty &&
+        request.attachments.isEmpty &&
+        request.reviewCommentIds.isEmpty
     ? const FailureResult(
-        ValidationFailure('A message needs text or at least one attachment.'),
+        ValidationFailure(
+          'A message needs text, an attachment, or a review comment.',
+        ),
       )
     : prepareChatAttachments(request.attachments);
 

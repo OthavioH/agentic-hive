@@ -4,6 +4,7 @@ import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_storage.da
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_comments.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
@@ -67,20 +68,34 @@ final class ChatMessageQueue {
       return FailureResult(failure);
     }
     final stored = storedResult.valueOrNull!;
+    final comments = await resolveReviewComments(
+      _chats,
+      chatId,
+      request.reviewCommentIds,
+    );
+    if (comments case FailureResult<List<ChatReviewComment>>(:final failure)) {
+      await stored.discard();
+      return FailureResult(failure);
+    }
     final added = await _chats.enqueueMessage(
       chatId,
       ChatQueuedMessage(
         id: _generateId(),
         text: request.text,
         createdAt: _now(),
+        reviewComments: comments.valueOrNull!,
       ),
       attachments: stored.rows,
+      consumedReviewCommentIds: request.reviewCommentIds,
     );
     if (added.isFailure) {
       await stored.discard();
       return added;
     }
     _broadcast(chatId, added);
+    if (request.reviewCommentIds.isNotEmpty) {
+      await _sessions.emitReviewComments(chatId);
+    }
     // A message that could not start is safe in the paused queue.
     await startNext(chatId);
     return await _chats.getQueue(chatId);
@@ -97,7 +112,9 @@ final class ChatMessageQueue {
       final message = queue.valueOrNull?.messages
           .where((m) => m.id == messageId)
           .firstOrNull;
-      if (message != null && message.attachments.isEmpty) {
+      if (message != null &&
+          message.attachments.isEmpty &&
+          message.reviewComments.isEmpty) {
         return const FailureResult(
           ValidationFailure('A message needs text or at least one attachment.'),
         );
@@ -185,6 +202,7 @@ final class ChatMessageQueue {
         message.text,
         attachments: filesResult.valueOrNull!,
         queuedMessageId: messageId,
+        reviewComments: message.reviewComments,
       );
       switch (steered) {
         case FailureResult<({ChatBlockUserMessage block, ChatQueue? queue})?>(

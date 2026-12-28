@@ -623,7 +623,51 @@ class ChatQueuedMessages extends Table {
   /// Order within the chat; the lowest starts first.
   IntColumn get position => integer()();
 
-  /// Message text; may be empty when there are attachments.
+  /// Message text; may be empty when there are attachments or review comments.
+  TextColumn get body => text()();
+
+  /// JSON-encoded list of [ChatReviewComment]s sent with this queued message.
+  TextColumn get reviewCommentsJson =>
+      text().withDefault(const Constant('[]'))();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Unsent review comments left on files or lines in a chat (ADR 0051).
+@DataClassName('ChatReviewCommentRow')
+@TableIndex(
+  name: 'idx_chat_review_comments_chat_created_at',
+  columns: {#chatId, #createdAt},
+)
+class ChatReviewComments extends Table {
+  /// Unique review comment identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Normalized POSIX path relative to the chat folder.
+  TextColumn get path => text()();
+
+  /// 1-based start line, or null for a file-level comment.
+  IntColumn get startLine => integer().nullable()();
+
+  /// 1-based inclusive end line for a range, or null for a single line or
+  /// file-level comment.
+  IntColumn get endLine => integer().nullable()();
+
+  /// Diff side wire name (`new` or `old`).
+  TextColumn get side => text().withDefault(const Constant('new'))();
+
+  /// Quoted code snippet from the commented line(s).
+  TextColumn get quotedCode => text().withDefault(const Constant(''))();
+
+  /// User's comment text.
   TextColumn get body => text()();
 
   /// UTC ISO-8601 creation timestamp.
@@ -748,6 +792,7 @@ class HarnessUsageSnapshots extends Table {
     ChatAttachments,
     ChatPendingQuestions,
     ChatQueuedMessages,
+    ChatReviewComments,
     ModelCatalogs,
     HarnessUsageSnapshots,
   ],
@@ -765,7 +810,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 27;
+  int get schemaVersion => 28;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -930,6 +975,16 @@ class AppDatabase extends _$AppDatabase {
         if (from >= 20) {
           await m.addColumn(chats, chats.queuePauseReason);
           await m.addColumn(chatAttachments, chatAttachments.queuedMessageId);
+        }
+      }
+      if (from < 28) {
+        await m.createTable(chatReviewComments);
+        await m.createIndex(idxChatReviewCommentsChatCreatedAt);
+        if (from >= 27) {
+          await m.addColumn(
+            chatQueuedMessages,
+            chatQueuedMessages.reviewCommentsJson,
+          );
         }
       }
     },
