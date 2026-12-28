@@ -107,6 +107,7 @@ final class SubagentService {
   final StreamController<SubagentEventPayload> _events =
       StreamController<SubagentEventPayload>.broadcast();
   final StreamController<void> _waitSignal = StreamController<void>.broadcast();
+  int _waitEpoch = 0;
   final Map<String, SubagentLiveSession> _liveById =
       <String, SubagentLiveSession>{};
   // Restart notices per chat, held until the server has started.
@@ -512,6 +513,7 @@ final class SubagentService {
 
     try {
       while (true) {
+        final epoch = _waitEpoch;
         final current = <Subagent>[];
         final pendingQuestions = <({Subagent subagent, String message})>[];
         for (final id in targetIds) {
@@ -547,7 +549,9 @@ final class SubagentService {
           return Success(_formatOutcomes(current));
         }
 
-        await _waitSignal.stream.first;
+        if (_waitEpoch == epoch) {
+          await _waitSignal.stream.first;
+        }
       }
     } finally {
       for (final id in targetIds) {
@@ -1794,6 +1798,7 @@ final class SubagentService {
   }
 
   void _notifyWaiters() {
+    _waitEpoch++;
     if (!_waitSignal.isClosed) {
       _waitSignal.add(null);
     }

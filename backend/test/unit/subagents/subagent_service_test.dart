@@ -19,6 +19,7 @@ import 'package:agentic_hive_backend/src/domain/harnesses/model_catalog_service.
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/result_contract/result_contract_coordinator.dart';
 import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_repository.dart';
 import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
 import 'package:agentic_hive_backend/src/domain/subagents/subagent_worktree_helper.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
@@ -824,12 +825,162 @@ void main() {
       expect(launcher.processes.single.killed, isTrue);
     },
   );
+
+  test(
+    'wait does not miss a wake-up fired during target repository scan (#681)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final spyRepo = _SpySubagentRepository(subagentRepo);
+      final localService =
+          SubagentService(
+            repository: spyRepo,
+            worktreeHelper: worktreeHelper,
+            harnesses: _FakeHarnessService([
+              HarnessInfo(
+                id: HarnessId.codex,
+                displayName: 'Codex',
+                status: HarnessStatus.ready,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
+                checkedAt: now,
+              ),
+            ]),
+            modelCatalog: const _FakeModelCatalogService({}),
+            agents: AgentService(
+              LocalAgentRepository(agentsDir: p.join(tempDir.path, 'agents')),
+            ),
+            agentPrompts: const _FakeAgentPromptResolver(),
+            profiles: [_FakeProfile(HarnessId.codex, launcher)],
+            subagentsDir: p.join(tempDir.path, 'subagents'),
+            cancelGrace: const Duration(milliseconds: 200),
+            generateId: () => 'spy-${++nextId}',
+            now: () => now,
+          )..attachCallbacks(
+            resolveOwner: (o) async => Success(
+              ResolvedSubagentOwner(
+                owner: o,
+                workingDirectory: repoDir.path,
+                fullPermissions: false,
+                workspace: gitWorkspace,
+              ),
+            ),
+            deliverToChat: (chatId, msg) async =>
+                deliveredToChat.add((chatId, msg)),
+          );
+      addTearDown(localService.dispose);
+
+      // Insert an already-finished subagent so wait() calls getById() on it.
+      await subagentRepo.create(
+        Subagent(
+          id: 'done-sub',
+          ownerKind: SubagentOwnerKind.chat,
+          chatId: 'chat-1',
+          name: 'done-sub',
+          task: 'already finished',
+          harnessId: HarnessId.codex,
+          fullPermissions: false,
+          targetPath: repoDir.path,
+          status: SubagentStatus.finished,
+          finalAnswer: 'Earlier answer.',
+          createdAt: now,
+          updatedAt: now,
+          finishedAt: now,
+        ),
+      );
+
+      final promptEntered = Completer<void>();
+      final finishGate = Completer<void>();
+      String? runningId;
+
+      launcher.onPrompt = (proc, prompt) async {
+        runningId = proc.runId.replaceFirst('subagent:', '');
+        promptEntered.complete();
+        await finishGate.future;
+        localService.handleFinish(runningId!, answer: 'Finished during scan.');
+      };
+
+      await localService.start(
+        owner,
+        const StartSubagentInput(
+          name: 'active-sub',
+          task: 'work',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      await promptEntered.future;
+
+      var triggered = false;
+      spyRepo.onGetById = (id) async {
+        if (!triggered && id == 'done-sub') {
+          triggered = true;
+          // Finish active-sub while wait() is suspended reading done-sub,
+          // and wait until it has settled in the DB (firing _notifyWaiters()).
+          finishGate.complete();
+          for (var i = 0; i < 200; i++) {
+            final res = await subagentRepo.getById(runningId!);
+            if (!(res.valueOrNull?.status.isRunning ?? true)) break;
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+        }
+      };
+
+      final waitRes = await localService
+          .wait(owner, names: const ['active-sub', 'done-sub'])
+          .timeout(const Duration(seconds: 3));
+      expect(triggered, isTrue);
+      expect(waitRes.isSuccess, isTrue);
+      expect(waitRes.valueOrNull, contains('Finished during scan.'));
+    },
+  );
 }
 
 Future<void> _until(bool Function() condition) async {
   for (var i = 0; i < 1000 && !condition(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
+}
+
+final class _SpySubagentRepository implements SubagentRepository {
+  new(this._inner);
+
+  final SubagentRepository _inner;
+  Future<void> Function(String id)? onGetById;
+
+  @override
+  Future<Result<Subagent>> getById(String id) async {
+    await onGetById?.call(id);
+    return _inner.getById(id);
+  }
+
+  @override
+  Future<Result<Subagent>> create(Subagent subagent) => _inner.create(subagent);
+
+  @override
+  Future<Result<Subagent>> update(Subagent subagent) => _inner.update(subagent);
+
+  @override
+  Future<Result<SubagentDetail>> getDetail(String id) => _inner.getDetail(id);
+
+  @override
+  Future<Result<List<Subagent>>> listForChat(String chatId) =>
+      _inner.listForChat(chatId);
+
+  @override
+  Future<Result<List<Subagent>>> listForRun(
+    String runId, {
+    String? nodeId,
+    int? attempt,
+  }) => _inner.listForRun(runId, nodeId: nodeId, attempt: attempt);
+
+  @override
+  Future<Result<List<Subagent>>> listRunning() => _inner.listRunning();
+
+  @override
+  Future<Result<void>> upsertBlock(
+    String subagentId,
+    ChatBlock block, {
+    required DateTime now,
+  }) => _inner.upsertBlock(subagentId, block, now: now);
 }
 
 final class _NoActiveRuns implements ActiveRunLookup {
