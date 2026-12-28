@@ -97,6 +97,13 @@ abstract interface class ChatRepository {
     List<String> answers,
   );
 
+  /// Submits or dismisses pending form [formId] in chat [id].
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  );
+
   /// Fetches the bytes of attachment [attachmentId] of chat [id].
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
 

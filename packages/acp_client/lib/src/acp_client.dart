@@ -58,13 +58,16 @@ final class AcpClient {
   /// terminal chunks. When [asyncTasks] is true, declares the JetBrains Air
   /// `asyncTasks` extension so adapters report background shells. With
   /// [compactionUpdates] the agent reports context compaction as
-  /// [AcpCompactionReport]s instead of a tool call.
+  /// [AcpCompactionReport]s instead of a tool call. With
+  /// [elicitationForm] it advertises `clientCapabilities.elicitation.form` so
+  /// the agent can send form requests.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
     bool terminalOutputDelta = false,
     bool asyncTasks = false,
     bool compactionUpdates = false,
+    bool elicitationForm = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
       'protocolVersion': 1,
@@ -83,6 +86,7 @@ final class AcpClient {
               },
           },
         if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
+        if (elicitationForm) 'elicitation': const {'form': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });

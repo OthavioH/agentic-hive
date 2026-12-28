@@ -102,6 +102,14 @@ abstract interface class ChatsRemoteDataSource {
     AnswerChatQuestionRequest request,
   );
 
+  /// Submits or dismisses a pending form
+  /// (`POST /api/v1/chats/:id/forms/:formId/answer`).
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  );
+
   /// Fetches the bytes of an attachment
   /// (`GET /api/v1/chats/:id/attachments/:attachmentId`).
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId);
@@ -420,6 +428,21 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     final result = await _client.sendJsonRequest(
       'POST',
       '$_basePath/$encodedId/questions/$encodedQuestionId/answer',
+      body: request.toJson(),
+    );
+    return result.map((_) {});
+  }
+
+  @override
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  ) async {
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/${Uri.encodeComponent(id)}'
+          '/forms/${Uri.encodeComponent(formId)}/answer',
       body: request.toJson(),
     );
     return result.map((_) {});

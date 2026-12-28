@@ -14,6 +14,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/compaction_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divider_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/form_response_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/thought_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/tool_call_group_block.dart';
@@ -35,6 +36,7 @@ const List<ChatBlockMapper> _blockMappers = <ChatBlockMapper>[
   EditedFilesMapper(),
   DividerMapper(),
   CompactionMapper(),
+  FormResponseMapper(),
 ];
 
 /// Scrollable chat transcript rendering [ChatDetail] blocks, per-turn outcome

@@ -48,6 +48,7 @@ final class FakeChatRepository implements ChatRepository {
   Result<ChatTurn>? retryResult;
   Result<void>? answerPermissionResult;
   Result<void>? answerQuestionResult;
+  Result<void>? answerFormResult;
   Result<void>? deleteResult;
   Result<HarnessMcpServersResponse>? mcpServersResult;
   Result<HarnessMcpServersResponse>? setMcpServerResult;
@@ -172,6 +173,9 @@ final class FakeChatRepository implements ChatRepository {
   final List<({String id, String questionId, List<String> answers})>
   answerQuestionCalls =
       <({String id, String questionId, List<String> answers})>[];
+  final List<({String id, String formId, AnswerChatFormRequest request})>
+  answerFormCalls =
+      <({String id, String formId, AnswerChatFormRequest request})>[];
   final List<String> getAttachmentCalls = <String>[];
   final List<({String chatId, String blockId, String imageId})>
   getToolCallImageCalls = <({String chatId, String blockId, String imageId})>[];
@@ -643,6 +647,16 @@ final class FakeChatRepository implements ChatRepository {
     }
     if (answerQuestionResult != null) return answerQuestionResult!;
     return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  ) async {
+    answerFormCalls.add((id: id, formId: formId, request: request));
+    return answerFormResult ?? const Success<void>(null);
   }
 
   @override

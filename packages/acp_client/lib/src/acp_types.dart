@@ -1070,6 +1070,10 @@ sealed class AcpAgentRequest {
             params: params,
             sessionId: _optionalString(params, 'sessionId'),
             message: _requireString(params, 'message'),
+            mode: _optionalString(params, 'mode'),
+            toolCallId: _optionalString(params, 'toolCallId'),
+            requestedSchema: _optionalMap(params, 'requestedSchema'),
+            meta: _optionalMap(params, '_meta'),
           );
       }
     } on FormatException {
@@ -1162,23 +1166,48 @@ final class AcpPermissionOption {
   final String kind;
 }
 
-/// `elicitation/create`: the agent asks the user a question.
+/// `elicitation/create`: the agent or an MCP server asks the user for input.
 final class AcpQuestionRequest extends AcpAgentRequest {
   const new _({
     required super.method,
     required super.params,
     required this.message,
     this.sessionId,
+    this.mode,
+    this.toolCallId,
+    this.requestedSchema,
+    this.meta,
   }) : super._();
 
-  /// Answer that declines the question.
+  /// Answer that accepts the request with form [content].
+  static Map<String, Object?> accepted(Map<String, Object?> content) => {
+    'action': 'accept',
+    'content': content,
+  };
+
+  /// Answer that declines the question or form.
   static Map<String, Object?> declined() => {'action': 'decline'};
+
+  /// Answer that cancels the question or form (e.g. turn stopped).
+  static Map<String, Object?> cancelled() => {'action': 'cancel'};
 
   /// The session the question belongs to, when sent.
   final String? sessionId;
 
-  /// The question text.
+  /// The question or form prompt text.
   final String message;
+
+  /// Elicitation mode, such as `form` or `url`, when sent.
+  final String? mode;
+
+  /// Associated tool call id, when sent (for native harness question tools).
+  final String? toolCallId;
+
+  /// JSON Schema describing the requested form fields, when sent.
+  final Map<String, Object?>? requestedSchema;
+
+  /// Optional adapter `_meta` payload, when sent.
+  final Map<String, Object?>? meta;
 }
 
 /// Any other agent request. The handler must still answer it.
@@ -1215,4 +1244,9 @@ String _requireString(Map<String, Object?> json, String key) {
 String? _optionalString(Map<String, Object?> json, String key) {
   final value = json[key];
   return value is String ? value : null;
+}
+
+Map<String, Object?>? _optionalMap(Map<String, Object?> json, String key) {
+  final value = json[key];
+  return value is Map<String, Object?> ? value : null;
 }
