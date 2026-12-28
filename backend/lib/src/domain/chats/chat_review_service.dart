@@ -60,7 +60,10 @@ final class ChatReviewService {
       if (detail case FailureResult<ChatDetail>(:final failure)) {
         return FailureResult(failure);
       }
-      return Success(chatEditSummary(detail.valueOrNull!.blocks));
+      final chatDetail = detail.valueOrNull!;
+      return Success(
+        chatEditSummary(chatDetail.blocks, rootDir: chatDetail.chat.targetPath),
+      );
     }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {
@@ -100,7 +103,12 @@ final class ChatReviewService {
       if (detail case FailureResult<ChatDetail>(:final failure)) {
         return FailureResult(failure);
       }
-      final diff = chatEditFileDiff(detail.valueOrNull!.blocks, path);
+      final chatDetail = detail.valueOrNull!;
+      final diff = chatEditFileDiff(
+        chatDetail.blocks,
+        path,
+        rootDir: chatDetail.chat.targetPath,
+      );
       if (diff == null) {
         return FailureResult(
           NotFoundFailure('The chat reported no change to "$path".'),

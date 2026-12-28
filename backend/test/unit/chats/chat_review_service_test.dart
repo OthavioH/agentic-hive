@@ -2,14 +2,42 @@ import 'dart:io';
 
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_edit_review.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
+  group('chatEditSummary relative keys', () {
+    final windows = p.Context(style: p.Style.windows);
+    const root = r'C:\Users\x\repo';
+
+    test('mixed slash paths inside a Windows root become relative', () {
+      final summary = chatEditSummary(
+        <ChatBlock>[
+          _toolCall('b', 1, <ChatFileDiff>[
+            const ChatFileDiff(path: 'C:/Users/x/repo/calc.py', newText: 'a\n'),
+            const ChatFileDiff(
+              path: r'C:\Users\x\repo\lib\a.py',
+              newText: 'a\n',
+            ),
+            const ChatFileDiff(path: 'D:/other/b.py', newText: 'a\n'),
+          ]),
+        ],
+        rootDir: root,
+        pathContext: windows,
+      );
+      expect(
+        summary.files.map((f) => f.path),
+        unorderedEquals(<String>['calc.py', 'lib/a.py', 'D:/other/b.py']),
+      );
+    });
+  });
+
   group('validateReviewRelativePath', () {
     test(
       'accepts normal, spaced, unicode, and leading-dash relative paths',
@@ -180,20 +208,31 @@ void main() {
     });
 
     test(
-      'This chat serves a harness absolute Windows path it reported',
+      'This chat keys diffs inside the chat folder relative to it',
       () async {
-        chats.blocks.add(
+        final inside = p.join(tempDir.path, 'lib', 'calc.py');
+        final outside = '${p.dirname(tempDir.path)}/elsewhere/x.py';
+        chats.blocks.addAll(<ChatBlock>[
           _toolCall('b1', 1, <ChatFileDiff>[
-            const ChatFileDiff(path: 'C:/Users/x/repo/calc.py', newText: 'x\n'),
+            ChatFileDiff(path: inside, newText: 'x\n'),
+            ChatFileDiff(path: outside, newText: 'y\n'),
           ]),
+        ]);
+
+        final summary = (await service.getSummary(
+          'c1',
+          source: ChatReviewSource.thisChat,
+        )).valueOrNull!;
+        expect(
+          summary.files.map((f) => f.path),
+          unorderedEquals(<String>['lib/calc.py', outside]),
         );
 
         final diff = (await service.getFileDiff(
           'c1',
-          path: 'C:/Users/x/repo/calc.py',
+          path: 'lib/calc.py',
           source: ChatReviewSource.thisChat,
         )).valueOrNull!;
-        expect(diff.path, 'C:/Users/x/repo/calc.py');
         expect(diff.unifiedDiff, '+x\n');
       },
     );

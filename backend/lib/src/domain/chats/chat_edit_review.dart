@@ -1,4 +1,5 @@
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:path/path.dart' as p;
 
 /// Review data for "This chat": every file diff the harness reported in the
 /// chat's tool calls (ADR 0051). It needs no git, so it works in any folder.
@@ -6,9 +7,19 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 /// shortcut: each reported edit shows only its changed middle lines, without
 /// line numbers and without a line diff between edits, upgrade when users need
 /// exact positions.
-ChatReviewSummary chatEditSummary(Iterable<ChatBlock> blocks) {
-  final files = [for (final file in _collect(blocks).values) file.toFile()]
-    ..sort((a, b) => a.path.compareTo(b.path));
+ChatReviewSummary chatEditSummary(
+  Iterable<ChatBlock> blocks, {
+  required String rootDir,
+  p.Context? pathContext,
+}) {
+  final files = [
+    for (final file in _collect(
+      blocks,
+      rootDir,
+      pathContext ?? p.context,
+    ).values)
+      file.toFile(),
+  ]..sort((a, b) => a.path.compareTo(b.path));
   return ChatReviewSummary(
     gitAvailable: false,
     isGitRepo: false,
@@ -24,8 +35,13 @@ ChatReviewSummary chatEditSummary(Iterable<ChatBlock> blocks) {
 
 /// The reported diff of [path] in [blocks], or `null` when the chat never
 /// reported a change to it.
-ChatReviewFileDiff? chatEditFileDiff(Iterable<ChatBlock> blocks, String path) {
-  final file = _collect(blocks)[path];
+ChatReviewFileDiff? chatEditFileDiff(
+  Iterable<ChatBlock> blocks,
+  String path, {
+  required String rootDir,
+  p.Context? pathContext,
+}) {
+  final file = _collect(blocks, rootDir, pathContext ?? p.context)[path];
   if (file == null) return null;
   final entry = file.toFile();
   return ChatReviewFileDiff(
@@ -38,16 +54,35 @@ ChatReviewFileDiff? chatEditFileDiff(Iterable<ChatBlock> blocks, String path) {
   );
 }
 
-Map<String, _ReportedFile> _collect(Iterable<ChatBlock> blocks) {
+Map<String, _ReportedFile> _collect(
+  Iterable<ChatBlock> blocks,
+  String rootDir,
+  p.Context pathContext,
+) {
   final calls = blocks.whereType<ChatBlockToolCall>().toList()
     ..sort((a, b) => a.sequence.compareTo(b.sequence));
   final files = <String, _ReportedFile>{};
   for (final call in calls) {
     for (final diff in call.diffs) {
-      files.putIfAbsent(diff.path, () => _ReportedFile(diff.path)).add(diff);
+      final key = _relativeToRoot(diff.path, rootDir, pathContext);
+      files.putIfAbsent(key, () => _ReportedFile(key)).add(diff);
     }
   }
   return files;
+}
+
+/// [path] relative to [rootDir] with forward slashes when it is inside it;
+/// otherwise [path] unchanged.
+String _relativeToRoot(String path, String rootDir, p.Context pathContext) {
+  if (rootDir.isEmpty || !pathContext.isAbsolute(path)) return path;
+  final rel = pathContext.relative(path, from: rootDir);
+  if (rel == '.' ||
+      pathContext.isAbsolute(rel) ||
+      rel == '..' ||
+      rel.startsWith('..${pathContext.separator}')) {
+    return path;
+  }
+  return rel.replaceAll(r'\', '/');
 }
 
 /// Accumulates the edits reported for one file, in the order they happened.
