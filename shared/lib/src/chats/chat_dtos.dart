@@ -8,6 +8,7 @@ import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/runs/run_dtos.dart';
+import 'package:agentic_hive_shared/src/subagents/subagent.dart';
 import 'package:agentic_hive_shared/src/ws/chat_event_payload.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -100,6 +101,7 @@ sealed class ChatDetail with _$ChatDetail {
     @Default(<ChatEventPayload>[]) List<ChatEventPayload> pendingRequests,
     @Default(<ChatBackgroundShell>[])
     List<ChatBackgroundShell> backgroundShells,
+    @Default(<Subagent>[]) List<Subagent> subagents,
     @Default(ChatQueue()) ChatQueue queue,
     @Default(<ChatReviewComment>[]) List<ChatReviewComment> reviewComments,
     @Default(false) bool steeringSupported,

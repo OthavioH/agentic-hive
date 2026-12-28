@@ -110,4 +110,8 @@ abstract final class WsMessageType {
 
   /// Client → server, notifies the backend that the user closed a chat view.
   static const chatClosed = 'chat.closed';
+
+  /// Server → client, broadcast when a hive subagent changes state or emits
+  /// transcript/permission events (ADR 0052).
+  static const subagentEvent = 'subagent.event';
 }

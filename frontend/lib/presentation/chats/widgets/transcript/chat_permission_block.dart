@@ -12,9 +12,12 @@ HiveTranscriptPermissionRequest chatPermissionBlock(
   required bool busy,
   required void Function(String requestId, String optionId)? onAnswer,
 }) {
+  final subagentName = perm.subagentName;
   return HiveTranscriptPermissionRequest(
     id: 'perm_${perm.requestId}',
-    title: l10n.chatPermissionTitle(harnessName),
+    title: subagentName != null && subagentName.isNotEmpty
+        ? l10n.subagentPermissionTitle(subagentName, harnessName)
+        : l10n.chatPermissionTitle(harnessName),
     statusLabel: l10n.chatPermissionWaiting,
     command: perm.details ?? perm.toolTitle,
     actions: <Widget>[

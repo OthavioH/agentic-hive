@@ -25,6 +25,9 @@ sealed class PermissionRequest with _$PermissionRequest {
 
     /// Options in the harness's order.
     @Default(<PermissionOption>[]) List<PermissionOption> options,
+
+    /// Name of the hive subagent that triggered this request, if any.
+    String? subagentName,
   }) = _PermissionRequest;
 
   /// Decodes a permission request; throws a [FormatException] on a bad shape.

@@ -770,6 +770,122 @@ class HarnessUsageSnapshots extends Table {
   Set<Column<Object>> get primaryKey => {harnessId};
 }
 
+/// Hive subagents started from chats or workflow nodes (ADR 0052).
+@DataClassName('SubagentRow')
+@TableIndex(name: 'idx_subagents_chat_id', columns: {#chatId})
+@TableIndex(name: 'idx_subagents_run_node', columns: {#runId, #nodeId})
+class Subagents extends Table {
+  /// Unique subagent identifier.
+  TextColumn get id => text()();
+
+  /// Owner kind wire name (`chat` or `run_node`).
+  TextColumn get ownerKind => text()();
+
+  /// Owning [Chats] row when started from a chat.
+  TextColumn get chatId =>
+      text().nullable().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Owning [Runs] row when started from a workflow node.
+  TextColumn get runId =>
+      text().nullable().references(Runs, #id, onDelete: KeyAction.cascade)();
+
+  /// Owning node ID when started from a workflow node.
+  TextColumn get nodeId => text().nullable()();
+
+  /// Owning 1-based attempt number when started from a workflow node.
+  IntColumn get attempt => integer().nullable()();
+
+  /// Unique name among the owning main agent's subagents.
+  TextColumn get name => text()();
+
+  /// Task prompt assigned to the subagent.
+  TextColumn get task => text()();
+
+  /// Harness wire name (`HarnessId.wireName`).
+  TextColumn get harnessId => text()();
+
+  /// Optional model name; null uses the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Optional effort level; null uses the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Optional agent ID; null runs without an agent prompt.
+  TextColumn get agentId => text().nullable()();
+
+  /// Inherited Full permissions setting from the main agent.
+  BoolColumn get fullPermissions =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Working directory where the subagent runs.
+  TextColumn get targetPath => text()();
+
+  /// Worktree path when the subagent has its own worktree.
+  TextColumn get worktreePath => text().nullable()();
+
+  /// Worktree branch name when the subagent has its own worktree.
+  TextColumn get worktreeBranch => text().nullable()();
+
+  /// Whether the subagent's worktree has been removed.
+  BoolColumn get worktreeRemoved =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Current lifecycle status wire name (`running`, `finished`, `failed`,
+  /// `cancelled`).
+  TextColumn get status => text()();
+
+  /// Final answer reported through `finish_subagent`.
+  TextColumn get finalAnswer => text().nullable()();
+
+  /// Error or cancellation reason, if any.
+  TextColumn get errorMessage => text().nullable()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  /// UTC ISO-8601 completion timestamp, if finished/failed/cancelled.
+  TextColumn get finishedAt => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Persisted transcript blocks of a [Subagents] row (ADR 0052).
+@DataClassName('SubagentBlockRow')
+@TableIndex(
+  name: 'idx_subagent_blocks_subagent_seq',
+  columns: {#subagentId, #sequence},
+)
+class SubagentBlocks extends Table {
+  /// Unique block identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Subagents] row.
+  TextColumn get subagentId =>
+      text().references(Subagents, #id, onDelete: KeyAction.cascade)();
+
+  /// Monotonic sequence number within [subagentId].
+  IntColumn get sequence => integer()();
+
+  /// Union discriminator matching `ChatBlock`.
+  TextColumn get type => text()();
+
+  /// Serialized `ChatBlock` JSON payload.
+  TextColumn get payloadJson => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -795,6 +911,8 @@ class HarnessUsageSnapshots extends Table {
     ChatReviewComments,
     ModelCatalogs,
     HarnessUsageSnapshots,
+    Subagents,
+    SubagentBlocks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -810,7 +928,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 28;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -978,6 +1096,13 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from < 28) {
+        await m.createTable(subagents);
+        await m.createTable(subagentBlocks);
+        await m.createIndex(idxSubagentsChatId);
+        await m.createIndex(idxSubagentsRunNode);
+        await m.createIndex(idxSubagentBlocksSubagentSeq);
+      }
+      if (from < 29) {
         await m.createTable(chatReviewComments);
         await m.createIndex(idxChatReviewCommentsChatCreatedAt);
         if (from >= 27) {

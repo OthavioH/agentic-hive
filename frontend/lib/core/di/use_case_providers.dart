@@ -16,6 +16,7 @@ import 'package:agentic_hive_frontend/data/settings/settings_repository_impl.dar
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/skills_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/subagents/subagent_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
 import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
@@ -41,6 +42,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_questio
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat_review_comment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/discard_chat_review_file.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
@@ -68,6 +70,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_chat_message.
 import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_background_shell.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/undo_chat_review_discard.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/add_harness_mcp_server_use_case.dart';
@@ -128,6 +131,11 @@ import 'package:agentic_hive_frontend/domain/skills/list_skills_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/open_skill_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/set_skill_enabled_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/watch_skill_notices_use_case.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/answer_subagent_permission.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/get_subagent.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/list_run_subagents.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/stop_subagent.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/watch_subagent_events.dart';
 import 'package:agentic_hive_frontend/domain/updates/check_for_update_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/get_upgrade_command_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/open_external_link_use_case.dart';
@@ -745,6 +753,16 @@ AddChatReviewComment addChatReviewComment(Ref ref) =>
 DeleteChatReviewComment deleteChatReviewComment(Ref ref) =>
     DeleteChatReviewComment(ref.watch(chatRepositoryProvider));
 
+/// Provides [DiscardChatReviewFile].
+@riverpod
+DiscardChatReviewFile discardChatReviewFile(Ref ref) =>
+    DiscardChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [UndoChatReviewDiscard].
+@riverpod
+UndoChatReviewDiscard undoChatReviewDiscard(Ref ref) =>
+    UndoChatReviewDiscard(ref.watch(chatRepositoryProvider));
+
 /// Provides [RenameChat].
 @riverpod
 RenameChat renameChat(Ref ref) => RenameChat(ref.watch(chatRepositoryProvider));
@@ -852,3 +870,28 @@ GetUpgradeCommandUseCase getUpgradeCommandUseCase(Ref ref) =>
 @Riverpod(keepAlive: true)
 OpenExternalLinkUseCase openExternalLinkUseCase(Ref ref) =>
     OpenExternalLinkUseCase(ref.watch(externalLinkOpenerProvider));
+
+/// Provides [GetSubagent].
+@riverpod
+GetSubagent getSubagent(Ref ref) =>
+    GetSubagent(ref.watch(subagentRepositoryProvider));
+
+/// Provides [ListRunSubagents].
+@riverpod
+ListRunSubagents listRunSubagents(Ref ref) =>
+    ListRunSubagents(ref.watch(subagentRepositoryProvider));
+
+/// Provides [StopSubagent].
+@riverpod
+StopSubagent stopSubagent(Ref ref) =>
+    StopSubagent(ref.watch(subagentRepositoryProvider));
+
+/// Provides [AnswerSubagentPermission].
+@riverpod
+AnswerSubagentPermission answerSubagentPermission(Ref ref) =>
+    AnswerSubagentPermission(ref.watch(subagentRepositoryProvider));
+
+/// Provides [WatchSubagentEvents].
+@riverpod
+WatchSubagentEvents watchSubagentEvents(Ref ref) =>
+    WatchSubagentEvents(ref.watch(subagentRepositoryProvider));

@@ -22,6 +22,8 @@ import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
@@ -49,6 +51,7 @@ final class ChatService {
     this._mentionSearch,
     this._mcpManagers,
     this._skills,
+    this._subagents,
     p.Context? pathContext,
     String Function()? generateId,
     DateTime Function()? now,
@@ -88,6 +91,7 @@ final class ChatService {
   final ChatMentionSearch? _mentionSearch;
   final HarnessMcpManagerRegistry? _mcpManagers;
   final HarnessSkillService? _skills;
+  final SubagentService? _subagents;
   final p.Context _path;
   final String Function() _generateId;
   final DateTime Function() _now;
@@ -108,15 +112,26 @@ final class ChatService {
   /// Loads chat [id] and its history, with `folderMissing` computed from disk.
   Future<Result<ChatDetail>> get(String id) async {
     final res = await _chats.getDetail(id);
-    return res.map(
-      (detail) => detail.copyWith(
+    if (res case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final detail = res.valueOrNull!;
+    final subagents =
+        (await _subagents?.listForChat(id))?.valueOrNull ?? const <Subagent>[];
+    final subagentPermissions =
+        _subagents?.pendingChatPermissions(id) ??
+        const <ChatEventPermissionRequested>[];
+    return Success(
+      detail.copyWith(
         chat: _withFolderStatus(detail.chat),
         pendingRequests: [
           ..._sessions.pendingRequests(id),
+          ...subagentPermissions,
           ?restoredChatQuestion(detail),
         ],
         steeringSupported: _sessions.supportsSteering(id),
         backgroundShells: _sessions.backgroundShells(id),
+        subagents: subagents,
       ),
     );
   }
@@ -682,13 +697,33 @@ final class ChatService {
     return deleted;
   }
 
-  /// Stops the active turn in chat [id].
+  /// Stops the active turn in chat [id] and all of its running subagents.
   Future<Result<ChatTurn>> stop(String id) async {
     final existingResult = await _chats.getById(id);
     if (existingResult case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
     }
+    await _subagents?.stopAllForOwner(
+      ChatSubagentOwner(id),
+      reason: 'Stopped because the main chat turn was stopped.',
+    );
     return await _sessions.stop(id);
+  }
+
+  /// Delivers a parallel subagent outcome or message to chat [id]: steers the
+  /// running turn when supported, otherwise queues it for the next turn so it
+  /// is never lost (ADR 0052).
+  Future<void> deliverSubagentMessage(String id, String message) async {
+    final chatResult = await _chats.getById(id);
+    if (chatResult case FailureResult<Chat>()) return;
+    final chat = chatResult.valueOrNull!;
+    if (_sessions.isTurnActive(id) && _sessions.supportsSteering(id)) {
+      final steered = await _sessions.steer(chat, message);
+      if (steered case Success(value: != null)) {
+        return;
+      }
+    }
+    await queue.add(id, SendChatMessageRequest(text: message));
   }
 
   /// Stops a running background shell [shellId] in chat [id].
@@ -781,6 +816,12 @@ final class ChatService {
     if (existing case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
     }
+    final subagentHandled = _subagents?.tryAnswerChatPermission(
+      id,
+      requestId,
+      request.optionId,
+    );
+    if (subagentHandled != null) return subagentHandled;
     return _sessions.answerPermission(id, requestId, request.optionId);
   }
 
@@ -1404,6 +1445,10 @@ final class ChatService {
   /// Deletes chat [id] and its backend-managed folder, leaving any workspace
   /// checkout or git worktree untouched.
   Future<Result<void>> delete(String id) async {
+    await _subagents?.stopAllForOwner(
+      ChatSubagentOwner(id),
+      reason: 'Stopped because the chat was deleted.',
+    );
     final ended = await _sessions.end(id);
     if (ended case FailureResult<void>(:final failure)) {
       return FailureResult(failure);

@@ -101,8 +101,8 @@ class ChatReviewDiffPane extends StatelessWidget {
               bottom: BorderSide(color: colors.borderSubtle, width: hairline),
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
+          child: Builder(
+            builder: (context) {
               final stats = Wrap(
                 spacing: spacing.space1,
                 runSpacing: spacing.spaceHalf,
@@ -173,16 +173,10 @@ class ChatReviewDiffPane extends StatelessWidget {
                   ),
                   SizedBox(width: spacing.space1),
                   stats,
-                  if (actions != null &&
-                      constraints.maxWidth >= spacing.space8 * 10) ...<Widget>[
-                    SizedBox(width: spacing.space1),
-                    actions!,
-                  ],
                 ],
               );
 
-              if (actions == null ||
-                  constraints.maxWidth >= spacing.space8 * 10) {
+              if (actions == null) {
                 return titleRow;
               }
 
