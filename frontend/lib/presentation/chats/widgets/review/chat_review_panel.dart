@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout.dart';
+import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout_controller.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_diff_pane.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_file_pane.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/review/chat_review_file_tree.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
@@ -44,6 +47,10 @@ class ChatReviewPanel extends ConsumerWidget {
 
     final state = ref.watch(chatReviewControllerProvider(chatId));
     final notifier = ref.read(chatReviewControllerProvider(chatId).notifier);
+    final diffLayout = ref.watch(chatReviewDiffLayoutControllerProvider);
+    final diffLayoutNotifier = ref.read(
+      chatReviewDiffLayoutControllerProvider.notifier,
+    );
     final summary = state.summary;
 
     return CallbackShortcuts(
@@ -90,7 +97,15 @@ class ChatReviewPanel extends ConsumerWidget {
                         ),
                       ),
                     ),
-                  Expanded(child: _buildBody(context, state, notifier)),
+                  Expanded(
+                    child: _buildBody(
+                      context,
+                      state,
+                      notifier,
+                      diffLayout,
+                      diffLayoutNotifier,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -104,12 +119,32 @@ class ChatReviewPanel extends ConsumerWidget {
     BuildContext context,
     ChatReviewState state,
     ChatReviewController notifier,
+    ChatReviewDiffLayout diffLayout,
+    ChatReviewDiffLayoutController diffLayoutNotifier,
   ) {
     final l10n = AppLocalizations.of(context)!;
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final summary = state.summary;
+    final hasFileTree =
+        summary != null &&
+        summary.isGitRepo &&
+        !summary.folderMissing &&
+        summary.files.isNotEmpty;
+
+    if (state.openFilePath case final openPath? when !hasFileTree) {
+      return ChatReviewFilePane(
+        path: openPath,
+        content: state.fileContent,
+        isLoading: state.fileLoading,
+        error: state.fileError,
+        hasDiffs: false,
+        highlightedLine: state.openFileLine,
+        onRetry: () => unawaited(notifier.retryFullFile()),
+        onClose: notifier.closeFullFile,
+      );
+    }
 
     if (state.summaryLoading && summary == null) {
       return Center(
@@ -218,16 +253,41 @@ class ChatReviewPanel extends ConsumerWidget {
       onSelectFile: (file) => unawaited(notifier.selectFile(file)),
     );
 
-    final diffPane = ChatReviewDiffPane(
-      selectedFile: selectedFile,
-      diff: state.diff,
-      isLoading: state.diffLoading,
-      error: state.diffError,
-      onRetry: () => unawaited(notifier.retryDiff()),
-      actions: selectedFile == null
-          ? null
-          : diffActionsBuilder?.call(context, selectedFile),
-    );
+    final Widget detailPane;
+    if (state.openFilePath case final openPath?) {
+      detailPane = ChatReviewFilePane(
+        path: openPath,
+        content: state.fileContent,
+        isLoading: state.fileLoading,
+        error: state.fileError,
+        hasDiffs: true,
+        highlightedLine: state.openFileLine,
+        onRetry: () => unawaited(notifier.retryFullFile()),
+        onClose: notifier.closeFullFile,
+      );
+    } else {
+      detailPane = ChatReviewDiffPane(
+        selectedFile: selectedFile,
+        diff: state.diff,
+        isLoading: state.diffLoading,
+        error: state.diffError,
+        layout: diffLayout == ChatReviewDiffLayout.sideBySide
+            ? HiveDiffLayout.sideBySide
+            : HiveDiffLayout.unified,
+        onRetry: () => unawaited(notifier.retryDiff()),
+        actions: selectedFile == null
+            ? null
+            : _buildDiffActions(
+                context,
+                file: selectedFile,
+                diffLayout: diffLayout,
+                onLayoutChanged: (layout) =>
+                    unawaited(diffLayoutNotifier.setLayout(layout)),
+                onOpenFullFile: () =>
+                    unawaited(notifier.openFullFile(selectedFile!.path)),
+              ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -241,7 +301,7 @@ class ChatReviewPanel extends ConsumerWidget {
             semanticLabel: l10n.chatReviewTreeResizeLabel,
             onChanged: notifier.setTreeSplitFraction,
             first: tree,
-            second: diffPane,
+            second: detailPane,
           );
         }
         return HiveSplitter(
@@ -253,9 +313,63 @@ class ChatReviewPanel extends ConsumerWidget {
           semanticLabel: l10n.chatReviewTreeResizeLabel,
           onChanged: notifier.setTreeSplitFraction,
           first: tree,
-          second: diffPane,
+          second: detailPane,
         );
       },
+    );
+  }
+
+  Widget _buildDiffActions(
+    BuildContext context, {
+    required ChatReviewFile file,
+    required ChatReviewDiffLayout diffLayout,
+    required ValueChanged<ChatReviewDiffLayout> onLayoutChanged,
+    required VoidCallback onOpenFullFile,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final spacing = context.hiveSpacing;
+    final extra = diffActionsBuilder?.call(context, file);
+    final isDeleted = file.status == ChatReviewFileStatus.deleted;
+
+    final fullFileButton = HiveButton(
+      key: const Key('chat_review_open_full_file'),
+      label: l10n.chatReviewOpenFullFile,
+      variant: HiveButtonVariant.secondary,
+      size: HiveButtonSize.small,
+      onPressed: isDeleted ? null : onOpenFullFile,
+    );
+
+    return Wrap(
+      spacing: spacing.space1,
+      runSpacing: spacing.spaceHalf,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        if (!file.isBinary)
+          HiveSegmentedControl<ChatReviewDiffLayout>(
+            key: const Key('chat_review_diff_layout_toggle'),
+            semanticLabel: l10n.chatReviewLayoutLabel,
+            selected: diffLayout,
+            onChanged: onLayoutChanged,
+            segments: <HiveSegment<ChatReviewDiffLayout>>[
+              HiveSegment<ChatReviewDiffLayout>(
+                value: ChatReviewDiffLayout.unified,
+                label: l10n.chatReviewLayoutUnified,
+              ),
+              HiveSegment<ChatReviewDiffLayout>(
+                value: ChatReviewDiffLayout.sideBySide,
+                label: l10n.chatReviewLayoutSideBySide,
+              ),
+            ],
+          ),
+        if (isDeleted)
+          HiveTooltip(
+            message: l10n.chatReviewFileDeletedDisabled,
+            child: fullFileButton,
+          )
+        else
+          fullFileButton,
+        ?extra,
+      ],
     );
   }
 }

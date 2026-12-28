@@ -135,6 +135,13 @@ abstract interface class ChatRepository {
     ChatReviewSource source = ChatReviewSource.uncommitted,
   });
 
+  /// Fetches the full file content (or binary metadata) for [path] in chat
+  /// [id].
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  });
+
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);
 

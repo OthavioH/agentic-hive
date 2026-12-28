@@ -131,6 +131,50 @@ final class ChatReviewService {
     );
   }
 
+  /// Returns the full file content (or binary metadata) for [path] in chat
+  /// [chatId]'s folder.
+  ///
+  /// Rejects any path that attempts to leave the chat folder.
+  Future<Result<ChatReviewFileContent>> getFileContent(
+    String chatId, {
+    required String path,
+  }) async {
+    final pathError = validateReviewRelativePath(path);
+    if (pathError != null) {
+      return FailureResult(ValidationFailure(pathError));
+    }
+    final normalized = _normalizeReviewRelativePath(path);
+    if (normalized.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Query parameter "path" must refer to a file.'),
+      );
+    }
+    final chatResult = await _chats.getById(chatId);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = chatResult.valueOrNull!;
+    if (!Directory(chat.targetPath).existsSync()) {
+      _watcher.stopChat(chatId);
+      return FailureResult(
+        ChatFolderMissingFailure(
+          "This chat's folder no longer exists.",
+          path: chat.targetPath,
+        ),
+      );
+    }
+    return await _reader.readFileContent(chat.targetPath, path: normalized);
+  }
+
+  static String _normalizeReviewRelativePath(String raw) {
+    final parts = raw
+        .replaceAll(r'\', '/')
+        .split('/')
+        .where((segment) => segment.isNotEmpty && segment != '.')
+        .toList();
+    return parts.join('/');
+  }
+
   /// Stops live watching for [chatId].
   void stopWatching(String chatId) => _watcher.stopChat(chatId);
 }

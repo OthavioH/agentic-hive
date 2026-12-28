@@ -28,6 +28,7 @@ final class ChatsHandler {
       ..get('/<id>/mentions', _mentionsForChat)
       ..get('/<id>/review', _getReview)
       ..get('/<id>/review/diff', _getReviewDiff)
+      ..get('/<id>/review/file', _getReviewFile)
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
@@ -208,6 +209,32 @@ final class ChatsHandler {
         oldPath: _optionalQuery(request, 'oldPath'),
         source: source.value!,
       ),
+      200,
+    );
+  }
+
+  Future<Response> _getReviewFile(Request request, String id) async {
+    final reviewService = _reviewService;
+    if (reviewService == null) {
+      return errorResponse(
+        request,
+        404,
+        code: ApiErrorCode.notFound,
+        message: 'Review panel is not enabled.',
+      );
+    }
+    final path = _optionalQuery(request, 'path');
+    if (path == null) {
+      return errorResponse(
+        request,
+        400,
+        code: ApiErrorCode.badRequest,
+        message: 'Query parameter "path" is required.',
+      );
+    }
+    return _mapResult(
+      request,
+      await reviewService.getFileContent(id, path: path),
       200,
     );
   }

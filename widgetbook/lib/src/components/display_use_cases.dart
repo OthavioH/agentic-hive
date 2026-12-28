@@ -2143,6 +2143,37 @@ index 1111111..2222222 100644
         ),
       ),
       WidgetbookUseCase(
+        name: 'Diff · Side-by-side (Dart)',
+        builder: (context) => Padding(
+          padding: EdgeInsets.all(context.hiveSpacing.space3),
+          child: SizedBox(
+            width: 920,
+            child: HiveDiffView(
+              framed: true,
+              maxHeight: 360,
+              layout: HiveDiffLayout.sideBySide,
+              path: 'lib/greeter.dart',
+              labels: _diffLabels,
+              document: HiveDiffDocument.fromTexts(
+                oldText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Hello, \$name';\n"
+                    '  int count = 1;\n'
+                    '}\n',
+                newText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Welcome, \$name!';\n"
+                    '  int count = 2;\n'
+                    '  bool active = true;\n'
+                    '}\n',
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Diff · Empty',
         builder: (context) => frame(
           context,
@@ -2154,6 +2185,52 @@ index 1111111..2222222 100644
               addedCount: 0,
               removedCount: 0,
             ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// `HiveFileViewer`: syntax-highlighted file with highlighted line and empty
+/// state.
+WidgetbookComponent fileViewerComponent() {
+  Widget frame(BuildContext context, Widget child) => Padding(
+    padding: EdgeInsets.all(context.hiveSpacing.space3),
+    child: SizedBox(width: 720, height: 320, child: child),
+  );
+
+  return WidgetbookComponent(
+    name: 'HiveFileViewer',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'File · Dart with highlighted line',
+        builder: (context) => frame(
+          context,
+          const HiveFileViewer(
+            framed: true,
+            path: 'lib/greeter.dart',
+            semanticLabel: 'File content',
+            highlightedLine: 4,
+            content:
+                "import 'dart:core';\n\n"
+                'class Greeter {\n'
+                "  String greet(String name) => 'Welcome, \$name!';\n"
+                '  int count = 2;\n'
+                '}\n',
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'File · Empty',
+        builder: (context) => frame(
+          context,
+          const HiveFileViewer(
+            framed: true,
+            path: 'README.md',
+            semanticLabel: 'File content',
+            emptyLabel: 'File is empty.',
+            content: '',
           ),
         ),
       ),

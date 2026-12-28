@@ -8,6 +8,8 @@ import 'dart:ui' as ui;
 import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
 import 'package:agentic_hive_frontend/core/backend/backend_client_provider.dart';
 import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
+import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout.dart';
+import 'package:agentic_hive_frontend/core/preferences/chat_review_diff_layout_store.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
 import 'package:agentic_hive_frontend/data/agents/agent_providers.dart';
 import 'package:agentic_hive_frontend/data/chats/chat_providers.dart';
@@ -737,6 +739,246 @@ void main() {
     expect(tester.takeException(), isNull);
     await _capture(tester, '05_review_no_git_1280x800_dark');
   });
+
+  testWidgets(
+    'switches between unified and side-by-side diffs and remembers the choice',
+    (tester) async {
+      final layoutStore = _InMemoryDiffLayoutStore();
+      const file = ChatReviewFile(
+        path: 'lib/app.dart',
+        status: ChatReviewFileStatus.modified,
+        unstaged: true,
+        addedLines: 1,
+        removedLines: 1,
+      );
+      final detail = buildDetail();
+      final repo =
+          FakeChatRepository(
+              initialChats: <Chat>[detail.chat],
+              initialDetails: <String, ChatDetail>{'c1': detail},
+            )
+            ..reviewByChat['c1'] = const ChatReviewSummary(
+              gitAvailable: true,
+              isGitRepo: true,
+              hasCommits: true,
+              folderMissing: false,
+              branch: 'main',
+              files: <ChatReviewFile>[file],
+              totalAddedLines: 1,
+              totalRemovedLines: 1,
+              totalFileCount: 1,
+            )
+            ..reviewDiffs['c1:lib/app.dart'] = const ChatReviewFileDiff(
+              path: 'lib/app.dart',
+              status: ChatReviewFileStatus.modified,
+              isBinary: false,
+              unifiedDiff:
+                  '@@ -1,2 +1,2 @@\n'
+                  " final a = 'old';\n"
+                  "-final b = 'before';\n"
+                  "+final b = 'after';\n",
+              addedLines: 1,
+              removedLines: 1,
+            );
+      addTearDown(repo.dispose);
+
+      Future<void> pumpPanel() async {
+        tester.view.physicalSize = const Size(1100, 700);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              chatRepositoryProvider.overrideWithValue(repo),
+              chatReviewDiffLayoutStoreProvider.overrideWithValue(layoutStore),
+            ],
+            child: MaterialApp(
+              theme: HiveTheme.dark(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const Scaffold(
+                body: _AutoOpenReviewPanelHost(chatId: 'c1'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pumpPanel();
+      expect(
+        tester.widget<HiveDiffView>(find.byType(HiveDiffView)).layout,
+        HiveDiffLayout.unified,
+      );
+
+      await tester.tap(find.text('Side-by-side'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HiveDiffView>(find.byType(HiveDiffView)).layout,
+        HiveDiffLayout.sideBySide,
+      );
+      expect(layoutStore.layout, ChatReviewDiffLayout.sideBySide);
+
+      // Remounting a fresh ProviderScope remembers side-by-side from the store.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPanel();
+      expect(
+        tester.widget<HiveDiffView>(find.byType(HiveDiffView)).layout,
+        HiveDiffLayout.sideBySide,
+      );
+    },
+  );
+
+  testWidgets(
+    'opens full file from diff header and from file links in the conversation',
+    (tester) async {
+      final chat = Chat(
+        id: 'c1',
+        title: 'Links chat',
+        targetKind: ChatTargetKind.primaryCheckout,
+        targetPath: '/tmp/repo',
+        harnessId: HarnessId.claudeCode,
+        fullPermissions: false,
+        createdAt: _now,
+        updatedAt: _now,
+        lastUsedAt: _now,
+      );
+      final detail = ChatDetail(
+        chat: chat,
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            startedAt: _now,
+            finishedAt: _now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlockAgentMessage(
+            id: 'b1',
+            turnId: 't1',
+            sequence: 1,
+            createdAt: _now,
+            markdown:
+                'See [readme](docs/guide.md#L2) and '
+                '[outside](../secret.txt).',
+          ),
+        ],
+        attachments: const <ChatAttachment>[],
+      );
+      const changed = ChatReviewFile(
+        path: 'lib/app.dart',
+        status: ChatReviewFileStatus.modified,
+        unstaged: true,
+        addedLines: 1,
+      );
+      final repo =
+          FakeChatRepository(
+              initialChats: <Chat>[chat],
+              initialDetails: <String, ChatDetail>{'c1': detail},
+            )
+            ..reviewByChat['c1'] = const ChatReviewSummary(
+              gitAvailable: true,
+              isGitRepo: true,
+              hasCommits: true,
+              folderMissing: false,
+              branch: 'main',
+              files: <ChatReviewFile>[changed],
+              totalAddedLines: 1,
+              totalFileCount: 1,
+            )
+            ..reviewDiffs['c1:lib/app.dart'] = const ChatReviewFileDiff(
+              path: 'lib/app.dart',
+              status: ChatReviewFileStatus.modified,
+              isBinary: false,
+              unifiedDiff: '@@ -1,1 +1,2 @@\n a\n+b\n',
+              addedLines: 1,
+            )
+            ..reviewFiles['c1:lib/app.dart'] = const ChatReviewFileContent(
+              path: 'lib/app.dart',
+              isBinary: false,
+              content: 'void main() {}\n',
+              lineCount: 1,
+              sizeBytes: 15,
+            )
+            ..reviewFiles['c1:docs/guide.md'] = const ChatReviewFileContent(
+              path: 'docs/guide.md',
+              isBinary: false,
+              content: '# Guide\nSecond line\n',
+              lineCount: 2,
+              sizeBytes: 20,
+            );
+      addTearDown(repo.dispose);
+
+      await mount(tester, repo: repo, viewport: const Size(1400, 800));
+
+      // 1. Open review panel and click "Full file" from the diff header.
+      await tester.tap(find.byKey(const Key('chat_header_review')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chat_review_open_full_file')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('chat_review_file_pane')), findsOneWidget);
+      expect(find.byType(HiveFileViewer), findsOneWidget);
+      expect(find.text('void main() {}', findRichText: true), findsOneWidget);
+
+      // Return to diff and close the panel.
+      await tester.tap(find.byKey(const Key('chat_review_close_full_file')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveDiffView), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('chat_review_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_review_panel')), findsNothing);
+
+      // 2. Tap a file link in the conversation — opens the panel directly to
+      // that full file.
+      final markdownFinder = find.byType(HiveMarkdownView);
+      expect(markdownFinder, findsOneWidget);
+      final markdown = tester.widget<HiveMarkdownView>(markdownFinder);
+      markdown.onTapLink?.call('docs/guide.md#L2');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('chat_review_panel')), findsOneWidget);
+      expect(find.byKey(const Key('chat_review_file_pane')), findsOneWidget);
+      expect(
+        tester
+            .widget<HiveFileViewer>(find.byType(HiveFileViewer))
+            .highlightedLine,
+        2,
+      );
+      expect(find.text('Second line', findRichText: true), findsOneWidget);
+
+      // 3. Tapping a link outside the chat folder shows a warning toast and
+      // never calls getReviewFileContent for it.
+      final callCountBefore = repo.getReviewFileCalls.length;
+      final liveMarkdown = tester.widget<HiveMarkdownView>(
+        find.byType(HiveMarkdownView),
+      );
+      liveMarkdown.onTapLink?.call('../secret.txt');
+      await tester.pumpAndSettle();
+      expect(repo.getReviewFileCalls.length, callCountBefore);
+      expect(
+        find.text("Files outside this chat's folder cannot be opened."),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+final class _InMemoryDiffLayoutStore implements ChatReviewDiffLayoutStore {
+  ChatReviewDiffLayout layout = ChatReviewDiffLayout.unified;
+
+  @override
+  Future<ChatReviewDiffLayout> load() async => layout;
+
+  @override
+  Future<void> save(ChatReviewDiffLayout next) async {
+    layout = next;
+  }
 }
 
 final class _FakeBackendClient implements BackendClient {

@@ -18,6 +18,7 @@ class ChatReviewDiffPane extends StatelessWidget {
     required this.isLoading,
     required this.error,
     required this.onRetry,
+    this.layout = HiveDiffLayout.unified,
     this.actions,
     super.key,
   });
@@ -36,6 +37,9 @@ class ChatReviewDiffPane extends StatelessWidget {
 
   /// Called when the user clicks Retry after a diff load failure.
   final VoidCallback onRetry;
+
+  /// Unified or side-by-side diff layout.
+  final HiveDiffLayout layout;
 
   /// Optional trailing actions slot in the file diff header (`#617`, `#620`).
   final Widget? actions;
@@ -84,46 +88,9 @@ class ChatReviewDiffPane extends StatelessWidget {
               bottom: BorderSide(color: colors.borderSubtle, width: hairline),
             ),
           ),
-          child: Row(
-            children: <Widget>[
-              HiveBadge(
-                label: statusWord,
-                tone: reviewStatusBadgeTone(file.status),
-              ),
-              SizedBox(width: spacing.space1),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    HiveTooltip(
-                      message: file.path,
-                      child: Text(
-                        file.path,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.mono.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (oldPath != null && oldPath != file.path)
-                      HiveTooltip(
-                        message: oldPath,
-                        child: Text(
-                          l10n.chatReviewRenamedFrom(oldPath),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.bodySmall.copyWith(
-                            color: colors.onSurfaceMuted,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(width: spacing.space1),
-              Wrap(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stats = Wrap(
                 spacing: spacing.space1,
                 runSpacing: spacing.spaceHalf,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -150,10 +117,75 @@ class ChatReviewDiffPane extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ?actions,
                 ],
-              ),
-            ],
+              );
+
+              final titleRow = Row(
+                children: <Widget>[
+                  HiveBadge(
+                    label: statusWord,
+                    tone: reviewStatusBadgeTone(file.status),
+                  ),
+                  SizedBox(width: spacing.space1),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        HiveTooltip(
+                          message: file.path,
+                          child: Text(
+                            file.path,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: typography.mono.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                        if (oldPath != null && oldPath != file.path)
+                          HiveTooltip(
+                            message: oldPath,
+                            child: Text(
+                              l10n.chatReviewRenamedFrom(oldPath),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: typography.bodySmall.copyWith(
+                                color: colors.onSurfaceMuted,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: spacing.space1),
+                  stats,
+                  if (actions != null &&
+                      constraints.maxWidth >= spacing.space8 * 10) ...<Widget>[
+                    SizedBox(width: spacing.space1),
+                    actions!,
+                  ],
+                ],
+              );
+
+              if (actions == null ||
+                  constraints.maxWidth >= spacing.space8 * 10) {
+                return titleRow;
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  titleRow,
+                  SizedBox(height: spacing.space1),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: actions,
+                  ),
+                ],
+              );
+            },
           ),
         ),
         Expanded(child: _buildBody(context, file, loadedDiff)),
@@ -277,9 +309,11 @@ class ChatReviewDiffPane extends StatelessWidget {
     final document = HiveDiffDocument.fromUnifiedDiff(loadedDiff.unifiedDiff);
     final diffView = HiveDiffView(
       key: ValueKey<String>(
-        'review_diff:${loadedDiff.path}:${loadedDiff.unifiedDiff.hashCode}',
+        'review_diff:${loadedDiff.path}:${layout.name}:'
+        '${loadedDiff.unifiedDiff.hashCode}',
       ),
       document: document,
+      layout: layout,
       path: loadedDiff.path,
       labels: HiveDiffLabels(
         semanticLabel: l10n.chatReviewDiffRegionLabel,

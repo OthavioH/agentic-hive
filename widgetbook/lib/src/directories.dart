@@ -135,6 +135,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           meterComponent(),
           codeBlockComponent(),
           diffViewComponent(),
+          fileViewerComponent(),
           logStreamViewerComponent(),
           transcriptViewComponent(),
           terminalViewComponent(),
