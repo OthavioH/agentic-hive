@@ -637,6 +637,19 @@ final class ChatService {
     return sent.map((_) {});
   }
 
+  /// Submits or dismisses a pending form [formId] in chat [id].
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  ) async {
+    final existing = await _chats.getById(id);
+    if (existing case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return await _sessions.answerForm(id, formId, request);
+  }
+
   /// Handles `ask_human` from chat-scoped `hive-mcp` for chat [id].
   Future<Result<String>> askHuman(String id, JsonMap body) async {
     final parsed = parseAskHumanQuestions(body);

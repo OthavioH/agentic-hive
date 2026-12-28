@@ -51,16 +51,20 @@ final class AcpClient {
   }
 
   /// Sends `initialize` with protocol version 1. The client offers no file
-  /// system or terminal access.
+  /// system or terminal access. Set [elicitationForm] to true to advertise
+  /// `clientCapabilities.elicitation.form` so the agent can send form requests.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
+    bool elicitationForm = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
       'protocolVersion': 1,
       'clientCapabilities': {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
+        if (elicitationForm)
+          'elicitation': const {'form': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });

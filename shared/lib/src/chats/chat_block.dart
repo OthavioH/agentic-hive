@@ -1,3 +1,4 @@
+import 'package:agentic_hive_shared/src/chats/chat_form.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -178,6 +179,17 @@ sealed class ChatBlock with _$ChatBlock {
     String? turnId,
     String? label,
   }) = ChatBlockDivider;
+
+  /// A persisted record of a submitted or dismissed form or native question.
+  const factory formResponse({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required String message,
+    required ChatFormAction action,
+    @Default(<ChatFormAnswerEntry>[]) List<ChatFormAnswerEntry> entries,
+    String? turnId,
+  }) = ChatBlockFormResponse;
 
   /// Decodes a chat block; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatBlockFromJson);

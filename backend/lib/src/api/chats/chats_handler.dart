@@ -37,6 +37,7 @@ final class ChatsHandler {
       ..post('/<id>/retry', _retry)
       ..post('/<id>/permissions/<requestId>/answer', _answerPermission)
       ..post('/<id>/questions/<questionId>/answer', _answerQuestion)
+      ..post('/<id>/forms/<formId>/answer', _answerForm)
       ..get('/<id>/attachments/<attachmentId>', _attachment)
       ..get('/<id>/tool-calls/<blockId>/images/<imageId>', _toolCallImage)
       ..get('/<id>/mcp/servers', _listMcpServers)
@@ -303,6 +304,20 @@ final class ChatsHandler {
     final parsed = await _readBody(request, AnswerChatQuestionRequest.fromJson);
     if (parsed.error != null) return parsed.error!;
     final result = await _service.answerQuestion(id, questionId, parsed.value!);
+    return switch (result) {
+      Success<void>() => jsonResponse(200, {'resolved': true}),
+      FailureResult<void>(:final failure) => failureResponse(request, failure),
+    };
+  }
+
+  Future<Response> _answerForm(
+    Request request,
+    String id,
+    String formId,
+  ) async {
+    final parsed = await _readBody(request, AnswerChatFormRequest.fromJson);
+    if (parsed.error != null) return parsed.error!;
+    final result = await _service.answerForm(id, formId, parsed.value!);
     return switch (result) {
       Success<void>() => jsonResponse(200, {'resolved': true}),
       FailureResult<void>(:final failure) => failureResponse(request, failure),

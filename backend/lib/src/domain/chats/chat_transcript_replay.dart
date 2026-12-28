@@ -81,6 +81,17 @@ String _renderTurn(
         final state = status != null && status.isNotEmpty ? status : 'pending';
         final pathSuffix = paths.isNotEmpty ? ' — ${paths.join(', ')}' : '';
         sections.add('- Tool: $name [$state]$pathSuffix');
+      case ChatBlockFormResponse(:final message, :final action, :final entries):
+        if (action == ChatFormAction.dismissed) {
+          sections.add('## Form dismissed\n$message');
+        } else {
+          final lines = <String>[
+            '## Form submitted: $message',
+            for (final entry in entries)
+              '- ${entry.label}: ${entry.sensitive ? '[hidden]' : entry.value}',
+          ];
+          sections.add(lines.join('\n'));
+        }
       case ChatBlockThought():
       case ChatBlockPlan():
       case ChatBlockEditedFiles():
