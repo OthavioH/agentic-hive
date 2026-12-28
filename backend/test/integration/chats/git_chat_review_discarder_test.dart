@@ -236,4 +236,32 @@ void main() {
     expect(file('sub/s.txt').readAsStringSync(), 's\n');
     expect(file('a.txt').readAsStringSync(), 'outside\n');
   });
+
+  test(
+    'refuses a folder path and leaves the files inside it untouched',
+    () async {
+      Directory(p.join(repo.path, 'sub')).createSync();
+      file('sub/s.txt').writeAsStringSync('s\n');
+      await commitAll('sub');
+      file('sub/s.txt').writeAsStringSync('mine\n');
+
+      final result = await discarder.discardFile(
+        repo.path,
+        undoRootDir: undoRoot.path,
+        path: 'sub',
+      );
+      expect(result, isA<FailureResult<ChatReviewDiscardResult>>());
+      expect(file('sub/s.txt').readAsStringSync(), 'mine\n');
+
+      Directory(p.join(repo.path, 'fresh')).createSync();
+      file('fresh/new.txt').writeAsStringSync('new\n');
+      final untracked = await discarder.discardFile(
+        repo.path,
+        undoRootDir: undoRoot.path,
+        path: 'fresh',
+      );
+      expect(untracked, isA<FailureResult<ChatReviewDiscardResult>>());
+      expect(file('fresh/new.txt').readAsStringSync(), 'new\n');
+    },
+  );
 }
