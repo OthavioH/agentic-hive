@@ -28,52 +28,81 @@ class HivePageHeader extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final typography = context.hiveTypography;
     final description = subtitle;
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: typography.title.copyWith(color: colors.onSurface),
+          ),
+        ),
+        if (description != null) ...<Widget>[
+          SizedBox(height: spacing.spaceHalf),
+          Text(
+            description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: typography.body.copyWith(color: colors.onSurfaceMuted),
+          ),
+        ],
+      ],
+    );
+
+    if (actions.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: spacing.space3),
+        child: titleColumn,
+      );
+    }
+
+    final actionWrap = Wrap(
+      spacing: spacing.space1,
+      runSpacing: spacing.space1,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: actions,
+    );
+
     return Padding(
       padding: EdgeInsets.only(bottom: spacing.space3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minTitleWidth = spacing.space8 * 3;
+          final minSideBySideWidth = spacing.space8 * 8;
+          if (constraints.hasBoundedWidth &&
+              constraints.maxWidth < minSideBySideWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.title.copyWith(color: colors.onSurface),
-                  ),
-                ),
-                if (description != null) ...<Widget>[
-                  SizedBox(height: spacing.spaceHalf),
-                  Text(
-                    description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.body.copyWith(
-                      color: colors.onSurfaceMuted,
-                    ),
-                  ),
-                ],
+                titleColumn,
+                SizedBox(height: spacing.space2),
+                actionWrap,
               ],
-            ),
-          ),
-          if (actions.isNotEmpty) ...<Widget>[
-            SizedBox(width: spacing.space1),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                for (var i = 0; i < actions.length; i++) ...<Widget>[
-                  if (i > 0) SizedBox(width: spacing.space1),
-                  actions[i],
-                ],
-              ],
-            ),
-          ],
-        ],
+            );
+          }
+
+          final maxActionsWidth = constraints.hasBoundedWidth
+              ? constraints.maxWidth - minTitleWidth - spacing.space1
+              : double.infinity;
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Expanded(child: titleColumn),
+              SizedBox(width: spacing.space1),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxActionsWidth),
+                child: actionWrap,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
