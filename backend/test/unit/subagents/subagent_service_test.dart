@@ -43,6 +43,7 @@ void main() {
   late Workspace gitWorkspace;
   final now = DateTime.utc(2026, 12, 28, 12);
   var nextId = 0;
+  var failDelivery = false;
 
   Future<void> gitRun(String dir, List<String> args) async {
     final res = await Process.run('git', ['-C', dir, ...args]);
@@ -132,6 +133,7 @@ void main() {
     deliveredToChat = <(String, String)>[];
     restartNotices = <(String, List<String>)>[];
     nextId = 0;
+    failDelivery = false;
 
     service =
         SubagentService(
@@ -218,8 +220,10 @@ void main() {
               ),
             ),
           },
-          deliverToChat: (chatId, msg) async =>
-              deliveredToChat.add((chatId, msg)),
+          deliverToChat: (chatId, msg) async {
+            if (failDelivery) throw StateError('delivery failed');
+            deliveredToChat.add((chatId, msg));
+          },
           recordChatRestartNotice: (chatId, names) async =>
               restartNotices.add((chatId, names)),
         );
@@ -595,12 +599,43 @@ void main() {
       expect(updated.errorMessage, contains('restarted'));
       expect(restartNotices, hasLength(1));
       expect(restartNotices.first.$2, equals(['orphan-worker']));
+      // Recovery holds the chat notice; it is not delivered from startup.
+      expect(deliveredToChat, isEmpty);
+
+      await service.deliverPendingRestartNotices();
       expect(deliveredToChat, hasLength(1));
       expect(deliveredToChat.first.$1, equals('chat-1'));
       expect(deliveredToChat.first.$2, contains('"orphan-worker"'));
       expect(deliveredToChat.first.$2, contains('restarted'));
+
+      // Held notices are delivered once only.
+      await service.deliverPendingRestartNotices();
+      expect(deliveredToChat, hasLength(1));
     },
   );
+
+  test('a failed restart notice delivery is logged, not thrown', () async {
+    await subagentRepo.create(
+      Subagent(
+        id: 'orphan-2',
+        ownerKind: SubagentOwnerKind.chat,
+        chatId: 'chat-1',
+        name: 'orphan-two',
+        task: 'work',
+        harnessId: HarnessId.codex,
+        fullPermissions: false,
+        targetPath: repoDir.path,
+        status: SubagentStatus.running,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await service.recoverInterruptedOnStartup();
+
+    failDelivery = true;
+    await expectLater(service.deliverPendingRestartNotices(), completes);
+    expect(deliveredToChat, isEmpty);
+  });
 
   test('parallel answer reaches the chat when no wait is watching', () async {
     const owner = ChatSubagentOwner('chat-1');
