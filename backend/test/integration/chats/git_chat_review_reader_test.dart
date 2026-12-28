@@ -741,6 +741,35 @@ void _branchTests() => group('branch source', () {
     expect(diff.unifiedDiff, contains('+two'));
   });
 
+  test('whole branch starts where the branch left its base, not at the base '
+      'tip', () async {
+    final repo = await _initRepo(
+      Directory(p.join(tempDir.path, 'fork'))..createSync(),
+    );
+    File(p.join(repo.path, 'base.txt')).writeAsStringSync('base\n');
+    await _git(repo.path, const <String>['add', 'base.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'base']);
+    await _git(repo.path, const <String>['checkout', '-b', 'feature/x']);
+    File(p.join(repo.path, 'feature.txt')).writeAsStringSync('one\n');
+    await _git(repo.path, const <String>['add', 'feature.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'feature']);
+    await _git(repo.path, const <String>['checkout', 'main']);
+    File(p.join(repo.path, 'later.txt')).writeAsStringSync('later\n');
+    await _git(repo.path, const <String>['add', 'later.txt']);
+    await _git(repo.path, const <String>['commit', '-m', 'later on main']);
+    await _git(repo.path, const <String>['checkout', 'feature/x']);
+
+    final summary = (await reader.summarize(
+      repo.path,
+      source: ChatReviewSource.branch,
+    )).valueOrNull!;
+    expect(summary.baseBranch, 'main');
+    expect(
+      {for (final f in summary.files) f.path: f.status},
+      <String, ChatReviewFileStatus>{'feature.txt': ChatReviewFileStatus.added},
+    );
+  });
+
   test('whole branch explains an unknown base instead of guessing', () async {
     final repo = await _initRepo(
       Directory(p.join(tempDir.path, 'trunk'))..createSync(),
