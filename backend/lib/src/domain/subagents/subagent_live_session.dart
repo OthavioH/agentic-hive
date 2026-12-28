@@ -112,11 +112,13 @@ final class SubagentLiveSession {
   Future<void> _writeChain = Future<void>.value();
 
   /// Enqueues an async transcript persistence task in order.
+  ///
+  /// Errors are absorbed so a failed write never skips subsequent writes or
+  /// surfaces as an unhandled async error.
   Future<void> enqueueWrite(Future<void> Function() task) {
-    final next = _writeChain.then(
-      (_) => task(),
-      onError: (Object _, StackTrace _) {},
-    );
+    final next = _writeChain
+        .then((_) => task())
+        .catchError((Object _, StackTrace _) {});
     _writeChain = next;
     return next;
   }
