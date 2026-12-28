@@ -9,6 +9,7 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
     required super.id,
     this.text = '',
     this.attachments = const <HiveAttachmentCard>[],
+    this.badge,
     this.meta,
   }) : assert(
          text.trim().isNotEmpty || attachments.isNotEmpty,
@@ -20,6 +21,9 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
 
   /// Cards of the attached files, shown above the bubble.
   final List<HiveAttachmentCard> attachments;
+
+  /// Optional short label shown above the bubble (for example "Steered").
+  final String? badge;
 
   /// Optional timestamp and copy action rendered below the bubble.
   final HiveTranscriptMessageMeta? meta;
@@ -45,6 +49,10 @@ final class HiveTranscriptUserMessage extends HiveTranscriptBlock {
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (badge case final label?) ...<Widget>[
+          HiveBadge(label: label, tone: HiveBadgeTone.accentMuted),
+          SizedBox(height: spacing.spaceHalf),
+        ],
         if (attachments.isNotEmpty)
           Wrap(
             spacing: spacing.space1,

@@ -11,6 +11,7 @@ final class AcpAgentCapabilities {
     this.resumeSession = false,
     this.promptImage = false,
     this.promptEmbeddedContext = false,
+    this.steering = false,
     this.asyncTasks = false,
   });
 
@@ -25,6 +26,8 @@ final class AcpAgentCapabilities {
       promptImage: promptCaps is Map && promptCaps['image'] == true,
       promptEmbeddedContext:
           promptCaps is Map && promptCaps['embeddedContext'] == true,
+      steering:
+          _steeringSupported(json['_meta']) || _steeringSupported(rootMeta),
       asyncTasks:
           _hasAirCapability(rootMeta, 'asyncTasks') ||
           _hasAirCapability(json['_meta'], 'asyncTasks'),
@@ -40,6 +43,12 @@ final class AcpAgentCapabilities {
     return false;
   }
 
+  static bool _steeringSupported(Object? meta) {
+    if (meta is! Map<Object?, Object?>) return false;
+    final steering = meta['steering'];
+    return steering is Map<Object?, Object?> && steering['supported'] == true;
+  }
+
   /// Whether `session/load` is supported.
   final bool loadSession;
 
@@ -51,6 +60,9 @@ final class AcpAgentCapabilities {
 
   /// Whether `session/prompt` accepts embedded resource blocks.
   final bool promptEmbeddedContext;
+
+  /// Whether `_session/steering` is advertised.
+  final bool steering;
 
   /// Whether the adapter advertises JetBrains Air `asyncTasks` (background
   /// shells).
@@ -416,6 +428,54 @@ final class AcpBlobResourceBlock extends AcpContentBlock {
       if (mimeType != null) 'mimeType': mimeType,
     },
   };
+}
+
+/// Outcome of `_session/steering`.
+enum AcpSteeringOutcome {
+  /// The message joined the running turn.
+  injected,
+
+  /// No turn was running, so the client must send `session/prompt` instead.
+  promptRequired,
+
+  /// The adapter started a new turn directly.
+  startedNewTurn,
+
+  /// An outcome value this client does not recognise.
+  unknown,
+}
+
+/// Result of `_session/steering`.
+final class AcpSteeringResult {
+  /// Creates a parsed `_session/steering` result.
+  const new({required this.outcome, required this.raw, this.reason});
+
+  /// Parses a `_session/steering` result. Returns null when `outcome` is
+  /// missing.
+  static AcpSteeringResult? fromJson(Map<String, Object?> json) {
+    final rawOutcome = json['outcome'];
+    if (rawOutcome is! String) return null;
+    final outcome = switch (rawOutcome) {
+      'injected' => AcpSteeringOutcome.injected,
+      'promptRequired' => AcpSteeringOutcome.promptRequired,
+      'startedNewTurn' => AcpSteeringOutcome.startedNewTurn,
+      _ => AcpSteeringOutcome.unknown,
+    };
+    return AcpSteeringResult(
+      outcome: outcome,
+      reason: _optionalString(json, 'reason'),
+      raw: json,
+    );
+  }
+
+  /// What the adapter did with the steered message.
+  final AcpSteeringOutcome outcome;
+
+  /// Optional reason, for example `noRunningTurn`.
+  final String? reason;
+
+  /// The whole result object, as sent.
+  final Map<String, Object?> raw;
 }
 
 /// Result of `session/prompt`.

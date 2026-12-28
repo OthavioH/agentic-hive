@@ -49,6 +49,9 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
     ChatEventBackgroundShellOutputDelta(:final shellId, :final text) =>
       _appendBackgroundShellOutput(detail, shellId, text),
     ChatEventQueueUpdated(:final queue) => detail.copyWith(queue: queue),
+    ChatEventSteeringSupportChanged(:final supported) => detail.copyWith(
+      steeringSupported: supported,
+    ),
     ChatEventPermissionRequested() ||
     ChatEventPermissionResolved() ||
     ChatEventQuestionRequested() ||

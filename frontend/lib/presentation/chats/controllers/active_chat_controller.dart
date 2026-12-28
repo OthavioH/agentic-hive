@@ -297,6 +297,58 @@ class ActiveChatController extends _$ActiveChatController {
     return result.isSuccess;
   }
 
+  /// Steers the running turn with [text] and [attachments]. Returns whether
+  /// the backend accepted the message (either steered or queued as fallback).
+  Future<bool> steer(
+    String text, {
+    List<ChatAttachmentDraft> attachments = const [],
+  }) {
+    final steering = _steerAfter(_lastMessage, text, attachments);
+    _lastMessage = steering;
+    return steering;
+  }
+
+  Future<bool> _steerAfter(
+    Future<bool> previous,
+    String text,
+    List<ChatAttachmentDraft> attachments,
+  ) async {
+    await previous;
+    if (!ref.mounted) return false;
+    return await _steerRequest(
+      () => ref.read(steerChatMessageProvider)(
+        chatId,
+        text,
+        attachments: [for (final d in attachments) d.toPayload()],
+      ),
+    );
+  }
+
+  /// Turns queued message [messageId] into a steer of the running turn.
+  Future<bool> steerQueuedMessage(String messageId) => _steerRequest(
+    () => ref.read(steerQueuedMessageProvider)(chatId, messageId),
+  );
+
+  Future<bool> _steerRequest(
+    Future<Result<ChatSteerResult>> Function() request,
+  ) async {
+    final result = await request();
+    if (!ref.mounted) return result.isSuccess;
+    final failure = result.failureOrNull;
+    if (failure is NotFoundFailure ||
+        (failure != null && _isFolderMissingFailure(failure))) {
+      await _refetchDetail();
+      return false;
+    }
+    final latest = state.asData?.value;
+    if (latest != null) {
+      state = AsyncData<ActiveChatState>(
+        latest.copyWith(sendError: () => failure),
+      );
+    }
+    return result.isSuccess;
+  }
+
   /// Queues [text] and [attachments] behind the messages sent or queued
   /// before. Returns whether the backend took the message.
   Future<bool> queueMessage(
@@ -605,7 +657,9 @@ class ActiveChatController extends _$ActiveChatController {
         state = AsyncData<ActiveChatState>(
           current.copyWith(pendingQuestions: next),
         );
-      case ChatEventContextUsageUpdated() || ChatEventQueueUpdated():
+      case ChatEventContextUsageUpdated() ||
+          ChatEventQueueUpdated() ||
+          ChatEventSteeringSupportChanged():
         state = AsyncData<ActiveChatState>(
           current.copyWith(detail: applyChatEvent(current.detail, event)),
         );

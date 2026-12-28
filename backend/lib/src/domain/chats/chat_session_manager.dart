@@ -159,6 +159,14 @@ final class ChatSessionManager {
   bool isTurnActive(String chatId) =>
       _activeTurns.containsKey(chatId) || _starting.containsKey(chatId);
 
+  /// Whether [chatId]'s live ACP session advertises `_session/steering`.
+  bool supportsSteering(String chatId) {
+    final session = _sessions[chatId];
+    return session != null &&
+        session.killing == null &&
+        (session.capabilities?.steering ?? false);
+  }
+
   /// Whether [send] would accept a turn in [chatId] now.
   bool canStartTurn(String chatId) =>
       !_disposed && !_closing.contains(chatId) && !isTurnActive(chatId);
@@ -561,6 +569,160 @@ final class ChatSessionManager {
     );
 
     return Success(turn);
+  }
+
+  /// Sends a steering message into the running turn of [chat].
+  ///
+  /// Returns `Success(null)` when no running turn can accept the steer (no
+  /// active turn, session not ready, steering not advertised, adapter answered
+  /// `promptRequired` or `-32601`, or connection closed), so the caller can
+  /// fall back to the message queue without losing the message.
+  Future<Result<({ChatBlockUserMessage block, ChatQueue? queue})?>> steer(
+    Chat chat,
+    String text, {
+    List<(ChatAttachment attachment, String path)> attachments = const [],
+    List<(ChatAttachment attachment, String storedFileName)> newAttachmentRows =
+        const [],
+    String? queuedMessageId,
+  }) async {
+    if (_disposed || _closing.contains(chat.id)) {
+      return const Success(null);
+    }
+    final activeTurn = _activeTurns[chat.id];
+    final session = _sessions[chat.id];
+    final sessionId = session?.sessionId;
+    if (activeTurn == null ||
+        activeTurn.stopRequested ||
+        session == null ||
+        session.killing != null ||
+        sessionId == null ||
+        !(session.capabilities?.steering ?? false)) {
+      return const Success(null);
+    }
+
+    var promptText = text;
+    if (_skills case final skills?) {
+      promptText = resolveSkillPromptText(
+        text: text,
+        skills: skills.discover(
+          workspaceDirectory: chat.targetPath,
+          harnessId: chat.harnessId,
+        ),
+        harnessCommands:
+            session.harnessCommands ??
+            _commands?.cachedHarnessCommands(chat.harnessId, chat.targetPath),
+        pathContext: _pathContext,
+      );
+    }
+    final prompt = await buildChatPrompt(
+      text: promptText,
+      agentPrompt: null,
+      attachments: attachments,
+      capabilities: session.capabilities,
+    );
+
+    final AcpSteeringResult result;
+    try {
+      result = await session.client.steer(
+        sessionId: sessionId,
+        text: prompt.text,
+        content: prompt.content,
+      );
+    } on AcpRpcError catch (e) {
+      if (e.code == AcpRpcError.methodNotFoundCode) {
+        return const Success(null);
+      }
+      return FailureResult(
+        UnexpectedFailure('Failed to steer the running turn: ${e.message}'),
+      );
+    } on AcpConnectionClosed {
+      return const Success(null);
+    }
+
+    if (result.outcome != AcpSteeringOutcome.injected) {
+      return const Success(null);
+    }
+
+    // enqueue swallows errors, so a throwing write must still yield a result.
+    Result<({ChatBlockUserMessage block, ChatQueue? queue})?> outcome =
+        const FailureResult(
+          UnexpectedFailure('Failed to record the steered message.'),
+        );
+    await activeTurn.enqueue(() async {
+      await _timeline.endOpenText(chat.id, activeTurn);
+      final stamp = _now();
+      final userMessage = ChatBlockUserMessage(
+        id: _generateId(),
+        sequence: activeTurn.nextBlockSeq(),
+        turnId: activeTurn.turn.id,
+        createdAt: stamp,
+        text: text,
+        attachmentIds: [for (final (att, _) in attachments) att.id],
+        steered: true,
+      );
+
+      if (queuedMessageId != null) {
+        final promoted = await _chats.promoteQueuedMessageToBlock(
+          chat.id,
+          messageId: queuedMessageId,
+          block: userMessage,
+          now: stamp,
+        );
+        switch (promoted) {
+          case FailureResult<
+            ({ChatQueue queue, List<ChatAttachment> attachments})
+          >(:final failure):
+            outcome = FailureResult(failure);
+            return;
+          case Success<({ChatQueue queue, List<ChatAttachment> attachments})>(
+            :final value,
+          ):
+            _emit(
+              ChatEventPayload.blockUpserted(
+                chatId: chat.id,
+                block: userMessage,
+                attachments: value.attachments,
+              ),
+            );
+            emitQueue(chat.id, value.queue);
+            outcome = Success((block: userMessage, queue: value.queue));
+        }
+      } else {
+        final saved = await _chats.addSteeredMessage(
+          chat.id,
+          block: userMessage,
+          now: stamp,
+          attachments: [
+            for (final (att, storedFileName) in newAttachmentRows)
+              (att.copyWith(blockId: userMessage.id), storedFileName),
+          ],
+        );
+        if (saved case FailureResult<void>(:final failure)) {
+          outcome = FailureResult(failure);
+          return;
+        }
+        _emit(
+          ChatEventPayload.blockUpserted(
+            chatId: chat.id,
+            block: userMessage,
+            attachments: [
+              for (final (att, _) in attachments)
+                att.copyWith(blockId: userMessage.id),
+            ],
+          ),
+        );
+        outcome = Success((block: userMessage, queue: null));
+      }
+
+      _log.info(
+        LogEvent(
+          'chat.turn.steered',
+          fields: {'chatId': chat.id, 'turnId': activeTurn.turn.id},
+          userContent: text,
+        ),
+      );
+    });
+    return outcome;
   }
 
   /// Requests cancellation of the active turn in [chatId], escalating to a
@@ -1166,6 +1328,14 @@ final class ChatSessionManager {
     if (killed.isSuccess) {
       if (_sessions[chatId] == session) {
         _sessions.remove(chatId);
+        if (session.capabilities?.steering ?? false) {
+          _emit(
+            ChatEventPayload.steeringSupportChanged(
+              chatId: chatId,
+              supported: false,
+            ),
+          );
+        }
       }
       _backgroundShells.clearSession(chatId, notify: !_disposed);
       await session.client.close();
