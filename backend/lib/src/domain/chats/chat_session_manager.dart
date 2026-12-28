@@ -168,6 +168,12 @@ final class ChatSessionManager {
   /// request) on the chat event stream.
   void emitEvent(ChatEventPayload event) => _emit(event);
 
+  /// Snapshot of every chat id that currently has an active or starting turn.
+  Set<String> get activeTurnChatIds => <String>{
+    ..._activeTurns.keys,
+    ..._starting.keys,
+  };
+
   /// Whether [chatId]'s live ACP session advertises `_session/steering`.
   bool supportsSteering(String chatId) {
     final session = _sessions[chatId];

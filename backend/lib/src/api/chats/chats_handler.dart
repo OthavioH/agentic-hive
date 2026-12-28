@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_discard_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/http/failure_response.dart';
@@ -16,7 +17,12 @@ import 'package:shelf_router/shelf_router.dart';
 /// HTTP handler for the `/api/v1/chats` routes.
 final class ChatsHandler {
   /// Creates a handler backed by [_service] and optional [_reviewService].
-  new({required this._service, this._reviewService, Handler? notFound}) {
+  new({
+    required this._service,
+    this._reviewService,
+    this._discardService,
+    Handler? notFound,
+  }) {
     _router = (notFound == null ? Router() : Router(notFoundHandler: notFound))
       ..get('/', _list)
       ..get('/preset', _preset)
@@ -29,6 +35,8 @@ final class ChatsHandler {
       ..get('/<id>/review', _getReview)
       ..get('/<id>/review/diff', _getReviewDiff)
       ..get('/<id>/review/file', _getReviewFile)
+      ..post('/<id>/review/discard', _discardReviewFile)
+      ..post('/<id>/review/undo', _undoReviewDiscard)
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
@@ -63,6 +71,7 @@ final class ChatsHandler {
 
   final ChatService _service;
   final ChatReviewService? _reviewService;
+  final ChatReviewDiscardService? _discardService;
   late final Router _router;
 
   /// Dispatches one request under `/api/v1/chats`.
@@ -241,6 +250,42 @@ final class ChatsHandler {
       await reviewService.getFileContent(id, path: path),
       200,
     );
+  }
+
+  Future<Response> _discardReviewFile(Request request, String id) async {
+    final service = _discardService;
+    if (service == null) {
+      return errorResponse(
+        request,
+        404,
+        code: ApiErrorCode.notFound,
+        message: 'Review panel is not enabled.',
+      );
+    }
+    final parsed = await _readBody(
+      request,
+      DiscardChatReviewFileRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(request, await service.discard(id, parsed.value!), 200);
+  }
+
+  Future<Response> _undoReviewDiscard(Request request, String id) async {
+    final service = _discardService;
+    if (service == null) {
+      return errorResponse(
+        request,
+        404,
+        code: ApiErrorCode.notFound,
+        message: 'Review panel is not enabled.',
+      );
+    }
+    final parsed = await _readBody(
+      request,
+      UndoChatReviewDiscardRequest.fromJson,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(request, await service.undo(id, parsed.value!), 200);
   }
 
   ({ChatReviewSource? value, Response? error}) _parseReviewSource(

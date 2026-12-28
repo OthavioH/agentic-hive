@@ -40,6 +40,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permiss
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/discard_chat_review_file.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
@@ -67,6 +68,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_chat_message.
 import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_background_shell.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/undo_chat_review_discard.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/add_harness_mcp_server_use_case.dart';
@@ -738,6 +740,16 @@ GetChatReviewDiff getChatReviewDiff(Ref ref) =>
 @riverpod
 GetChatReviewFile getChatReviewFile(Ref ref) =>
     GetChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [DiscardChatReviewFile].
+@riverpod
+DiscardChatReviewFile discardChatReviewFile(Ref ref) =>
+    DiscardChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [UndoChatReviewDiscard].
+@riverpod
+UndoChatReviewDiscard undoChatReviewDiscard(Ref ref) =>
+    UndoChatReviewDiscard(ref.watch(chatRepositoryProvider));
 
 /// Provides [RenameChat].
 @riverpod

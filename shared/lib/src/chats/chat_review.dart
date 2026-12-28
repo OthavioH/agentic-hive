@@ -205,3 +205,77 @@ sealed class ChatReviewFileContent with _$ChatReviewFileContent {
   factory fromJson(JsonMap json) =>
       parseJson(json, _$ChatReviewFileContentFromJson);
 }
+
+/// Request body for `POST /api/v1/chats/<id>/review/discard`.
+@freezed
+sealed class DiscardChatReviewFileRequest with _$DiscardChatReviewFileRequest {
+  /// Creates a single-file discard request.
+  const factory({
+    /// POSIX path relative to the chat folder.
+    required String path,
+
+    /// Optional previous POSIX path when discarding a rename.
+    String? oldPath,
+  }) = _DiscardChatReviewFileRequest;
+
+  /// Decodes a discard request; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$DiscardChatReviewFileRequestFromJson);
+}
+
+/// Response body for `POST /api/v1/chats/<id>/review/discard`.
+@freezed
+sealed class ChatReviewDiscardResult with _$ChatReviewDiscardResult {
+  /// Creates a discard result carrying the undo handle.
+  const factory({
+    /// Opaque identifier of the saved backup used to undo this discard.
+    required String undoId,
+
+    /// Normalized POSIX path relative to the chat folder that was discarded.
+    required String path,
+
+    /// Change kind that was discarded.
+    required ChatReviewFileStatus status,
+
+    /// Previous POSIX path when the discarded change was a rename.
+    String? oldPath,
+  }) = _ChatReviewDiscardResult;
+
+  /// Decodes a discard result; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ChatReviewDiscardResultFromJson);
+}
+
+/// Request body for `POST /api/v1/chats/<id>/review/undo`.
+@freezed
+sealed class UndoChatReviewDiscardRequest with _$UndoChatReviewDiscardRequest {
+  /// Creates an undo-discard request.
+  const factory({
+    /// Opaque identifier returned by `POST /api/v1/chats/<id>/review/discard`.
+    required String undoId,
+  }) = _UndoChatReviewDiscardRequest;
+
+  /// Decodes an undo request; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$UndoChatReviewDiscardRequestFromJson);
+}
+
+/// Response body for `POST /api/v1/chats/<id>/review/undo`.
+@freezed
+sealed class ChatReviewUndoResult with _$ChatReviewUndoResult {
+  /// Creates an undo result.
+  const factory({
+    /// Normalized POSIX path relative to the chat folder that was restored.
+    required String path,
+
+    /// Previous POSIX path when the restored change was a rename.
+    String? oldPath,
+
+    /// Whether the file was restored.
+    @Default(true) bool restored,
+  }) = _ChatReviewUndoResult;
+
+  /// Decodes an undo result; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ChatReviewUndoResultFromJson);
+}

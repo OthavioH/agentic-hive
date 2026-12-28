@@ -845,6 +845,19 @@ void main() {
         HiveDiffLayout.unified,
       );
 
+      // Discard asks first, naming the file, and can be undone.
+      await tester.tap(find.byKey(const Key('chat_review_discard')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('of lib/app.dart will'), findsOneWidget);
+      expect(repo.discardedPaths, isEmpty);
+      await tester.tap(find.text('Discard changes').last);
+      await tester.pumpAndSettle();
+      expect(repo.discardedPaths, <String>['lib/app.dart']);
+      await tester.tap(find.byKey(const Key('chat_review_undo_discard')));
+      await tester.pumpAndSettle();
+      expect(repo.undoneDiscards, <String>['undo-1']);
+      expect(find.byKey(const Key('chat_review_discard_banner')), findsNothing);
+
       await tester.tap(find.text('Side-by-side'));
       await tester.pumpAndSettle();
 
