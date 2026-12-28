@@ -180,12 +180,15 @@ final class ChatSessionOpener {
       compactionUpdates: true,
     );
     session.capabilities = init.capabilities;
-    _timeline.emit(
-      ChatEventPayload.steeringSupportChanged(
-        chatId: chat.id,
-        supported: init.capabilities.steering,
-      ),
-    );
+    // Off is the default, and the session drop announces it going away.
+    if (init.capabilities.steering) {
+      _timeline.emit(
+        ChatEventPayload.steeringSupportChanged(
+          chatId: chat.id,
+          supported: true,
+        ),
+      );
+    }
     // Granted for every session: a live session cannot gain a folder
     // when a later turn first attaches files.
     final additionalDirs = profile.buildAdditionalDirectories(

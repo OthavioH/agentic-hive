@@ -608,7 +608,7 @@ final class ChatSessionManager {
 
     // enqueue swallows errors, so a throwing write must still yield a result.
     Result<({ChatBlockUserMessage block, ChatQueue? queue})?> outcome =
-        FailureResult(
+        const FailureResult(
           UnexpectedFailure('Failed to record the steered message.'),
         );
     await activeTurn.enqueue(() async {
