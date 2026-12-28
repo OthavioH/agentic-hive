@@ -77,6 +77,14 @@ final class GitChatReviewDiscarder implements ChatReviewDiscarder {
       for (final name in names) {
         final containment = _checkContained(folderPath, name);
         if (containment != null) return FailureResult(containment);
+        if (Directory(_path.join(folderPath, name)).existsSync() ||
+            !await _isSingleFile(folderPath, prefix, name)) {
+          return FailureResult(
+            ValidationFailure(
+              '"$name" is not a single file. Discard one file at a time.',
+            ),
+          );
+        }
         final unmerged = await _git(folderPath, <String>[
           'ls-files',
           '-u',
@@ -257,6 +265,31 @@ final class GitChatReviewDiscarder implements ChatReviewDiscarder {
         ),
       );
     }
+  }
+
+  /// Whether [name] is one file: not a tree in HEAD and not a prefix of other
+  /// tracked paths. A folder would otherwise discard its files unsaved.
+  Future<bool> _isSingleFile(
+    String folderPath,
+    String prefix,
+    String name,
+  ) async {
+    final type = await _git(folderPath, <String>[
+      'cat-file',
+      '-t',
+      'HEAD:$prefix$name',
+    ]);
+    if (type.exitCode == 0 && type.stdout.trim() == 'tree') return false;
+    final tracked = await _git(folderPath, <String>[
+      'ls-files',
+      '-z',
+      '--',
+      name,
+    ]);
+    return tracked.stdout
+        .split('\x00')
+        .where((path) => path.isNotEmpty)
+        .every((path) => path == name);
   }
 
   /// Returns the entry's state, or null when [name] has no uncommitted change.

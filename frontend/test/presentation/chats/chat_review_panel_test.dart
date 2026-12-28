@@ -894,6 +894,43 @@ void main() {
     },
   );
 
+  testWidgets('hides discard outside uncommitted changes', (tester) async {
+    const file = ChatReviewFile(
+      path: 'lib/app.dart',
+      status: ChatReviewFileStatus.modified,
+      unstaged: true,
+      addedLines: 1,
+      removedLines: 1,
+    );
+    final detail = buildDetail();
+    final repo =
+        FakeChatRepository(
+            initialChats: <Chat>[detail.chat],
+            initialDetails: <String, ChatDetail>{'c1': detail},
+          )
+          ..reviewByChat['c1'] = const ChatReviewSummary(
+            gitAvailable: true,
+            isGitRepo: true,
+            hasCommits: true,
+            folderMissing: false,
+            branch: 'main',
+            source: ChatReviewSource.branch,
+            files: <ChatReviewFile>[file],
+            totalAddedLines: 1,
+            totalRemovedLines: 1,
+            totalFileCount: 1,
+          );
+    addTearDown(repo.dispose);
+
+    await mount(tester, repo: repo);
+    await tester.tap(find.byKey(const Key('chat_header_review')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('app.dart').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat_review_comment_file')), findsOneWidget);
+    expect(find.byKey(const Key('chat_review_discard')), findsNothing);
+  });
+
   testWidgets(
     'opens full file from diff header and from file links in the conversation',
     (tester) async {
