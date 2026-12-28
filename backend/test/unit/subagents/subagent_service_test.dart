@@ -1537,6 +1537,85 @@ void main() {
   });
 
   test(
+    'getDetail includes unflushed open buffers and closing dirty message emits '
+    'blockUpserted (#691)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final events = <SubagentEventPayload>[];
+      final subEvents = service.events.listen(events.add);
+      addTearDown(subEvents.cancel);
+
+      final chunksSent = Completer<void>();
+      final finishGate = Completer<void>();
+      String? subId;
+
+      launcher.onPrompt = (proc, prompt) async {
+        subId = proc.runId.replaceFirst('subagent:', '');
+        for (final text in ['hello ', 'middle ', 'world']) {
+          proc._send({
+            'jsonrpc': '2.0',
+            'method': 'session/update',
+            'params': {
+              'sessionId': 'sess-${proc.runId}',
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': text},
+              },
+            },
+          });
+        }
+        chunksSent.complete();
+        await finishGate.future;
+        service.handleFinish(subId!, answer: 'done');
+      };
+
+      await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'mid-stream',
+          task: 'stream',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      await chunksSent.future;
+      await _until(
+        () => events
+            .whereType<SubagentEventBlockUpserted>()
+            .any((e) => e.block is ChatBlockAgentMessage),
+      );
+      await _until(
+        () =>
+            events
+                .whereType<SubagentEventMarkdownDelta>()
+                .length >=
+            2,
+      );
+
+      // Mid-stream getDetail() must include the full buffered text, not just
+      // the first chunk.
+      final midDetail = (await service.getDetail(subId!)).valueOrNull!;
+      final midMsg = midDetail.blocks.whereType<ChatBlockAgentMessage>().single;
+      expect(midMsg.markdown, equals('hello middle world'));
+
+      events.clear();
+      finishGate.complete();
+      await service.wait(owner, names: const ['mid-stream']);
+
+      // Closing the dirty message must emit blockUpserted with the full text.
+      final closedMsgEvents = events
+          .whereType<SubagentEventBlockUpserted>()
+          .where((e) => e.block is ChatBlockAgentMessage)
+          .toList();
+      expect(closedMsgEvents, isNotEmpty);
+      expect(
+        (closedMsgEvents.last.block as ChatBlockAgentMessage).markdown,
+        equals('hello middle world'),
+      );
+    },
+  );
+
+  test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {
       const owner = ChatSubagentOwner('chat-1');

@@ -935,11 +935,47 @@ final class SubagentService {
       if (live == null) return detail;
       return detail.copyWith(
         subagent: live.subagent,
+        blocks: _overlayLiveBuffers(detail.blocks, live),
         pendingPermissions: [
           for (final entry in live.permissions.values) entry.event,
         ],
       );
     });
+  }
+
+  static List<ChatBlock> _overlayLiveBuffers(
+    List<ChatBlock> persisted,
+    SubagentLiveSession live,
+  ) {
+    final msgBlock = live.openMessageDirty ? live.openMessage : null;
+    final thoughtBlock = live.openThoughtDirty ? live.openThought : null;
+    if (msgBlock == null && thoughtBlock == null) return persisted;
+
+    final msgText = msgBlock == null ? null : live.openMessageBuffer.toString();
+    final thoughtText = thoughtBlock == null
+        ? null
+        : live.openThoughtBuffer.toString();
+    var replacedMsg = false;
+    var replacedThought = false;
+    final out = <ChatBlock>[];
+    for (final block in persisted) {
+      if (msgBlock != null && block.id == msgBlock.id) {
+        replacedMsg = true;
+        out.add(msgBlock.copyWith(markdown: msgText!));
+      } else if (thoughtBlock != null && block.id == thoughtBlock.id) {
+        replacedThought = true;
+        out.add(thoughtBlock.copyWith(text: thoughtText!));
+      } else {
+        out.add(block);
+      }
+    }
+    if (msgBlock != null && !replacedMsg) {
+      out.add(msgBlock.copyWith(markdown: msgText!));
+    }
+    if (thoughtBlock != null && !replacedThought) {
+      out.add(thoughtBlock.copyWith(text: thoughtText!));
+    }
+    return out;
   }
 
   /// Lists persisted subagents of chat [chatId].
@@ -1649,7 +1685,7 @@ final class SubagentService {
       ..openMessageBuffer.clear();
     if (dirty) {
       final flushed = message.copyWith(markdown: text);
-      await _repository.upsertBlock(live.subagent.id, flushed, now: _now());
+      await _saveBlock(live.subagent.id, flushed);
     }
   }
 
