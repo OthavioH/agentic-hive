@@ -294,6 +294,73 @@ void main() {
     },
   );
 
+  test('12b. POST background-shells stop stops a running shell and returns 404 '
+      'for an unknown one', () async {
+    await startWithScenario({
+      'steps': [
+        {
+          'update': {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'call-1',
+            'name': 'exec_command',
+            'kind': 'execute',
+            'status': 'in_progress',
+            'rawInput': {'command': 'npm run watch'},
+          },
+        },
+        {
+          'update': {
+            'sessionUpdate': 'async_task_spawned',
+            'asyncTaskId': 'task-1',
+            'name': 'Watch build',
+            'taskType': 'shell',
+            'canStop': true,
+            'toolCallId': 'call-1',
+          },
+        },
+        {
+          'respond': {'stopReason': 'end_turn'},
+        },
+      ],
+    });
+    final chat = await createChat();
+
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    final sendRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(const SendChatMessageRequest(text: 'Watch').toJson()),
+    );
+    expect(sendRes.statusCode, 202);
+    final events = await collectUntilFinished(ws, chat.id);
+    expect(
+      events,
+      contains(
+        isA<ChatEventBackgroundShellUpserted>().having(
+          (e) => e.shell.status,
+          'status',
+          ChatBackgroundShellStatus.running,
+        ),
+      ),
+    );
+
+    final unknown = await http.post(
+      '/api/v1/chats/${chat.id}/background-shells/missing/stop',
+    );
+    expect(unknown.statusCode, 404);
+
+    final stopRes = await http.post(
+      '/api/v1/chats/${chat.id}/background-shells/task-1/stop',
+    );
+    expect(stopRes.statusCode, 200);
+    final stopped = ChatBackgroundShell.fromJson(stopRes.json);
+    expect(stopped.id, 'task-1');
+    expect(stopped.status, ChatBackgroundShellStatus.stopped);
+    expect(stopped.canStop, isFalse);
+  });
+
   test(
     '13. POST retry returns 202 after failed turn and 409 after completed',
     () async {

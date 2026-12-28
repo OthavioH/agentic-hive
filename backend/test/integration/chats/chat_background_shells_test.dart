@@ -319,7 +319,7 @@ void main() {
   );
 
   test('harness without asyncTasks shows ordinary tool calls only', () async {
-    final (manager, _, chat) = await createManager({
+    final (manager, chats, chat) = await createManager({
       'steps': [
         {
           'update': {
@@ -344,6 +344,11 @@ void main() {
     await done;
 
     expect(manager.backgroundShells(chat.id), isEmpty);
+    // The command stays an ordinary tool call row in the conversation.
+    final detail = (await chats.getDetail(chat.id)).valueOrNull!;
+    final row = detail.blocks.whereType<ChatBlockToolCall>().single;
+    expect(row.title, 'echo hi');
+    expect(row.output, 'hi\n');
     final missing = await manager.stopBackgroundShell(chat.id, 'unknown');
     expect(missing.failureOrNull, isA<NotFoundFailure>());
   });
