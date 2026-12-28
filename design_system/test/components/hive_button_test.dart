@@ -8,6 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/hive_test_harness.dart';
 
 void main() {
+  setUpAll(() async {
+    await loadHiveFonts();
+    await loadPackageGeist();
+  });
+
   group('HiveButton', () {
     testWidgets('fires onPressed when enabled', (tester) async {
       var tapped = 0;
@@ -98,6 +103,157 @@ void main() {
       );
 
       expect(find.bySemanticsLabel('Run selected workflow'), findsOneWidget);
+    });
+
+    group('sizing and text scale', () {
+      const expected1xHeights = <HiveButtonSize, double>{
+        HiveButtonSize.small: 32,
+        HiveButtonSize.medium: 40,
+        HiveButtonSize.large: 48,
+      };
+
+      double unclippedTextHeight(WidgetTester tester, Finder textFinder) {
+        final paragraph = tester.renderObject<RenderBox>(textFinder);
+        return paragraph.getMaxIntrinsicHeight(double.infinity);
+      }
+
+      for (final size in HiveButtonSize.values) {
+        testWidgets('${size.name} keeps ${expected1xHeights[size]}px at 1x '
+            'inside loose bounded height', (tester) async {
+          await tester.pumpWidget(
+            hiveTestApp(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  child: HiveButton(
+                    label: 'Change harness',
+                    size: size,
+                    onPressed: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final buttonSize = tester.getSize(find.byType(HiveButton));
+          expect(buttonSize.height, expected1xHeights[size]);
+        });
+
+        testWidgets(
+          '${size.name} grows to fit label without clipping at 2x text scale',
+          (tester) async {
+            await tester.pumpWidget(
+              hiveTestApp(
+                child: MediaQuery(
+                  data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      child: HiveButton(
+                        label: 'Change harness',
+                        size: size,
+                        onPressed: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            final buttonSize = tester.getSize(find.byType(HiveButton));
+            final textHeight = unclippedTextHeight(
+              tester,
+              find.text('Change harness'),
+            );
+            expect(buttonSize.height, greaterThanOrEqualTo(textHeight));
+            expect(
+              buttonSize.height,
+              greaterThanOrEqualTo(expected1xHeights[size]!),
+            );
+            expect(buttonSize.height, lessThan(200));
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+
+      testWidgets(
+        'loading, disabled, and icon variants keep 1x height and grow at 2x',
+        (tester) async {
+          final variants = <({String name, Widget widget})>[
+            (
+              name: 'loading',
+              widget: HiveButton(
+                label: 'Change harness',
+                loading: true,
+                onPressed: () {},
+              ),
+            ),
+            (
+              name: 'disabled',
+              widget: const HiveButton(
+                label: 'Change harness',
+                onPressed: null,
+              ),
+            ),
+            (
+              name: 'icon',
+              widget: HiveButton(
+                label: 'Change harness',
+                icon: HiveIcons.settings,
+                onPressed: () {},
+              ),
+            ),
+          ];
+
+          for (final variant in variants) {
+            await tester.pumpWidget(
+              hiveTestApp(
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: variant.widget,
+                  ),
+                ),
+              ),
+            );
+            expect(
+              tester.getSize(find.byType(HiveButton)).height,
+              40,
+              reason: '${variant.name} should stay 40px at 1x',
+            );
+
+            await tester.pumpWidget(
+              hiveTestApp(
+                child: MediaQuery(
+                  data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      child: variant.widget,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            final buttonHeight = tester.getSize(find.byType(HiveButton)).height;
+            final textHeight = unclippedTextHeight(
+              tester,
+              find.text('Change harness'),
+            );
+            expect(
+              buttonHeight,
+              greaterThanOrEqualTo(textHeight),
+              reason: '${variant.name} should fit label at 2x',
+            );
+            expect(buttonHeight, lessThan(200));
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
     });
   });
 
