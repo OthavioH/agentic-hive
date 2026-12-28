@@ -2260,6 +2260,79 @@ void main() {
       await mgr.end(chat.id);
     });
 
+    test('a native harness question waits on the question route and records '
+        'the answer', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'request': {
+                'method': 'elicitation/create',
+                'params': {
+                  'sessionId': 'sess-1',
+                  'mode': 'form',
+                  'message': 'Please answer.',
+                  'requestedSchema': {
+                    'type': 'object',
+                    'properties': {
+                      'question_0': {
+                        'type': 'string',
+                        'title': 'Color',
+                        'description': 'Which color?',
+                        'oneOf': [
+                          {'const': 'red', 'title': 'red'},
+                          {'const': 'blue', 'title': 'blue'},
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventQuestionRequested>();
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventQuestionRequested && !requested.isCompleted) {
+          requested.complete(event);
+        } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+          finished.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Pick one');
+      final question = await requested.future;
+      expect(question.questions.single.question, 'Which color?');
+      expect(mgr.pendingRequests(chat.id), [question]);
+
+      final answered = await mgr.answerQuestion(chat.id, question.questionId, [
+        'red',
+      ]);
+      expect(answered.isSuccess, isTrue);
+      await finished.future;
+
+      expect(readReplies(chat.targetPath).single['result'], {
+        'action': 'accept',
+        'content': {'question_0': 'red'},
+      });
+      final record = (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockFormResponse>()
+          .single;
+      expect(record.entries.single.value, 'red');
+      expect(mgr.pendingRequests(chat.id), isEmpty);
+
+      await mgr.end(chat.id);
+    });
+
     test('2: agent deniedTools rejects and allowedTools allows without '
         'emitting event', () async {
       final chat = await insertChat();
