@@ -92,7 +92,7 @@ void main() {
       expect(shape.side.color, HiveColors.dark.danger);
     });
 
-    testWidgets('single-line is a pill and multi-line uses radiusCard', (
+    testWidgets('single-line and multi-line wells use radiusControl', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -107,13 +107,12 @@ void main() {
       );
 
       final fields = find.byType(HiveTextField);
-      expect(_wellDecoration(tester, fields.at(0)).shape, isA<StadiumBorder>());
-      final multi =
-          _wellDecoration(tester, fields.at(1)).shape as RoundedRectangleBorder;
-      expect(
-        multi.borderRadius,
-        BorderRadius.circular(HiveRadii.standard.radiusCard),
-      );
+      for (var i = 0; i < 2; i++) {
+        final shape =
+            _wellDecoration(tester, fields.at(i)).shape
+                as RoundedRectangleBorder;
+        expect(shape.borderRadius, HiveRadii.standard.control);
+      }
     });
 
     testWidgets('works without a Scaffold or Material ancestor', (

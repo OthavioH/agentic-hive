@@ -92,7 +92,10 @@ final class _FileSession implements ResultContractSession {
   String get instructions => _contract.instructionsFor(_context);
 
   @override
-  String? get mcpConfigPath => null;
+  String? get mcpConfigPath => switch (_context.resultJsonPath) {
+    final path? => p.join(p.dirname(p.dirname(path)), 'mcp', 'hive.json'),
+    null => null,
+  };
 
   @override
   String get command => 'hive-mcp';

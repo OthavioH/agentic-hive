@@ -22,10 +22,10 @@ class HiveSelectOption<T> {
 
 /// A labelled dropdown that picks one of [options].
 ///
-/// The trigger is a pill field (`surface3`, hairline, hover layer, focus
+/// The trigger is a field (`surface3`, hairline, hover layer, focus
 /// ring) that shows the chosen option or the [hint]. The menu is a
-/// `radiusCard` `surface2` panel of pill items; the chosen one carries a
-/// check. Enter, Space and arrow keys open and move through the menu,
+/// `radiusCard` `surface2` panel of `radiusControl` items; the chosen one
+/// carries a check. Enter, Space and arrow keys open and move through the menu,
 /// Escape closes it. A null [onChanged] disables the select.
 class HiveSelect<T> extends StatefulWidget {
   /// Creates a select.
@@ -205,7 +205,7 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
             ),
           ),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
-            RoundedRectangleBorder(borderRadius: context.hiveRadii.card),
+            RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
           ),
           side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
             if (!states.contains(WidgetState.focused)) return null;
@@ -241,7 +241,6 @@ class _HiveSelectState<T> extends State<HiveSelect<T>> {
                 return HiveFieldFrame(
                   label: widget.label,
                   states: states,
-                  shape: const StadiumBorder(),
                   padding: EdgeInsets.symmetric(horizontal: spacing.space2),
                   helperText: widget.helperText,
                   errorText: widget.errorText,

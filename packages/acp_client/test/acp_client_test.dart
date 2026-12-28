@@ -64,6 +64,52 @@ void main() {
       expect(parsed.agentCapabilities, {'loadSession': true});
     });
 
+    test('initialize asks for compaction updates on request', () async {
+      unawaited(
+        client
+            .initialize(
+              clientName: 'n',
+              clientVersion: '1',
+              compactionUpdates: true,
+            )
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+      final request = await pipe.nextMessage();
+      final params = request['params']! as Map<String, Object?>;
+      final caps = params['clientCapabilities']! as Map<String, Object?>;
+      expect(caps['session'], {'compaction': <String, Object?>{}});
+    });
+
+    test('compaction updates are typed, and unreadable ones are unknown', () {
+      AcpSessionUpdate parse(Map<String, Object?> update) =>
+          AcpSessionUpdate.fromParams({'sessionId': 's', 'update': update});
+
+      final done = parse({
+        'sessionUpdate': 'compaction_update',
+        'compactionId': 'c-1',
+        'status': 'completed',
+        'summary': [
+          {'type': 'text', 'text': 'One'},
+          {'type': 'image', 'data': ''},
+          {'type': 'text', 'text': 'Two'},
+        ],
+      });
+      expect(done, isA<AcpCompactionUpdate>());
+      expect((done as AcpCompactionUpdate).summary, 'One\nTwo');
+
+      final chunk = parse({
+        'sessionUpdate': 'compaction_summary_chunk',
+        'compactionId': 'c-1',
+        'content': {'type': 'text', 'text': 'Part'},
+      });
+      expect((chunk as AcpCompactionSummaryChunk).text, 'Part');
+
+      expect(
+        parse({'sessionUpdate': 'compaction_update', 'compactionId': 'c-1'}),
+        isA<AcpUnknownUpdate>(),
+      );
+    });
+
     test('initialize without protocolVersion is AcpRpcError', () async {
       final result = client.initialize(clientName: 'n', clientVersion: '1');
       final request = await pipe.nextMessage();
@@ -698,17 +744,84 @@ void main() {
       expect(usage.size, 200000);
     });
 
+    test('usage_update allows missing size without throwing', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'usage_update',
+        'used': 1200,
+      });
+      final usage = update as AcpUsageUpdate;
+      expect(usage.used, 1200);
+      expect(usage.size, isNull);
+    });
+
+    test('usage_update with bad size becomes AcpUnknownUpdate', () async {
+      final update = await nextUpdate({
+        'sessionUpdate': 'usage_update',
+        'used': 1200,
+        'size': 'bad',
+      });
+      expect(update, isA<AcpUnknownUpdate>());
+      expect((update as AcpUnknownUpdate).kind, 'usage_update');
+    });
+
+    test('session/prompt usage parses partial counts tolerantly', () async {
+      final result = client.prompt(sessionId: 's1', text: 'hi');
+      final request = await pipe.nextMessage();
+      pipe.reply(request['id']! as int, {
+        'stopReason': 'end_turn',
+        'usage': {'inputTokens': 120, 'outputTokens': 45},
+      });
+      final promptResult = await result;
+      expect(promptResult.usage, isNotNull);
+      expect(promptResult.usage!.inputTokens, 120);
+      expect(promptResult.usage!.outputTokens, 45);
+      expect(promptResult.usage!.totalTokens, isNull);
+      expect(promptResult.usage!.cachedReadTokens, isNull);
+      expect(promptResult.usage!.cachedWriteTokens, isNull);
+      expect(promptResult.usage!.thoughtTokens, isNull);
+
+      expect(AcpTokenUsage.fromJson(<String, Object?>{}), isNull);
+      expect(AcpTokenUsage.fromJson('not-a-map'), isNull);
+    });
+
     test('available_commands_update lists the commands', () async {
       final update = await nextUpdate({
         'sessionUpdate': 'available_commands_update',
         'availableCommands': [
-          {'name': 'review', 'description': 'Review code'},
-          {'name': 'plain'},
+          {
+            'name': 'review',
+            'description': 'Review code',
+            'input': {'hint': 'PR number'},
+          },
+          {
+            'name': 'my-skill',
+            'description': 'Run skill',
+            'input': null,
+            '_meta': {
+              'jetbrains': {
+                'air': {
+                  'version': 1,
+                  'kind': 'skill',
+                  'skillPath': '/home/u/.claude/skills/my-skill/SKILL.md',
+                },
+              },
+            },
+          },
+          {'name': 'plain', 'input': 'bad', '_meta': 'bad'},
         ],
       });
       final commands = (update as AcpAvailableCommandsUpdate).commands;
-      expect(commands.map((c) => c.name), ['review', 'plain']);
+      expect(commands.map((c) => c.name), ['review', 'my-skill', 'plain']);
+      expect(commands[0].inputHint, 'PR number');
+      expect(commands[0].kind, isNull);
+      expect(commands[0].skillPath, isNull);
+      expect(commands[1].inputHint, isNull);
+      expect(commands[1].kind, 'skill');
+      expect(commands[1].skillPath, '/home/u/.claude/skills/my-skill/SKILL.md');
       expect(commands.last.description, isEmpty);
+      expect(commands.last.inputHint, isNull);
+      expect(commands.last.kind, isNull);
+      expect(commands.last.skillPath, isNull);
     });
 
     test(

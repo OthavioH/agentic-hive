@@ -255,7 +255,8 @@ void main() {
             find.byType(AnimatedContainer),
           );
           final decoration = container.decoration! as ShapeDecoration;
-          final shape = decoration.shape as StadiumBorder;
+          final shape = decoration.shape as RoundedRectangleBorder;
+          expect(shape.borderRadius, HiveRadii.standard.control);
           expect(shape.side.color, colors.warning);
           expect(shape.side.width, theme.extension<HiveElevation>()!.hairline);
 

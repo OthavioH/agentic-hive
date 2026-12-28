@@ -546,10 +546,15 @@ final class RunService implements WorkflowRunsDeleter, ChildRunPort {
     }
   }
 
+  /// Optional hook invoked when a run is cancelled so running subagents are
+  /// stopped alongside the run's node processes (ADR 0052).
+  Future<void> Function(String runId)? onRunCancelling;
+
   /// Initiates cancellation for an active run or retries cancellation for a
   /// `cancellationUncertain` run.
   Future<Result<Run>> cancelRun(String id) async {
     if (_preparations.cancel(id) case final pending?) return await pending;
+    await onRunCancelling?.call(id);
     final canceller = _effectiveCanceller;
     if (canceller == null) {
       return const FailureResult(

@@ -1,11 +1,11 @@
 import 'package:design_system/src/foundation/hive_interaction.dart';
+import 'package:design_system/src/foundation/hive_remove_button.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A pill chip (height `space4`, `label` text).
+/// A `radiusControl` chip (height `space4`, `label` text).
 ///
 /// Three variants:
 /// - [HiveChip.removable]: a value in a chip editor (tags, tool names) with a
@@ -109,7 +109,7 @@ class HiveRemovableChip extends HiveChip {
             ),
             if (remove != null) ...<Widget>[
               SizedBox(width: spacing.spaceHalf),
-              _RemoveButton(
+              HiveRemoveButton(
                 semanticLabel: removeSemanticLabel,
                 onPressed: remove,
                 statesController: removeStatesController,
@@ -168,7 +168,9 @@ class HiveChipFilter extends HiveChip {
             : 1,
         child: HiveFocusRing(
           focused: states.contains(WidgetState.focused),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: context.hiveRadii.control,
+          ),
           child: _ChipFrame(
             background: hiveStateLayer(
               base: selected ? colors.onSurface : colors.surface3,
@@ -278,7 +280,8 @@ class _ChipFrame extends StatelessWidget {
       padding: padding,
       decoration: ShapeDecoration(
         color: background,
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: context.hiveRadii.control,
           side: BorderSide(
             color: border,
             width: context.hiveElevation.hairline,
@@ -303,59 +306,6 @@ class _ChipLabel extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: context.hiveTypography.label.copyWith(color: color),
-    );
-  }
-}
-
-class _RemoveButton extends StatelessWidget {
-  const new({
-    required this.semanticLabel,
-    required this.onPressed,
-    required this.statesController,
-  });
-
-  final String semanticLabel;
-  final VoidCallback onPressed;
-  final WidgetStatesController? statesController;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.hiveColors;
-    final spacing = context.hiveSpacing;
-    final diameter = spacing.space3;
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.backspace): onPressed,
-        const SingleActivator(LogicalKeyboardKey.delete): onPressed,
-      },
-      child: HiveInteraction(
-        semanticLabel: semanticLabel,
-        onPressed: onPressed,
-        statesController: statesController,
-        builder: (context, states) => HiveFocusRing(
-          focused: states.contains(WidgetState.focused),
-          shape: const CircleBorder(),
-          child: Container(
-            width: diameter,
-            height: diameter,
-            alignment: Alignment.center,
-            decoration: ShapeDecoration(
-              shape: const CircleBorder(),
-              color: hiveStateLayer(
-                base: colors.surface3,
-                foreground: colors.onSurface,
-                states: states,
-                colors: colors,
-              ),
-            ),
-            child: HiveIcon(
-              HiveIcons.close,
-              size: spacing.space2,
-              color: colors.onSurfaceMuted,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

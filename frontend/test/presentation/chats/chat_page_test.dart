@@ -21,6 +21,7 @@ import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -30,6 +31,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
@@ -70,6 +72,7 @@ void main() {
   }) async {
     tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -111,6 +114,13 @@ void main() {
                 status: HarnessStatus.ready,
                 checkedAt: now,
                 adapterStatus: HarnessAdapterStatus.notInstalled,
+              ),
+              HarnessInfo(
+                id: HarnessId.antigravity,
+                displayName: 'Antigravity',
+                status: HarnessStatus.ready,
+                checkedAt: now,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
               ),
             ]),
           ),
@@ -271,7 +281,8 @@ void main() {
     );
 
     testWidgets(
-      'running turn shows Stop, Running…, and permission/question cards',
+      'running turn shows Stop, Working until it waits for the user, and '
+      'permission/question cards',
       (tester) async {
         final repo = FakeChatRepository(
           initialDetails: <String, ChatDetail>{
@@ -307,7 +318,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Running…'), findsOneWidget);
+        expect(find.text('Working'), findsOneWidget);
 
         repo.eventsController.add(
           const ChatEventPayload.permissionRequested(
@@ -334,11 +345,120 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('Working'), findsNothing);
         expect(find.text('Claude Code wants to run a command'), findsOneWidget);
         expect(find.text('Waiting for your approval'), findsOneWidget);
         expect(find.text('Allow once'), findsOneWidget);
         expect(find.text('Question from agent'), findsOneWidget);
         expect(find.text('Which branch?'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'question left by a backend restart keeps its card, and its answer '
+      'reads as plain text',
+      (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1':
+                makeDetail(
+                  turns: <ChatTurn>[
+                    ChatTurn(
+                      id: 't1',
+                      chatId: 'c1',
+                      sequence: 1,
+                      status: ChatTurnStatus.interrupted,
+                      startedAt: now,
+                      finishedAt: now,
+                    ),
+                  ],
+                ).copyWith(
+                  pendingRequests: const <ChatEventPayload>[
+                    ChatEventPayload.questionRequested(
+                      chatId: 'c1',
+                      turnId: 't1',
+                      questionId: 'q1',
+                      questions: <Question>[
+                        Question(question: 'Which branch?'),
+                      ],
+                    ),
+                  ],
+                ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        expect(find.text('Question from agent'), findsOneWidget);
+        expect(find.textContaining('Answer below to continue'), findsOneWidget);
+        expect(find.text('Turn interrupted by backend restart'), findsNothing);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('chat_question_card_q1')),
+            matching: find.byType(TextField),
+          ),
+          'main',
+        );
+        await tester.pump();
+        final submit = find.byKey(
+          const ValueKey<String>('chat_question_submit_q1'),
+        );
+        repo.answerQuestionResult = const FailureResult<void>(
+          NetworkFailure('Offline'),
+        );
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(find.text('Offline'), findsOneWidget);
+        expect(find.text('main'), findsOneWidget);
+
+        repo.answerQuestionResult = null;
+        await tester.tap(submit);
+        repo.eventsController
+          ..add(
+            const ChatEventPayload.questionResolved(
+              chatId: 'c1',
+              questionId: 'q1',
+            ),
+          )
+          ..add(
+            ChatEventPayload.turnStarted(
+              chatId: 'c1',
+              turn: ChatTurn(
+                id: 't2',
+                chatId: 'c1',
+                sequence: 2,
+                status: ChatTurnStatus.completed,
+                startedAt: now,
+              ),
+            ),
+          )
+          ..add(
+            ChatEventPayload.blockUpserted(
+              chatId: 'c1',
+              block: ChatBlock.userMessage(
+                id: 'b2',
+                sequence: 2,
+                createdAt: now,
+                turnId: 't2',
+                text:
+                    '**Q1. Which branch?**\nmain\n\n'
+                    '**Q2. Tag?**\n_(skipped)_',
+              ),
+            ),
+          );
+        await tester.pumpAndSettle();
+
+        expect(repo.answerQuestionCalls.last.answers, <String>['main']);
+        expect(find.text('Question from agent'), findsNothing);
+        expect(
+          find.text('Turn interrupted by backend restart'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Q1. Which branch?\nmain\n\nQ2. Tag?\n(skipped)'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -363,13 +483,13 @@ void main() {
               bytes: Uint8List.fromList(<int>[1, 2, 3]),
             ),
           ])
-          ..setAttachmentError(ChatAttachmentRejection.unsupported)
+          ..setAttachmentError(ChatAttachmentRejection.otherTooLarge)
           ..setDropActive(true);
         await tester.pumpAndSettle();
 
-        expect(find.text('spec.png'), findsOneWidget);
-        expect(find.text('Unsupported file type'), findsOneWidget);
-        expect(find.text('Drop images or documents to attach'), findsOneWidget);
+        expect(find.bySemanticsLabel('spec.png'), findsOneWidget);
+        expect(find.text('Files must be 100 MiB or smaller.'), findsOneWidget);
+        expect(find.text('Drop files to attach'), findsOneWidget);
       },
     );
 
@@ -843,6 +963,148 @@ void main() {
       },
     );
 
+    testWidgets('a form replaces the composer, checks required fields, '
+        'submits values, and its record hides sensitive answers', (
+      tester,
+    ) async {
+      const formEvent = ChatEventFormRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        formId: 'f-1',
+        message: 'Sign in',
+        fields: [
+          ChatFormField(
+            name: 'user',
+            label: 'User',
+            type: ChatFormFieldType.text,
+            required: true,
+          ),
+          ChatFormField(
+            name: 'count',
+            label: 'Count',
+            type: ChatFormFieldType.integer,
+          ),
+          ChatFormField(
+            name: 'rush',
+            label: 'Rush',
+            type: ChatFormFieldType.boolean,
+          ),
+        ],
+      );
+      final baseDetail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.waiting,
+            startedAt: now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: now,
+            text: 'Do work',
+          ),
+          ChatBlock.formResponse(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: now,
+            message: 'Token',
+            action: ChatFormAction.submitted,
+            entries: const [
+              ChatFormAnswerEntry(label: 'API key', value: '', sensitive: true),
+            ],
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{
+          'c1': baseDetail.copyWith(pendingRequests: const [formEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      expect(find.byType(HiveChatComposer), findsNothing);
+      expect(find.text('Form answered: Token'), findsOneWidget);
+      await tester.tap(find.text('Form answered: Token'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('hidden'), findsOneWidget);
+
+      final submit = find.byKey(const ValueKey<String>('chat_form_submit_f-1'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(find.text('Required'), findsOneWidget);
+      expect(repo.answerFormCalls, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('chat_form_field_user')),
+        'ana',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('chat_form_field_count')),
+        '3',
+      );
+      await tester.tap(find.text('Rush'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      final call = repo.answerFormCalls.single;
+      expect(call.formId, 'f-1');
+      expect(call.request.action, ChatFormAction.submitted);
+      expect(call.request.values, {'user': 'ana', 'count': 3, 'rush': true});
+      expect(find.byType(HiveChatComposer), findsOneWidget);
+    });
+
+    testWidgets('Dismiss declines the form', (tester) async {
+      const formEvent = ChatEventFormRequested(
+        chatId: 'c1',
+        turnId: 't1',
+        formId: 'f-2',
+        message: 'Pick',
+        fields: [
+          ChatFormField(
+            name: 'color',
+            label: 'Color',
+            type: ChatFormFieldType.choice,
+            required: true,
+            options: [ChatFormOption(value: 'red', label: 'Red')],
+          ),
+        ],
+      );
+      final baseDetail = makeDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[baseDetail.chat],
+        initialDetails: <String, ChatDetail>{
+          'c1': baseDetail.copyWith(pendingRequests: const [formEvent]),
+        },
+      );
+      addTearDown(repo.dispose);
+
+      await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+      final dismiss = find.byKey(
+        const ValueKey<String>('chat_form_dismiss_f-2'),
+      );
+      await tester.ensureVisible(dismiss);
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+
+      expect(
+        repo.answerFormCalls.single.request.action,
+        ChatFormAction.dismissed,
+      );
+    });
+
     testWidgets('Full permissions in model menu sends '
         'UpdateChatSettingsRequest(fullPermissions: true)', (tester) async {
       final baseDetail = makeDetail(
@@ -882,6 +1144,68 @@ void main() {
       expect(repo.updateSettingsCalls, hasLength(1));
       expect(repo.updateSettingsCalls.single.request.fullPermissions, isTrue);
     });
+
+    for (final (name, chatId) in const <(String, String?)>[
+      ('new chat', null),
+      ('active chat', 'c1'),
+    ]) {
+      testWidgets('$name keeps the model menu open while settings change', (
+        tester,
+      ) async {
+        final detail = makeDetail();
+        final repo = FakeChatRepository(
+          initialChats: <Chat>[detail.chat],
+          initialDetails: <String, ChatDetail>{'c1': detail},
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: chatId);
+
+        Future<void> pick(String row, String option) async {
+          final optionFinder = find.widgetWithText(MenuItemButton, option);
+          // The focused first row already shows its submenu.
+          if (optionFinder.evaluate().isEmpty) {
+            await tester.tap(find.widgetWithText(SubmenuButton, row));
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('MODEL'), findsOneWidget);
+          await tester.tap(optionFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('MODEL'), findsOneWidget);
+          // The row shows the new value and its submenu is still open.
+          expect(
+            find.descendant(
+              of: find.widgetWithText(SubmenuButton, row),
+              matching: find.text(option),
+            ),
+            findsNWidgets(2),
+          );
+        }
+
+        final chip = find.byKey(const Key('chat_model_chip'));
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        await pick('Harness', 'Antigravity');
+        await pick('Model', 'Claude Sonnet');
+        await tester.tap(find.text('Full permissions'));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        expect(tester.widget<HiveSwitch>(find.byType(HiveSwitch)).value, true);
+
+        // Escape closes an open submenu first, then the menu.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        expect(find.text('MODEL'), findsNothing);
+      });
+    }
 
     testWidgets(
       'active chat uses frameless transcript <= 800px wide at 1440x900',
@@ -958,14 +1282,19 @@ void main() {
         await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
 
         final chipFinder = find.byWidgetPredicate(
-          (w) => w is HiveToolChip && w.tooltip == 'A chat stays in its folder',
+          (w) =>
+              w is HiveWorkspaceButton &&
+              w.tooltip == 'A chat stays in its folder',
         );
         expect(chipFinder, findsOneWidget);
 
         await tester.tap(chipFinder);
         await tester.pumpAndSettle();
 
-        expect(find.byType(HiveMenuPanel), findsOneWidget);
+        expect(
+          find.ancestor(of: chipFinder, matching: find.byType(HiveMenuPanel)),
+          findsNothing,
+        );
         expect(find.text('Workspace'), findsNothing);
       },
     );
@@ -1177,6 +1506,326 @@ void main() {
         expect(copiedTexts, <String>['First question', 'Part one\n\nPart two']);
       },
     );
+
+    group('failed turn', () {
+      ChatTurn failed(String id, int sequence, String error) => ChatTurn(
+        id: id,
+        chatId: 'c1',
+        sequence: sequence,
+        status: ChatTurnStatus.failed,
+        errorMessage: error,
+        startedAt: now,
+        finishedAt: now,
+      );
+      final message = ChatBlock.userMessage(
+        id: 'u1',
+        sequence: 1,
+        createdAt: now,
+        turnId: 't1',
+        text: 'Fix it',
+      );
+      final retry = find.byKey(const Key('chat_turn_retry_button'));
+
+      testWidgets('shows a short error, and the rest behind its details', (
+        tester,
+      ) async {
+        const error = 'Overloaded {"status":529,"retryable":true}';
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[failed('t1', 1, error)],
+              blocks: <ChatBlock>[message],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        expect(find.text("The agent couldn't finish this turn"), findsOne);
+        expect(find.text('Overloaded'), findsOne);
+        expect(find.text(error), findsNothing);
+
+        await tester.tap(find.text('Error details'));
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsOne);
+      });
+
+      testWidgets('only the last one can be retried, once, keeping the draft', (
+        tester,
+      ) async {
+        final repo =
+            FakeChatRepository(
+                initialDetails: <String, ChatDetail>{
+                  'c1': makeDetail(
+                    turns: <ChatTurn>[
+                      failed('t1', 1, 'First'),
+                      failed('t2', 2, 'Second'),
+                    ],
+                    blocks: <ChatBlock>[message],
+                  ),
+                },
+              )
+              ..retryResult = Success<ChatTurn>(
+                ChatTurn(
+                  id: 't3',
+                  chatId: 'c1',
+                  sequence: 3,
+                  status: ChatTurnStatus.running,
+                  startedAt: now,
+                ),
+              );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        await tester.enterText(find.byType(EditableText).last, 'My draft');
+        await tester.pumpAndSettle();
+        expect(retry, findsOne);
+
+        await tester.tap(retry);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+
+        expect(repo.retryCalls, [(id: 'c1', turnId: 't2')]);
+        expect(retry, findsNothing);
+        expect(find.text('Fix it'), findsOne);
+        expect(find.text('My draft'), findsOne);
+      });
+
+      testWidgets('cannot be retried offline', (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[failed('t1', 1, 'Boom')],
+              blocks: <ChatBlock>[message],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(
+          tester,
+          chatRepo: repo,
+          chatId: 'c1',
+          offline: true,
+        );
+        expect(tester.widget<HiveButton>(retry).onPressed, isNull);
+      });
+    });
+
+    group('compaction', () {
+      ChatBlock compaction(ChatCompactionStatus status, {String? summary}) =>
+          ChatBlock.compaction(
+            id: 'k1',
+            sequence: 2,
+            createdAt: now,
+            turnId: 't1',
+            status: status,
+            summary: summary,
+          );
+
+      Future<FakeChatRepository> open(
+        WidgetTester tester,
+        ChatTurnStatus status,
+      ) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[
+                ChatTurn(
+                  id: 't1',
+                  chatId: 'c1',
+                  sequence: 1,
+                  status: status,
+                  startedAt: now,
+                ),
+              ],
+              blocks: <ChatBlock>[compaction(ChatCompactionStatus.inProgress)],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        return repo;
+      }
+
+      testWidgets('Compacting becomes Compacted and opens the summary', (
+        tester,
+      ) async {
+        final repo = await open(tester, ChatTurnStatus.running);
+        expect(find.text('Compacting'), findsOne);
+        expect(find.text('Working'), findsNothing);
+
+        repo.eventsController.add(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: compaction(
+              ChatCompactionStatus.completed,
+              summary: 'We fixed the scheduler',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Compacting'), findsNothing);
+
+        await tester.tap(find.text('Compacted'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('We fixed the scheduler', findRichText: true),
+          findsOne,
+        );
+      });
+
+      testWidgets('is not stuck after a backend restart', (tester) async {
+        await open(tester, ChatTurnStatus.interrupted);
+        expect(find.text('Compacting'), findsNothing);
+        expect(find.text('Compaction stopped'), findsOne);
+      });
+    });
+
+    group('reasoning', () {
+      ChatTurn turn(ChatTurnStatus status) => ChatTurn(
+        id: 't1',
+        chatId: 'c1',
+        sequence: 1,
+        status: status,
+        startedAt: now,
+        finishedAt: status.isActive ? null : now,
+      );
+      ChatBlockThought thought(String text, {int? seconds}) => ChatBlockThought(
+        id: 'b1',
+        sequence: 1,
+        createdAt: now,
+        turnId: 't1',
+        text: text,
+        endedAt: seconds == null ? null : now.add(Duration(seconds: seconds)),
+      );
+
+      Future<FakeChatRepository> open(
+        WidgetTester tester,
+        ChatTurnStatus status,
+        List<ChatBlock> blocks,
+      ) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(turns: <ChatTurn>[turn(status)], blocks: blocks),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        return repo;
+      }
+
+      testWidgets('Thinking follows the subject and becomes Thought 7s', (
+        tester,
+      ) async {
+        final repo = await open(
+          tester,
+          ChatTurnStatus.running,
+          const <ChatBlock>[],
+        );
+        expect(find.text('Working'), findsOneWidget);
+
+        Future<void> send(ChatEventPayload event) async {
+          repo.eventsController.add(event);
+          await tester.pumpAndSettle();
+        }
+
+        await send(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: thought('**Reading the tests**'),
+          ),
+        );
+        expect(find.text('Working'), findsNothing);
+        expect(find.text('Thinking'), findsOneWidget);
+        expect(find.text('Reading the tests'), findsOneWidget);
+
+        await send(
+          const ChatEventPayload.thinkingDelta(
+            chatId: 'c1',
+            turnId: 't1',
+            blockId: 'b1',
+            text: '\n\nThey fail.\n\n**Finding the cause**\n\nMaybe',
+          ),
+        );
+        expect(find.text('Finding the cause'), findsOneWidget);
+
+        await send(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: thought('**Finding the cause**', seconds: 7),
+          ),
+        );
+        expect(find.text('Thinking'), findsNothing);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('7s'), findsOneWidget);
+        expect(find.text('Finding the cause'), findsNothing);
+        expect(find.text('Working'), findsOneWidget);
+
+        await tester.tap(find.text('Thought'));
+        await tester.pumpAndSettle();
+        expect(find.text('**Finding the cause**'), findsOneWidget);
+
+        await send(
+          ChatEventPayload.turnFinished(
+            chatId: 'c1',
+            turn: turn(ChatTurnStatus.completed),
+          ),
+        );
+        expect(find.text('Working'), findsNothing);
+        expect(find.text('7s'), findsOneWidget);
+      });
+
+      testWidgets('a reopened chat keeps the duration', (tester) async {
+        await open(tester, ChatTurnStatus.completed, <ChatBlock>[
+          thought('Done', seconds: 65),
+        ]);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('1m 5s'), findsOneWidget);
+      });
+
+      testWidgets('a thought without a recorded end omits the duration', (
+        tester,
+      ) async {
+        await open(tester, ChatTurnStatus.interrupted, <ChatBlock>[
+          thought('Cut short'),
+        ]);
+        expect(find.text('Thought'), findsOneWidget);
+        expect(find.text('Thinking'), findsNothing);
+        expect(find.textContaining(RegExp(r'^\d+m?s$')), findsNothing);
+      });
+
+      testWidgets('new words of a streaming answer fade in', (tester) async {
+        final repo = await open(tester, ChatTurnStatus.running, <ChatBlock>[
+          ChatBlock.agentMessage(
+            id: 'b1',
+            sequence: 1,
+            createdAt: now,
+            turnId: 't1',
+            markdown: 'The answer',
+          ),
+        ]);
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+        await tester.pump();
+        int layers() => tester.layers.whereType<ShaderMaskLayer>().length;
+        expect(layers(), 0);
+
+        repo.eventsController.add(
+          const ChatEventPayload.markdownDelta(
+            chatId: 'c1',
+            turnId: 't1',
+            blockId: 'b1',
+            text: ' arrives',
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('The answer arrives'), findsOneWidget);
+        expect(layers(), 1);
+
+        await tester.pump(HiveMotionTokens.standard.medium * 2);
+        await tester.pump();
+        expect(layers(), 0);
+      });
+    });
 
     testWidgets('header rename is small and top-aligned', (tester) async {
       const spacing = HiveSpacing.standard;

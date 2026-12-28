@@ -85,7 +85,8 @@ class _ChatNotificationHostState extends ConsumerState<ChatNotificationHost> {
               silent: true,
               target: ChatNotificationTarget(chatId),
             );
-      case ChatEventQuestionRequested(:final chatId, :final questions):
+      case ChatEventQuestionRequested(:final chatId) ||
+          ChatEventFormRequested(:final chatId):
         if (_isChatOnScreen(chatId)) return;
         final settingsResult = await ref.read(getSettingsProvider)();
         if (!mounted || settingsResult is! Success<AppSettings>) return;
@@ -96,7 +97,12 @@ class _ChatNotificationHostState extends ConsumerState<ChatNotificationHost> {
             .read(desktopNotifierProvider)
             .show(
               title: l10n.humanAskedNotificationTitle,
-              body: _truncateBody(questions.firstOrNull?.question ?? ''),
+              body: _truncateBody(switch (event) {
+                ChatEventQuestionRequested(:final questions) =>
+                  questions.firstOrNull?.question ?? '',
+                ChatEventFormRequested(:final message) => message,
+                _ => '',
+              }),
               openLabel: l10n.runNotificationOpenAction,
               silent: true,
               target: ChatNotificationTarget(chatId),

@@ -205,7 +205,7 @@ class _HiveTreeItemState extends State<HiveTreeItem> {
       opacity: disabled ? colors.disabledOpacity : 1,
       child: HiveFocusRing(
         focused: states.contains(WidgetState.focused),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: context.hiveRadii.control),
         child: AnimatedContainer(
           duration: duration,
           curve: motion.standardCurve,
@@ -215,7 +215,10 @@ class _HiveTreeItemState extends State<HiveTreeItem> {
           ),
           decoration: ShapeDecoration(
             color: backgroundColor,
-            shape: StadiumBorder(side: borderSide),
+            shape: RoundedRectangleBorder(
+              borderRadius: context.hiveRadii.control,
+              side: borderSide,
+            ),
           ),
           child: Row(
             children: <Widget>[

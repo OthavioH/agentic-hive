@@ -12,6 +12,7 @@ import 'package:agentic_hive_backend/src/api/runs/runs_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/execution_settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/settings/settings_handler.dart';
 import 'package:agentic_hive_backend/src/api/skills/skill_auto_install_handler.dart';
+import 'package:agentic_hive_backend/src/api/subagents/subagents_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_deletion_handler.dart';
 import 'package:agentic_hive_backend/src/api/workflows/workflow_handler.dart';
 import 'package:agentic_hive_backend/src/api/workspace/workspace_handler.dart';
@@ -58,6 +59,7 @@ Handler buildApiHandler({
   SettingsHandler? settingsHandler,
   ExecutionSettingsHandler? executionSettingsHandler,
   SkillAutoInstallHandler? skillAutoInstallHandler,
+  SubagentsHandler? subagentsHandler,
 }) {
   final router = Router(notFoundHandler: _notFound)
     ..get('/health', healthHandler)
@@ -135,11 +137,48 @@ Handler buildApiHandler({
       ..post('/api/v1/harnesses/refresh', harnessesHandler.refreshAll)
       ..post('/api/v1/harnesses/<id>/refresh', harnessesHandler.refreshOne)
       ..post('/api/v1/harnesses/<id>/mcp/install', harnessesHandler.installMcp)
+      ..get(
+        '/api/v1/harnesses/<id>/mcp/servers',
+        harnessesHandler.listMcpServers,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers',
+        harnessesHandler.addMcpServer,
+      )
+      ..put(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>',
+        harnessesHandler.updateMcpServer,
+      )
+      ..delete(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>',
+        harnessesHandler.removeMcpServer,
+      )
+      ..get(
+        '/api/v1/harnesses/<id>/mcp/sign-in',
+        harnessesHandler.listMcpSignInStates,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>/sign-in',
+        harnessesHandler.startMcpSignIn,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/mcp/servers/<name>/sign-in/cancel',
+        harnessesHandler.cancelMcpSignIn,
+      )
       ..post(
         '/api/v1/harnesses/<id>/skill/install',
         harnessesHandler.installSkill,
       )
-      ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill);
+      ..delete('/api/v1/harnesses/<id>/skill', harnessesHandler.removeSkill)
+      ..get('/api/v1/harnesses/<id>/skills', harnessesHandler.listSkills)
+      ..put(
+        '/api/v1/harnesses/<id>/skills/<skillId>',
+        harnessesHandler.setSkillEnabled,
+      )
+      ..post(
+        '/api/v1/harnesses/<id>/skills/<skillId>/open',
+        harnessesHandler.openSkill,
+      );
   }
   if (harnessUsageHandler != null) {
     router
@@ -204,6 +243,28 @@ Handler buildApiHandler({
   }
   if (mcpToolsHandler != null) {
     router.post('/api/v1/internal/mcp/tools/<name>', mcpToolsHandler.call);
+  }
+  if (subagentsHandler != null) {
+    router
+      ..get('/api/v1/subagents/<id>', subagentsHandler.getDetail)
+      ..post('/api/v1/subagents/<id>/stop', subagentsHandler.stop)
+      ..post(
+        '/api/v1/subagents/<id>/permissions/<requestId>/answer',
+        subagentsHandler.answerPermission,
+      )
+      ..get('/api/v1/runs/<runId>/subagents', subagentsHandler.listForRun)
+      ..post(
+        '/api/v1/internal/chats/<chatId>/subagents/tools/<toolName>',
+        subagentsHandler.chatTool,
+      )
+      ..post(
+        '/api/v1/internal/runs/<runId>/nodes/<nodeId>/attempts/<attempt>/subagents/tools/<toolName>',
+        subagentsHandler.runNodeTool,
+      )
+      ..post(
+        '/api/v1/internal/subagents/<subagentId>/tools/<toolName>',
+        subagentsHandler.workerTool,
+      );
   }
 
   return const Pipeline()

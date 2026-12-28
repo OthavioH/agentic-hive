@@ -5,9 +5,12 @@ import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_adapter_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_detector.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_installer.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_installer.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/mcp/hive_mcp_locator.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// Manages in-memory harness availability, probing, and status broadcasts.
 abstract interface class HarnessService {
@@ -45,6 +48,31 @@ abstract interface class HarnessService {
   /// our sidecar) and returns the refreshed [HarnessInfo].
   Future<Result<HarnessInfo>> removeSkill(HarnessId id);
 
+  /// Lists user-level MCP servers configured for [id] with secrets masked.
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id);
+
+  /// Adds an MCP server to [id]'s user-level configuration and returns the
+  /// refreshed masked server list.
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  );
+
+  /// Updates [serverName] in [id]'s user-level configuration and returns the
+  /// refreshed masked server list.
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  );
+
+  /// Removes [serverName] from [id]'s user-level configuration and returns the
+  /// refreshed masked server list.
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  );
+
   /// Applies custom executable path overrides for all harnesses.
   ///
   /// When [triggerRefresh] is `true`, any harness whose override changed is
@@ -71,6 +99,8 @@ final class DefaultHarnessService implements HarnessService {
     required List<HarnessDetector> detectors,
     this._mcpInstallers,
     this._mcpLocator,
+    this._mcpManagers,
+    this._onMcpServersChanged,
     this._skillInstallers,
     List<HarnessAdapterDetector> adapterDetectors = const [],
     DateTime Function()? now,
@@ -80,10 +110,14 @@ final class DefaultHarnessService implements HarnessService {
        },
        _now = now ?? DateTime.now;
 
+  static final Logger _log = Logger('harnesses');
+
   final Map<HarnessId, HarnessDetector> _detectors;
   final Map<HarnessId, HarnessAdapterDetector> _adapterDetectors;
   final HarnessMcpInstallerRegistry? _mcpInstallers;
   final HiveMcpLocator? _mcpLocator;
+  final HarnessMcpManagerRegistry? _mcpManagers;
+  final Future<void> Function(HarnessId id)? _onMcpServersChanged;
   final HarnessSkillInstallerRegistry? _skillInstallers;
   final DateTime Function() _now;
   final Map<HarnessId, HarnessInfo> _cache = {};
@@ -202,6 +236,155 @@ final class DefaultHarnessService implements HarnessService {
   @override
   Future<Result<HarnessInfo>> removeSkill(HarnessId id) =>
       _runSkillAction(id, (installer) => installer.remove());
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(
+    HarnessId id,
+  ) async {
+    if (!_detectors.containsKey(id)) {
+      return FailureResult(
+        NotFoundFailure('Unknown harness "${id.wireName}".'),
+      );
+    }
+    final manager = _mcpManagers?[id];
+    if (manager == null) {
+      return Success(
+        HarnessMcpConfigListResponse(
+          harnessId: id,
+          supported: false,
+          reach: McpServerReach.allFolders,
+          message:
+              'MCP server management is not supported for ${id.displayName}.',
+        ),
+      );
+    }
+    return await manager.listServerConfigs();
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) async {
+    if (!_detectors.containsKey(id)) {
+      return FailureResult(
+        NotFoundFailure('Unknown harness "${id.wireName}".'),
+      );
+    }
+    final manager = _mcpManagers?[id];
+    if (manager == null) {
+      return FailureResult(
+        ConflictFailure(
+          'MCP server management is not supported for ${id.displayName}.',
+        ),
+      );
+    }
+    final added = await manager.addServer(request: request);
+    if (added case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final serverName = request.name?.trim() ?? '';
+    _log.info(
+      LogEvent(
+        'harness.mcp.added',
+        fields: <String, Object?>{
+          'harnessId': id.wireName,
+          'server': serverName,
+          'transport': request.transport.name,
+          'argCount': request.args.length,
+          'envKeyCount': request.env.length,
+          'headerKeyCount': request.headers.length,
+        },
+      ),
+    );
+    await _afterMcpServerMutation(id, serverName);
+    return await manager.listServerConfigs();
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) async {
+    if (!_detectors.containsKey(id)) {
+      return FailureResult(
+        NotFoundFailure('Unknown harness "${id.wireName}".'),
+      );
+    }
+    final manager = _mcpManagers?[id];
+    if (manager == null) {
+      return FailureResult(
+        ConflictFailure(
+          'MCP server management is not supported for ${id.displayName}.',
+        ),
+      );
+    }
+    final updated = await manager.updateServer(
+      serverName: serverName,
+      request: request,
+    );
+    if (updated case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    _log.info(
+      LogEvent(
+        'harness.mcp.updated',
+        fields: <String, Object?>{
+          'harnessId': id.wireName,
+          'server': serverName,
+          'transport': request.transport.name,
+          'argCount': request.args.length,
+          'envKeyCount': request.env.length,
+          'headerKeyCount': request.headers.length,
+        },
+      ),
+    );
+    await _afterMcpServerMutation(id, serverName);
+    return await manager.listServerConfigs();
+  }
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) async {
+    if (!_detectors.containsKey(id)) {
+      return FailureResult(
+        NotFoundFailure('Unknown harness "${id.wireName}".'),
+      );
+    }
+    final manager = _mcpManagers?[id];
+    if (manager == null) {
+      return FailureResult(
+        ConflictFailure(
+          'MCP server management is not supported for ${id.displayName}.',
+        ),
+      );
+    }
+    final removed = await manager.removeServer(serverName: serverName);
+    if (removed case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+    _log.info(
+      LogEvent(
+        'harness.mcp.removed',
+        fields: <String, Object?>{
+          'harnessId': id.wireName,
+          'server': serverName,
+        },
+      ),
+    );
+    await _afterMcpServerMutation(id, serverName);
+    return await manager.listServerConfigs();
+  }
+
+  Future<void> _afterMcpServerMutation(HarnessId id, String serverName) async {
+    await _onMcpServersChanged?.call(id);
+    if (serverName == hiveMcpServerName && _cache.containsKey(id)) {
+      await refreshOne(id);
+    }
+  }
 
   Future<Result<HarnessInfo>> _runSkillAction(
     HarnessId id,

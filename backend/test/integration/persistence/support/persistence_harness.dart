@@ -20,6 +20,15 @@ Directory createTestDir() {
 /// The database file `hive.db` inside [dir] (not created).
 File databaseFileIn(Directory dir) => File(p.join(dir.path, 'hive.db'));
 
+/// Removes what schema version 27 added from [db], to test older versions.
+Future<void> dropMessageQueue(GeneratedDatabase db) async {
+  await db.customStatement(
+    'ALTER TABLE chat_attachments DROP COLUMN queued_message_id',
+  );
+  await db.customStatement('DROP TABLE chat_queued_messages');
+  await db.customStatement('ALTER TABLE chats DROP COLUMN queue_pause_reason');
+}
+
 /// Runs [sql] on a separate, raw connection to [file] and returns the rows.
 ///
 /// The connection is not an `AppDatabase`: no migration, `onCreate` or

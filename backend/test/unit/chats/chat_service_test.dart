@@ -355,6 +355,30 @@ void main() {
     expect(res.failureOrNull, isA<ValidationFailure>());
   });
 
+  test('review comments are kept with the chat until deleted', () async {
+    final chat = (await service.create(const CreateChatRequest())).valueOrNull!;
+    final blank = await service.addReviewComment(
+      chat.id,
+      const CreateChatReviewCommentRequest(path: 'a.txt', body: ' '),
+    );
+    expect(blank.failureOrNull, isA<ValidationFailure>());
+
+    final added = await service.addReviewComment(
+      chat.id,
+      const CreateChatReviewCommentRequest(
+        path: 'a.txt',
+        body: 'fix',
+        startLine: 3,
+      ),
+    );
+    var detail = (await service.get(chat.id)).valueOrNull!;
+    expect(detail.reviewComments.single.startLine, 3);
+
+    await service.deleteReviewComment(chat.id, added.valueOrNull!.id);
+    detail = (await service.get(chat.id)).valueOrNull!;
+    expect(detail.reviewComments, isEmpty);
+  });
+
   test('sendMessage while a turn is active fails ConflictFailure', () async {
     final chat = (await service.create(const CreateChatRequest())).valueOrNull!;
     await chatRepo.startTurn(

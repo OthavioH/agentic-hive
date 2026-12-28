@@ -10,6 +10,7 @@ final class RunAttachmentCandidate {
     required this.fileName,
     required this.sizeBytes,
     required this.bytes,
+    this.path,
   });
 
   /// Display name of the file or pasted image.
@@ -21,6 +22,10 @@ final class RunAttachmentCandidate {
   /// Raw image bytes, or `null` when the source skipped reading an oversized
   /// or unreadable file.
   final Uint8List? bytes;
+
+  /// Absolute path on disk for files picked, dropped, or pasted from the file
+  /// manager. `null` for inline clipboard images or unreadable entries.
+  final String? path;
 }
 
 /// A validated image attachment staged for a new run.

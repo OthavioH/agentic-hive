@@ -13,6 +13,7 @@ import 'package:agentic_hive_backend/src/domain/pauses/pause_service.dart';
 import 'package:agentic_hive_backend/src/domain/runs/run_recovery_service.dart';
 import 'package:agentic_hive_backend/src/domain/settings/settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/skills/skill_auto_install_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_backend/src/server/backend_server.dart';
 import 'package:agentic_hive_backend/src/server/local_socket.dart';
@@ -104,6 +105,13 @@ final class Backend {
           'Interrupted chat turn recovery failed: ${failure.message}',
         );
       }
+      final interruptedSubagents = await container<SubagentService>()
+          .recoverInterruptedOnStartup();
+      if (interruptedSubagents case FailureResult<int>(:final failure)) {
+        throw StateError(
+          'Interrupted subagent recovery failed: ${failure.message}',
+        );
+      }
       await container<ChatService>().sweepOrphanFolders();
       // A permission belongs to one live process, which ended with the
       // previous backend (ADR 0034).
@@ -121,6 +129,8 @@ final class Backend {
         await container<HarnessUsageService>().start();
       }
       await container<BackendServer>().start(startedAt: startedAt);
+      // Delivery may start a harness turn, so it never blocks startup.
+      unawaited(container<SubagentService>().deliverPendingRestartNotices());
       if (enableSkillAutoInstall) {
         container<SkillAutoInstallService>().start();
       }

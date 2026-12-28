@@ -163,12 +163,22 @@ class ChatListController extends _$ChatListController {
       ChatEventTurnStarted(:final turn) ||
       ChatEventTurnFinished(:final turn) => turn.status,
       ChatEventPermissionRequested() ||
-      ChatEventQuestionRequested() => ChatTurnStatus.waiting,
+      ChatEventQuestionRequested() ||
+      ChatEventFormRequested() => ChatTurnStatus.waiting,
       ChatEventMarkdownDelta() ||
       ChatEventThinkingDelta() ||
       ChatEventBlockUpserted() ||
       ChatEventPermissionResolved() ||
-      ChatEventQuestionResolved() => null,
+      ChatEventQuestionResolved() ||
+      ChatEventFormResolved() ||
+      ChatEventContextUsageUpdated() ||
+      ChatEventAvailableCommandsUpdated() ||
+      ChatEventQueueUpdated() ||
+      ChatEventReviewCommentsUpdated() ||
+      ChatEventSteeringSupportChanged() ||
+      ChatEventReviewChanged() ||
+      ChatEventBackgroundShellUpserted() ||
+      ChatEventBackgroundShellOutputDelta() => null,
     };
 
     if (nextStatus == null) return;

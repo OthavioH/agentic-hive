@@ -51,6 +51,10 @@ final class _FakeHttpClientResponse extends Fake implements HttpClientResponse {
   @override
   Stream<S> transform<S>(StreamTransformer<List<int>, S> streamTransformer) =>
       streamTransformer.bind(_stream);
+
+  @override
+  Future<S> fold<S>(S initial, S Function(S, List<int>) combine) =>
+      _stream.fold(initial, combine);
 }
 
 final class _FakeHttpClientRequest extends Fake implements HttpClientRequest {

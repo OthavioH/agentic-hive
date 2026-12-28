@@ -294,6 +294,73 @@ void main() {
     },
   );
 
+  test('12b. POST background-shells stop stops a running shell and returns 404 '
+      'for an unknown one', () async {
+    await startWithScenario({
+      'steps': [
+        {
+          'update': {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'call-1',
+            'name': 'exec_command',
+            'kind': 'execute',
+            'status': 'in_progress',
+            'rawInput': {'command': 'npm run watch'},
+          },
+        },
+        {
+          'update': {
+            'sessionUpdate': 'async_task_spawned',
+            'asyncTaskId': 'task-1',
+            'name': 'Watch build',
+            'taskType': 'shell',
+            'canStop': true,
+            'toolCallId': 'call-1',
+          },
+        },
+        {
+          'respond': {'stopReason': 'end_turn'},
+        },
+      ],
+    });
+    final chat = await createChat();
+
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    final sendRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(const SendChatMessageRequest(text: 'Watch').toJson()),
+    );
+    expect(sendRes.statusCode, 202);
+    final events = await collectUntilFinished(ws, chat.id);
+    expect(
+      events,
+      contains(
+        isA<ChatEventBackgroundShellUpserted>().having(
+          (e) => e.shell.status,
+          'status',
+          ChatBackgroundShellStatus.running,
+        ),
+      ),
+    );
+
+    final unknown = await http.post(
+      '/api/v1/chats/${chat.id}/background-shells/missing/stop',
+    );
+    expect(unknown.statusCode, 404);
+
+    final stopRes = await http.post(
+      '/api/v1/chats/${chat.id}/background-shells/task-1/stop',
+    );
+    expect(stopRes.statusCode, 200);
+    final stopped = ChatBackgroundShell.fromJson(stopRes.json);
+    expect(stopped.id, 'task-1');
+    expect(stopped.status, ChatBackgroundShellStatus.stopped);
+    expect(stopped.canStop, isFalse);
+  });
+
   test(
     '13. POST retry returns 202 after failed turn and 409 after completed',
     () async {
@@ -336,7 +403,9 @@ void main() {
         ChatTurnStatus.failed,
       );
 
-      final retryRes = await http.post('/api/v1/chats/${chat.id}/retry');
+      final failedId = (firstEvents.last as ChatEventTurnFinished).turn.id;
+      final retryPath = '/api/v1/chats/${chat.id}/turns/$failedId/retry';
+      final retryRes = await http.post(retryPath);
       expect(retryRes.statusCode, 202);
       final secondEvents = await collectUntilFinished(ws, chat.id);
       expect(
@@ -344,7 +413,7 @@ void main() {
         ChatTurnStatus.completed,
       );
 
-      final conflictRetry = await http.post('/api/v1/chats/${chat.id}/retry');
+      final conflictRetry = await http.post(retryPath);
       expect(conflictRetry.statusCode, 409);
     },
   );
@@ -435,6 +504,85 @@ void main() {
       body: jsonEncode(const SendChatMessageRequest(text: 'Hi').toJson()),
     );
     expect(res.statusCode, 403);
+  });
+
+  test('queue routes change the queue and broadcast it, and Stop pauses it '
+      'until resume', () async {
+    await startWithScenario({
+      'steps': [
+        {'hangUntilCancel': true},
+      ],
+    });
+    final chat = await createChat();
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+    final base = '/api/v1/chats/${chat.id}';
+
+    Future<ChatQueue> nextQueue() async {
+      while (true) {
+        final env = await ws.next();
+        if (env.type != WsMessageType.chatEvent) continue;
+        final payload = ChatEventPayload.fromJson(env.payload);
+        if (payload is ChatEventQueueUpdated) return payload.queue;
+      }
+    }
+
+    Future<ChatQueue> enqueue(String text) async {
+      final res = await http.post(
+        '$base/queue',
+        body: jsonEncode(SendChatMessageRequest(text: text).toJson()),
+      );
+      expect(res.statusCode, 202);
+      return ChatQueue.fromJson(res.json);
+    }
+
+    await http.post(
+      '$base/messages',
+      body: jsonEncode(const SendChatMessageRequest(text: 'one').toJson()),
+    );
+    final first = await enqueue('two');
+    expect(await nextQueue(), first);
+    final [two, three] = (await enqueue('three')).messages;
+    await nextQueue();
+
+    final reordered = await http.put(
+      '$base/queue',
+      body: jsonEncode(
+        ReorderChatQueueRequest(messageIds: [three.id, two.id]).toJson(),
+      ),
+    );
+    expect(reordered.statusCode, 200);
+    expect((await nextQueue()).messages, [three, two]);
+
+    final edited = await http.put(
+      '$base/queue/${three.id}',
+      body: jsonEncode(const EditQueuedMessageRequest(text: 'new').toJson()),
+    );
+    expect(edited.statusCode, 200);
+    expect((await nextQueue()).messages.first.text, 'new');
+
+    expect((await http.delete('$base/queue/${two.id}')).statusCode, 200);
+    expect((await nextQueue()).messages.single.id, three.id);
+    expect((await http.delete('$base/queue/${two.id}')).statusCode, 404);
+
+    expect((await http.post('$base/stop')).statusCode, 200);
+    expect((await nextQueue()).pauseReason, ChatQueuePauseReason.stopped);
+
+    // The stopped turn may still be closing; resuming then waits for it.
+    expect((await http.post('$base/queue/resume')).statusCode, 200);
+    expect((await nextQueue()).pauseReason, isNull);
+    expect(await nextQueue(), const ChatQueue());
+    expect((await http.post('$base/stop')).statusCode, 200);
+    await collectUntilFinished(ws, chat.id);
+    final detail = ChatDetail.fromJson((await http.get(base)).json);
+    expect(
+      [
+        for (final block in detail.blocks.whereType<ChatBlockUserMessage>())
+          block.text,
+      ],
+      ['one', 'new'],
+    );
   });
 
   test('POST messages supports attachment-only send and GET attachment serves '
@@ -657,6 +805,161 @@ void main() {
       jsonDecode(detailRes.body) as Map<String, Object?>,
     );
     expect(detail.blocks.whereType<ChatBlockDivider>(), contains(wsDivider));
+  });
+
+  test('POST messages copies disk attachments of any type, delivers non-block '
+      'files as paths alongside inline blocks, enforces ADR 0050 limits, and '
+      'DELETE removes the files', () async {
+    await startWithScenario({
+      'agentCapabilities': {
+        'promptCapabilities': {'image': true, 'embeddedContext': true},
+      },
+      'steps': <Object?>[
+        {
+          'update': <String, Object?>{
+            'sessionUpdate': 'agent_message_chunk',
+            'content': <String, Object?>{'type': 'text', 'text': 'Got all'},
+          },
+        },
+        {
+          'respond': {'stopReason': 'end_turn'},
+        },
+      ],
+    });
+    final chat = await createChat();
+    final ws = await WsTestClient.connect(socketPath);
+    addTearDown(ws.close);
+    expect((await ws.next()).type, WsMessageType.serverHello);
+
+    final srcDir = Directory(p.join(dataDir, 'picked'))..createSync();
+    final pngBytes = <int>[
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0x00,
+      0x00,
+      0x00,
+      0x0D,
+    ];
+    final mp4Bytes = <int>[
+      0x00,
+      0x00,
+      0x00,
+      0x18,
+      0x66,
+      0x74,
+      0x79,
+      0x70,
+      0xFF,
+    ];
+    final diskPngPath = p.join(srcDir.path, 'disk.png');
+    final diskMp4Path = p.join(srcDir.path, 'demo.mp4');
+    File(diskPngPath).writeAsBytesSync(pngBytes);
+    File(diskMp4Path).writeAsBytesSync(mp4Bytes);
+
+    // Reject path traversal & relative path & > 100 MiB file before sending.
+    final badPathRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        const SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'rel.mp4',
+              path: 'relative/rel.mp4',
+            ),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(badPathRes.statusCode, 400);
+
+    final hugePath = p.join(srcDir.path, 'huge.mp4');
+    File(hugePath).openSync(mode: FileMode.write)
+      ..truncateSync(ChatAttachmentLimits.maxOtherFileBytesEach + 1)
+      ..closeSync();
+    final hugeRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          attachments: [
+            ChatAttachmentPayload(fileName: 'huge.mp4', path: hugePath),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(hugeRes.statusCode, 400);
+    expect(ApiError.fromJson(hugeRes.json).message, contains('100 MiB'));
+
+    // Send mixed: inline clipboard PNG + disk PNG + disk MP4.
+    final sendRes = await http.post(
+      '/api/v1/chats/${chat.id}/messages',
+      body: jsonEncode(
+        SendChatMessageRequest(
+          text: 'Inspect these',
+          attachments: [
+            ChatAttachmentPayload(
+              fileName: 'clip.png',
+              mimeType: 'image/png',
+              data: base64Encode(pngBytes),
+            ),
+            ChatAttachmentPayload(fileName: 'disk.png', path: diskPngPath),
+            ChatAttachmentPayload(fileName: 'demo.mp4', path: diskMp4Path),
+          ],
+        ).toJson(),
+      ),
+    );
+    expect(sendRes.statusCode, 202);
+    await collectUntilFinished(ws, chat.id);
+
+    final detailRes = await http.get('/api/v1/chats/${chat.id}');
+    final detail = ChatDetail.fromJson(detailRes.json);
+    expect(detail.attachments, hasLength(3));
+    final byName = {for (final a in detail.attachments) a.fileName: a};
+    expect(byName['clip.png']!.kind, ChatAttachmentKind.image);
+    expect(byName['disk.png']!.kind, ChatAttachmentKind.image);
+    expect(byName['demo.mp4']!.kind, ChatAttachmentKind.file);
+    expect(byName['demo.mp4']!.mimeType, 'video/mp4');
+
+    // Fake ACP agent received the 2 PNGs as image blocks and the MP4 as a path.
+    final prompt = jsonDecode(
+      File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+    ) as Map<String, Object?>;
+    final promptBlocks = prompt['prompt']! as List<Object?>;
+    final imageBlocks = promptBlocks
+        .cast<Map<String, Object?>>()
+        .where((b) => b['type'] == 'image')
+        .toList();
+    final textBlocks = promptBlocks
+        .cast<Map<String, Object?>>()
+        .where((b) => b['type'] == 'text')
+        .toList();
+    expect(imageBlocks, hasLength(2));
+    expect(textBlocks, hasLength(1));
+    expect(textBlocks.single['text'], contains('## Chat attachments'));
+    expect(textBlocks.single['text'], contains('(demo.mp4)'));
+
+    final mp4Id = byName['demo.mp4']!.id;
+    final getMp4 = await http.getBytes(
+      '/api/v1/chats/${chat.id}/attachments/$mp4Id',
+    );
+    expect(getMp4.statusCode, 200);
+    expect(getMp4.headers.value('content-type'), 'video/mp4');
+    expect(getMp4.bytes, mp4Bytes);
+
+    final attDir = Directory(
+      p.join(configFor(dataDir).chatsDir, chat.id, 'attachments'),
+    );
+    expect(attDir.existsSync(), isTrue);
+    expect(attDir.listSync(), hasLength(3));
+
+    final deleteRes = await http.delete('/api/v1/chats/${chat.id}');
+    expect(deleteRes.statusCode, 200);
+    expect(attDir.existsSync(), isFalse);
   });
 }
 

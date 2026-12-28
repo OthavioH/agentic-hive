@@ -94,7 +94,11 @@ void main() {
       await fresh.customStatement(
         'ALTER TABLE runs DROP COLUMN worktree_cleanup',
       );
+      await fresh.customStatement(
+        'DROP TABLE IF EXISTS chat_pending_questions',
+      );
       await fresh.customStatement('DROP TABLE IF EXISTS chat_attachments');
+      await fresh.customStatement('DROP TABLE IF EXISTS chat_queued_messages');
       await fresh.customStatement('DROP TABLE IF EXISTS chat_blocks');
       await fresh.customStatement('DROP TABLE IF EXISTS chat_turns');
       await fresh.customStatement('DROP TABLE IF EXISTS chats');
@@ -102,6 +106,9 @@ void main() {
         'ALTER TABLE runs DROP COLUMN paused_duration_ms',
       );
       await fresh.customStatement('ALTER TABLE runs DROP COLUMN paused_since');
+      await fresh.customStatement('DROP TABLE IF EXISTS chat_review_comments');
+      await fresh.customStatement('DROP TABLE IF EXISTS subagent_blocks');
+      await fresh.customStatement('DROP TABLE IF EXISTS subagents');
       await fresh.customStatement('PRAGMA user_version = 11');
       await fresh.close();
 
@@ -147,7 +154,7 @@ void main() {
       );
 
       await reopened.close();
-      expect(await readUserVersion(dbFile), 24);
+      expect(await readUserVersion(dbFile), 29);
     },
   );
 }

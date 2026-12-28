@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
@@ -15,6 +16,7 @@ import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
 import 'package:agentic_hive_backend/src/version.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 
 /// Note appended to the first prompt of ACP sessions instructing the agent to
 /// use `ask_human` on the `hive` MCP server instead of native question tools.
@@ -130,6 +132,9 @@ abstract base class AcpHarnessNode extends HarnessNode
     String? attachmentsDir,
   });
 
+  @override
+  String get askHumanNote => acpAskHumanNote;
+
   /// Folders sent as `session/new` `additionalDirectories`; empty when the
   /// launch arguments already grant them (`--add-dir`).
   @override
@@ -163,6 +168,9 @@ abstract base class AcpHarnessNode extends HarnessNode
 
   @override
   String? get modelCatalogExecutable => executable;
+
+  @override
+  String? modelFromUsageUpdate(AcpUsageUpdate update) => null;
 
   @override
   Future<ModelCatalogResponse> readModelCatalog({
@@ -376,6 +384,25 @@ abstract base class AcpHarnessNode extends HarnessNode
   }
 
   @override
+  Future<List<AcpAvailableCommand>> readAvailableCommands({
+    required String workingDirectory,
+    Duration timeout = const Duration(seconds: 15),
+    Duration waitForCommands = const Duration(seconds: 3),
+    Duration settle = const Duration(milliseconds: 100),
+  }) => _runProbe<List<AcpAvailableCommand>>(
+    workingDirectory: workingDirectory,
+    timeout: timeout,
+    trace: null,
+    action: (client) => _probeCommands(
+      client,
+      workingDirectory: workingDirectory,
+      waitForCommands: waitForCommands,
+      settle: settle,
+    ),
+    onUnavailable: (_, _) => const <AcpAvailableCommand>[],
+  );
+
+  @override
   void reportSessionCatalog(List<AcpConfigOption> options) {
     final catalog = catalogFromConfigOptions(options);
     if (catalog != null) onSessionCatalog?.call(catalog);
@@ -420,6 +447,34 @@ abstract base class AcpHarnessNode extends HarnessNode
       modelId: modelId,
       levels: _extractEffortLevels(updated),
     );
+  }
+
+  Future<List<AcpAvailableCommand>> _probeCommands(
+    AcpClient client, {
+    required String workingDirectory,
+    required Duration waitForCommands,
+    required Duration settle,
+  }) async {
+    List<AcpAvailableCommand>? latest;
+    final firstUpdate = Completer<void>();
+    final sub = client.updates.listen((update) {
+      if (update is AcpAvailableCommandsUpdate) {
+        latest = update.commands;
+        if (!firstUpdate.isCompleted) firstUpdate.complete();
+      }
+    });
+    try {
+      await _openProbeSession(client, workingDirectory: workingDirectory);
+      if (latest == null) {
+        await firstUpdate.future.timeout(waitForCommands, onTimeout: () {});
+      }
+      if (latest != null && settle > Duration.zero) {
+        await Future<void>.delayed(settle);
+      }
+      return latest ?? const <AcpAvailableCommand>[];
+    } finally {
+      await sub.cancel();
+    }
   }
 
   Future<AcpNewSessionResult> _openProbeSession(
@@ -483,6 +538,27 @@ abstract base class AcpHarnessNode extends HarnessNode
     }
     final config = HarnessNodeConfig.fromJson(context.config);
     final directories = accessDirectories(context, resultFilePath);
+    final HiveMcpLaunch? hiveMcp;
+    try {
+      hiveMcp = mcpCommand == null || mcpConfigPath == null
+          ? null
+          : await prepareHiveMcp(
+              AcpStdioMcpServer(
+                name: 'hive',
+                command: mcpCommand,
+                args: mcpArguments,
+                env: environment,
+              ),
+              configDir: p.dirname(mcpConfigPath),
+            );
+    } on FileSystemException catch (error) {
+      return FailureResult(
+        NodeExecutionFailure(
+          'Could not prepare the hive MCP server: ${error.message}',
+          cause: error,
+        ),
+      );
+    }
     final started = await processLauncher.start(
       ProcessInvocation(
         executable: executable,
@@ -491,10 +567,11 @@ abstract base class AcpHarnessNode extends HarnessNode
             resultsDir: directories.resultsDir,
             attachmentsDir: directories.attachmentsDir,
           ),
+          ...?hiveMcp?.arguments,
           ...config.extraArgs,
         ],
         workingDirectory: workingDirectory,
-        environment: environment,
+        environment: <String, String>{...environment, ...?hiveMcp?.environment},
         runId: context.runId,
         nodeId: context.nodeId,
       ),
@@ -584,16 +661,8 @@ abstract base class AcpHarnessNode extends HarnessNode
             client: client,
             process: process,
             workingDirectory: workingDirectory,
-            prompt: '$prompt\n\n$acpAskHumanNote',
-            mcpServers: <AcpStdioMcpServer>[
-              if (mcpCommand != null)
-                AcpStdioMcpServer(
-                  name: 'hive',
-                  command: mcpCommand,
-                  args: mcpArguments,
-                  env: environment,
-                ),
-            ],
+            prompt: '$prompt\n\n$askHumanNote',
+            mcpServers: hiveMcp?.sessionServers ?? const <AcpStdioMcpServer>[],
             additionalDirectories: buildAdditionalDirectories(
               resultsDir: directories.resultsDir,
               attachmentsDir: directories.attachmentsDir,

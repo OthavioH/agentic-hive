@@ -56,7 +56,7 @@ void main() {
       'dark': HiveTheme.dark(),
       'light': HiveTheme.light(),
     }.entries) {
-      testWidgets('${entry.key}: surface2 pill, tone icons, onSurface text', (
+      testWidgets('${entry.key}: surface2 badge, tone icons, onSurface text', (
         tester,
       ) async {
         await tester.pumpWidget(
@@ -78,7 +78,7 @@ void main() {
         );
         final decoration = box.decoration as BoxDecoration;
         expect(decoration.color, colors.surface2);
-        expect(decoration.borderRadius, context.hiveRadii.pill);
+        expect(decoration.borderRadius, context.hiveRadii.control);
 
         final icons = tester
             .widgetList<HiveIcon>(find.byType(HiveIcon))

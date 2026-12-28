@@ -1,21 +1,33 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:agentic_hive_backend/src/api/result_contract/result_contract_handler.dart';
 import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_storage.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_attachment_validator.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_message_queue.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_question_requests.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_comments.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
+import 'package:agentic_hive_backend/src/domain/chats/tool_image_files.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_mcp_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/harness_skill_service.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/domain/pauses/human_answer_format.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_owner.dart';
+import 'package:agentic_hive_backend/src/domain/subagents/subagent_service.dart';
 import 'package:agentic_hive_backend/src/domain/workspace/workspace_repository.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_backend/src/logging/log_event.dart';
+import 'package:agentic_hive_backend/src/util/canonical_folder.dart';
 import 'package:agentic_hive_backend/src/util/ids.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:logging/logging.dart';
@@ -35,10 +47,34 @@ final class ChatService {
     required this._executionSettings,
     required this._sessions,
     required this._agentPrompts,
+    this._commands,
+    this._mentionSearch,
+    this._mcpManagers,
+    this._skills,
+    this._subagents,
+    p.Context? pathContext,
     String Function()? generateId,
     DateTime Function()? now,
-  }) : _generateId = generateId ?? randomId,
-       _now = now ?? _utcNow;
+  }) : _path = pathContext ?? p.context,
+       _generateId = generateId ?? randomId,
+       _now = now ?? _utcNow {
+    _attachments = ChatAttachmentStorage(
+      chats: _chats,
+      folders: _folders,
+      generateId: _generateId,
+      now: _now,
+    );
+    queue = ChatMessageQueue(
+      chats: _chats,
+      folders: _folders,
+      sessions: _sessions,
+      attachments: _attachments,
+      checkFolder: requireFolder,
+      resolveAgent: _resolveAgent,
+      generateId: _generateId,
+      now: _now,
+    );
+  }
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
@@ -51,8 +87,18 @@ final class ChatService {
   final ExecutionSettingsService _executionSettings;
   final ChatSessionManager _sessions;
   final AgentPromptResolver _agentPrompts;
+  final ChatCommandsService? _commands;
+  final ChatMentionSearch? _mentionSearch;
+  final HarnessMcpManagerRegistry? _mcpManagers;
+  final HarnessSkillService? _skills;
+  final SubagentService? _subagents;
+  final p.Context _path;
   final String Function() _generateId;
   final DateTime Function() _now;
+  late final ChatAttachmentStorage _attachments;
+
+  /// The messages waiting for their turn.
+  late final ChatMessageQueue queue;
 
   /// Lists chats ordered by `lastUsedAt` descending, optionally filtered to
   /// [workspaceId], with `folderMissing` computed from disk.
@@ -66,10 +112,26 @@ final class ChatService {
   /// Loads chat [id] and its history, with `folderMissing` computed from disk.
   Future<Result<ChatDetail>> get(String id) async {
     final res = await _chats.getDetail(id);
-    return res.map(
-      (detail) => detail.copyWith(
+    if (res case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final detail = res.valueOrNull!;
+    final subagents =
+        (await _subagents?.listForChat(id))?.valueOrNull ?? const <Subagent>[];
+    final subagentPermissions =
+        _subagents?.pendingChatPermissions(id) ??
+        const <ChatEventPermissionRequested>[];
+    return Success(
+      detail.copyWith(
         chat: _withFolderStatus(detail.chat),
-        pendingRequests: _sessions.pendingRequests(id),
+        pendingRequests: [
+          ..._sessions.pendingRequests(id),
+          ...subagentPermissions,
+          ?restoredChatQuestion(detail),
+        ],
+        steeringSupported: _sessions.supportsSteering(id),
+        backgroundShells: _sessions.backgroundShells(id),
+        subagents: subagents,
       ),
     );
   }
@@ -362,12 +424,18 @@ final class ChatService {
     }
     final updatedChat = updated.valueOrNull!;
     _sessions.setFullPermissions(id, request.fullPermissions);
+    var resultChat = updatedChat;
 
     if (switching) {
       final clearedExt = await _chats.setExternalSessionId(id, null);
       if (clearedExt case FailureResult<void>(:final failure)) {
         return FailureResult(failure);
       }
+      final clearedUsage = await _sessions.clearContextUsage(id);
+      if (clearedUsage case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+      resultChat = updatedChat.copyWith(contextUsage: null);
       if (request.harnessId != existing.harnessId) {
         final dividerRes = await _sessions.addDivider(
           id,
@@ -414,27 +482,25 @@ final class ChatService {
       }
     }
 
-    return Success(_withFolderStatus(updatedChat));
+    return Success(_withFolderStatus(resultChat));
   }
 
   /// Sends a user message to chat [id], starting a new turn.
+  ///
+  /// [answeredQuestionId] is the question left by a restart that the message
+  /// answers.
   Future<Result<ChatTurn>> sendMessage(
     String id,
-    SendChatMessageRequest request,
-  ) async {
-    if (request.text.trim().isEmpty && request.attachments.isEmpty) {
-      return const FailureResult(
-        ValidationFailure('A message needs text or at least one attachment.'),
-      );
-    }
-
-    final decodedResult = decodeChatAttachments(request.attachments);
-    if (decodedResult case FailureResult<List<DecodedChatAttachment>>(
+    SendChatMessageRequest request, {
+    String? answeredQuestionId,
+  }) async {
+    final preparedResult = prepareChatMessage(request);
+    if (preparedResult case FailureResult<List<PreparedChatAttachment>>(
       :final failure,
     )) {
       return FailureResult(failure);
     }
-    final decoded = decodedResult.valueOrNull!;
+    final prepared = preparedResult.valueOrNull!;
 
     final existingResult = await _chats.getById(id);
     if (existingResult case FailureResult<Chat>(:final failure)) {
@@ -462,62 +528,222 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    final stamp = _now();
-    final attDir = _folders.attachmentsDir(id);
-    final attachments = <(ChatAttachment, String)>[];
-    final rows = <(ChatAttachment, String)>[];
-    final filesToWrite = <(String, Uint8List)>[];
-    final storedNames = <String>[];
-
-    for (final item in decoded) {
-      final attId = _generateId();
-      final storedName = '$attId.${item.extension}';
-      final att = ChatAttachment(
-        id: attId,
-        chatId: id,
-        fileName: item.fileName,
-        mimeType: item.mimeType,
-        sizeBytes: item.bytes.length,
-        kind: item.kind,
-        createdAt: stamp,
-      );
-      attachments.add((att, p.join(attDir, storedName)));
-      rows.add((att, storedName));
-      filesToWrite.add((storedName, item.bytes));
-      storedNames.add(storedName);
+    final storedResult = await _attachments.store(id, prepared);
+    if (storedResult case FailureResult<StoredChatAttachments>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
     }
+    final stored = storedResult.valueOrNull!;
 
-    if (filesToWrite.isNotEmpty) {
-      final written = await _folders.writeAttachments(id, filesToWrite);
-      if (written case FailureResult<void>(:final failure)) {
-        return FailureResult(failure);
-      }
+    final commentsResult = await resolveReviewComments(
+      _chats,
+      id,
+      request.reviewCommentIds,
+    );
+    if (commentsResult case FailureResult<List<ChatReviewComment>>(
+      :final failure,
+    )) {
+      await stored.discard();
+      return FailureResult(failure);
     }
 
     final sent = await _sessions.send(
       chat,
       request.text,
       agent: agentResult.valueOrNull,
-      attachments: attachments,
-      newAttachmentRows: rows,
+      attachments: stored.files,
+      newAttachmentRows: stored.rows,
+      answeredQuestionId: answeredQuestionId,
+      reviewComments: commentsResult.valueOrNull!,
     );
-    if (sent.isFailure && storedNames.isNotEmpty) {
-      await _folders.deleteAttachmentFilesBestEffort(id, storedNames);
-    }
+    if (sent.isFailure) await stored.discard();
     return sent;
   }
 
-  /// Stops the active turn in chat [id].
+  /// Steers the running turn in chat [id] with [request].
+  ///
+  /// When no turn is running, the turn ended before the steer arrived, or the
+  /// harness does not support steering, the message is queued instead (and
+  /// starts a new turn if the chat is idle and not paused) so it is never lost.
+  Future<Result<ChatSteerResult>> steer(
+    String id,
+    SendChatMessageRequest request,
+  ) async {
+    final preparedResult = prepareChatMessage(request);
+    if (preparedResult case FailureResult<List<PreparedChatAttachment>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final prepared = preparedResult.valueOrNull!;
+
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    if (_sessions.supportsSteering(id) && _sessions.isTurnActive(id)) {
+      final storedResult = await _attachments.store(id, prepared);
+      if (storedResult case FailureResult<StoredChatAttachments>(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final stored = storedResult.valueOrNull!;
+
+      final commentsResult = await resolveReviewComments(
+        _chats,
+        id,
+        request.reviewCommentIds,
+      );
+      if (commentsResult case FailureResult<List<ChatReviewComment>>(
+        :final failure,
+      )) {
+        await stored.discard();
+        return FailureResult(failure);
+      }
+
+      final steered = await _sessions.steer(
+        chat,
+        request.text,
+        reviewComments: commentsResult.valueOrNull!,
+        attachments: stored.files,
+        newAttachmentRows: stored.rows,
+      );
+      switch (steered) {
+        case FailureResult<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          :final failure,
+        ):
+          await stored.discard();
+          return FailureResult(failure);
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: final injected?,
+        ):
+          return Success(
+            ChatSteerResult(
+              outcome: ChatSteerOutcome.steered,
+              block: injected.block,
+            ),
+          );
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: null,
+        ):
+          await stored.discard();
+      }
+    }
+
+    final queued = await queue.add(id, request);
+    return queued.map(
+      (q) => ChatSteerResult(outcome: ChatSteerOutcome.queued, queue: q),
+    );
+  }
+
+  /// Adds an unsent review comment to chat [id].
+  Future<Result<ChatReviewComment>> addReviewComment(
+    String id,
+    CreateChatReviewCommentRequest request,
+  ) async {
+    if (validateReviewCommentRequest(request) case final problem?) {
+      return FailureResult(ValidationFailure(problem));
+    }
+    final added = await _chats.addReviewComment(
+      id,
+      ChatReviewComment(
+        id: _generateId(),
+        path: request.path.replaceAll(r'\', '/'),
+        body: request.body.trim(),
+        createdAt: _now(),
+        startLine: request.startLine,
+        endLine: request.endLine == request.startLine ? null : request.endLine,
+        side: request.side,
+        quotedCode: request.quotedCode,
+      ),
+    );
+    if (added.isSuccess) await _sessions.emitReviewComments(id);
+    return added;
+  }
+
+  /// Replaces the text of unsent review comment [commentId] of chat [id].
+  Future<Result<ChatReviewComment>> updateReviewComment(
+    String id,
+    String commentId,
+    UpdateChatReviewCommentRequest request,
+  ) async {
+    if (request.body.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('A review comment needs text.'),
+      );
+    }
+    final updated = await _chats.updateReviewComment(
+      id,
+      commentId,
+      request.body.trim(),
+    );
+    if (updated.isSuccess) await _sessions.emitReviewComments(id);
+    return updated;
+  }
+
+  /// Deletes unsent review comment [commentId] of chat [id].
+  Future<Result<void>> deleteReviewComment(String id, String commentId) async {
+    final deleted = await _chats.deleteReviewComment(id, commentId);
+    if (deleted.isSuccess) await _sessions.emitReviewComments(id);
+    return deleted;
+  }
+
+  /// Stops the active turn in chat [id] and all of its running subagents.
   Future<Result<ChatTurn>> stop(String id) async {
     final existingResult = await _chats.getById(id);
     if (existingResult case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
     }
+    await _subagents?.stopAllForOwner(
+      ChatSubagentOwner(id),
+      reason: 'Stopped because the main chat turn was stopped.',
+    );
     return await _sessions.stop(id);
   }
 
-  /// Retries the latest failed turn in chat [id] with the same user message.
-  Future<Result<ChatTurn>> retry(String id) async {
+  /// Delivers a parallel subagent outcome or message to chat [id]: steers the
+  /// running turn when supported, otherwise queues it for the next turn so it
+  /// is never lost (ADR 0052).
+  Future<void> deliverSubagentMessage(String id, String message) async {
+    final chatResult = await _chats.getById(id);
+    if (chatResult case FailureResult<Chat>()) return;
+    final chat = chatResult.valueOrNull!;
+    if (_sessions.isTurnActive(id) && _sessions.supportsSteering(id)) {
+      final steered = await _sessions.steer(chat, message);
+      if (steered case Success(value: != null)) {
+        return;
+      }
+    }
+    await queue.add(id, SendChatMessageRequest(text: message));
+  }
+
+  /// Stops a running background shell [shellId] in chat [id].
+  Future<Result<ChatBackgroundShell>> stopBackgroundShell(
+    String id,
+    String shellId,
+  ) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    return await _sessions.stopBackgroundShell(id, shellId);
+  }
+
+  /// Retries the failed turn [turnId] in chat [id] with the same user message,
+  /// which is not added to the history again.
+  ///
+  /// Only the last turn can be retried, so a repeated or late request is
+  /// rejected with [ConflictFailure].
+  Future<Result<ChatTurn>> retry(String id, String turnId) async {
     final detailResult = await _chats.getDetail(id);
     if (detailResult case FailureResult<ChatDetail>(:final failure)) {
       return FailureResult(failure);
@@ -539,15 +765,21 @@ final class ChatService {
       );
     }
 
-    if (detail.turns.isEmpty ||
-        detail.turns.last.status != ChatTurnStatus.failed) {
+    final last = detail.turns.lastOrNull;
+    if (last == null ||
+        last.id != turnId ||
+        last.status != ChatTurnStatus.failed) {
       return const FailureResult(
-        ConflictFailure('Only a failed turn can be retried.'),
+        ConflictFailure('Only the last failed turn can be retried.'),
       );
     }
 
-    final lastUser = detail.blocks.whereType<ChatBlockUserMessage>().lastOrNull;
-    if (lastUser == null) {
+    // A turn that was itself a retry has no message of its own.
+    final messages = detail.blocks.whereType<ChatBlockUserMessage>();
+    final message = messages
+        .where((m) => m.turnId == messages.last.turnId)
+        .firstOrNull;
+    if (message == null) {
       return const FailureResult(
         ConflictFailure('No user message found to retry.'),
       );
@@ -558,28 +790,19 @@ final class ChatService {
       return FailureResult(failure);
     }
 
-    final attachments = <(ChatAttachment, String)>[];
-    if (lastUser.attachmentIds.isNotEmpty) {
-      final filesResult = await _chats.listAttachmentFiles(id);
-      if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
-        :final failure,
-      )) {
-        return FailureResult(failure);
-      }
-      final wanted = lastUser.attachmentIds.toSet();
-      final attDir = _folders.attachmentsDir(id);
-      for (final (att, storedName) in filesResult.valueOrNull!) {
-        if (wanted.contains(att.id)) {
-          attachments.add((att, p.join(attDir, storedName)));
-        }
-      }
+    final files = await _attachments.find(id, message.attachmentIds);
+    if (files case FailureResult<List<(ChatAttachment, String)>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
     }
 
     return await _sessions.send(
       detail.chat,
-      lastUser.text,
+      message.text,
       agent: agentResult.valueOrNull,
-      attachments: attachments,
+      attachments: files.valueOrNull!,
+      retryOf: (turnId: turnId, message: message),
     );
   }
 
@@ -593,20 +816,58 @@ final class ChatService {
     if (existing case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
     }
+    final subagentHandled = _subagents?.tryAnswerChatPermission(
+      id,
+      requestId,
+      request.optionId,
+    );
+    if (subagentHandled != null) return subagentHandled;
     return _sessions.answerPermission(id, requestId, request.optionId);
   }
 
   /// Answers a pending question [questionId] in chat [id].
+  ///
+  /// The agent that asked a question left by a restart is gone, so that answer
+  /// starts a new turn with the question and the answer.
   Future<Result<void>> answerQuestion(
     String id,
     String questionId,
     AnswerChatQuestionRequest request,
   ) async {
+    final detailResult = await _chats.getDetail(id);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final restored = restoredChatQuestion(detailResult.valueOrNull!);
+    if (restored == null || restored.questionId != questionId) {
+      return await _sessions.answerQuestion(id, questionId, request.answers);
+    }
+    final valid = validateChatAnswers(restored.questions, request.answers);
+    if (valid.isFailure) return valid;
+    final sent = await sendMessage(
+      id,
+      SendChatMessageRequest(
+        text: formatHumanAnswer(
+          questions: restored.questions,
+          answers: request.answers,
+        ),
+      ),
+      answeredQuestionId: questionId,
+    );
+    return sent.map((_) {});
+  }
+
+  /// Submits or dismisses a pending form [formId] in chat [id].
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  ) async {
     final existing = await _chats.getById(id);
     if (existing case FailureResult<Chat>(:final failure)) {
       return FailureResult(failure);
     }
-    return _sessions.answerQuestion(id, questionId, request.answers);
+    return await _sessions.answerForm(id, formId, request);
   }
 
   /// Handles `ask_human` from chat-scoped `hive-mcp` for chat [id].
@@ -656,6 +917,48 @@ final class ChatService {
       );
     }
     return Success((attachment: att, path: path));
+  }
+
+  /// Resolves and validates an image belonging to tool call block [blockId] in
+  /// chat [chatId].
+  ///
+  /// Only serves images recorded on that chat's persisted tool call blocks:
+  /// inline tool-result images from `<chatsDir>/<chatId>/tool_images/`, or
+  /// image files whose symlink-resolved real path is strictly inside the chat's
+  /// target folder.
+  Future<Result<ServedToolImage>> toolCallImage(
+    String chatId,
+    String blockId,
+    String imageId,
+  ) async {
+    final detailResult = await _chats.getDetail(chatId);
+    if (detailResult case FailureResult<ChatDetail>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final detail = detailResult.valueOrNull!;
+    final block = detail.blocks
+        .whereType<ChatBlockToolCall>()
+        .where((b) => b.id == blockId)
+        .firstOrNull;
+    if (block == null) {
+      return const FailureResult(NotFoundFailure('Tool image not found.'));
+    }
+    final image = block.images.where((img) => img.id == imageId).firstOrNull;
+    if (image == null) {
+      return const FailureResult(NotFoundFailure('Tool image not found.'));
+    }
+    if (image.path case final filePath?) {
+      return await readValidatedToolImageFile(
+        filePath,
+        allowedRoot: detail.chat.targetPath,
+        pathContext: _path,
+      );
+    }
+    return await readStoredInlineToolImage(
+      _folders.toolImagesDir(chatId),
+      image.id,
+      pathContext: _path,
+    );
   }
 
   /// Best-effort startup sweep that deletes `<chatsDir>/<id>` folders for
@@ -714,22 +1017,456 @@ final class ChatService {
     return resolved.map((agent) => agent);
   }
 
+  /// Returns available slash commands for chat [id], using the live session
+  /// first, then the cache, then a short-lived probe when the chat is idle.
+  Future<Result<ChatCommandsResponse>> listCommands(String id) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = _withFolderStatus(existingResult.valueOrNull!);
+    final commands = _commands;
+    final liveHarness = _sessions.liveHarnessCommands(id);
+    if (liveHarness != null) {
+      final merged = commands == null
+          ? (_sessions.liveCommands(id) ?? liveHarness)
+          : commands.merge(
+              liveHarness,
+              harnessId: chat.harnessId,
+              workingDirectory: chat.folderMissing ? null : chat.targetPath,
+            );
+      return Success(ChatCommandsResponse(commands: merged));
+    }
+    if (commands == null) {
+      return const Success(ChatCommandsResponse(commands: []));
+    }
+    if (chat.folderMissing) {
+      return Success(
+        ChatCommandsResponse(
+          commands:
+              commands.cachedHarnessCommands(chat.harnessId, chat.targetPath) ??
+              const [],
+        ),
+      );
+    }
+    if (_sessions.isLive(id)) {
+      final cachedRaw =
+          commands.cachedHarnessCommands(chat.harnessId, chat.targetPath) ??
+          const [];
+      return Success(
+        ChatCommandsResponse(
+          commands: commands.merge(
+            cachedRaw,
+            harnessId: chat.harnessId,
+            workingDirectory: chat.targetPath,
+          ),
+        ),
+      );
+    }
+    final fetched = await commands.read(
+      harnessId: chat.harnessId,
+      workingDirectory: chat.targetPath,
+    );
+    return Success(ChatCommandsResponse(commands: fetched));
+  }
+
+  /// Returns available slash commands for [harnessId] in [workspaceId] (or
+  /// global scope when null) before a chat is created.
+  Future<Result<ChatCommandsResponse>> listHarnessCommands({
+    required HarnessId harnessId,
+    String? workspaceId,
+  }) async {
+    String? workingDirectory;
+    if (workspaceId != null) {
+      final wsResult = await _workspaces.getById(workspaceId);
+      if (wsResult case FailureResult<Workspace>(:final failure)) {
+        return FailureResult(failure);
+      }
+      workingDirectory = wsResult.valueOrNull!.rootPath;
+    }
+    final commands = _commands;
+    if (commands == null) {
+      return const Success(ChatCommandsResponse(commands: []));
+    }
+    final fetched = await commands.read(
+      harnessId: harnessId,
+      workingDirectory: workingDirectory,
+    );
+    return Success(ChatCommandsResponse(commands: fetched));
+  }
+
+  /// Searches `@` mention candidates for chat [id].
+  ///
+  /// For a chat with a workspace or worktree, searches files and folders inside
+  /// `chat.targetPath` excluding git-ignored paths and never leaving that
+  /// folder. For a chat without a workspace (`workspaceId == null`), returns
+  /// only that chat's persisted attachments.
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+    int limit = ChatMentionSearch.defaultLimit,
+  }) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+    final cappedLimit = limit.clamp(1, ChatMentionSearch.maxLimit);
+
+    if (chat.workspaceId == null) {
+      return await _searchChatAttachments(id, query: query, limit: cappedLimit);
+    }
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final mentionSearch = _mentionSearch;
+    if (mentionSearch == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    return await mentionSearch.searchFolder(
+      chat.targetPath,
+      query: query,
+      limit: cappedLimit,
+    );
+  }
+
+  /// Searches `@` mention candidates for a New Chat draft before a chat exists.
+  ///
+  /// Without a workspace, returns an empty list (there are no persisted chat
+  /// attachments yet). With a workspace (and optional [worktreeId]), searches
+  /// that folder.
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+    int limit = ChatMentionSearch.defaultLimit,
+  }) async {
+    if (workspaceId == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    final wsResult = await _workspaces.getById(workspaceId);
+    if (wsResult case FailureResult<Workspace>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final workspace = wsResult.valueOrNull!;
+    var folderPath = workspace.rootPath;
+    if (worktreeId != null && worktreeId.isNotEmpty && workspace.isGit) {
+      final found = await _worktrees.find(workspace, worktreeId);
+      if (found case FailureResult<Worktree?>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final worktree = found.valueOrNull;
+      if (worktree == null) {
+        return FailureResult(
+          NotFoundFailure('Worktree "$worktreeId" not found.'),
+        );
+      }
+      folderPath = worktree.path;
+    }
+    final mentionSearch = _mentionSearch;
+    if (mentionSearch == null) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    return await mentionSearch.searchFolder(
+      folderPath,
+      query: query,
+      limit: limit.clamp(1, ChatMentionSearch.maxLimit),
+    );
+  }
+
+  Future<Result<ChatMentionsResponse>> _searchChatAttachments(
+    String chatId, {
+    required String query,
+    required int limit,
+  }) async {
+    final filesResult = await _chats.listAttachmentFiles(chatId);
+    if (filesResult case FailureResult<List<(ChatAttachment, String)>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final attDir = _folders.attachmentsDir(chatId);
+    if (!Directory(attDir).existsSync()) {
+      return const Success(
+        ChatMentionsResponse(items: <ChatMentionCandidate>[]),
+      );
+    }
+    final canonicalAttDir = canonicalFolder(attDir, _path);
+    final normalizedQuery = query.trim().toLowerCase();
+
+    final scored = <({int score, ChatMentionCandidate candidate})>[];
+    for (final (att, storedName) in filesResult.valueOrNull!) {
+      final fullPath = _path.join(attDir, storedName);
+      final String resolved;
+      try {
+        resolved = File(fullPath).resolveSymbolicLinksSync();
+      } on FileSystemException {
+        continue;
+      }
+      if (FileSystemEntity.typeSync(resolved, followLinks: false) !=
+          FileSystemEntityType.file) {
+        continue;
+      }
+      if (!_path.isWithin(canonicalAttDir, _path.canonicalize(resolved))) {
+        continue;
+      }
+      final score = scoreMentionMatch(
+        haystack: att.fileName,
+        label: att.fileName,
+        query: normalizedQuery,
+      );
+      if (score == null) continue;
+      scored.add((
+        score: score,
+        candidate: ChatMentionCandidate(
+          path: resolved,
+          label: att.fileName,
+          kind: ChatMentionKind.attachment,
+        ),
+      ));
+    }
+
+    scored.sort((a, b) {
+      final byScore = a.score.compareTo(b.score);
+      if (byScore != 0) return byScore;
+      return a.candidate.label.toLowerCase().compareTo(
+        b.candidate.label.toLowerCase(),
+      );
+    });
+
+    final truncated = scored.length > limit;
+    final items = <ChatMentionCandidate>[
+      for (final item in scored.take(limit)) item.candidate,
+    ];
+    return Success(ChatMentionsResponse(items: items, truncated: truncated));
+  }
+
+  /// Lists MCP servers configured in chat [id]'s harness for its target
+  /// folder (ADR 0047).
+  Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) async {
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+    final manager = _mcpManagers?[chat.harnessId];
+    if (manager == null) {
+      return Success(
+        HarnessMcpServersResponse(
+          harnessId: chat.harnessId,
+          defaultReach: McpServerReach.allFolders,
+          supported: false,
+          servers: const <McpServerInfo>[],
+          message:
+              'MCP server management is not supported for '
+              '${chat.harnessId.displayName}.',
+        ),
+      );
+    }
+    final executablePath = await _resolveHarnessExecutable(chat.harnessId);
+    return await manager.listServers(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+    );
+  }
+
+  /// Enables or disables [serverName] in chat [id]'s harness configuration,
+  /// ends the idle session so the change applies by the next message without
+  /// losing the conversation, and returns the refreshed server list.
+  Future<Result<HarnessMcpServersResponse>> setMcpServerEnabled(
+    String id,
+    String serverName,
+    SetMcpServerEnabledRequest request,
+  ) async {
+    final validName = validateMcpServerName(serverName);
+    if (validName case FailureResult<String>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change MCP servers while a turn is running.'),
+      );
+    }
+
+    final manager = _mcpManagers?[chat.harnessId];
+    if (manager == null) {
+      return FailureResult(
+        ConflictFailure(
+          'MCP server management is not supported for '
+          '${chat.harnessId.displayName}.',
+        ),
+      );
+    }
+
+    final executablePath = await _resolveHarnessExecutable(chat.harnessId);
+    final toggled = await manager.setServerEnabled(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+      serverName: serverName,
+      enabled: request.enabled,
+    );
+    if (toggled case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    Logger('chats').info(
+      LogEvent(
+        'chat.mcp.toggled',
+        fields: <String, Object?>{
+          'chatId': id,
+          'harnessId': chat.harnessId.wireName,
+          'server': serverName,
+          'enabled': request.enabled,
+          'reach': manager.defaultReach.name,
+        },
+      ),
+    );
+
+    final ended = await _sessions.endSession(id);
+    if (ended case FailureResult<void>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    return await manager.listServers(
+      executablePath: executablePath,
+      folderPath: chat.targetPath,
+    );
+  }
+
+  static const Failure _skillsUnavailable = ConflictFailure(
+    'Skills are not available.',
+  );
+
+  /// Lists the skills chat [id]'s harness has for its folder (ADR 0047).
+  Future<Result<HarnessSkillsResponse>> listSkills(String id) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.list(
+        chat.harnessId,
+        folderPath: chat.targetPath,
+      ),
+    };
+  }
+
+  /// Switches the skill [skillId] in chat [id]'s harness configuration. The
+  /// idle session ends so that the next message resumes it with the change.
+  Future<Result<HarnessSkillsResponse>> setSkillEnabled(
+    String id,
+    String skillId,
+    SetSkillEnabledRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    final chatResult = (await _chats.getById(id)).flatMap(requireFolder);
+    if (chatResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = chatResult.valueOrNull!;
+    final activeResult = await _chats.hasActiveTurn(id);
+    if (activeResult case FailureResult<bool>(:final failure)) {
+      return FailureResult(failure);
+    }
+    if (activeResult.valueOrNull! || _sessions.isTurnActive(id)) {
+      return const FailureResult(
+        ConflictFailure('Cannot change skills while a turn is running.'),
+      );
+    }
+    final updated = await skills.setEnabled(
+      chat.harnessId,
+      skillId,
+      enabled: request.enabled,
+      folderPath: chat.targetPath,
+    );
+    if (updated.isSuccess) {
+      final ended = await _sessions.endSession(id);
+      if (ended case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
+    }
+    return updated;
+  }
+
+  /// Opens the folder or the `SKILL.md` of the skill [skillId] of chat [id].
+  Future<Result<void>> openSkill(
+    String id,
+    String skillId,
+    OpenSkillRequest request,
+  ) async {
+    final skills = _skills;
+    if (skills == null) return const FailureResult(_skillsUnavailable);
+    return switch (await _chats.getById(id)) {
+      FailureResult<Chat>(:final failure) => FailureResult(failure),
+      Success<Chat>(value: final chat) => await skills.open(
+        chat.harnessId,
+        skillId,
+        request.target,
+        folderPath: chat.targetPath,
+      ),
+    };
+  }
+
+  Future<String?> _resolveHarnessExecutable(HarnessId harnessId) async {
+    final cached = _harnesses.cachedInfo(harnessId);
+    if (cached != null) return cached.executablePath;
+    final listed = await _harnesses.listHarnesses();
+    if (listed case Success<List<HarnessInfo>>(:final value)) {
+      for (final info in value) {
+        if (info.id == harnessId) return info.executablePath;
+      }
+    }
+    return null;
+  }
+
   /// Deletes chat [id] and its backend-managed folder, leaving any workspace
   /// checkout or git worktree untouched.
   Future<Result<void>> delete(String id) async {
+    await _subagents?.stopAllForOwner(
+      ChatSubagentOwner(id),
+      reason: 'Stopped because the chat was deleted.',
+    );
     final ended = await _sessions.end(id);
     if (ended case FailureResult<void>(:final failure)) {
       return FailureResult(failure);
     }
     final deleted = await _chats.delete(id);
     if (deleted.isSuccess) {
+      // A turn may have started just before the delete.
+      final late = await _sessions.end(id);
+      if (late case FailureResult<void>(:final failure)) {
+        return FailureResult(failure);
+      }
       await _folders.deleteChatBestEffort(id);
     }
     return deleted;
   }
 
   /// Marks any `running` or `waiting` turns from a previous backend process as
-  /// `interrupted`.
+  /// `interrupted` and pauses the queues it left.
   Future<Result<int>> markInterruptedTurns() =>
       _chats.markActiveTurnsInterrupted(now: _now());
 

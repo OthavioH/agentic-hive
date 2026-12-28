@@ -126,6 +126,22 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
       registerTool(tool, (request) => _forward(tool.name, request));
     }
 
+    if (client?.isSubagent ?? false) {
+      for (final tool in HiveMcpToolCatalog.subagentWorkerTools) {
+        registerTool(
+          tool,
+          (request) => _handleSubagentTool(tool.name, request),
+        );
+      }
+    } else {
+      for (final tool in HiveMcpToolCatalog.subagentTools) {
+        registerTool(
+          tool,
+          (request) => _handleSubagentTool(tool.name, request),
+        );
+      }
+    }
+
     return super.initialize(request);
   }
 
@@ -142,7 +158,8 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
 
   static const _outsideRunMessage =
       'Not running inside an Agentic Hive run (missing HIVE_SOCKET_PATH, '
-      'HIVE_RUN_ID, HIVE_NODE_ID, or HIVE_ATTEMPT).';
+      'HIVE_RUN_ID, HIVE_NODE_ID, or HIVE_ATTEMPT). If this session also has a '
+      '`hive_session` MCP server, call the same tool there.';
 
   Future<CallToolResult> _handleReportResult(CallToolRequest request) async {
     final activeClient = client;
@@ -195,5 +212,26 @@ final class HiveMcpServer extends MCPServer with ToolsSupport {
     }
 
     return CallToolResult(content: <Content>[TextContent(text: text)]);
+  }
+
+  Future<CallToolResult> _handleSubagentTool(
+    String toolName,
+    CallToolRequest request,
+  ) async {
+    final activeClient = client;
+    if (activeClient == null) {
+      return CallToolResult(
+        isError: true,
+        content: <Content>[TextContent(text: _outsideRunMessage)],
+      );
+    }
+    final result = await activeClient.callSubagentTool(
+      toolName,
+      request.arguments ?? const <String, Object?>{},
+    );
+    return CallToolResult(
+      isError: result.isError ? true : null,
+      content: <Content>[TextContent(text: result.message)],
+    );
   }
 }

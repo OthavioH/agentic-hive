@@ -49,7 +49,7 @@ Color _onDanger(HiveColors c) => c.onDanger;
 Color _info(HiveColors c) => c.info;
 Color _onInfo(HiveColors c) => c.onInfo;
 
-/// A small pill label, optionally with a leading icon.
+/// A small `radiusControl` label, optionally with a leading icon.
 class HiveBadge extends StatelessWidget {
   /// Creates a badge.
   const new({
@@ -80,10 +80,10 @@ class HiveBadge extends StatelessWidget {
     final foreground = tone.foreground(colors);
     final leading = icon;
     final borderRole = tone.border;
-    Widget pill = DecoratedBox(
+    Widget badge = DecoratedBox(
       decoration: BoxDecoration(
         color: tone.background(colors),
-        borderRadius: radii.pill,
+        borderRadius: radii.control,
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -110,21 +110,21 @@ class HiveBadge extends StatelessWidget {
       ),
     );
     if (borderRole != null) {
-      pill = DecoratedBox(
+      badge = DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          borderRadius: radii.pill,
+          borderRadius: radii.control,
           border: Border.all(
             color: borderRole(colors),
             width: context.hiveElevation.hairline,
           ),
         ),
-        child: pill,
+        child: badge,
       );
     }
     return Semantics(
       label: semanticLabel ?? label,
-      child: ExcludeSemantics(child: pill),
+      child: ExcludeSemantics(child: badge),
     );
   }
 }

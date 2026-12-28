@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:hive_widgetbook/src/components/input_use_cases.dart'
+    show sampleAttachmentImage;
 import 'package:hive_widgetbook/src/showcase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -1011,6 +1013,89 @@ const List<HiveTranscriptBlock> _sampleTranscriptBlocks = <HiveTranscriptBlock>[
   ),
 ];
 
+const List<HiveTranscriptBlock> _sampleToolGroup = <HiveTranscriptBlock>[
+  HiveTranscriptToolGroup(
+    id: 'group',
+    title: 'Edited 1 file · Ran 2 commands · Used 1 other tool',
+    statusLabel: '1 failed',
+    calls: <HiveTranscriptToolCall>[
+      HiveTranscriptToolCall(
+        id: 'edit',
+        icon: HiveIcons.edit,
+        name: 'Edit',
+        target: 'scheduler.dart',
+        input: '',
+        diffs: <HiveTranscriptDiff>[
+          HiveTranscriptDiff(
+            path: '/src/lib/engine/scheduler.dart',
+            diff:
+                '- await process.kill();\n'
+                '+ await process.killAndWait();',
+          ),
+        ],
+      ),
+      HiveTranscriptToolCall(
+        id: 'failed',
+        icon: HiveIcons.terminal,
+        name: 'Run',
+        target: 'dart test backend/test/engine',
+        input: 'dart test backend/test/engine',
+        status: HiveTranscriptToolStatus.failed,
+        statusLabel: 'Failed · exit code 1',
+        statusBadge: 'Exit 1',
+        resultNote: 'This is the end of the output.',
+        result:
+            '00:03 +41 -1: stops the tree [E]\n'
+            '  Expected: true\n'
+            '    Actual: false',
+      ),
+      HiveTranscriptToolCall(
+        id: 'agent',
+        name: 'Agent',
+        target: 'Check the callers',
+        input: 'Check the callers',
+      ),
+      HiveTranscriptToolCall(
+        id: 'nested',
+        icon: HiveIcons.terminal,
+        name: 'Run',
+        target: 'git grep killTree',
+        input: 'git grep killTree',
+        resultNote: 'Output not recorded',
+        depth: 1,
+        nestedLabel: 'Called by a subagent',
+      ),
+    ],
+  ),
+];
+
+const List<HiveTranscriptBlock> _sampleThoughtBlocks = <HiveTranscriptBlock>[
+  HiveTranscriptThinking(
+    id: 'thought-untimed',
+    text: 'A thought from a chat that never recorded its end.',
+    title: 'Thought',
+  ),
+  HiveTranscriptThinking(
+    id: 'thought-timed',
+    text: 'The runner reports success before the process tree exits.',
+    title: 'Thought',
+    detail: '7s',
+  ),
+  HiveTranscriptThinking(
+    id: 'thinking-no-subject',
+    text: '',
+    title: 'Thinking',
+    running: true,
+  ),
+  HiveTranscriptThinking(
+    id: 'thinking',
+    text: '**Reading the test history**',
+    title: 'Thinking',
+    detail: 'Reading the test history',
+    running: true,
+  ),
+];
+
 const String _longTranscriptPath =
     'packages/very_long_feature_module/lib/src/presentation/'
     'nested/deeply/transcript_entry_mapper.dart';
@@ -1019,7 +1104,10 @@ final List<HiveTranscriptBlock> _sampleChatBlocks = <HiveTranscriptBlock>[
   HiveTranscriptUserMessage(
     id: 'chat-user-1',
     text: 'Check why cancellation leaves a child process alive.',
-    attachments: const <String>['failure.log', 'process_tree.txt'],
+    attachments: const <HiveAttachmentCard>[
+      HiveAttachmentCard.file(fileName: 'failure.log'),
+      HiveAttachmentCard.file(fileName: 'process_tree.txt'),
+    ],
   ),
   const HiveTranscriptPlan(
     id: 'chat-plan-1',
@@ -1216,6 +1304,39 @@ WidgetbookComponent transcriptViewComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Turn status · Working',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptWorking(id: 'working', label: 'Working'),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Turn status · Thinking and Thought',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleThoughtBlocks,
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Turn status · Thought expanded',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleThoughtBlocks,
+            expandIds: <String>['thought-timed'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Tool call · Thin collapsed',
         builder: (context) => frame(
           context,
@@ -1290,6 +1411,139 @@ WidgetbookComponent transcriptViewComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Tool group · Collapsed',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(framed: false, initialBlocks: _sampleToolGroup),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool group · Expanded',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: _sampleToolGroup,
+            expandIds: <String>['group', 'edit', 'failed', 'nested'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool group · Running',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolGroup(
+                id: 'running-group',
+                title: 'Ran 2 commands',
+                running: true,
+                statusLabel: 'Running',
+                calls: <HiveTranscriptToolCall>[
+                  HiveTranscriptToolCall(
+                    id: 'done',
+                    icon: HiveIcons.terminal,
+                    name: 'Run',
+                    target: 'flutter pub get',
+                    input: 'flutter pub get',
+                  ),
+                  HiveTranscriptToolCall(
+                    id: 'running',
+                    icon: HiveIcons.terminal,
+                    name: 'Run',
+                    target: 'flutter test',
+                    input: 'flutter test',
+                    status: HiveTranscriptToolStatus.running,
+                    statusLabel: 'Running',
+                  ),
+                ],
+              ),
+            ],
+            expandIds: <String>['running-group'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · MCP and empty result',
+        builder: (context) => frame(
+          context,
+          const _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'mcp',
+                icon: HiveIcons.mcpServer,
+                name: 'MCP tool',
+                target: 'context7 · query-docs',
+                input: '',
+                argumentsLabel: 'Input',
+                arguments:
+                    'libraryId: /rrousselgit/riverpod\n'
+                    'query: migrate StateNotifier to Notifier',
+                result: 'Riverpod 3 replaces StateNotifier with Notifier.',
+              ),
+              HiveTranscriptToolCall(
+                id: 'empty',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'mkdir build',
+                input: 'mkdir build',
+                resultNote: 'No output',
+              ),
+            ],
+            expandIds: <String>['mcp', 'empty'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Tool call · Command output',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            framed: false,
+            initialBlocks: <HiveTranscriptBlock>[
+              const HiveTranscriptToolCall(
+                id: 'cmd-ok',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'git status --short',
+                input: 'git status --short',
+                result: 'M frontend/lib/app.dart',
+              ),
+              const HiveTranscriptToolCall(
+                id: 'cmd-fail-closed',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart analyze --fatal-infos',
+                input: 'dart analyze --fatal-infos',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 2',
+                statusBadge: 'Exit 2',
+                result: 'info - Unused import.',
+              ),
+              HiveTranscriptToolCall(
+                id: 'cmd-fail-open',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart test backend',
+                input: 'dart test backend',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 1',
+                statusBadge: 'Exit 1',
+                result: <String>[
+                  for (var i = 1; i <= 24; i++)
+                    '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+                  'Expected: <0>',
+                  '  Actual: <1>',
+                ].join('\n'),
+              ),
+            ],
+            expandIds: const <String>['cmd-fail-open'],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'User message · Text',
         builder: (context) => frame(
           context,
@@ -1312,7 +1566,10 @@ WidgetbookComponent transcriptViewComponent() {
               HiveTranscriptUserMessage(
                 id: 'user-both',
                 text: 'Here is the failure output from CI.',
-                attachments: const <String>['ci_output.log', 'diff.patch'],
+                attachments: const <HiveAttachmentCard>[
+                  HiveAttachmentCard.file(fileName: 'ci_output.log'),
+                  HiveAttachmentCard.file(fileName: 'diff.patch'),
+                ],
               ),
             ],
           ),
@@ -1326,7 +1583,14 @@ WidgetbookComponent transcriptViewComponent() {
             initialBlocks: <HiveTranscriptBlock>[
               HiveTranscriptUserMessage(
                 id: 'user-att',
-                attachments: const <String>['screenshot.png', 'trace.json'],
+                attachments: <HiveAttachmentCard>[
+                  HiveAttachmentCard.image(
+                    fileName: 'screenshot.png',
+                    image: sampleAttachmentImage,
+                  ),
+                  const HiveAttachmentCard.video(fileName: 'login-bug.mp4'),
+                  const HiveAttachmentCard.file(fileName: 'trace.json'),
+                ],
               ),
             ],
           ),
@@ -1382,6 +1646,65 @@ WidgetbookComponent transcriptViewComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Edited files · Diffs',
+        builder: (context) => frame(
+          context,
+          _TranscriptHost(
+            expandIds: const <String>['edited-diffs-1#file0'],
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptEditedFiles(
+                id: 'edited-diffs-1',
+                title: 'Edited files',
+                labels: HiveTranscriptEditedFilesLabels(
+                  created: 'Created',
+                  deleted: 'Deleted',
+                  lineCounts: (added, removed) =>
+                      '$added added, $removed removed',
+                  diff: _diffLabels,
+                ),
+                files: <HiveTranscriptEditedFile>[
+                  HiveTranscriptEditedFile(
+                    path: 'lib/greeter.dart',
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText:
+                          "import 'dart:core';\n\n"
+                          'class Greeter {\n'
+                          "  String greet(String name) => 'Hello, \$name';\n"
+                          '  int retries = 2;\n'
+                          '}\n',
+                      newText:
+                          "import 'dart:core';\n\n"
+                          'class Greeter {\n'
+                          "  String greet(String name) => 'Welcome, \$name!';\n"
+                          '  int retries = 2;\n'
+                          '  bool enabled = true;\n'
+                          '}\n',
+                    ),
+                  ),
+                  HiveTranscriptEditedFile(
+                    path: 'lib/new_helper.dart',
+                    status: HiveDiffFileStatus.created,
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText: null,
+                      newText: 'bool isReady() => true;\n',
+                    ),
+                  ),
+                  HiveTranscriptEditedFile(
+                    path: 'lib/legacy_helper.dart',
+                    status: HiveDiffFileStatus.deleted,
+                    diff: HiveDiffDocument.fromTexts(
+                      oldText: 'void unused() {}\n',
+                      newText: '',
+                    ),
+                  ),
+                  const HiveTranscriptEditedFile(path: 'lib/no_diff.dart'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Dividers',
         builder: (context) => frame(
           context,
@@ -1392,6 +1715,16 @@ WidgetbookComponent transcriptViewComponent() {
                 label: 'Harness changed to Codex',
               ),
               HiveTranscriptDivider(id: 'div-2', label: 'Session restored'),
+              HiveTranscriptDivider(
+                id: 'div-3',
+                label: 'Compacting',
+                running: true,
+              ),
+              HiveTranscriptDivider(
+                id: 'div-4',
+                label: 'Compacted',
+                markdown: '**Goal:** fix the scheduler.\n\n- Tests pass',
+              ),
             ],
           ),
         ),
@@ -1662,6 +1995,7 @@ class _TranscriptHostState extends State<_TranscriptHost> {
           HiveTranscriptMessage(
             id: 'live-msg',
             markdown: _streamedMarkdown.toString(),
+            streaming: true,
           ),
         ]);
       });
@@ -1684,4 +2018,222 @@ class _TranscriptHostState extends State<_TranscriptHost> {
       framed: widget.framed,
     );
   }
+}
+
+final HiveDiffLabels _diffLabels = HiveDiffLabels(
+  semanticLabel: 'Diff',
+  addedLine: 'Added',
+  removedLine: 'Removed',
+  empty: 'No changes',
+  truncated: (shown, total) => 'Showing first $shown of $total lines',
+);
+
+/// `HiveDiffView`: modified, created, deleted, unified patch, large, empty.
+WidgetbookComponent diffViewComponent() {
+  Widget frame(BuildContext context, Widget child) => Padding(
+    padding: EdgeInsets.all(context.hiveSpacing.space3),
+    child: SizedBox(width: 720, child: child),
+  );
+
+  return WidgetbookComponent(
+    name: 'HiveDiffView',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'Diff · Modified (Dart)',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/greeter.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText:
+                  "import 'dart:core';\n\n"
+                  'class Greeter {\n'
+                  "  String greet(String name) => 'Hello, \$name';\n"
+                  '  int count = 1;\n'
+                  '}\n',
+              newText:
+                  "import 'dart:core';\n\n"
+                  'class Greeter {\n'
+                  "  String greet(String name) => 'Welcome, \$name!';\n"
+                  '  int count = 2;\n'
+                  '  bool active = true;\n'
+                  '}\n',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Created',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 240,
+            path: 'lib/helper.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: null,
+              newText: 'bool isReady() => true;\nint version() => 1;\n',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Deleted',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 240,
+            path: 'lib/old.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: 'void unused() {}\n',
+              newText: '',
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Unified patch',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/main.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromUnifiedDiff('''
+diff --git a/lib/main.dart b/lib/main.dart
+index 1111111..2222222 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -10,3 +10,3 @@ void main() {
+   final a = 1;
+-  final b = 'old';
++  final b = 'new';
+   print(a);
+@@ -30,2 +30,3 @@ void helper() {
+   final x = 0;
++  final y = 1;
+   return;
+'''),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Large (5,000+ lines)',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            maxHeight: 360,
+            path: 'lib/generated.dart',
+            labels: _diffLabels,
+            document: HiveDiffDocument.fromTexts(
+              oldText: null,
+              newText: <String>[
+                for (var i = 1; i <= 6000; i++) 'final value$i = $i;',
+              ].join('\n'),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Side-by-side (Dart)',
+        builder: (context) => Padding(
+          padding: EdgeInsets.all(context.hiveSpacing.space3),
+          child: SizedBox(
+            width: 920,
+            child: HiveDiffView(
+              framed: true,
+              maxHeight: 360,
+              layout: HiveDiffLayout.sideBySide,
+              path: 'lib/greeter.dart',
+              labels: _diffLabels,
+              document: HiveDiffDocument.fromTexts(
+                oldText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Hello, \$name';\n"
+                    '  int count = 1;\n'
+                    '}\n',
+                newText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Welcome, \$name!';\n"
+                    '  int count = 2;\n'
+                    '  bool active = true;\n'
+                    '}\n',
+              ),
+            ),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Diff · Empty',
+        builder: (context) => frame(
+          context,
+          HiveDiffView(
+            framed: true,
+            labels: _diffLabels,
+            document: const HiveDiffDocument(
+              hunks: <HiveDiffHunk>[],
+              addedCount: 0,
+              removedCount: 0,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// `HiveFileViewer`: syntax-highlighted file with highlighted line and empty
+/// state.
+WidgetbookComponent fileViewerComponent() {
+  Widget frame(BuildContext context, Widget child) => Padding(
+    padding: EdgeInsets.all(context.hiveSpacing.space3),
+    child: SizedBox(width: 720, height: 320, child: child),
+  );
+
+  return WidgetbookComponent(
+    name: 'HiveFileViewer',
+    useCases: <WidgetbookUseCase>[
+      WidgetbookUseCase(
+        name: 'File · Dart with highlighted line',
+        builder: (context) => frame(
+          context,
+          const HiveFileViewer(
+            framed: true,
+            path: 'lib/greeter.dart',
+            semanticLabel: 'File content',
+            highlightedLine: 4,
+            content:
+                "import 'dart:core';\n\n"
+                'class Greeter {\n'
+                "  String greet(String name) => 'Welcome, \$name!';\n"
+                '  int count = 2;\n'
+                '}\n',
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'File · Empty',
+        builder: (context) => frame(
+          context,
+          const HiveFileViewer(
+            framed: true,
+            path: 'README.md',
+            semanticLabel: 'File content',
+            emptyLabel: 'File is empty.',
+            content: '',
+          ),
+        ),
+      ),
+    ],
+  );
 }

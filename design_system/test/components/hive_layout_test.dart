@@ -237,7 +237,7 @@ dart analyze --fatal-infos
         HiveTypography.standard.title.fontSize,
       );
       final code = tester.widget<Text>(find.text('code'));
-      expect(code.style?.fontFamily, contains(HiveFontFamilies.mono));
+      expect(code.textSpan?.style?.fontFamily, contains(HiveFontFamilies.mono));
     });
 
     testWidgets('calls onTapLink with the link target', (tester) async {

@@ -9,8 +9,12 @@ A `.md` file with frontmatter and a prompt that describes a role (for example, "
 _Avoid_: bot, persona, assistant
 
 **Skill**:
-A folder with a `SKILL.md` that teaches a harness how to do something. Agentic Hive ships one skill that teaches a harness how to manage workflows through the `hive` MCP tools. It is not an Agent: an agent describes a role, a skill teaches a capability.
+A folder with a `SKILL.md` that teaches a harness how to do something, kept globally or in one workspace. Agentic Hive ships one skill of its own, which teaches how to manage workflows. It is not an Agent: an agent describes a role, a skill teaches a capability.
 _Avoid_: plugin, extension
+
+**MCP server**:
+A program or service that gives a harness extra tools. Each harness owns its own list of MCP servers; Agentic Hive shows and changes that list but keeps none of its own.
+_Avoid_: MCP (alone, when naming one server), connector, integration
 
 **Harness**:
 An agent CLI installed by the user that does an agent's work, such as Claude Code or Antigravity CLI.
@@ -181,8 +185,12 @@ A node of an active run that is executing or paused right now.
 _Avoid_: current step, live node
 
 **Active agent**:
-An agent that an active node is executing right now. An agent is never active on its own: it is only active through a node of a run.
+An agent currently executing in an active node of a run, an active chat turn, or a running subagent. An agent is never active on its own outside one of those executions.
 _Avoid_: online agent, running agent (an agent is a file, not a service)
+
+**Subagent**:
+A helper agent started by a main agent in a chat or a workflow node and run by Agentic Hive on any chosen harness, model, effort and agent. It works in the main agent's folder or its own worktree, cannot start subagents of its own, and is shown as a read-only session.
+_Avoid_: worker agent, child agent, helper bot
 
 **Desktop notification**:
 An operating system notification the app shows while it is running, for a usage limit or for one of four kinds of run activity: run succeeded, run failed, human asked or permission requested.
@@ -202,6 +210,22 @@ _Avoid_: conversation, thread, session (in user-facing copy)
 
 **Turn**:
 One user message and the agent's reply within a chat.
+
+**Steer**:
+To send a message that joins the turn in progress and can change its course, on harnesses that support it.
+_Avoid_: interrupt, inject
+
+**Queued message**:
+A message written during a turn that waits to start the next one.
+_Avoid_: pending prompt, scheduled message
+
+**Review panel**:
+The panel beside a chat that shows changed files and their diffs, either every uncommitted git change in the chat's folder or only the changes made in that chat.
+_Avoid_: diff viewer, changes tab
+
+**Review comment**:
+A note the user leaves on a line or file in the review panel, sent to the agent with the next message.
+_Avoid_: annotation, code comment
 
 **Chat attachment**:
 A file attached to a chat message.

@@ -82,6 +82,10 @@ class NewChatWelcome extends ConsumerWidget {
               ChatComposerBar(
                 chatKey: 'new',
                 workspaceId: draft?.workspaceId,
+                worktreeId:
+                    draft?.targetKind == NewChatTargetKind.existingWorktree
+                    ? draft?.worktreeId
+                    : null,
                 harnessId: draft?.harnessId,
                 model: draft?.model,
                 effort: draft?.effort,
@@ -95,12 +99,16 @@ class NewChatWelcome extends ConsumerWidget {
                 offline: offline,
                 readOnly: false,
                 hintText: l10n.chatComposerNewChatHint,
-                workspaceChip: ChatWorkspaceMenu(draft: draft),
+                workspaceRow: ChatWorkspaceMenu(draft: draft),
+                onNewChat: () {},
                 onHarnessChanged: notifier.setHarnessId,
                 onModelEffortChanged: notifier.setModelAndEffort,
                 onAgentChanged: notifier.setAgentId,
                 onFullPermissionsChanged: notifier.setFullPermissions,
-                onSend: onStart,
+                onSend: (text, attachments) async {
+                  onStart(text, attachments);
+                  return true;
+                },
                 onStop: () {},
               ),
             ],

@@ -479,6 +479,13 @@ class Chats extends Table {
   /// Optional ACP external session identifier for resuming sessions.
   TextColumn get externalSessionId => text().nullable()();
 
+  /// Optional JSON-encoded [ChatContextUsage] last reported by the harness.
+  TextColumn get contextUsageJson => text().nullable()();
+
+  /// Why the message queue is paused (`stopped`, `failed`, etc.); null while
+  /// it advances by itself.
+  TextColumn get queuePauseReason => text().nullable()();
+
   /// UTC ISO-8601 creation timestamp.
   TextColumn get createdAt => text()();
 
@@ -578,6 +585,98 @@ class ChatBlocks extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Questions a chat turn asked the human that have no answer yet.
+@DataClassName('ChatPendingQuestionRow')
+class ChatPendingQuestions extends Table {
+  /// Unique question request identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// [ChatTurns] row that asked.
+  TextColumn get turnId =>
+      text().references(ChatTurns, #id, onDelete: KeyAction.cascade)();
+
+  /// JSON-encoded ordered list of `Question` objects.
+  TextColumn get questionsJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Messages of a chat that wait to start the next turn.
+@DataClassName('ChatQueuedMessageRow')
+@TableIndex(
+  name: 'idx_chat_queued_messages_chat_position',
+  columns: {#chatId, #position},
+)
+class ChatQueuedMessages extends Table {
+  /// Unique queued message identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Order within the chat; the lowest starts first.
+  IntColumn get position => integer()();
+
+  /// Message text; may be empty when there are attachments or review comments.
+  TextColumn get body => text()();
+
+  /// JSON-encoded list of [ChatReviewComment]s sent with this queued message.
+  TextColumn get reviewCommentsJson =>
+      text().withDefault(const Constant('[]'))();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Unsent review comments left on files or lines in a chat (ADR 0051).
+@DataClassName('ChatReviewCommentRow')
+@TableIndex(
+  name: 'idx_chat_review_comments_chat_created_at',
+  columns: {#chatId, #createdAt},
+)
+class ChatReviewComments extends Table {
+  /// Unique review comment identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Chats] row.
+  TextColumn get chatId =>
+      text().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Normalized POSIX path relative to the chat folder.
+  TextColumn get path => text()();
+
+  /// 1-based start line, or null for a file-level comment.
+  IntColumn get startLine => integer().nullable()();
+
+  /// 1-based inclusive end line for a range, or null for a single line or
+  /// file-level comment.
+  IntColumn get endLine => integer().nullable()();
+
+  /// Diff side wire name (`new` or `old`).
+  TextColumn get side => text().withDefault(const Constant('new'))();
+
+  /// Quoted code snippet from the commented line(s).
+  TextColumn get quotedCode => text().withDefault(const Constant(''))();
+
+  /// User's comment text.
+  TextColumn get body => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// File attachments belonging to a chat.
 @DataClassName('ChatAttachmentRow')
 @TableIndex(name: 'idx_chat_attachments_chat_id', columns: {#chatId})
@@ -594,6 +693,13 @@ class ChatAttachments extends Table {
     ChatBlocks,
     #id,
     onDelete: KeyAction.setNull,
+  )();
+
+  /// [ChatQueuedMessages] row that holds this attachment until it is sent.
+  TextColumn get queuedMessageId => text().nullable().references(
+    ChatQueuedMessages,
+    #id,
+    onDelete: KeyAction.cascade,
   )();
 
   /// Backend-only stored filename inside the chat's attachments directory.
@@ -664,6 +770,122 @@ class HarnessUsageSnapshots extends Table {
   Set<Column<Object>> get primaryKey => {harnessId};
 }
 
+/// Hive subagents started from chats or workflow nodes (ADR 0052).
+@DataClassName('SubagentRow')
+@TableIndex(name: 'idx_subagents_chat_id', columns: {#chatId})
+@TableIndex(name: 'idx_subagents_run_node', columns: {#runId, #nodeId})
+class Subagents extends Table {
+  /// Unique subagent identifier.
+  TextColumn get id => text()();
+
+  /// Owner kind wire name (`chat` or `run_node`).
+  TextColumn get ownerKind => text()();
+
+  /// Owning [Chats] row when started from a chat.
+  TextColumn get chatId =>
+      text().nullable().references(Chats, #id, onDelete: KeyAction.cascade)();
+
+  /// Owning [Runs] row when started from a workflow node.
+  TextColumn get runId =>
+      text().nullable().references(Runs, #id, onDelete: KeyAction.cascade)();
+
+  /// Owning node ID when started from a workflow node.
+  TextColumn get nodeId => text().nullable()();
+
+  /// Owning 1-based attempt number when started from a workflow node.
+  IntColumn get attempt => integer().nullable()();
+
+  /// Unique name among the owning main agent's subagents.
+  TextColumn get name => text()();
+
+  /// Task prompt assigned to the subagent.
+  TextColumn get task => text()();
+
+  /// Harness wire name (`HarnessId.wireName`).
+  TextColumn get harnessId => text()();
+
+  /// Optional model name; null uses the harness default.
+  TextColumn get model => text().nullable()();
+
+  /// Optional effort level; null uses the harness default.
+  TextColumn get effort => text().nullable()();
+
+  /// Optional agent ID; null runs without an agent prompt.
+  TextColumn get agentId => text().nullable()();
+
+  /// Inherited Full permissions setting from the main agent.
+  BoolColumn get fullPermissions =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Working directory where the subagent runs.
+  TextColumn get targetPath => text()();
+
+  /// Worktree path when the subagent has its own worktree.
+  TextColumn get worktreePath => text().nullable()();
+
+  /// Worktree branch name when the subagent has its own worktree.
+  TextColumn get worktreeBranch => text().nullable()();
+
+  /// Whether the subagent's worktree has been removed.
+  BoolColumn get worktreeRemoved =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Current lifecycle status wire name (`running`, `finished`, `failed`,
+  /// `cancelled`).
+  TextColumn get status => text()();
+
+  /// Final answer reported through `finish_subagent`.
+  TextColumn get finalAnswer => text().nullable()();
+
+  /// Error or cancellation reason, if any.
+  TextColumn get errorMessage => text().nullable()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  /// UTC ISO-8601 completion timestamp, if finished/failed/cancelled.
+  TextColumn get finishedAt => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Persisted transcript blocks of a [Subagents] row (ADR 0052).
+@DataClassName('SubagentBlockRow')
+@TableIndex(
+  name: 'idx_subagent_blocks_subagent_seq',
+  columns: {#subagentId, #sequence},
+)
+class SubagentBlocks extends Table {
+  /// Unique block identifier.
+  TextColumn get id => text()();
+
+  /// Owning [Subagents] row.
+  TextColumn get subagentId =>
+      text().references(Subagents, #id, onDelete: KeyAction.cascade)();
+
+  /// Monotonic sequence number within [subagentId].
+  IntColumn get sequence => integer()();
+
+  /// Union discriminator matching `ChatBlock`.
+  TextColumn get type => text()();
+
+  /// Serialized `ChatBlock` JSON payload.
+  TextColumn get payloadJson => text()();
+
+  /// UTC ISO-8601 creation timestamp.
+  TextColumn get createdAt => text()();
+
+  /// UTC ISO-8601 last-updated timestamp.
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// The backend's SQLite database.
 ///
 /// Raise [schemaVersion] and add a step to [migration] for every schema
@@ -684,8 +906,13 @@ class HarnessUsageSnapshots extends Table {
     ChatTurns,
     ChatBlocks,
     ChatAttachments,
+    ChatPendingQuestions,
+    ChatQueuedMessages,
+    ChatReviewComments,
     ModelCatalogs,
     HarnessUsageSnapshots,
+    Subagents,
+    SubagentBlocks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -701,7 +928,7 @@ class AppDatabase extends _$AppDatabase {
   static const installedAtKey = 'installed_at';
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -850,6 +1077,39 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(runs, runs.pausedDurationMs);
           await m.addColumn(runs, runs.pausedSince);
           await _backfillRunPausedDurations();
+        }
+      }
+      if (from < 25) {
+        await m.createTable(chatPendingQuestions);
+      }
+      if (from < 26) {
+        if (from >= 20) {
+          await m.addColumn(chats, chats.contextUsageJson);
+        }
+      }
+      if (from < 27) {
+        await m.createTable(chatQueuedMessages);
+        await m.createIndex(idxChatQueuedMessagesChatPosition);
+        if (from >= 20) {
+          await m.addColumn(chats, chats.queuePauseReason);
+          await m.addColumn(chatAttachments, chatAttachments.queuedMessageId);
+        }
+      }
+      if (from < 28) {
+        await m.createTable(subagents);
+        await m.createTable(subagentBlocks);
+        await m.createIndex(idxSubagentsChatId);
+        await m.createIndex(idxSubagentsRunNode);
+        await m.createIndex(idxSubagentBlocksSubagentSeq);
+      }
+      if (from < 29) {
+        await m.createTable(chatReviewComments);
+        await m.createIndex(idxChatReviewCommentsChatCreatedAt);
+        if (from >= 27) {
+          await m.addColumn(
+            chatQueuedMessages,
+            chatQueuedMessages.reviewCommentsJson,
+          );
         }
       }
     },

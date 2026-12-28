@@ -22,6 +22,7 @@ Future<void> main(List<String> arguments) async {
     ..addOption('node-id', help: 'Active workflow node ID.')
     ..addOption('attempt', help: '1-based node execution attempt number.')
     ..addOption('chat-id', help: 'Active chat ID.')
+    ..addOption('subagent-id', help: 'Active hive subagent ID.')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this help.');
 
   final ArgResults args;
@@ -49,9 +50,17 @@ Future<void> main(List<String> arguments) async {
       _nonEmpty(args.option('attempt')) ?? _nonEmpty(env['HIVE_ATTEMPT']);
   final chatId =
       _nonEmpty(args.option('chat-id')) ?? _nonEmpty(env['HIVE_CHAT_ID']);
+  final subagentId =
+      _nonEmpty(args.option('subagent-id')) ??
+      _nonEmpty(env['HIVE_SUBAGENT_ID']);
 
   final HiveMcpBackendClient? client;
-  if (socketPath != null &&
+  if (socketPath != null && subagentId != null) {
+    client = SubagentHiveMcpBackendClient(
+      socketPath: socketPath,
+      subagentId: subagentId,
+    );
+  } else if (socketPath != null &&
       runId != null &&
       nodeId != null &&
       attemptRaw != null) {

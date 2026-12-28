@@ -15,6 +15,8 @@ import 'package:agentic_hive_frontend/data/settings/file_picker_repository_impl.
 import 'package:agentic_hive_frontend/data/settings/settings_repository_impl.dart';
 import 'package:agentic_hive_frontend/data/skills/file_outdated_banner_store.dart';
 import 'package:agentic_hive_frontend/data/skills/skill_notice_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/skills/skills_repository_impl.dart';
+import 'package:agentic_hive_frontend/data/subagents/subagent_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/github_release_repository.dart';
 import 'package:agentic_hive_frontend/data/updates/installation_providers.dart';
 import 'package:agentic_hive_frontend/data/updates/url_launcher_link_opener.dart';
@@ -33,31 +35,63 @@ import 'package:agentic_hive_frontend/domain/agents/get_agents_migration_status_
 import 'package:agentic_hive_frontend/domain/agents/list_agents_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/add_chat_review_comment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_form.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permission.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/delete_chat_review_comment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/discard_chat_review_file.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/edit_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_diff.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_file.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_commands.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chats.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/queue_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/remove_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/reorder_chat_queue.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/resume_chat_queue.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_chat_mentions.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_workspace_mentions.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_queued_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_background_shell.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/undo_chat_review_discard.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/add_harness_mcp_server_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/cancel_mcp_sign_in_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_harnesses_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_catalog_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_model_efforts_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/get_usage_limits_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_mcp_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/install_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/list_harness_mcp_servers_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/list_mcp_sign_in_states_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_usage_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harness_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/refresh_harnesses_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/remove_harness_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/start_mcp_sign_in_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/update_harness_mcp_server_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_harness_updates_use_case.dart';
+import 'package:agentic_hive_frontend/domain/harnesses/watch_mcp_sign_in_updates_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_model_catalog_changes_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_limit_threshold_crossings_use_case.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/watch_usage_updates_use_case.dart';
@@ -93,7 +127,15 @@ import 'package:agentic_hive_frontend/domain/skills/acknowledge_outdated_version
 import 'package:agentic_hive_frontend/domain/skills/dismiss_skill_notice_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_acknowledged_outdated_version_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/get_pending_skill_notice_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/list_skills_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/open_skill_use_case.dart';
+import 'package:agentic_hive_frontend/domain/skills/set_skill_enabled_use_case.dart';
 import 'package:agentic_hive_frontend/domain/skills/watch_skill_notices_use_case.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/answer_subagent_permission.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/get_subagent.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/list_run_subagents.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/stop_subagent.dart';
+import 'package:agentic_hive_frontend/domain/subagents/use_cases/watch_subagent_events.dart';
 import 'package:agentic_hive_frontend/domain/updates/check_for_update_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/get_upgrade_command_use_case.dart';
 import 'package:agentic_hive_frontend/domain/updates/open_external_link_use_case.dart';
@@ -244,10 +286,65 @@ InstallHarnessSkillUseCase installHarnessSkillUseCase(Ref ref) =>
 RemoveHarnessSkillUseCase removeHarnessSkillUseCase(Ref ref) =>
     RemoveHarnessSkillUseCase(ref.watch(harnessRepositoryProvider));
 
+/// Provides [ListHarnessMcpServersUseCase].
+@riverpod
+ListHarnessMcpServersUseCase listHarnessMcpServersUseCase(Ref ref) =>
+    ListHarnessMcpServersUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [AddHarnessMcpServerUseCase].
+@riverpod
+AddHarnessMcpServerUseCase addHarnessMcpServerUseCase(Ref ref) =>
+    AddHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [UpdateHarnessMcpServerUseCase].
+@riverpod
+UpdateHarnessMcpServerUseCase updateHarnessMcpServerUseCase(Ref ref) =>
+    UpdateHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [RemoveHarnessMcpServerUseCase].
+@riverpod
+RemoveHarnessMcpServerUseCase removeHarnessMcpServerUseCase(Ref ref) =>
+    RemoveHarnessMcpServerUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListMcpSignInStatesUseCase].
+@riverpod
+ListMcpSignInStatesUseCase listMcpSignInStatesUseCase(Ref ref) =>
+    ListMcpSignInStatesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [StartMcpSignInUseCase].
+@riverpod
+StartMcpSignInUseCase startMcpSignInUseCase(Ref ref) =>
+    StartMcpSignInUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [CancelMcpSignInUseCase].
+@riverpod
+CancelMcpSignInUseCase cancelMcpSignInUseCase(Ref ref) =>
+    CancelMcpSignInUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [WatchMcpSignInUpdatesUseCase].
+@riverpod
+WatchMcpSignInUpdatesUseCase watchMcpSignInUpdatesUseCase(Ref ref) =>
+    WatchMcpSignInUpdatesUseCase(ref.watch(harnessRepositoryProvider));
+
 /// Provides [WatchHarnessUpdatesUseCase].
 @riverpod
 WatchHarnessUpdatesUseCase watchHarnessUpdatesUseCase(Ref ref) =>
     WatchHarnessUpdatesUseCase(ref.watch(harnessRepositoryProvider));
+
+/// Provides [ListSkillsUseCase].
+@riverpod
+ListSkillsUseCase listSkillsUseCase(Ref ref) =>
+    ListSkillsUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [SetSkillEnabledUseCase].
+@riverpod
+SetSkillEnabledUseCase setSkillEnabledUseCase(Ref ref) =>
+    SetSkillEnabledUseCase(ref.watch(skillsRepositoryProvider));
+
+/// Provides [OpenSkillUseCase].
+@riverpod
+OpenSkillUseCase openSkillUseCase(Ref ref) =>
+    OpenSkillUseCase(ref.watch(skillsRepositoryProvider));
 
 /// Provides [GetPendingSkillNoticeUseCase].
 @riverpod
@@ -591,6 +688,81 @@ CreateChat createChat(Ref ref) => CreateChat(ref.watch(chatRepositoryProvider));
 @riverpod
 GetChat getChat(Ref ref) => GetChat(ref.watch(chatRepositoryProvider));
 
+/// Provides [GetChatAttachment].
+@riverpod
+GetChatAttachment getChatAttachment(Ref ref) =>
+    GetChatAttachment(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetToolCallImage].
+@riverpod
+GetToolCallImage getToolCallImage(Ref ref) =>
+    GetToolCallImage(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatCommands].
+@riverpod
+GetChatCommands getChatCommands(Ref ref) =>
+    GetChatCommands(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetHarnessCommands].
+@riverpod
+GetHarnessCommands getHarnessCommands(Ref ref) =>
+    GetHarnessCommands(ref.watch(chatRepositoryProvider));
+
+/// Provides [SearchChatMentions].
+@riverpod
+SearchChatMentions searchChatMentions(Ref ref) =>
+    SearchChatMentions(ref.watch(chatRepositoryProvider));
+
+/// Provides [SearchWorkspaceMentions].
+@riverpod
+SearchWorkspaceMentions searchWorkspaceMentions(Ref ref) =>
+    SearchWorkspaceMentions(ref.watch(chatRepositoryProvider));
+
+/// Provides [ListChatMcpServers].
+@riverpod
+ListChatMcpServers listChatMcpServers(Ref ref) =>
+    ListChatMcpServers(ref.watch(chatRepositoryProvider));
+
+/// Provides [SetChatMcpServerEnabled].
+@riverpod
+SetChatMcpServerEnabled setChatMcpServerEnabled(Ref ref) =>
+    SetChatMcpServerEnabled(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatReview].
+@riverpod
+GetChatReview getChatReview(Ref ref) =>
+    GetChatReview(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatReviewDiff].
+@riverpod
+GetChatReviewDiff getChatReviewDiff(Ref ref) =>
+    GetChatReviewDiff(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatReviewFile].
+@riverpod
+GetChatReviewFile getChatReviewFile(Ref ref) =>
+    GetChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [AddChatReviewComment].
+@riverpod
+AddChatReviewComment addChatReviewComment(Ref ref) =>
+    AddChatReviewComment(ref.watch(chatRepositoryProvider));
+
+/// Provides [DeleteChatReviewComment].
+@riverpod
+DeleteChatReviewComment deleteChatReviewComment(Ref ref) =>
+    DeleteChatReviewComment(ref.watch(chatRepositoryProvider));
+
+/// Provides [DiscardChatReviewFile].
+@riverpod
+DiscardChatReviewFile discardChatReviewFile(Ref ref) =>
+    DiscardChatReviewFile(ref.watch(chatRepositoryProvider));
+
+/// Provides [UndoChatReviewDiscard].
+@riverpod
+UndoChatReviewDiscard undoChatReviewDiscard(Ref ref) =>
+    UndoChatReviewDiscard(ref.watch(chatRepositoryProvider));
+
 /// Provides [RenameChat].
 @riverpod
 RenameChat renameChat(Ref ref) => RenameChat(ref.watch(chatRepositoryProvider));
@@ -605,10 +777,50 @@ UpdateChatSettings updateChatSettings(Ref ref) =>
 SendChatMessage sendChatMessage(Ref ref) =>
     SendChatMessage(ref.watch(chatRepositoryProvider));
 
+/// Provides [SteerChatMessage].
+@riverpod
+SteerChatMessage steerChatMessage(Ref ref) =>
+    SteerChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [QueueChatMessage].
+@riverpod
+QueueChatMessage queueChatMessage(Ref ref) =>
+    QueueChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [SteerQueuedMessage].
+@riverpod
+SteerQueuedMessage steerQueuedMessage(Ref ref) =>
+    SteerQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [EditQueuedMessage].
+@riverpod
+EditQueuedMessage editQueuedMessage(Ref ref) =>
+    EditQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [RemoveQueuedMessage].
+@riverpod
+RemoveQueuedMessage removeQueuedMessage(Ref ref) =>
+    RemoveQueuedMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [ReorderChatQueue].
+@riverpod
+ReorderChatQueue reorderChatQueue(Ref ref) =>
+    ReorderChatQueue(ref.watch(chatRepositoryProvider));
+
+/// Provides [ResumeChatQueue].
+@riverpod
+ResumeChatQueue resumeChatQueue(Ref ref) =>
+    ResumeChatQueue(ref.watch(chatRepositoryProvider));
+
 /// Provides [StopChatTurn].
 @riverpod
 StopChatTurn stopChatTurn(Ref ref) =>
     StopChatTurn(ref.watch(chatRepositoryProvider));
+
+/// Provides [StopChatBackgroundShell].
+@riverpod
+StopChatBackgroundShell stopChatBackgroundShell(Ref ref) =>
+    StopChatBackgroundShell(ref.watch(chatRepositoryProvider));
 
 /// Provides [AnswerChatPermission].
 @riverpod
@@ -619,6 +831,11 @@ AnswerChatPermission answerChatPermission(Ref ref) =>
 @riverpod
 AnswerChatQuestion answerChatQuestion(Ref ref) =>
     AnswerChatQuestion(ref.watch(chatRepositoryProvider));
+
+/// Provides [AnswerChatForm].
+@riverpod
+AnswerChatForm answerChatForm(Ref ref) =>
+    AnswerChatForm(ref.watch(chatRepositoryProvider));
 
 /// Provides [RetryChatTurn].
 @riverpod
@@ -653,3 +870,28 @@ GetUpgradeCommandUseCase getUpgradeCommandUseCase(Ref ref) =>
 @Riverpod(keepAlive: true)
 OpenExternalLinkUseCase openExternalLinkUseCase(Ref ref) =>
     OpenExternalLinkUseCase(ref.watch(externalLinkOpenerProvider));
+
+/// Provides [GetSubagent].
+@riverpod
+GetSubagent getSubagent(Ref ref) =>
+    GetSubagent(ref.watch(subagentRepositoryProvider));
+
+/// Provides [ListRunSubagents].
+@riverpod
+ListRunSubagents listRunSubagents(Ref ref) =>
+    ListRunSubagents(ref.watch(subagentRepositoryProvider));
+
+/// Provides [StopSubagent].
+@riverpod
+StopSubagent stopSubagent(Ref ref) =>
+    StopSubagent(ref.watch(subagentRepositoryProvider));
+
+/// Provides [AnswerSubagentPermission].
+@riverpod
+AnswerSubagentPermission answerSubagentPermission(Ref ref) =>
+    AnswerSubagentPermission(ref.watch(subagentRepositoryProvider));
+
+/// Provides [WatchSubagentEvents].
+@riverpod
+WatchSubagentEvents watchSubagentEvents(Ref ref) =>
+    WatchSubagentEvents(ref.watch(subagentRepositoryProvider));

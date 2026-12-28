@@ -676,6 +676,7 @@ class _WorkflowEditorPageState extends ConsumerState<WorkflowEditorPage>
                                   warningEdgeIds: warningEdgeIds,
                                   colors: colors,
                                   typography: typography,
+                                  labelRadius: context.hiveRadii.radiusControl,
                                   flowPhase: _edgeFlowController.value,
                                   draftStart: _draftEdgeStart,
                                   draftEnd: _draftEdgeEnd,
@@ -775,7 +776,7 @@ class _WorkflowEditorPageState extends ConsumerState<WorkflowEditorPage>
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.surface2,
-                    borderRadius: context.hiveRadii.pill,
+                    borderRadius: context.hiveRadii.control,
                     border: Border.all(
                       color: colors.borderSubtle,
                       width: elevation.hairline,

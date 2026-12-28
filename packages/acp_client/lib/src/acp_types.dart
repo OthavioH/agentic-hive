@@ -3,6 +3,13 @@
 /// that cannot be read becomes [AcpUnknownUpdate].
 library;
 
+final RegExp _leadingSlashDrive = RegExp(r'^/[A-Za-z]:[/\\]');
+
+/// Turns a file URI style Windows path (`/C:/x`) into `C:/x`. Other paths are
+/// returned unchanged. Harnesses send the first form; stored chats may hold it.
+String normalizeAcpPath(String path) =>
+    _leadingSlashDrive.hasMatch(path) ? path.substring(1) : path;
+
 /// Capabilities advertised by the agent in `initialize`.
 final class AcpAgentCapabilities {
   /// Creates agent capabilities.
@@ -11,10 +18,13 @@ final class AcpAgentCapabilities {
     this.resumeSession = false,
     this.promptImage = false,
     this.promptEmbeddedContext = false,
+    this.steering = false,
+    this.asyncTasks = false,
   });
 
-  /// Parses `agentCapabilities`. Never throws; invalid values default to false.
-  factory fromJson(Map<String, Object?> json) {
+  /// Parses `agentCapabilities` and optional top-level `initialize` `_meta`.
+  /// Never throws; invalid values default to false.
+  factory fromJson(Map<String, Object?> json, {Object? rootMeta}) {
     final sessionCaps = json['sessionCapabilities'];
     final promptCaps = json['promptCapabilities'];
     return AcpAgentCapabilities(
@@ -23,7 +33,27 @@ final class AcpAgentCapabilities {
       promptImage: promptCaps is Map && promptCaps['image'] == true,
       promptEmbeddedContext:
           promptCaps is Map && promptCaps['embeddedContext'] == true,
+      steering:
+          _steeringSupported(json['_meta']) || _steeringSupported(rootMeta),
+      asyncTasks:
+          _hasAirCapability(rootMeta, 'asyncTasks') ||
+          _hasAirCapability(json['_meta'], 'asyncTasks'),
     );
+  }
+
+  static bool _hasAirCapability(Object? meta, String name) {
+    if (meta case {
+      'jetbrains': {'air': {'capabilities': final List<Object?> caps}},
+    }) {
+      return caps.contains(name);
+    }
+    return false;
+  }
+
+  static bool _steeringSupported(Object? meta) {
+    if (meta is! Map<Object?, Object?>) return false;
+    final steering = meta['steering'];
+    return steering is Map<Object?, Object?> && steering['supported'] == true;
   }
 
   /// Whether `session/load` is supported.
@@ -37,6 +67,13 @@ final class AcpAgentCapabilities {
 
   /// Whether `session/prompt` accepts embedded resource blocks.
   final bool promptEmbeddedContext;
+
+  /// Whether `_session/steering` is advertised.
+  final bool steering;
+
+  /// Whether the adapter advertises JetBrains Air `asyncTasks` (background
+  /// shells).
+  final bool asyncTasks;
 }
 
 /// Result of `initialize`.
@@ -61,7 +98,10 @@ final class AcpInitializeResult {
     return AcpInitializeResult(
       protocolVersion: version.toInt(),
       agentCapabilities: agentCapabilities,
-      capabilities: AcpAgentCapabilities.fromJson(agentCapabilities),
+      capabilities: AcpAgentCapabilities.fromJson(
+        agentCapabilities,
+        rootMeta: json['_meta'],
+      ),
       raw: json,
     );
   }
@@ -243,42 +283,55 @@ final class AcpNewSessionResult {
 }
 
 /// Token counts from a `session/prompt` result.
+///
+/// Each field is null when the agent does not report it.
 final class AcpTokenUsage {
   /// Creates token counts.
   const new({
-    required this.totalTokens,
-    required this.inputTokens,
-    required this.outputTokens,
+    this.totalTokens,
+    this.inputTokens,
+    this.outputTokens,
     this.thoughtTokens,
     this.cachedReadTokens,
     this.cachedWriteTokens,
   });
 
-  /// Parses a usage object. Returns null when a required count is missing.
+  /// Parses a usage object. Returns null when [json] is not a map or carries no
+  /// known token counts.
   static AcpTokenUsage? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final total = _int(json['totalTokens']);
     final input = _int(json['inputTokens']);
     final output = _int(json['outputTokens']);
-    if (total == null || input == null || output == null) return null;
+    final thought = _int(json['thoughtTokens']);
+    final cachedRead = _int(json['cachedReadTokens']);
+    final cachedWrite = _int(json['cachedWriteTokens']);
+    if (total == null &&
+        input == null &&
+        output == null &&
+        thought == null &&
+        cachedRead == null &&
+        cachedWrite == null) {
+      return null;
+    }
     return AcpTokenUsage(
       totalTokens: total,
       inputTokens: input,
       outputTokens: output,
-      thoughtTokens: _int(json['thoughtTokens']),
-      cachedReadTokens: _int(json['cachedReadTokens']),
-      cachedWriteTokens: _int(json['cachedWriteTokens']),
+      thoughtTokens: thought,
+      cachedReadTokens: cachedRead,
+      cachedWriteTokens: cachedWrite,
     );
   }
 
-  /// Total tokens in the turn.
-  final int totalTokens;
+  /// Total tokens in the turn, when the agent reports them.
+  final int? totalTokens;
 
-  /// Input tokens in the turn.
-  final int inputTokens;
+  /// Input tokens in the turn, when the agent reports them.
+  final int? inputTokens;
 
-  /// Output tokens in the turn.
-  final int outputTokens;
+  /// Output tokens in the turn, when the agent reports them.
+  final int? outputTokens;
 
   /// Reasoning tokens, when the agent reports them.
   final int? thoughtTokens;
@@ -384,6 +437,54 @@ final class AcpBlobResourceBlock extends AcpContentBlock {
   };
 }
 
+/// Outcome of `_session/steering`.
+enum AcpSteeringOutcome {
+  /// The message joined the running turn.
+  injected,
+
+  /// No turn was running, so the client must send `session/prompt` instead.
+  promptRequired,
+
+  /// The adapter started a new turn directly.
+  startedNewTurn,
+
+  /// An outcome value this client does not recognise.
+  unknown,
+}
+
+/// Result of `_session/steering`.
+final class AcpSteeringResult {
+  /// Creates a parsed `_session/steering` result.
+  const new({required this.outcome, required this.raw, this.reason});
+
+  /// Parses a `_session/steering` result. Returns null when `outcome` is
+  /// missing.
+  static AcpSteeringResult? fromJson(Map<String, Object?> json) {
+    final rawOutcome = json['outcome'];
+    if (rawOutcome is! String) return null;
+    final outcome = switch (rawOutcome) {
+      'injected' => AcpSteeringOutcome.injected,
+      'promptRequired' => AcpSteeringOutcome.promptRequired,
+      'startedNewTurn' => AcpSteeringOutcome.startedNewTurn,
+      _ => AcpSteeringOutcome.unknown,
+    };
+    return AcpSteeringResult(
+      outcome: outcome,
+      reason: _optionalString(json, 'reason'),
+      raw: json,
+    );
+  }
+
+  /// What the adapter did with the steered message.
+  final AcpSteeringOutcome outcome;
+
+  /// Optional reason, for example `noRunningTurn`.
+  final String? reason;
+
+  /// The whole result object, as sent.
+  final Map<String, Object?> raw;
+}
+
 /// Result of `session/prompt`.
 final class AcpPromptResult {
   /// Creates a parsed `session/prompt` result.
@@ -449,12 +550,48 @@ sealed class AcpSessionUpdate {
           sessionId: id,
           raw: update,
           used: _requireInt(update, 'used'),
-          size: _requireInt(update, 'size'),
+          size: _optionalInt(update, 'size'),
         ),
         'available_commands_update' => AcpAvailableCommandsUpdate._(
           sessionId: id,
           raw: update,
           commands: _commands(update['availableCommands']),
+        ),
+        'async_task_spawned' => AcpAsyncTaskSpawned._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          name: _optionalString(update, 'name') ?? '',
+          taskType: _optionalString(update, 'taskType'),
+          description: _optionalString(update, 'description'),
+          canStop: update['canStop'] == true,
+          toolCallId: _optionalString(update, 'toolCallId'),
+        ),
+        'async_task_progress' => AcpAsyncTaskProgress._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          outputFilePath: _optionalString(update, 'outputFilePath'),
+        ),
+        'async_task_state_update' => AcpAsyncTaskStateUpdate._(
+          sessionId: id,
+          raw: update,
+          asyncTaskId: _requireString(update, 'asyncTaskId'),
+          state: _requireString(update, 'state'),
+        ),
+        'compaction_update' => AcpCompactionUpdate._(
+          sessionId: id,
+          raw: update,
+          compactionId: _requireString(update, 'compactionId'),
+          status: _requireString(update, 'status'),
+          summary: _blocksText(update['summary']),
+          error: _optionalString(update, 'error'),
+        ),
+        'compaction_summary_chunk' => AcpCompactionSummaryChunk._(
+          sessionId: id,
+          raw: update,
+          compactionId: _requireString(update, 'compactionId'),
+          text: _chunkText(update),
         ),
         _ => null,
       };
@@ -480,6 +617,14 @@ sealed class AcpSessionUpdate {
       if (text is String) return text;
     }
     return null;
+  }
+
+  static String? _blocksText(Object? blocks) {
+    if (blocks is! List<Object?>) return null;
+    final text = [for (final block in blocks) ?_contentBlockText(block)]
+        .join('\n')
+        .trim();
+    return text.isEmpty ? null : text;
   }
 
   static AcpToolCallUpdate _toolCall(
@@ -519,7 +664,7 @@ sealed class AcpSessionUpdate {
           items.add(
             AcpToolCallDiff._(
               raw: item,
-              path: path,
+              path: normalizeAcpPath(path),
               oldText: oldText is String ? oldText : null,
               newText: newText,
             ),
@@ -542,7 +687,12 @@ sealed class AcpSessionUpdate {
       if (item is! Map<String, Object?>) continue;
       final path = item['path'];
       if (path is! String) continue;
-      items.add(AcpToolCallLocation(path: path, line: _int(item['line'])));
+      items.add(
+        AcpToolCallLocation(
+          path: normalizeAcpPath(path),
+          line: _int(item['line']),
+        ),
+      );
     }
     return items;
   }
@@ -563,11 +713,23 @@ sealed class AcpSessionUpdate {
     return [for (final command in commands) _command(_asMap(command))];
   }
 
-  static AcpAvailableCommand _command(Map<String, Object?> command) =>
-      AcpAvailableCommand(
-        name: _requireString(command, 'name'),
-        description: _optionalString(command, 'description') ?? '',
-      );
+  static AcpAvailableCommand _command(Map<String, Object?> command) {
+    final input = command['input'];
+    final inputHint = input is Map<String, Object?>
+        ? _optionalString(input, 'hint')
+        : null;
+    final meta = command['_meta'];
+    final jetbrains = meta is Map<String, Object?> ? meta['jetbrains'] : null;
+    final air = jetbrains is Map<String, Object?> ? jetbrains['air'] : null;
+    final airMap = air is Map<String, Object?> ? air : null;
+    return AcpAvailableCommand(
+      name: _requireString(command, 'name'),
+      description: _optionalString(command, 'description') ?? '',
+      inputHint: inputHint,
+      kind: airMap == null ? null : _optionalString(airMap, 'kind'),
+      skillPath: airMap == null ? null : _optionalString(airMap, 'skillPath'),
+    );
+  }
 }
 
 /// `agent_message_chunk`: a piece of the agent's reply. [text] is empty when
@@ -731,8 +893,8 @@ final class AcpUsageUpdate extends AcpSessionUpdate {
   /// Context tokens in use.
   final int used;
 
-  /// Context window size in tokens.
-  final int size;
+  /// Context window size in tokens, when the agent reports it.
+  final int? size;
 }
 
 /// `available_commands_update`: the slash commands the agent offers.
@@ -750,13 +912,141 @@ final class AcpAvailableCommandsUpdate extends AcpSessionUpdate {
 /// One slash command offered by the agent.
 final class AcpAvailableCommand {
   /// Creates a command.
-  const new({required this.name, required this.description});
+  const new({
+    required this.name,
+    required this.description,
+    this.inputHint,
+    this.kind,
+    this.skillPath,
+  });
 
   /// Command name, without the slash.
   final String name;
 
   /// What the command does. Empty when the agent sends none.
   final String description;
+
+  /// Optional argument hint from `input.hint`.
+  final String? inputHint;
+
+  /// Optional classification from `_meta.jetbrains.air.kind` (e.g. `skill`).
+  final String? kind;
+
+  /// Optional skill file path from `_meta.jetbrains.air.skillPath`.
+  final String? skillPath;
+}
+
+/// `async_task_spawned`: an asynchronous task (such as a background shell) was
+/// started by the adapter.
+final class AcpAsyncTaskSpawned extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    required this.name,
+    required this.canStop,
+    this.taskType,
+    this.description,
+    this.toolCallId,
+  }) : super._();
+
+  /// Unique identifier of the async task within the session.
+  final String asyncTaskId;
+
+  /// Human-readable task name.
+  final String name;
+
+  /// Kind of task, such as `shell` or `turn`.
+  final String? taskType;
+
+  /// Optional longer description.
+  final String? description;
+
+  /// Whether the adapter accepts `_session/async_task/stop` for this task.
+  final bool canStop;
+
+  /// Associated tool call id, when the task originated from a tool call.
+  final String? toolCallId;
+}
+
+/// `async_task_progress`: progress metadata for a running async task, such as
+/// the file path where Claude Code writes background shell output.
+final class AcpAsyncTaskProgress extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    this.outputFilePath,
+  }) : super._();
+
+  /// Identifier of the async task.
+  final String asyncTaskId;
+
+  /// Path to the file receiving live output, when the adapter reports one.
+  final String? outputFilePath;
+}
+
+/// `async_task_state_update`: lifecycle state transition for an async task.
+final class AcpAsyncTaskStateUpdate extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.asyncTaskId,
+    required this.state,
+  }) : super._();
+
+  /// Identifier of the async task.
+  final String asyncTaskId;
+
+  /// New state, such as `completed`, `stopped`, or `failed`.
+  final String state;
+}
+
+/// A report about one context compaction. Agents send these only when
+/// `initialize` asked for them.
+sealed class AcpCompactionReport extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.compactionId,
+  }) : super._();
+
+  /// Id that ties the reports of one compaction together.
+  final String compactionId;
+}
+
+/// `compaction_update`: a compaction started or ended.
+final class AcpCompactionUpdate extends AcpCompactionReport {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required super.compactionId,
+    required this.status,
+    this.summary,
+    this.error,
+  }) : super._();
+
+  /// `in_progress`, `completed`, `failed` or `cancelled`.
+  final String status;
+
+  /// The whole summary, when sent. It replaces the streamed chunks.
+  final String? summary;
+
+  /// Why the compaction failed, when sent.
+  final String? error;
+}
+
+/// `compaction_summary_chunk`: a piece of the summary being written.
+final class AcpCompactionSummaryChunk extends AcpCompactionReport {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required super.compactionId,
+    required this.text,
+  }) : super._();
+
+  /// The text of this chunk.
+  final String text;
 }
 
 /// Any update this client does not type, including a known kind whose fields
@@ -792,6 +1082,10 @@ sealed class AcpAgentRequest {
             params: params,
             sessionId: _optionalString(params, 'sessionId'),
             message: _requireString(params, 'message'),
+            mode: _optionalString(params, 'mode'),
+            toolCallId: _optionalString(params, 'toolCallId'),
+            requestedSchema: _optionalMap(params, 'requestedSchema'),
+            meta: _optionalMap(params, '_meta'),
           );
       }
     } on FormatException {
@@ -884,23 +1178,48 @@ final class AcpPermissionOption {
   final String kind;
 }
 
-/// `elicitation/create`: the agent asks the user a question.
+/// `elicitation/create`: the agent or an MCP server asks the user for input.
 final class AcpQuestionRequest extends AcpAgentRequest {
   const new _({
     required super.method,
     required super.params,
     required this.message,
     this.sessionId,
+    this.mode,
+    this.toolCallId,
+    this.requestedSchema,
+    this.meta,
   }) : super._();
 
-  /// Answer that declines the question.
+  /// Answer that accepts the request with form [content].
+  static Map<String, Object?> accepted(Map<String, Object?> content) => {
+    'action': 'accept',
+    'content': content,
+  };
+
+  /// Answer that declines the question or form.
   static Map<String, Object?> declined() => {'action': 'decline'};
+
+  /// Answer that cancels the question or form (e.g. turn stopped).
+  static Map<String, Object?> cancelled() => {'action': 'cancel'};
 
   /// The session the question belongs to, when sent.
   final String? sessionId;
 
-  /// The question text.
+  /// The question or form prompt text.
   final String message;
+
+  /// Elicitation mode, such as `form` or `url`, when sent.
+  final String? mode;
+
+  /// Associated tool call id, when sent (for native harness question tools).
+  final String? toolCallId;
+
+  /// JSON Schema describing the requested form fields, when sent.
+  final Map<String, Object?>? requestedSchema;
+
+  /// Optional adapter `_meta` payload, when sent.
+  final Map<String, Object?>? meta;
 }
 
 /// Any other agent request. The handler must still answer it.
@@ -913,6 +1232,13 @@ int? _int(Object? value) => value is num ? value.toInt() : null;
 Map<String, Object?> _asMap(Object? value) {
   if (value is! Map<String, Object?>) throw const FormatException('map');
   return value;
+}
+
+int? _optionalInt(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  throw FormatException(key);
 }
 
 int _requireInt(Map<String, Object?> json, String key) {
@@ -930,4 +1256,9 @@ String _requireString(Map<String, Object?> json, String key) {
 String? _optionalString(Map<String, Object?> json, String key) {
   final value = json[key];
   return value is String ? value : null;
+}
+
+Map<String, Object?>? _optionalMap(Map<String, Object?> json, String key) {
+  final value = json[key];
+  return value is Map<String, Object?> ? value : null;
 }

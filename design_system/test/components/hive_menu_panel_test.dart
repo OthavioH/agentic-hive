@@ -752,6 +752,147 @@ void main() {
     );
 
     testWidgets(
+      'HiveMenuSubmenu closeOnActivate: false keeps the menu open after an '
+      'option and after free text',
+      (tester) async {
+        var model = 'opus';
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: StatefulBuilder(
+                builder: (context, setState) => HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuSubmenu<String>(
+                      label: 'Model',
+                      value: model,
+                      options: _modelOptions,
+                      selected: model,
+                      closeOnActivate: false,
+                      searchHint: 'Search models',
+                      onSelected: (v) => setState(() => model = v),
+                      onFreeText: (v) => setState(() => model = v),
+                      freeTextLabel: (q) => 'Use "$q"',
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'Settings',
+                    semanticLabel: 'Model settings',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sonnet 4.5'));
+        await tester.pumpAndSettle();
+        expect(model, 'sonnet');
+        expect(find.text('Sonnet 4.5'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'my-model');
+        await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(model, 'my-model');
+        expect(find.text('Use "my-model"'), findsNothing);
+        expect(find.text('Sonnet 4.5'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Sonnet 4.5'), findsNothing);
+        expect(find.text('Model'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Model'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'HiveMenuOptions lists choices in the panel for the keyboard and closes '
+      'on choice',
+      (tester) async {
+        FocusNode? triggerFocus;
+        String? picked;
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: HiveMenuPanel(
+                children: <Widget>[
+                  HiveMenuOptions<String>(
+                    options: _modelOptions,
+                    selected: 'opus',
+                    onSelected: (v) => picked = v,
+                  ),
+                ],
+                builder: (context, open, toggle, focusNode) {
+                  triggerFocus = focusNode;
+                  return HiveToolChip(
+                    label: 'Opus 4.6',
+                    semanticLabel: 'Model',
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        triggerFocus!.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        expect(picked, 'sonnet');
+        expect(find.text('Sonnet 4.5'), findsNothing);
+        expect(triggerFocus!.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets('Escape closes a panel whose rows are all disabled', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: HiveMenuPanel(
+              children: const <Widget>[
+                HiveMenuItem(label: 'Locked', disabledReason: 'Turn running'),
+              ],
+              builder: (context, open, toggle, focusNode) => HiveToolChip(
+                label: 'High',
+                semanticLabel: 'Effort',
+                open: open,
+                focusNode: focusNode,
+                onPressed: toggle,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(HiveToolChip));
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsNothing);
+    });
+
+    testWidgets(
       'meets textContrastGuideline with panel and submenu open in dark/light',
       (tester) async {
         for (final theme in <ThemeData>[HiveTheme.dark(), HiveTheme.light()]) {

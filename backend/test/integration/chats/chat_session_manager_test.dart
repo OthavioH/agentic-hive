@@ -19,6 +19,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/nodes/antigravity_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/claude_code_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/codex_node.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
@@ -66,10 +67,17 @@ void main() {
     Duration cancelGrace = const Duration(seconds: 10),
     AcpStdioMcpServer? Function(String chatId)? hiveMcpServer,
     void Function(ModelCatalog)? onSessionCatalog,
+    DateTime Function()? clock,
   }) => ChatSessionManager(
     chats: chatRepo,
     folders: folderStore,
     profiles: [
+      AntigravityNode(
+        processLauncher: launcher,
+        resultContract: const FileResultContract(),
+        agentPromptResolver: const ToolAgentResolver(),
+        onSessionCatalog: onSessionCatalog,
+      ),
       ClaudeCodeAcpNode(
         processLauncher: launcher,
         resultContract: const FileResultContract(),
@@ -87,7 +95,7 @@ void main() {
     cancelGrace: cancelGrace,
     hiveMcpServer: hiveMcpServer,
     generateId: () => 'id-${++nextId}',
-    now: () => now,
+    now: clock ?? () => now,
   );
 
   ChatService makeChatService(
@@ -135,6 +143,7 @@ void main() {
     String? workspaceId,
     Directory? targetDir,
     bool fullPermissions = false,
+    HarnessId harnessId = HarnessId.claudeCode,
   }) async {
     final target =
         targetDir?.path ??
@@ -147,7 +156,7 @@ void main() {
           ? ChatTargetKind.scratch
           : ChatTargetKind.primaryCheckout,
       targetPath: target,
-      harnessId: HarnessId.claudeCode,
+      harnessId: harnessId,
       fullPermissions: fullPermissions,
       createdAt: now,
       updatedAt: now,
@@ -328,7 +337,12 @@ void main() {
       isA<ChatEventBlockUpserted>().having(
         (e) => e.block,
         'block',
-        isA<ChatBlockThought>(),
+        isA<ChatBlockThought>().having((b) => b.endedAt, 'endedAt', isNull),
+      ),
+      isA<ChatEventBlockUpserted>().having(
+        (e) => e.block,
+        'block',
+        isA<ChatBlockThought>().having((b) => b.endedAt, 'endedAt', now),
       ),
       isA<ChatEventBlockUpserted>().having(
         (e) => e.block,
@@ -377,6 +391,395 @@ void main() {
       ChatPlanItemStatus.pending,
     ]);
     expect((blocks[5] as ChatBlockEditedFiles).paths, ['lib/b.dart']);
+  });
+
+  group('the end of a thought is recorded', () {
+    Map<String, Object?> update(String kind, String text) => {
+      'update': {
+        'sessionUpdate': kind,
+        'content': {'type': 'text', 'text': text},
+      },
+    };
+    final thought = update('agent_thought_chunk', 'Hmm');
+    const toolCall = {
+      'update': {
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'tc-1',
+        'title': 'Read',
+      },
+    };
+    const plan = {
+      'update': {
+        'sessionUpdate': 'plan',
+        'entries': [
+          {'content': 'Step 1', 'status': 'in_progress'},
+        ],
+      },
+    };
+    const endTurn = {
+      'respond': {'stopReason': 'end_turn'},
+    };
+
+    // One second passes at every reading, so an end differs from its start.
+    DateTime Function() ticking() {
+      var time = now;
+      return () => time = time.add(const Duration(seconds: 1));
+    }
+
+    Future<List<ChatBlock>> storedBlocks(String chatId) async =>
+        (await chatRepo.getDetail(chatId)).valueOrNull!.blocks;
+
+    for (final (name, next) in [
+      ('a message', update('agent_message_chunk', 'Answer')),
+      ('a tool call', toolCall),
+      ('a plan', plan),
+    ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [thought, thought, next, endTurn],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+        final upserts = <ChatBlock>[];
+        final sub = manager.events.listen((event) {
+          if (event is ChatEventBlockUpserted) upserts.add(event.block);
+        });
+        addTearDown(sub.cancel);
+
+        final done = waitTurnFinished(manager.events, chat.id);
+        await manager.send(chat, 'Go');
+        await done;
+
+        final blocks = await storedBlocks(chat.id);
+        final stored = blocks.whereType<ChatBlockThought>().single;
+        expect(stored.text, 'HmmHmm');
+        expect(stored.endedAt!.isAfter(stored.createdAt), isTrue);
+        expect(stored.endedAt!.isAfter(blocks.last.createdAt), isFalse);
+        expect(upserts, contains(stored));
+      });
+    }
+
+    for (final (name, last, status) in [
+      ('the end of the turn', endTurn, ChatTurnStatus.completed),
+      ('a failure', {'crash': true}, ChatTurnStatus.failed),
+    ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [thought, last],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+
+        final done = waitTurnFinished(manager.events, chat.id);
+        await manager.send(chat, 'Go');
+        expect((await done).status, status);
+
+        final blocks = await storedBlocks(chat.id);
+        expect(blocks.whereType<ChatBlockThought>().single.endedAt, isNotNull);
+      });
+    }
+
+    for (final (name, end)
+        in <(String, Future<void> Function(ChatSessionManager, String))>[
+          ('a stop', (manager, chatId) => manager.stop(chatId)),
+          ('a backend shutdown', (manager, _) => manager.dispose()),
+        ]) {
+      test('by $name', () async {
+        final launcher = RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              thought,
+              {'hangUntilCancel': true},
+            ],
+          }),
+        );
+        final manager = makeManager(launcher, clock: ticking());
+        addTearDown(manager.dispose);
+        final chat = await insertChat();
+
+        final thinking = manager.events.firstWhere(
+          (e) => e is ChatEventBlockUpserted && e.block is ChatBlockThought,
+        );
+        await manager.send(chat, 'Go');
+        await thinking;
+        await end(manager, chat.id);
+
+        final blocks = await storedBlocks(chat.id);
+        expect(blocks.whereType<ChatBlockThought>().single.endedAt, isNotNull);
+      });
+    }
+  });
+
+  group('context compaction', () {
+    Map<String, Object?> report(String status, [Map<String, Object?>? more]) =>
+        {
+          'update': {
+            'sessionUpdate': 'compaction_update',
+            'compactionId': 'c-1',
+            'status': status,
+            ...?more,
+          },
+        };
+    Map<String, Object?> chunk(String text) => {
+      'update': {
+        'sessionUpdate': 'compaction_summary_chunk',
+        'compactionId': 'c-1',
+        'content': {'type': 'text', 'text': text},
+      },
+    };
+    const endTurn = {
+      'respond': {'stopReason': 'end_turn'},
+    };
+
+    Future<List<ChatBlockCompaction>> stored() async =>
+        (await chatRepo.getDetail('c-1')).valueOrNull!.blocks
+            .whereType<ChatBlockCompaction>()
+            .toList();
+
+    /// Plays [steps] as one turn. Returns every version of the compaction
+    /// block that was broadcast.
+    Future<List<ChatBlockCompaction>> play(List<Object?> steps) async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(writeScenario(scenarioDir, {'steps': steps})),
+      );
+      addTearDown(manager.dispose);
+      final chat = await insertChat();
+      final sent = <ChatBlockCompaction>[];
+      final sub = manager.events.listen((event) {
+        if (event case ChatEventBlockUpserted(
+          :final ChatBlockCompaction block,
+        )) {
+          sent.add(block);
+        }
+      });
+      addTearDown(sub.cancel);
+      final done = waitTurnFinished(manager.events, chat.id);
+      await manager.send(chat, '/compact');
+      await done;
+      return sent;
+    }
+
+    test('starts, then ends with the summary the harness sent', () async {
+      final sent = await play([
+        report('in_progress'),
+        chunk('raw '),
+        chunk('text'),
+        report('completed', {
+          'summary': [
+            {'type': 'text', 'text': 'Clean summary'},
+          ],
+        }),
+        // Claude Code can repeat the end without the summary.
+        report('completed'),
+        endTurn,
+      ]);
+
+      expect(
+        [for (final block in sent) (block.status, block.summary)],
+        [
+          (ChatCompactionStatus.inProgress, null),
+          (ChatCompactionStatus.completed, 'Clean summary'),
+        ],
+      );
+      expect(await stored(), [sent.last]);
+    });
+
+    test('uses the streamed summary when the end has none', () async {
+      await play([
+        report('in_progress'),
+        chunk('Streamed '),
+        chunk('summary'),
+        report('completed'),
+        endTurn,
+      ]);
+      expect((await stored()).single.summary, 'Streamed summary');
+    });
+
+    test('has no summary when the harness gives none', () async {
+      await play([report('in_progress'), report('completed'), endTurn]);
+      final block = (await stored()).single;
+      expect(block.status, ChatCompactionStatus.completed);
+      expect(block.summary, isNull);
+    });
+
+    test('keeps why it failed, without secrets', () async {
+      await play([
+        report('in_progress'),
+        report('failed', {'error': 'Too long, api_key=abc123'}),
+        endTurn,
+      ]);
+      final block = (await stored()).single;
+      expect(block.status, ChatCompactionStatus.failed);
+      expect(block.error, 'Too long, api_key=[REDACTED]');
+    });
+
+    test('a turn that ends or crashes first leaves it cancelled', () async {
+      await play([
+        report('in_progress'),
+        {'crash': true},
+      ]);
+      expect((await stored()).single.status, ChatCompactionStatus.cancelled);
+    });
+
+    test('a harness that reports nothing records nothing', () async {
+      await play([endTurn]);
+      expect(await stored(), isEmpty);
+    });
+  });
+
+  group('retry', () {
+    const fail = [
+      {
+        'errorResponse': {'code': -32000, 'message': 'Overloaded'},
+      },
+    ];
+
+    Future<({ChatSessionManager manager, ChatService service, ChatTurn failed})>
+    failedChat(List<Object?> laterTurns, {bool attach = false}) async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'turns': [fail, ...laterTurns],
+          }),
+        ),
+      );
+      addTearDown(manager.dispose);
+      final service = makeChatService(manager);
+      final chat = await insertChat();
+      manager.viewed(chat.id, 'v');
+      final done = waitTurnFinished(manager.events, chat.id);
+      await service.sendMessage(
+        chat.id,
+        SendChatMessageRequest(
+          text: 'Do it',
+          attachments: [
+            if (attach)
+              ChatAttachmentPayload(
+                fileName: 'notes.txt',
+                mimeType: 'text/plain',
+                data: base64Encode(utf8.encode('note')),
+              ),
+          ],
+        ),
+      );
+      return (manager: manager, service: service, failed: await done);
+    }
+
+    test('two requests at once start one turn', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        [
+          {'hangUntilCancel': true},
+        ],
+      ]);
+
+      final results = await Future.wait([
+        service.retry('c-1', failed.id),
+        service.retry('c-1', failed.id),
+      ]);
+
+      expect(results.where((r) => r.isSuccess), hasLength(1));
+      expect(
+        results.whereType<FailureResult<ChatTurn>>().single.failure,
+        isA<ConflictFailure>(),
+      );
+      final detail = (await chatRepo.getDetail('c-1')).valueOrNull!;
+      expect(detail.turns, hasLength(2));
+      await manager.stop('c-1');
+    });
+
+    test('a late request for a turn retried since is rejected', () async {
+      final (:manager, :service, :failed) = await failedChat([fail]);
+
+      final done = waitTurnFinished(manager.events, 'c-1');
+      await service.retry('c-1', failed.id);
+      final second = await done;
+      expect(second.status, ChatTurnStatus.failed);
+
+      final late = await service.retry('c-1', failed.id);
+      expect((late as FailureResult<ChatTurn>).failure, isA<ConflictFailure>());
+    });
+
+    test('a retry of a retry sends the message and its attachments, and '
+        'stores both once', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        fail,
+        [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      ], attach: true);
+
+      var last = failed;
+      for (var i = 0; i < 2; i++) {
+        final done = waitTurnFinished(manager.events, 'c-1');
+        expect((await service.retry('c-1', last.id)).isSuccess, isTrue);
+        last = await done;
+      }
+      expect(last.status, ChatTurnStatus.completed);
+
+      final detail = (await chatRepo.getDetail('c-1')).valueOrNull!;
+      expect(detail.blocks.whereType<ChatBlockUserMessage>(), hasLength(1));
+      expect(detail.attachments, hasLength(1));
+      final prompts = readJsonl(detail.chat.targetPath, 'prompts.jsonl');
+      expect(prompts, hasLength(3));
+      expect(jsonEncode(prompts.last), contains('Do it'));
+      expect(jsonEncode(prompts.last), contains('notes.txt'));
+    });
+
+    test('a new session does not replay the retried message', () async {
+      final (:manager, :service, :failed) = await failedChat([
+        [
+          {
+            'respond': {'stopReason': 'end_turn'},
+          },
+        ],
+      ]);
+      await manager.endSession('c-1');
+      // The scenario restarts with the process, so its first turn is a failure.
+      final done = waitTurnFinished(manager.events, 'c-1');
+      await service.retry('c-1', failed.id);
+      await done;
+
+      final path = (await chatRepo.getDetail('c-1')).valueOrNull!.chat;
+      final prompt = jsonEncode(
+        readJsonl(path.targetPath, 'prompts.jsonl').last,
+      );
+      expect('Do it'.allMatches(prompt), hasLength(1));
+    });
+
+    test('the error keeps no secrets', () async {
+      final manager = makeManager(
+        RedirectingDuplexLauncher(
+          writeScenario(scenarioDir, {
+            'steps': [
+              {
+                'errorResponse': {
+                  'code': -32000,
+                  'message': 'Denied for sk-test-abcdefghijklmnop',
+                  'data': {'access_token': 'abc', 'status': 401},
+                },
+              },
+            ],
+          }),
+        ),
+      );
+      addTearDown(manager.dispose);
+      final chat = await insertChat();
+      final done = waitTurnFinished(manager.events, chat.id);
+      await manager.send(chat, 'Go');
+      expect(
+        (await done).errorMessage,
+        'Denied for [REDACTED] '
+        '{"access_token":"[REDACTED]","status":401}',
+      );
+    });
   });
 
   test('3. idle off-screen exit kills process when no viewers', () async {
@@ -590,7 +993,7 @@ void main() {
     expect(t1.errorMessage, contains('Not signed in to agy'));
 
     final f2 = waitTurnFinished(manager.events, chat.id);
-    final retried = await service.retry(chat.id);
+    final retried = await service.retry(chat.id, t1.id);
     expect(retried.isSuccess, isTrue);
     final t2 = await f2;
     expect(t2.status, ChatTurnStatus.completed);
@@ -599,8 +1002,8 @@ void main() {
     final userMessages = detail.blocks
         .whereType<ChatBlockUserMessage>()
         .toList();
-    expect(userMessages, hasLength(2));
-    expect(userMessages[1].text, 'Retryable prompt');
+    expect(userMessages.single.text, 'Retryable prompt');
+    expect(userMessages.single.turnId, t1.id);
 
     // Crash case
     final crashLauncher = RedirectingDuplexLauncher(
@@ -1776,6 +2179,160 @@ void main() {
       await mgr.end(chat.id);
     });
 
+    test('a form request waits for the answer and records it with '
+        'sensitive values hidden', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'request': {
+                'method': 'elicitation/create',
+                'params': {
+                  'sessionId': 'sess-1',
+                  'mode': 'form',
+                  'message': 'Sign in',
+                  'requestedSchema': {
+                    'type': 'object',
+                    'properties': {
+                      'user': {'type': 'string', 'title': 'User'},
+                      'password': {'type': 'string', 'title': 'Password'},
+                    },
+                    'required': ['user'],
+                  },
+                },
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventFormRequested>();
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventFormRequested && !requested.isCompleted) {
+          requested.complete(event);
+        } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+          finished.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Log in');
+      final form = await requested.future;
+      expect(form.fields.map((f) => f.name), ['user', 'password']);
+      expect(mgr.pendingRequests(chat.id), [form]);
+
+      final missing = await mgr.answerForm(
+        chat.id,
+        form.formId,
+        const AnswerChatFormRequest(action: ChatFormAction.submitted),
+      );
+      expect(missing.failureOrNull, isA<ValidationFailure>());
+
+      final answered = await mgr.answerForm(
+        chat.id,
+        form.formId,
+        const AnswerChatFormRequest(
+          action: ChatFormAction.submitted,
+          values: {'user': 'ana', 'password': 'hunter2'},
+        ),
+      );
+      expect(answered.isSuccess, isTrue);
+      await finished.future;
+
+      expect(readReplies(chat.targetPath).single['result'], {
+        'action': 'accept',
+        'content': {'user': 'ana', 'password': 'hunter2'},
+      });
+      final record = (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockFormResponse>()
+          .single;
+      expect(record.action, ChatFormAction.submitted);
+      expect(record.entries.last.sensitive, isTrue);
+      expect(record.entries.last.value, isEmpty);
+      expect(jsonEncode(record.toJson()), isNot(contains('hunter2')));
+
+      await mgr.end(chat.id);
+    });
+
+    test('a native harness question waits on the question route and records '
+        'the answer', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'request': {
+                'method': 'elicitation/create',
+                'params': {
+                  'sessionId': 'sess-1',
+                  'mode': 'form',
+                  'message': 'Please answer.',
+                  'requestedSchema': {
+                    'type': 'object',
+                    'properties': {
+                      'question_0': {
+                        'type': 'string',
+                        'title': 'Color',
+                        'description': 'Which color?',
+                        'oneOf': [
+                          {'const': 'red', 'title': 'red'},
+                          {'const': 'blue', 'title': 'blue'},
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventQuestionRequested>();
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventQuestionRequested && !requested.isCompleted) {
+          requested.complete(event);
+        } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+          finished.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Pick one');
+      final question = await requested.future;
+      expect(question.questions.single.question, 'Which color?');
+      expect(mgr.pendingRequests(chat.id), [question]);
+
+      final answered = await mgr.answerQuestion(chat.id, question.questionId, [
+        'red',
+      ]);
+      expect(answered.isSuccess, isTrue);
+      await finished.future;
+
+      expect(readReplies(chat.targetPath).single['result'], {
+        'action': 'accept',
+        'content': {'question_0': 'red'},
+      });
+      final record = (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockFormResponse>()
+          .single;
+      expect(record.entries.single.value, 'red');
+      expect(mgr.pendingRequests(chat.id), isEmpty);
+
+      await mgr.end(chat.id);
+    });
+
     test('2: agent deniedTools rejects and allowedTools allows without '
         'emitting event', () async {
       final chat = await insertChat();
@@ -1965,7 +2522,9 @@ void main() {
         final qEvent = await qRequested.future;
         expect(mgr.pendingRequests(chat.id), [qEvent]);
 
-        final ansRes = mgr.answerQuestion(chat.id, qEvent.questionId, ['Blue']);
+        final ansRes = await mgr.answerQuestion(chat.id, qEvent.questionId, [
+          'Blue',
+        ]);
         expect(ansRes.isSuccess, isTrue);
         final askResult = await askFuture;
         expect(askResult.valueOrNull, contains('Blue'));
@@ -2051,10 +2610,61 @@ void main() {
           envList.where((e) => (e! as Map)['name'] == 'HIVE_RUN_ID'),
           isEmpty,
         );
+        expect(
+          launcher.invocations.single.environment,
+          containsPair('CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT', '0'),
+        );
 
         await mgr.end(chat.id);
       },
     );
+
+    test('6b: an Antigravity chat reads its hive server from the chat folder '
+        'and is told its name', () async {
+      final chat = await insertChat(harnessId: HarnessId.antigravity);
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': <Object?>[
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(
+        launcher,
+        hiveMcpServer: (chatId) => AcpStdioMcpServer(
+          name: 'hive',
+          command: 'hive-mcp',
+          args: ['--chat-id', chatId],
+        ),
+      )..viewed(chat.id, 'v-1');
+      final finished = mgr.events.firstWhere(
+        (event) => event is ChatEventTurnFinished,
+      );
+
+      await mgr.send(chat, 'Hello');
+      await finished;
+
+      final mcpDir = p.join(chatsDir.path, chat.id, 'mcp');
+      expect(
+        launcher.invocations.single.arguments,
+        containsAllInOrder(['--add-dir', mcpDir]),
+      );
+      final config = jsonDecode(
+        File(p.join(mcpDir, '.agents', 'mcp_config.json')).readAsStringSync(),
+      ) as Map<String, Object?>;
+      final server =
+          (config['mcpServers']! as Map<String, Object?>)['hive_session']!
+              as Map<String, Object?>;
+      expect(server['args'], ['--chat-id', chat.id]);
+      expect(server['timeoutSeconds'], -1);
+      expect(
+        File(p.join(chat.targetPath, 'prompt.json')).readAsStringSync(),
+        contains('`hive_session`'),
+      );
+      await mgr.end(chat.id);
+    });
 
     test(
       '7: bypass session respawns when fullPermissions is turned off',

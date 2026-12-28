@@ -1,9 +1,14 @@
+import 'dart:math' as math;
+
+import 'package:design_system/src/components/hive_attachment_card.dart';
 import 'package:design_system/src/components/hive_button.dart';
 import 'package:design_system/src/components/hive_icon_button.dart';
+import 'package:design_system/src/components/hive_tool_chip.dart';
 import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/foundation/hive_tooltip.dart';
 import 'package:design_system/src/icons/hive_icons.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// Trailing round action of a [HiveChatComposer].
@@ -70,7 +75,7 @@ class HiveChatComposerStop extends HiveChatComposerAction {
 }
 
 /// Centered `surface1` chat composer card with a growing borderless text area,
-/// optional attachment chips, a single-row toolbar, and a trailing action
+/// optional attachment cards, a single-row toolbar, and a trailing action
 /// button.
 ///
 /// State mapping:
@@ -92,8 +97,12 @@ class HiveChatComposer extends StatefulWidget {
     this.hintText,
     this.focusNode,
     this.enabled = true,
-    this.attachments = const <Widget>[],
+    this.attachments = const <HiveAttachmentCard>[],
+    this.mentions = const <Widget>[],
     this.toolbar = const <Widget>[],
+    this.footer,
+    this.overlay,
+    this.onOverlayDismissed,
     super.key,
   });
 
@@ -115,18 +124,41 @@ class HiveChatComposer extends StatefulWidget {
   /// Whether the text area accepts input.
   final bool enabled;
 
-  /// Attachment chips (typically `HiveChip.removable`) shown above the toolbar.
-  final List<Widget> attachments;
+  /// Attached files, shown above the text area.
+  final List<HiveAttachmentCard> attachments;
 
-  /// Leading toolbar controls (typically `HiveToolChip`), laid out in one row.
+  /// Removable mention chips, shown above the text area.
+  final List<Widget> mentions;
+
+  /// Leading toolbar controls (typically [HiveToolChip]), laid out in one row.
+  ///
+  /// When space is short, the controls wrapped in [HiveToolbarCollapsible]
+  /// shrink before any other control truncates its label.
   final List<Widget> toolbar;
+
+  /// Optional borderless row rendered below the card, aligned horizontally
+  /// with the text field.
+  final Widget? footer;
+
+  /// Optional floating picker (such as `HiveCommandMenu`) anchored above the
+  /// composer card without shifting the conversation layout.
+  final Widget? overlay;
+
+  /// Called when the user taps outside both the composer card and [overlay].
+  final VoidCallback? onOverlayDismissed;
 
   @override
   State<HiveChatComposer> createState() => _HiveChatComposerState();
 }
 
 class _HiveChatComposerState extends State<HiveChatComposer> {
+  final LayerLink _overlayLink = LayerLink();
+  final OverlayPortalController _overlayController = OverlayPortalController();
+  final Object _overlayTapGroup = Object();
+  final GlobalKey _cardKey = GlobalKey();
   FocusNode? _ownFocusNode;
+  double _cardWidth = 0;
+  double _availableAbove = 0;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
@@ -135,6 +167,7 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChanged);
+    _syncOverlay();
   }
 
   @override
@@ -143,6 +176,40 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
     if (oldWidget.focusNode != widget.focusNode) {
       (oldWidget.focusNode ?? _ownFocusNode)?.removeListener(_onFocusChanged);
       _focusNode.addListener(_onFocusChanged);
+    }
+    if ((oldWidget.overlay == null) != (widget.overlay == null)) {
+      _syncOverlay();
+    } else if (widget.overlay != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _measureCard();
+      });
+    }
+  }
+
+  void _syncOverlay() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.overlay != null) {
+        _measureCard();
+        if (!_overlayController.isShowing) {
+          _overlayController.show();
+        }
+      } else if (_overlayController.isShowing) {
+        _overlayController.hide();
+      }
+    });
+  }
+
+  void _measureCard() {
+    final renderObject = _cardKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return;
+    final top = renderObject.localToGlobal(Offset.zero).dy;
+    final width = renderObject.size.width;
+    if (width != _cardWidth || top != _availableAbove) {
+      setState(() {
+        _cardWidth = width;
+        _availableAbove = top;
+      });
     }
   }
 
@@ -171,12 +238,51 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
       side: BorderSide(color: colors.borderSubtle, width: elevation.hairline),
     );
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxCardWidth),
-          child: FocusTraversalGroup(
+    final card = TapRegion(
+      groupId: _overlayTapGroup,
+      onTapOutside: widget.overlay == null
+          ? null
+          : (_) => widget.onOverlayDismissed?.call(),
+      child: CompositedTransformTarget(
+        link: _overlayLink,
+        child: OverlayPortal(
+          controller: _overlayController,
+          overlayChildBuilder: (overlayContext) {
+            final overlay = widget.overlay;
+            if (overlay == null) return const SizedBox.shrink();
+            final topInset = MediaQuery.paddingOf(context).top;
+            final maxHeight = math.max<double>(
+              spacing.space8,
+              (_availableAbove > 0 ? _availableAbove : spacing.space8 * 5) -
+                  topInset -
+                  spacing.space2,
+            );
+            final width = _cardWidth > 0 ? _cardWidth : maxCardWidth;
+            return Align(
+              alignment: Alignment.topLeft,
+              child: CompositedTransformFollower(
+                link: _overlayLink,
+                followerAnchor: Alignment.bottomLeft,
+                offset: Offset(
+                  0,
+                  -(spacing.space1 + elevation.focusRingWidth * 2),
+                ),
+                child: TapRegion(
+                  groupId: _overlayTapGroup,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: width,
+                      maxWidth: width,
+                      maxHeight: maxHeight,
+                    ),
+                    child: overlay,
+                  ),
+                ),
+              ),
+            );
+          },
+          child: KeyedSubtree(
+            key: _cardKey,
             child: HiveFocusRing(
               focused: _focusNode.hasFocus,
               shape: RoundedRectangleBorder(borderRadius: radii.card),
@@ -191,13 +297,31 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: spacing.space8),
-                        child: Align(
-                          alignment: Alignment.topLeft,
-                          child: MergeSemantics(
-                            child: Semantics(
-                              label: widget.semanticLabel,
+                      if (widget.attachments.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: spacing.space1,
+                          runSpacing: spacing.space1,
+                          children: widget.attachments,
+                        ),
+                        SizedBox(height: spacing.space2),
+                      ],
+                      if (widget.mentions.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: spacing.space1,
+                          runSpacing: spacing.space1,
+                          children: widget.mentions,
+                        ),
+                        SizedBox(height: spacing.space1),
+                      ],
+                      MergeSemantics(
+                        child: Semantics(
+                          label: widget.semanticLabel,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: spacing.space8,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topLeft,
                               child: TextField(
                                 controller: widget.controller,
                                 focusNode: _focusNode,
@@ -223,29 +347,27 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
                           ),
                         ),
                       ),
-                      if (widget.attachments.isNotEmpty) ...<Widget>[
-                        SizedBox(height: spacing.space1),
-                        Wrap(
-                          spacing: spacing.space1,
-                          runSpacing: spacing.space1,
-                          children: widget.attachments,
-                        ),
-                      ],
                       SizedBox(height: spacing.space1),
                       Row(
                         children: <Widget>[
                           Expanded(
-                            child: Row(
-                              children: <Widget>[
-                                for (
-                                  var i = 0;
-                                  i < widget.toolbar.length;
-                                  i++
-                                ) ...<Widget>[
-                                  if (i > 0) SizedBox(width: spacing.space1),
-                                  Flexible(child: widget.toolbar[i]),
+                            child: SizedBox(
+                              height: spacing.space5,
+                              child: CustomMultiChildLayout(
+                                delegate: _ToolbarLayout(
+                                  collapsible: <bool>[
+                                    for (final tool in widget.toolbar)
+                                      tool is HiveToolbarCollapsible,
+                                  ],
+                                  gap: spacing.space1,
+                                  iconWidth: spacing.space4,
+                                ),
+                                children: <Widget>[
+                                  for (final (i, tool)
+                                      in widget.toolbar.indexed)
+                                    LayoutId(id: i, child: tool),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                           SizedBox(width: spacing.space2),
@@ -261,7 +383,77 @@ class _HiveChatComposerState extends State<HiveChatComposer> {
         ),
       ),
     );
+
+    final footer = widget.footer;
+    return Material(
+      type: MaterialType.transparency,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxCardWidth),
+          child: FocusTraversalGroup(
+            child: footer == null
+                ? card
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      card,
+                      SizedBox(height: spacing.space1),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: spacing.space2,
+                        ),
+                        child: footer,
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+/// Lays the toolbar out in one row, giving the collapsible controls only the
+/// width the others leave.
+class _ToolbarLayout extends MultiChildLayoutDelegate {
+  new({required this.collapsible, required this.gap, required this.iconWidth});
+
+  final List<bool> collapsible;
+  final double gap;
+
+  /// Width of a control reduced to its icon, kept for every control.
+  final double iconWidth;
+
+  @override
+  void performLayout(Size size) {
+    final count = collapsible.length;
+    final sizes = List<Size>.filled(count, Size.zero);
+    var free = math.max<double>(0, size.width - iconWidth * count);
+    final fittedGap = math.min(gap, free / math.max(1, count - 1));
+    free -= fittedGap * (count - 1);
+    for (final collapses in const <bool>[false, true]) {
+      for (var i = 0; i < count; i++) {
+        if (collapsible[i] != collapses) continue;
+        sizes[i] = layoutChild(
+          i,
+          BoxConstraints.loose(Size(iconWidth + free, size.height)),
+        );
+        free -= sizes[i].width - iconWidth;
+      }
+    }
+    var x = 0.0;
+    for (final (i, child) in sizes.indexed) {
+      positionChild(i, Offset(x, (size.height - child.height) / 2));
+      x += child.width + fittedGap;
+    }
+  }
+
+  @override
+  bool shouldRelayout(_ToolbarLayout oldDelegate) =>
+      !listEquals(collapsible, oldDelegate.collapsible) ||
+      gap != oldDelegate.gap ||
+      iconWidth != oldDelegate.iconWidth;
 }
 
 class _ActionButton extends StatelessWidget {

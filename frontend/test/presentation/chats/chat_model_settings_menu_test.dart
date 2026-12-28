@@ -7,11 +7,13 @@ import 'package:agentic_hive_frontend/data/harnesses/model_catalog_repository_im
 import 'package:agentic_hive_frontend/domain/agents/agent_repository.dart';
 import 'package:agentic_hive_frontend/domain/harnesses/harness_repository.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_composer_bar.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_model_settings_menu.dart';
 import 'package:agentic_hive_frontend/presentation/workflows/controllers/model_catalog_controller.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +112,7 @@ void main() {
     bool fullPermissions = false,
     bool locked = false,
     bool enabled = true,
+    double width = 760,
     FakeModelCatalogRepository? catalogRepo,
     List<HarnessInfo>? harnesses,
     List<AgentSummary>? agents,
@@ -147,19 +150,31 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(
-              child: ChatModelSettingsMenu(
-                workspaceId: 'ws-1',
-                harnessId: harnessId,
-                model: model,
-                effort: effort,
-                agentId: agentId,
-                fullPermissions: fullPermissions,
-                locked: locked,
-                enabled: enabled,
-                onHarnessChanged: onHarnessChanged ?? (_) {},
-                onModelEffortChanged: onModelEffortChanged ?? (_, _) {},
-                onAgentChanged: onAgentChanged ?? (_) {},
-                onFullPermissionsChanged: onFullPermissionsChanged ?? (_) {},
+              child: SizedBox(
+                width: width,
+                child: ChatComposerBar(
+                  chatKey: 'c1',
+                  workspaceId: 'ws-1',
+                  harnessId: harnessId,
+                  model: model,
+                  effort: effort,
+                  agentId: agentId,
+                  fullPermissions: fullPermissions,
+                  locked: locked,
+                  enabled: enabled,
+                  isTurnActive: false,
+                  isSending: false,
+                  isStopping: false,
+                  offline: false,
+                  readOnly: false,
+                  hintText: 'Message',
+                  onHarnessChanged: onHarnessChanged ?? (_) {},
+                  onModelEffortChanged: onModelEffortChanged ?? (_, _) {},
+                  onAgentChanged: onAgentChanged ?? (_) {},
+                  onFullPermissionsChanged: onFullPermissionsChanged ?? (_) {},
+                  onSend: (_, _) async => true,
+                  onStop: () {},
+                ),
               ),
             ),
           ),
@@ -200,15 +215,12 @@ void main() {
       expect(find.text('MODEL'), findsOneWidget);
     });
 
-    testWidgets('Effort uses submenu when total options <= 5', (tester) async {
+    testWidgets('Effort button lists Default and the model levels', (
+      tester,
+    ) async {
       await mountMenu(tester);
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      // Default + 4 levels (low, medium, high, xhigh) = 5 options -> submenu.
-      expect(find.byType(HiveSegmentedControl<String?>), findsNothing);
-      await tester.tap(find.text('Effort'));
+      await tester.tap(find.byKey(const Key('chat_effort_chip')));
       await tester.pumpAndSettle();
 
       expect(find.text('Default'), findsWidgets);
@@ -231,10 +243,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Effort'));
+      await tester.tap(find.byKey(const Key('chat_effort_chip')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('High'));
@@ -248,83 +257,129 @@ void main() {
       expect(announcements.last.message, contains('High'));
     });
 
-    testWidgets('Effort uses submenu when total options > 5', (tester) async {
-      final catalogRepo = FakeModelCatalogRepository(
-        responses: <String, ModelCatalogResponse>{
-          NodeTypeId.claudeCode: const ModelCatalogResponse.available(
-            catalog: ModelCatalog(
-              nodeType: NodeTypeId.claudeCode,
-              defaultModelId: 'm1',
-              models: <CatalogModel>[
-                CatalogModel(
-                  id: 'm1',
-                  label: 'M1',
-                  levels: <EffortLevel>[
-                    EffortLevel(id: 'l1', label: 'L1'),
-                    EffortLevel(id: 'l2', label: 'L2'),
-                    EffortLevel(id: 'l3', label: 'L3'),
-                    EffortLevel(id: 'l4', label: 'L4'),
-                    EffortLevel(id: 'l5', label: 'L5'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        },
-      );
-      await mountMenu(tester, model: 'm1', catalogRepo: catalogRepo);
+    for (final (name, harness, model) in const <(String, HarnessId, String?)>[
+      ('a harness without effort', HarnessId.geminiCli, null),
+      ('a model without levels', HarnessId.antigravity, 'agy-orchestrator'),
+    ]) {
+      testWidgets('Effort is hidden for $name', (tester) async {
+        await mountMenu(tester, harnessId: harness, model: model);
+
+        expect(find.byKey(const Key('chat_effort_chip')), findsNothing);
+        expect(find.byKey(const Key('chat_agent_chip')), findsOneWidget);
+      });
+    }
+
+    testWidgets('model button shows only the model; effort and agent follow it '
+        'in order and show their value or their name', (tester) async {
+      List<String> chipLabels() => <String>[
+        for (final chip in tester.widgetList<HiveToolChip>(
+          find.byType(HiveToolChip),
+        ))
+          chip.label,
+      ];
+
+      await mountMenu(tester);
+      expect(chipLabels(), <String>['Claude Sonnet 4.6', 'Effort', 'Agent']);
+
+      await mountMenu(tester, effort: 'high', agentId: 'a-1');
+      expect(chipLabels(), <String>['Claude Sonnet 4.6', 'High', 'Planner']);
+
+      final chips = tester
+          .widgetList<HiveToolChip>(find.byType(HiveToolChip))
+          .toList();
+      expect(chips[0].icon, HiveIcons.harnessClaudeCode);
+      expect(chips[1].icon, HiveIcons.effort);
+      expect(chips[1].tooltip, 'Effort');
+      expect(chips[2].icon, HiveIcons.agents);
+      expect(chips[2].tooltip, 'Agent');
+
+      final rects = <Rect>[
+        for (var i = 0; i < 3; i++)
+          tester.getRect(find.byType(HiveToolChip).at(i)),
+      ];
+      expect(rects[0].right, lessThan(rects[1].left));
+      expect(rects[1].right, lessThan(rects[2].left));
 
       await tester.tap(find.byKey(const Key('chat_model_chip')));
       await tester.pumpAndSettle();
-
-      // Default + 5 levels = 6 options -> submenu instead of segmented control.
-      expect(find.byType(HiveSegmentedControl<String?>), findsNothing);
-      expect(find.text('Effort'), findsOneWidget);
+      expect(find.widgetWithText(SubmenuButton, 'Harness'), findsOneWidget);
+      expect(find.widgetWithText(SubmenuButton, 'Model'), findsOneWidget);
+      expect(find.byType(SubmenuButton), findsNWidgets(2));
+      expect(find.text('Full permissions'), findsOneWidget);
     });
 
-    testWidgets('Gemini CLI shows Effort disabled with Not supported copy', (
-      tester,
-    ) async {
-      await mountMenu(tester, harnessId: HarnessId.geminiCli, model: null);
+    testWidgets('narrow composer shows effort and agent as named icons and '
+        'keeps the whole model name', (tester) async {
+      final handle = tester.ensureSemantics();
+      await mountMenu(tester, effort: 'high', agentId: 'a-1', width: 420);
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Effort'), findsOneWidget);
+      expect(find.text('High'), findsNothing);
+      expect(find.text('Planner'), findsNothing);
       expect(
-        find.bySemanticsLabel(RegExp('Not supported by this model')),
-        findsNothing,
+        tester
+            .renderObject<RenderParagraph>(find.text('Claude Sonnet 4.6'))
+            .didExceedMaxLines,
+        isFalse,
       );
-      final item = tester.widget<HiveMenuItem>(
-        find.ancestor(
-          of: find.text('Effort'),
-          matching: find.byType(HiveMenuItem),
-        ),
+      expect(
+        tester.getSemantics(find.byKey(const Key('chat_effort_chip'))),
+        isSemantics(label: 'Effort', value: 'High', hasTapAction: true),
       );
-      expect(item.onPressed, isNull);
-      expect(item.disabledReason, 'Not supported by this model');
+      expect(
+        tester.getSemantics(find.byKey(const Key('chat_agent_chip'))),
+        isSemantics(label: 'Agent', value: 'Planner', hasTapAction: true),
+      );
+      handle.dispose();
     });
 
-    testWidgets('Model without levels disables Effort when effort is null', (
+    testWidgets('Agent button picks an agent from the keyboard', (
       tester,
     ) async {
+      String? picked;
+      await mountMenu(tester, onAgentChanged: (id) => picked = id);
+
+      final chip = find.byKey(const Key('chat_agent_chip'));
+      tester.widget<HiveToolChip>(chip).focusNode!.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('No agent'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(picked, 'a-1');
+      expect(find.text('No agent'), findsNothing);
+      expect(tester.takeAnnouncements().last.message, contains('Planner'));
+    });
+
+    testWidgets('a running turn locks effort and agent with the reason', (
+      tester,
+    ) async {
+      var called = false;
       await mountMenu(
         tester,
-        harnessId: HarnessId.antigravity,
-        model: 'agy-orchestrator',
+        effort: 'high',
+        locked: true,
+        onModelEffortChanged: (_, _) => called = true,
+        onAgentChanged: (_) => called = true,
       );
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      final item = tester.widget<HiveMenuItem>(
-        find.ancestor(
-          of: find.text('Effort'),
-          matching: find.byType(HiveMenuItem),
-        ),
-      );
-      expect(item.onPressed, isNull);
-      expect(item.disabledReason, 'Not supported by this model');
+      for (final (key, row) in const <(String, String)>[
+        ('chat_effort_chip', 'High'),
+        ('chat_agent_chip', 'No agent'),
+      ]) {
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+        final item = tester.widget<HiveMenuItem>(find.byType(HiveMenuItem));
+        expect(item.label, row);
+        expect(item.onPressed, isNull);
+        expect(item.disabledReason, 'Cannot change while a turn is running');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(HiveMenuItem), findsNothing);
+      }
+      expect(called, isFalse);
     });
 
     testWidgets('No catalog gives free text and Retry calls refresh', (
@@ -345,11 +400,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      // Open Effort submenu (no catalog -> errorText + free text).
-      await tester.tap(find.text('Effort'));
+      await tester.tap(find.byKey(const Key('chat_effort_chip')));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Codex'), findsWidgets);
@@ -393,10 +444,7 @@ void main() {
         effort: 'xhigh',
       );
 
-      await tester.tap(find.byKey(const Key('chat_model_chip')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Effort'));
+      await tester.tap(find.byKey(const Key('chat_effort_chip')));
       await tester.pumpAndSettle();
 
       expect(find.text('xhigh · not offered'), findsOneWidget);
@@ -520,7 +568,6 @@ void main() {
         isTrue,
       );
 
-      await tester.tap(find.text('Effort'));
       await tester.tap(find.text('Full permissions'));
       await tester.tap(find.text('Model'));
       await tester.pumpAndSettle();
@@ -570,12 +617,10 @@ void main() {
                       harnessId: currentHarness,
                       model: null,
                       effort: null,
-                      agentId: null,
                       fullPermissions: false,
                       locked: false,
                       onHarnessChanged: (_) {},
                       onModelEffortChanged: (_, _) {},
-                      onAgentChanged: (_) {},
                       onFullPermissionsChanged: (_) {},
                     );
                   },
@@ -653,12 +698,10 @@ void main() {
                   harnessId: HarnessId.claudeCode,
                   model: 'claude-sonnet-4-6',
                   effort: null,
-                  agentId: null,
                   fullPermissions: false,
                   locked: false,
                   onHarnessChanged: (_) {},
                   onModelEffortChanged: (_, _) {},
-                  onAgentChanged: (_) {},
                   onFullPermissionsChanged: (_) {},
                 ),
               ),
@@ -745,12 +788,10 @@ void main() {
                   harnessId: HarnessId.claudeCode,
                   model: null,
                   effort: null,
-                  agentId: null,
                   fullPermissions: false,
                   locked: false,
                   onHarnessChanged: (_) {},
                   onModelEffortChanged: (_, _) {},
-                  onAgentChanged: (_) {},
                   onFullPermissionsChanged: (_) {},
                 ),
               ),
@@ -827,10 +868,7 @@ void main() {
           catalogRepo: repo,
         );
 
-        await tester.tap(find.byKey(const Key('chat_model_chip')));
-        await tester.pump();
-        await tester.pump(HiveMotionTokens.standard.short);
-        await tester.tap(find.text('Effort'));
+        await tester.tap(find.byKey(const Key('chat_effort_chip')));
         await tester.pump();
         await tester.pump(HiveMotionTokens.standard.short);
 

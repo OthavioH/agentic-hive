@@ -5,26 +5,36 @@ import 'package:material_ui/material_ui.dart';
 class HiveRadii extends ThemeExtension<HiveRadii> {
   /// Creates the radii. Prefer [HiveRadii.standard].
   const new({
+    required this.radiusControl,
     required this.radiusPill,
     required this.radiusCard,
     required this.radiusPanel,
   });
 
-  /// Pill 999 (full), card 24, panel 32.
+  /// Control 8, card 12, panel 16, pill 999 (full).
   static const HiveRadii standard = HiveRadii(
+    radiusControl: 8,
     radiusPill: 999,
-    radiusCard: 24,
-    radiusPanel: 32,
+    radiusCard: 12,
+    radiusPanel: 16,
   );
 
-  /// Full pill or circle: buttons, inputs, chips, badges, nav items, avatars.
+  /// Controls that hold text: text buttons, inputs, chips, badges, tooltips,
+  /// navigation and menu items, inline code.
+  final double radiusControl;
+
+  /// Full pill or circle: only shapes around a lone icon, avatars, switches,
+  /// status dots, and thin bars such as meter tracks.
   final double radiusPill;
 
-  /// Cards.
+  /// Cards, menus and toasts.
   final double radiusCard;
 
   /// Large containers, dialogs and the side rail.
   final double radiusPanel;
+
+  /// [radiusControl] as a [BorderRadius].
+  BorderRadius get control => BorderRadius.circular(radiusControl);
 
   /// [radiusPill] as a [BorderRadius].
   BorderRadius get pill => BorderRadius.circular(radiusPill);
@@ -37,18 +47,21 @@ class HiveRadii extends ThemeExtension<HiveRadii> {
 
   /// Every role by token name.
   Map<String, double> get roles => <String, double>{
-    'radiusPill': radiusPill,
+    'radiusControl': radiusControl,
     'radiusCard': radiusCard,
     'radiusPanel': radiusPanel,
+    'radiusPill': radiusPill,
   };
 
   @override
   HiveRadii copyWith({
+    double? radiusControl,
     double? radiusPill,
     double? radiusCard,
     double? radiusPanel,
   }) {
     return HiveRadii(
+      radiusControl: radiusControl ?? this.radiusControl,
       radiusPill: radiusPill ?? this.radiusPill,
       radiusCard: radiusCard ?? this.radiusCard,
       radiusPanel: radiusPanel ?? this.radiusPanel,
@@ -60,6 +73,7 @@ class HiveRadii extends ThemeExtension<HiveRadii> {
     if (other == null) return this;
     double d(double a, double b) => a + (b - a) * t;
     return HiveRadii(
+      radiusControl: d(radiusControl, other.radiusControl),
       radiusPill: d(radiusPill, other.radiusPill),
       radiusCard: d(radiusCard, other.radiusCard),
       radiusPanel: d(radiusPanel, other.radiusPanel),

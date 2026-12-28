@@ -52,15 +52,41 @@ final class AcpClient {
 
   /// Sends `initialize` with protocol version 1. The client offers no file
   /// system or terminal access.
+  ///
+  /// When [terminalOutputDelta] is true, declares
+  /// `clientCapabilities._meta.terminal_output_delta` so adapters stream live
+  /// terminal chunks. When [asyncTasks] is true, declares the JetBrains Air
+  /// `asyncTasks` extension so adapters report background shells. With
+  /// [compactionUpdates] the agent reports context compaction as
+  /// [AcpCompactionReport]s instead of a tool call. With
+  /// [elicitationForm] it advertises `clientCapabilities.elicitation.form` so
+  /// the agent can send form requests.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
+    bool terminalOutputDelta = false,
+    bool asyncTasks = false,
+    bool compactionUpdates = false,
+    bool elicitationForm = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
       'protocolVersion': 1,
       'clientCapabilities': {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
+        if (terminalOutputDelta || asyncTasks)
+          '_meta': {
+            if (terminalOutputDelta) 'terminal_output_delta': true,
+            if (asyncTasks)
+              'jetbrains': {
+                'air': {
+                  'version': 1,
+                  'capabilities': ['asyncTasks'],
+                },
+              },
+          },
+        if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
+        if (elicitationForm) 'elicitation': const {'form': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });
@@ -187,10 +213,55 @@ final class AcpClient {
     );
   }
 
+  /// Sends `_session/steering` with `idleBehavior: "promptRequired"` so the
+  /// message joins the running turn or reports
+  /// [AcpSteeringOutcome.promptRequired] when the turn already ended.
+  /// Throws [ArgumentError] when both [text] and [content] are empty.
+  Future<AcpSteeringResult> steer({
+    required String sessionId,
+    String? text,
+    List<AcpContentBlock> content = const [],
+  }) async {
+    final blocks = [
+      if (text != null) {'type': 'text', 'text': text},
+      for (final block in content) block.toJson(),
+    ];
+    if (blocks.isEmpty) {
+      throw ArgumentError('steer needs text or content');
+    }
+    final result = await _connection.sendRequest('_session/steering', {
+      'sessionId': sessionId,
+      'prompt': blocks,
+      '_meta': const <String, Object?>{
+        'steering': <String, Object?>{'idleBehavior': 'promptRequired'},
+      },
+    });
+    return _parse<AcpSteeringResult>(
+      '_session/steering',
+      result,
+      AcpSteeringResult.fromJson,
+    );
+  }
+
   /// Asks the agent to cancel the running turn. This is a notification, so
   /// it has no reply.
   void cancel(String sessionId) {
     _connection.sendNotification('session/cancel', {'sessionId': sessionId});
+  }
+
+  /// Asks the agent to stop a running background async task via the
+  /// `_session/async_task/stop` extension. Returns `true` when the adapter
+  /// confirms the task was stopped, `false` otherwise.
+  Future<bool> stopAsyncTask({
+    required String sessionId,
+    required String asyncTaskId,
+  }) async {
+    final result = await _connection.sendRequest('_session/async_task/stop', {
+      'sessionId': sessionId,
+      'asyncTaskId': asyncTaskId,
+    });
+    final json = _asResultMap('_session/async_task/stop', result);
+    return json['stopped'] == true;
   }
 
   void _onNotification(String method, Map<String, Object?> params) {

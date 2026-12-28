@@ -130,6 +130,9 @@ final class _FakeBackendClient implements BackendClient {
 
   @override
   Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _FakeBackendLauncher implements BackendLauncher {

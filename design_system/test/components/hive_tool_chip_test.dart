@@ -46,6 +46,76 @@ void main() {
       },
     );
 
+    testWidgets('grows past 200px when not capped', (tester) async {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: Center(
+            child: HiveToolChip(
+              label: 'x' * 300,
+              semanticLabel: 'Model settings',
+              capped: false,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byType(HiveToolChip)).width, greaterThan(200));
+    });
+
+    testWidgets(
+      'HiveToolbarCollapsible turns a chip without room into a named round '
+      'icon',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        Future<void> pumpAt(double width) => tester.pumpWidget(
+          hiveTestApp(
+            child: Center(
+              child: SizedBox(
+                width: width,
+                child: Align(
+                  child: HiveToolbarCollapsible(
+                    child: HiveToolChip(
+                      label: 'Extra high',
+                      semanticLabel: 'Effort',
+                      tooltip: 'Effort',
+                      icon: HiveIcons.effort,
+                      onPressed: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await pumpAt(400);
+        expect(find.text('Extra high'), findsOneWidget);
+        expect(
+          tester.widget<HiveTooltip>(find.byType(HiveTooltip)).message,
+          'Effort',
+        );
+
+        await pumpAt(80);
+        await tester.pumpAndSettle();
+        expect(find.text('Extra high'), findsNothing);
+        expect(find.byType(HiveIcon), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(HiveToolChip)),
+          const Size.square(32),
+        );
+        expect(_chipDecoration(tester).shape, isA<CircleBorder>());
+        expect(
+          tester.widget<HiveTooltip>(find.byType(HiveTooltip)).message,
+          'Effort\nExtra high',
+        );
+        expect(
+          tester.getSemantics(find.byType(HiveToolChip)),
+          isSemantics(label: 'Effort', value: 'Extra high', hint: ''),
+        );
+        handle.dispose();
+      },
+    );
+
     testWidgets(
       'truncated label shows Tooltip with full label; short label has none',
       (tester) async {

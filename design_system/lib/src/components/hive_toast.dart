@@ -56,9 +56,9 @@ Color _onInfo(HiveColors c) => c.onInfo;
 /// pointer is over it) and fades out. A new toast replaces the visible one.
 /// Screen readers announce the message through a live region.
 ///
-/// The widget itself is the static pill, for previews and custom hosts.
+/// The widget itself is the static toast, for previews and custom hosts.
 class HiveToast extends StatelessWidget {
-  /// Creates the toast pill.
+  /// Creates the toast.
   const new({
     required this.message,
     this.tone = HiveToastTone.neutral,
@@ -130,7 +130,7 @@ class HiveToast extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: tone.background(colors),
-              borderRadius: context.hiveRadii.pill,
+              borderRadius: context.hiveRadii.card,
               border: borderRole == null
                   ? null
                   : Border.all(

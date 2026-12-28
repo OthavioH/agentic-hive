@@ -11,7 +11,7 @@ MaterialApp(theme: HiveTheme.light(), darkTheme: HiveTheme.dark(), themeMode: Th
 
 final colors = context.hiveColors;      // semantic color roles
 final spacing = context.hiveSpacing;    // spaceHalf … space8
-final radii = context.hiveRadii;        // radiusPill, radiusCard, radiusPanel
+final radii = context.hiveRadii;        // radiusControl, radiusCard, radiusPanel, radiusPill
 final type = context.hiveTypography;    // number, display, title, body, label, mono
 final elevation = context.hiveElevation; // hairline, focusRingWidth, two shadows
 final motion = context.hiveMotion;      // short/medium/long + curves
