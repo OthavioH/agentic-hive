@@ -92,18 +92,9 @@ final class ChatReviewService {
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
   }) async {
-    final pathError = validateReviewRelativePath(path);
-    if (pathError != null) {
-      return FailureResult(ValidationFailure(pathError));
-    }
-    if (oldPath != null && oldPath.isNotEmpty) {
-      final oldPathError = validateReviewRelativePath(oldPath);
-      if (oldPathError != null) {
-        return FailureResult(
-          ValidationFailure(oldPathError.replaceAll('"path"', '"oldPath"')),
-        );
-      }
-    }
+    // This chat's paths are the harness's own (absolute, e.g. `C:/x/calc.py`)
+    // and only key a lookup in the chat's reported diffs, so they skip the
+    // relative-path check that guards filesystem reads below.
     if (source == ChatReviewSource.thisChat) {
       final detail = await _chats.getDetail(chatId);
       if (detail case FailureResult<ChatDetail>(:final failure)) {
@@ -116,6 +107,18 @@ final class ChatReviewService {
         );
       }
       return Success(diff);
+    }
+    final pathError = validateReviewRelativePath(path);
+    if (pathError != null) {
+      return FailureResult(ValidationFailure(pathError));
+    }
+    if (oldPath != null && oldPath.isNotEmpty) {
+      final oldPathError = validateReviewRelativePath(oldPath);
+      if (oldPathError != null) {
+        return FailureResult(
+          ValidationFailure(oldPathError.replaceAll('"path"', '"oldPath"')),
+        );
+      }
     }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {

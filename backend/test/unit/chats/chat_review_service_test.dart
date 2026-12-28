@@ -180,6 +180,25 @@ void main() {
     });
 
     test(
+      'This chat serves a harness absolute Windows path it reported',
+      () async {
+        chats.blocks.add(
+          _toolCall('b1', 1, <ChatFileDiff>[
+            const ChatFileDiff(path: 'C:/Users/x/repo/calc.py', newText: 'x\n'),
+          ]),
+        );
+
+        final diff = (await service.getFileDiff(
+          'c1',
+          path: 'C:/Users/x/repo/calc.py',
+          source: ChatReviewSource.thisChat,
+        )).valueOrNull!;
+        expect(diff.path, 'C:/Users/x/repo/calc.py');
+        expect(diff.unifiedDiff, '+x\n');
+      },
+    );
+
+    test(
       'getFileContent rejects invalid/traversal paths before touching reader',
       () async {
         for (final bad in <String>[
