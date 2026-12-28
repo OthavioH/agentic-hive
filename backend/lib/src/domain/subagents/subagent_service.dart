@@ -109,6 +109,9 @@ final class SubagentService {
   final StreamController<void> _waitSignal = StreamController<void>.broadcast();
   final Map<String, SubagentLiveSession> _liveById =
       <String, SubagentLiveSession>{};
+  // Restart notices per chat, held until the server has started.
+  final Map<String, List<String>> _pendingRestartNotices =
+      <String, List<String>>{};
   bool _disposed = false;
 
   /// Broadcast stream of subagent lifecycle, transcript, and permission
@@ -982,7 +985,35 @@ final class SubagentService {
     for (final entry in byChat.entries) {
       await _recordChatRestartNotice?.call(entry.key, entry.value);
     }
+    // The timeline divider is not sent to the harness, so the main agent is
+    // told through the chat message path once the server is up.
+    _pendingRestartNotices.addAll(byChat);
     return Success(running.length);
+  }
+
+  /// Delivers the restart notices held by [recoverInterruptedOnStartup]. Call
+  /// after the server has started. A failed delivery is logged, never thrown.
+  Future<void> deliverPendingRestartNotices() async {
+    final pending = Map<String, List<String>>.of(_pendingRestartNotices);
+    _pendingRestartNotices.clear();
+    for (final entry in pending.entries) {
+      final names = entry.value.map((n) => '"$n"').join(', ');
+      try {
+        await _deliverToChat?.call(
+          entry.key,
+          'Subagent(s) $names were cancelled because the backend restarted. '
+          'Their work may be incomplete; call list_subagents to check their '
+          'state.',
+        );
+      } on Object catch (error) {
+        _log.warning(
+          LogEvent(
+            'subagent.restart_notice_failed',
+            fields: {'chatId': entry.key, 'error': '$error'},
+          ),
+        );
+      }
+    }
   }
 
   /// Stops all running subagents on backend shutdown.

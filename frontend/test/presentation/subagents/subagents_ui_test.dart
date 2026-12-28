@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/core/result/result.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_attachment.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/subagents/subagent_repository.dart';
 import 'package:agentic_hive_frontend/domain/subagents/use_cases/answer_subagent_permission.dart';
 import 'package:agentic_hive_frontend/domain/subagents/use_cases/get_subagent.dart';
@@ -9,6 +11,7 @@ import 'package:agentic_hive_frontend/domain/subagents/use_cases/list_run_subage
 import 'package:agentic_hive_frontend/domain/subagents/use_cases/stop_subagent.dart';
 import 'package:agentic_hive_frontend/domain/subagents/use_cases/watch_subagent_events.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/subagents/widgets/chat_subagents_bar.dart';
 import 'package:agentic_hive_frontend/presentation/subagents/widgets/run_node_subagents_section.dart';
 import 'package:agentic_hive_frontend/presentation/subagents/widgets/subagent_session_panel.dart';
@@ -19,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/fake_chat_repository.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 28, 12);
@@ -121,6 +126,103 @@ void main() {
         }
       },
     );
+
+    testWidgets('chip is a labelled button that opens from the keyboard', (
+      tester,
+    ) async {
+      String? selected;
+      await tester.pumpWidget(
+        wrapApp(
+          ChatSubagentsBar(
+            subagents: [
+              makeSubagent(
+                id: 's1',
+                name: 'worker-a',
+                status: SubagentStatus.running,
+              ),
+            ],
+            selectedSubagentId: null,
+            onSelect: (id) => selected = id,
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel(RegExp('worker-a')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(selected, equals('s1'));
+    });
+  });
+
+  group('SubagentStartedRow', () {
+    testWidgets('shows name, harness, model, effort, agent and branch', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository();
+      addTearDown(repo.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HiveTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ChatTranscript(
+              detail: ChatDetail(
+                chat: Chat(
+                  id: 'chat-1',
+                  title: 'Chat',
+                  targetKind: ChatTargetKind.scratch,
+                  targetPath: '/tmp/chat-1',
+                  harnessId: HarnessId.claudeCode,
+                  fullPermissions: false,
+                  createdAt: now,
+                  updatedAt: now,
+                  lastUsedAt: now,
+                ),
+                turns: <ChatTurn>[
+                  ChatTurn(
+                    id: 't1',
+                    chatId: 'chat-1',
+                    sequence: 1,
+                    status: ChatTurnStatus.completed,
+                    startedAt: now,
+                    finishedAt: now,
+                  ),
+                ],
+                blocks: <ChatBlock>[
+                  ChatBlock.subagentStarted(
+                    id: 'start-1',
+                    sequence: 1,
+                    createdAt: now,
+                    turnId: 't1',
+                    subagentId: 's1',
+                    name: 'worker-a',
+                    harnessId: HarnessId.codex,
+                    effort: 'high',
+                    branch: 'subagent/worker-a-1',
+                  ),
+                ],
+                attachments: const <ChatAttachment>[],
+              ),
+              pendingPermissions:
+                  const <String, ChatEventPermissionRequested>{},
+              pendingQuestions: const <String, ChatEventQuestionRequested>{},
+              getAttachment: GetChatAttachment(repo),
+              getToolCallImage: GetToolCallImage(repo),
+              onRetry: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('chat_subagent_started:s1')), findsOneWidget);
+      expect(find.text('Started subagent worker-a'), findsOneWidget);
+      expect(find.textContaining('Codex'), findsOneWidget);
+      expect(find.textContaining('high'), findsOneWidget);
+      expect(find.textContaining('subagent/worker-a-1'), findsOneWidget);
+    });
   });
 
   group('SubagentSessionPanel', () {

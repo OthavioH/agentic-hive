@@ -43,6 +43,7 @@ void main() {
   late Workspace gitWorkspace;
   final now = DateTime.utc(2026, 12, 28, 12);
   var nextId = 0;
+  var failDelivery = false;
 
   Future<void> gitRun(String dir, List<String> args) async {
     final res = await Process.run('git', ['-C', dir, ...args]);
@@ -132,6 +133,7 @@ void main() {
     deliveredToChat = <(String, String)>[];
     restartNotices = <(String, List<String>)>[];
     nextId = 0;
+    failDelivery = false;
 
     service =
         SubagentService(
@@ -218,8 +220,10 @@ void main() {
               ),
             ),
           },
-          deliverToChat: (chatId, msg) async =>
-              deliveredToChat.add((chatId, msg)),
+          deliverToChat: (chatId, msg) async {
+            if (failDelivery) throw StateError('delivery failed');
+            deliveredToChat.add((chatId, msg));
+          },
           recordChatRestartNotice: (chatId, names) async =>
               restartNotices.add((chatId, names)),
         );
@@ -595,8 +599,191 @@ void main() {
       expect(updated.errorMessage, contains('restarted'));
       expect(restartNotices, hasLength(1));
       expect(restartNotices.first.$2, equals(['orphan-worker']));
+      // Recovery holds the chat notice; it is not delivered from startup.
+      expect(deliveredToChat, isEmpty);
+
+      await service.deliverPendingRestartNotices();
+      expect(deliveredToChat, hasLength(1));
+      expect(deliveredToChat.first.$1, equals('chat-1'));
+      expect(deliveredToChat.first.$2, contains('"orphan-worker"'));
+      expect(deliveredToChat.first.$2, contains('restarted'));
+
+      // Held notices are delivered once only.
+      await service.deliverPendingRestartNotices();
+      expect(deliveredToChat, hasLength(1));
     },
   );
+
+  test('a failed restart notice delivery is logged, not thrown', () async {
+    await subagentRepo.create(
+      Subagent(
+        id: 'orphan-2',
+        ownerKind: SubagentOwnerKind.chat,
+        chatId: 'chat-1',
+        name: 'orphan-two',
+        task: 'work',
+        harnessId: HarnessId.codex,
+        fullPermissions: false,
+        targetPath: repoDir.path,
+        status: SubagentStatus.running,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await service.recoverInterruptedOnStartup();
+
+    failDelivery = true;
+    await expectLater(service.deliverPendingRestartNotices(), completes);
+    expect(deliveredToChat, isEmpty);
+  });
+
+  test('parallel answer reaches the chat when no wait is watching', () async {
+    const owner = ChatSubagentOwner('chat-1');
+
+    launcher.onPrompt = (proc, prompt) async {
+      final subId = proc.runId.replaceFirst('subagent:', '');
+      service.handleFinish(subId, answer: 'Late answer.');
+    };
+
+    final started = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'late',
+        task: 'work',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    expect(started.isSuccess, isTrue);
+
+    await _until(() => deliveredToChat.isNotEmpty);
+    expect(deliveredToChat.single.$1, equals('chat-1'));
+    expect(deliveredToChat.single.$2, contains('"late"'));
+    expect(deliveredToChat.single.$2, contains('Late answer.'));
+  });
+
+  test('stopping the main chat kills every subagent process tree', () async {
+    const owner = ChatSubagentOwner('chat-1');
+
+    launcher.onPrompt = (proc, prompt) => Completer<void>().future;
+
+    final started = await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'stuck',
+        task: 'hang',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    expect(started.isSuccess, isTrue);
+    final proc = launcher.processes.single;
+    expect(proc.killed, isFalse);
+
+    await service.stopAllForOwner(
+      owner,
+      reason: 'Stopped because the main chat turn was stopped.',
+    );
+
+    expect(proc.killed, isTrue);
+    final stopped = (await subagentRepo.listForChat('chat-1')).valueOrNull!
+        .firstWhere((s) => s.name == 'stuck');
+    expect(stopped.status, equals(SubagentStatus.cancelled));
+    expect(stopped.errorMessage, contains('main chat turn was stopped'));
+  });
+
+  test(
+    'list_subagent_options names harnesses, models, efforts and agents',
+    () async {
+      final res = await service.listOptions(const ChatSubagentOwner('chat-1'));
+      final text = res.valueOrNull!;
+
+      expect(text, contains('`codex`'));
+      expect(text, contains('`gpt-5.4`'));
+      expect(text, contains('low, high'));
+      expect(text, contains('`reviewer`: Reviews code'));
+    },
+  );
+
+  test(
+    'a worktree answer says when the owner folder had uncommitted changes',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      File(p.join(repoDir.path, 'README.md')).writeAsStringSync('# Dirty\n');
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        service.handleFinish(subId, answer: 'Done.');
+      };
+      final res = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'wt-dirty',
+          task: 'work',
+          harness: 'codex',
+          folder: 'worktree',
+        ),
+      );
+
+      expect(res.isSuccess, isTrue);
+      expect(res.valueOrNull, contains('uncommitted changes'));
+    },
+  );
+
+  test(
+    'a subagent permission request names the subagent and is answered',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      ChatEventPermissionRequested? seen;
+
+      launcher.onPrompt = (proc, prompt) async {
+        final subId = proc.runId.replaceFirst('subagent:', '');
+        proc.sendRequest('perm-1', 'session/request_permission', {
+          'sessionId': 'sess-${proc.runId}',
+          'toolCall': {
+            'toolCallId': 'tc-1',
+            'title': 'Write notes.txt',
+            'kind': 'edit',
+          },
+          'options': [
+            {'optionId': 'allow_once', 'name': 'Allow', 'kind': 'allow_once'},
+            {
+              'optionId': 'reject_once',
+              'name': 'Reject',
+              'kind': 'reject_once',
+            },
+          ],
+        });
+        await _until(() => service.pendingChatPermissions('chat-1').isNotEmpty);
+        seen = service.pendingChatPermissions('chat-1').single;
+        service
+          ..tryAnswerChatPermission('chat-1', seen!.requestId, 'allow_once')
+          ..handleFinish(subId, answer: 'Edited with approval.');
+      };
+
+      final res = await service.start(
+        owner,
+        const StartSubagentInput(
+          name: 'perm-worker',
+          task: 'edit',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      expect(res.isSuccess, isTrue);
+      final waited = await service.wait(owner, names: const ['perm-worker']);
+
+      expect(seen, isNotNull);
+      expect(seen!.subagentName, equals('perm-worker'));
+      expect(waited.valueOrNull, contains('Edited with approval.'));
+    },
+  );
+}
+
+Future<void> _until(bool Function() condition) async {
+  for (var i = 0; i < 1000 && !condition(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }
 
 final class _NoActiveRuns implements ActiveRunLookup {
@@ -735,6 +922,7 @@ final class _FakeProfile implements AcpHarnessProfile {
 
 final class _FakeDuplexLauncher implements DuplexProcessLauncher {
   Future<void> Function(_FakeDuplexProcess process, String prompt)? onPrompt;
+  final List<_FakeDuplexProcess> processes = <_FakeDuplexProcess>[];
 
   @override
   Future<Result<DuplexProcess>> start(ProcessInvocation invocation) async {
@@ -743,6 +931,7 @@ final class _FakeDuplexLauncher implements DuplexProcessLauncher {
       workingDirectory: invocation.workingDirectory,
       onPrompt: onPrompt,
     );
+    processes.add(proc);
     return Success(proc);
   }
 }
@@ -787,11 +976,17 @@ final class _FakeDuplexProcess implements DuplexProcess {
 
   int get pid => 9999;
 
+  bool killed = false;
+
   void _send(Map<String, Object?> msg) {
     if (!_stdoutController.isClosed) {
       _stdoutController.add(utf8.encode('${jsonEncode(msg)}\n'));
     }
   }
+
+  /// Sends an agent-to-client request, such as a permission request.
+  void sendRequest(String id, String method, Map<String, Object?> params) =>
+      _send({'jsonrpc': '2.0', 'id': id, 'method': method, 'params': params});
 
   Future<void> _onLine(String line) async {
     if (line.trim().isEmpty) return;
@@ -799,6 +994,7 @@ final class _FakeDuplexProcess implements DuplexProcess {
     final id = msg['id'];
     final method = msg['method'] as String?;
     final params = msg['params'] as Map<String, Object?>? ?? const {};
+    if (method == null) return; // Responses from the client need no reply.
     switch (method) {
       case 'initialize':
         _send({
@@ -840,6 +1036,7 @@ final class _FakeDuplexProcess implements DuplexProcess {
 
   @override
   Future<Result<void>> killTree() async {
+    killed = true;
     if (!_exit.isCompleted) _exit.complete(0);
     await _stdinSub.cancel();
     if (!_stdoutController.isClosed) await _stdoutController.close();

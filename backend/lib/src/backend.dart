@@ -129,6 +129,8 @@ final class Backend {
         await container<HarnessUsageService>().start();
       }
       await container<BackendServer>().start(startedAt: startedAt);
+      // Delivery may start a harness turn, so it never blocks startup.
+      unawaited(container<SubagentService>().deliverPendingRestartNotices());
       if (enableSkillAutoInstall) {
         container<SkillAutoInstallService>().start();
       }
