@@ -328,6 +328,56 @@ void main() {
           }
         },
       );
+
+      testWidgets('centers content horizontally when stretched in a column', (
+        tester,
+      ) async {
+        const labelOnlyKey = ValueKey<String>('stretched-label');
+        const withIconKey = ValueKey<String>('stretched-icon');
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: Center(
+              child: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    HiveButton(
+                      key: labelOnlyKey,
+                      label: 'Change harness',
+                      variant: HiveButtonVariant.secondary,
+                      onPressed: () {},
+                    ),
+                    HiveButton(
+                      key: withIconKey,
+                      label: 'Delete node',
+                      icon: HiveIcons.delete,
+                      variant: HiveButtonVariant.danger,
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final labelButtonRect = tester.getRect(find.byKey(labelOnlyKey));
+        final labelTextRect = tester.getRect(find.text('Change harness'));
+        expect(labelTextRect.center.dx, closeTo(labelButtonRect.center.dx, 0.5));
+
+        final iconButtonRect = tester.getRect(find.byKey(withIconKey));
+        final iconRect = tester.getRect(
+          find.descendant(
+            of: find.byKey(withIconKey),
+            matching: find.byType(HiveIcon),
+          ),
+        );
+        final iconTextRect = tester.getRect(find.text('Delete node'));
+        final contentCenterDx = (iconRect.left + iconTextRect.right) / 2;
+        expect(contentCenterDx, closeTo(iconButtonRect.center.dx, 0.5));
+      });
     });
   });
 
