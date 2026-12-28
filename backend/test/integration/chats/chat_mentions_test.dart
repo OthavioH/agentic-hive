@@ -18,6 +18,7 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_session_manager.dart';
 import 'package:agentic_hive_backend/src/domain/harnesses/harness_service.dart';
+import 'package:agentic_hive_backend/src/domain/harnesses/process_runner.dart';
 import 'package:agentic_hive_backend/src/domain/settings/execution_settings_service.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
@@ -227,6 +228,20 @@ void main() {
     expect(res.valueOrNull!.truncated, isTrue);
   });
 
+  test('never lists git-ignored paths when git cannot list the repo', () async {
+    final repo = await initGitRepo('git_timeout_ws');
+    _writeFile(repo.path, '.gitignore', 'node_modules/\n');
+    _writeFile(repo.path, 'app.dart', 'void main() {}');
+    _writeFile(repo.path, 'node_modules/pkg/index.js', 'module.exports = 1;');
+
+    final search = FsChatMentionSearch(processRunner: const _TimingOutGit());
+    final res = await search.searchFolder(repo.path);
+    expect(res.isSuccess, isTrue);
+    final paths = res.valueOrNull!.items.map((e) => e.path).toSet();
+    expect(paths, isNot(contains('node_modules/')));
+    expect(paths, isNot(contains('node_modules/pkg/index.js')));
+  });
+
   test(
     "scratch chat without workspace offers only that chat's attachments",
     () async {
@@ -432,4 +447,23 @@ final class _StubHarnessService implements HarnessService {
 final class _StubExecutionSettingsService implements ExecutionSettingsService {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Simulates git ls-files exceeding its timeout in a large repository.
+final class _TimingOutGit implements ProcessRunner {
+  const new();
+
+  @override
+  Future<ProcessRunResult> run(
+    String executable,
+    List<String> arguments, {
+    required Duration timeout,
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) async => const ProcessRunResult(
+    exitCode: -1,
+    stdout: '',
+    stderr: '',
+    timedOut: true,
+  );
 }
