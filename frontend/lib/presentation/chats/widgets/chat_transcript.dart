@@ -246,7 +246,10 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         ..add(chatTurnAuthorBlock(l10n, visualRegistry, turn))
         ..addAll(
           groupToolCalls(
-            turnBlocks.where((block) => block is! ChatBlockUserMessage),
+            turnBlocks.where(
+              (block) =>
+                  block is! ChatBlockUserMessage && block is! ChatBlockPlan,
+            ),
             scope,
             (block) => _toBlock(block, scope),
           ),

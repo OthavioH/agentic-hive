@@ -8,6 +8,7 @@ import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/tasks/chat_task_list_panel.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,6 +95,11 @@ class ActiveChatConversation extends ConsumerWidget {
                 title: failure.message,
               ),
             ],
+            ChatTaskListPanel(
+              key: ValueKey<String>('tasks-${state.detail.chat.id}'),
+              detail: state.detail,
+              maxHeight: constraints.maxHeight * 0.3,
+            ),
             ChatQueuePanel(
               key: ValueKey<String>(state.detail.chat.id),
               chatId: state.detail.chat.id,

@@ -184,6 +184,8 @@ F15 addition (#22): `HiveMetricTile` (`focal` value in `number` inside `space3`,
 - `HiveDiffView.layout` (`HiveDiffLayout.unified` default / `HiveDiffLayout.sideBySide`): paired two-column side-by-side diff rows separated by a `borderSubtle` hairline with synchronized removed/added pairing, syntax colors, and word-level highlights.
 - `HiveFileViewer`: lazy `ListView.builder` full-file viewer with `SelectionArea`, 1-based tabular line numbers, `val_highlight` language colors (`HiveDiffColors.syntax`), and optional `highlightedLine` (`surface3` fill + `accent` start marker) with initial scroll-to-line.
 - `HiveTranscriptView.onTapLink`: forwards Markdown link taps from `HiveTranscriptMessage` (`HiveMarkdownView`) to the consumer.
+#615 addition:
+- `HiveTaskList` (`surface1` card with `radiusCard` and a `borderSubtle` hairline, above `HiveChatComposer`): collapsed to one line showing the current task's status icon (`HiveTaskStatus`), ellipsized `currentTask` text, tabular `progress` count, and a rotating chevron; expands (with `HiveMotion` respecting `MediaQuery.disableAnimations`) to the list of `HiveTaskItem`s below a `borderSubtle` hairline, with completed items muted (`onSurfaceMuted`) and struck through. Scrolls when given a bounded height.
 
 **Desktop platform profile:** Windows, Linux, and macOS; mouse + keyboard first. Every interactive component must have a hover state, a visible keyboard focus indicator, and a semantics label. Support desktop density (sidebar, multi-column, master-detail).
 
