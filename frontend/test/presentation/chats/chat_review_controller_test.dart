@@ -192,4 +192,82 @@ void main() {
     container.read(provider.notifier).toggleDir('lib/src');
     expect(container.read(provider).collapsedDirs, isEmpty);
   });
+
+  test('openFullFile opens panel, loads file content, refreshes on watcher '
+      'events, and clears on closeFullFile or selectFile', () async {
+    const fileA = ChatReviewFile(
+      path: 'lib/a.dart',
+      status: ChatReviewFileStatus.modified,
+      unstaged: true,
+      addedLines: 1,
+    );
+    const diffA = ChatReviewFileDiff(
+      path: 'lib/a.dart',
+      status: ChatReviewFileStatus.modified,
+      isBinary: false,
+      unifiedDiff: '@@ -1,1 +1,2 @@\n a\n+b\n',
+      addedLines: 1,
+    );
+    final repo = FakeChatRepository()
+      ..reviewByChat['c1'] = const ChatReviewSummary(
+        gitAvailable: true,
+        isGitRepo: true,
+        hasCommits: true,
+        folderMissing: false,
+        files: <ChatReviewFile>[fileA],
+        totalAddedLines: 1,
+        totalFileCount: 1,
+      )
+      ..reviewDiffs['c1:lib/a.dart'] = diffA
+      ..reviewFiles['c1:lib/a.dart'] = const ChatReviewFileContent(
+        path: 'lib/a.dart',
+        isBinary: false,
+        content: 'a\nb\n',
+        lineCount: 2,
+        sizeBytes: 4,
+      );
+    addTearDown(repo.dispose);
+
+    final container = ProviderContainer.test(
+      overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+    );
+    final provider = chatReviewControllerProvider('c1');
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+    final notifier = container.read(provider.notifier);
+
+    await notifier.openFullFile('lib/a.dart', line: 2);
+    await Future<void>.delayed(Duration.zero);
+
+    final opened = container.read(provider);
+    expect(opened.isOpen, isTrue);
+    expect(opened.openFilePath, 'lib/a.dart');
+    expect(opened.openFileLine, 2);
+    expect(opened.fileContent?.content, 'a\nb\n');
+
+    // Live filesystem change reloads the open full file too.
+    repo.reviewFiles['c1:lib/a.dart'] = const ChatReviewFileContent(
+      path: 'lib/a.dart',
+      isBinary: false,
+      content: 'a\nb\nc\n',
+      lineCount: 3,
+      sizeBytes: 6,
+    );
+    repo.eventsController.add(const ChatEventReviewChanged(chatId: 'c1'));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(provider).fileContent?.content, 'a\nb\nc\n');
+
+    // Closing full file returns to diff view.
+    notifier.closeFullFile();
+    expect(container.read(provider).openFilePath, isNull);
+    expect(container.read(provider).fileContent, isNull);
+
+    // Re-opening full file then selecting a file in the tree exits full file.
+    await notifier.openFullFile('lib/a.dart');
+    expect(container.read(provider).openFilePath, 'lib/a.dart');
+    await notifier.selectFile(fileA);
+    expect(container.read(provider).openFilePath, isNull);
+    expect(container.read(provider).diff?.path, 'lib/a.dart');
+  });
 }

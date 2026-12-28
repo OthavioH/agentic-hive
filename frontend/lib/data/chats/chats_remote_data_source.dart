@@ -154,6 +154,12 @@ abstract interface class ChatsRemoteDataSource {
     ChatReviewSource source = ChatReviewSource.uncommitted,
   });
 
+  /// Fetches the full content of one file (`GET /api/v1/chats/:id/review/file`).
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  });
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -512,6 +518,20 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     ).toString();
     final result = await _client.sendJsonRequest('GET', requestPath);
     return _decode(result, ChatReviewFileDiff.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final requestPath = Uri(
+      path: '$_basePath/$encodedId/review/file',
+      queryParameters: <String, String>{'path': path},
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', requestPath);
+    return _decode(result, ChatReviewFileContent.fromJson);
   }
 
   @override

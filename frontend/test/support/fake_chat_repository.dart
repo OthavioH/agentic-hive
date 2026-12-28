@@ -53,6 +53,7 @@ final class FakeChatRepository implements ChatRepository {
   Result<HarnessMcpServersResponse>? setMcpServerResult;
   Result<ChatReviewSummary>? reviewResult;
   Result<ChatReviewFileDiff>? reviewDiffResult;
+  Result<ChatReviewFileContent>? reviewFileResult;
 
   /// Review summaries returned by [getReview], keyed by chat id.
   final Map<String, ChatReviewSummary> reviewByChat =
@@ -62,9 +63,15 @@ final class FakeChatRepository implements ChatRepository {
   final Map<String, ChatReviewFileDiff> reviewDiffs =
       <String, ChatReviewFileDiff>{};
 
+  /// Full file contents returned by [getReviewFileContent], keyed by
+  /// `chatId:path`.
+  final Map<String, ChatReviewFileContent> reviewFiles =
+      <String, ChatReviewFileContent>{};
+
   /// Optional completers to hold review requests in flight during tests.
   Completer<Result<ChatReviewSummary>>? reviewCompleter;
   Completer<Result<ChatReviewFileDiff>>? reviewDiffCompleter;
+  Completer<Result<ChatReviewFileContent>>? reviewFileCompleter;
 
   /// In-memory MCP servers per chat id for [listMcpServers] and
   /// [setMcpServerEnabled] when explicit results are not set.
@@ -174,6 +181,8 @@ final class FakeChatRepository implements ChatRepository {
       <
         ({String chatId, String path, String? oldPath, ChatReviewSource source})
       >[];
+  final List<({String chatId, String path})> getReviewFileCalls =
+      <({String chatId, String path})>[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -718,6 +727,23 @@ final class FakeChatRepository implements ChatRepository {
     if (existing != null) return Success<ChatReviewFileDiff>(existing);
     return FailureResult<ChatReviewFileDiff>(
       NotFoundFailure('Diff not found for $path'),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  }) async {
+    getReviewFileCalls.add((chatId: id, path: path));
+    if (reviewFileCompleter case final completer?) {
+      return await completer.future;
+    }
+    if (reviewFileResult != null) return reviewFileResult!;
+    final existing = reviewFiles['$id:$path'];
+    if (existing != null) return Success<ChatReviewFileContent>(existing);
+    return FailureResult<ChatReviewFileContent>(
+      NotFoundFailure('File not found for $path'),
     );
   }
 

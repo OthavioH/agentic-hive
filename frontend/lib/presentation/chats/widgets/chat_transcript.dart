@@ -53,6 +53,7 @@ class ChatTranscript extends StatefulWidget {
     this.answeringIds = const <String>{},
     this.onAnswerPermission,
     this.onAnswerQuestion,
+    this.onTapLink,
     this.isRetrying = false,
     this.controller,
     super.key,
@@ -82,6 +83,9 @@ class ChatTranscript extends StatefulWidget {
   /// Called when the user submits answers on a pending question card.
   final void Function(String questionId, List<String> answers)?
   onAnswerQuestion;
+
+  /// Called when the user taps a link inside a Markdown message.
+  final ValueChanged<String>? onTapLink;
 
   /// Called when the user clicks Retry on the latest failed turn. Null
   /// disables it.
@@ -346,6 +350,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     return HiveTranscriptView(
       controller: _controller,
       framed: false,
+      onTapLink: widget.onTapLink,
       labels: HiveTranscriptLabels(
         semanticLabel: l10n.runDetailTabTranscript,
         jumpToBottom: l10n.runDetailOutputJumpToBottom,

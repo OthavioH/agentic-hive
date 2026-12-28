@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:agentic_hive_backend/src/core/failure.dart';
+import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
@@ -566,6 +568,125 @@ void main() {
       'renamed.txt',
     ]);
     expect(summary.files.first.addedLines, 2);
+  });
+
+  group('readFileContent', () {
+    test('reads text and binary files even without git', () async {
+      final folder = Directory(p.join(tempDir.path, 'plain_folder'))
+        ..createSync();
+      File(p.join(folder.path, 'notes.md')).writeAsStringSync('# Hi\nline 2\n');
+      File(p.join(folder.path, 'img.bin'))
+          .writeAsBytesSync(<int>[0x89, 0x50, 0x4E, 0x47, 0x00, 0x01]);
+      File(p.join(folder.path, 'empty.txt')).writeAsStringSync('');
+
+      final text = (await reader.readFileContent(
+        folder.path,
+        path: 'notes.md',
+      )).valueOrNull!;
+      expect(text.isBinary, isFalse);
+      expect(text.content, '# Hi\nline 2\n');
+      expect(text.lineCount, 2);
+      expect(text.truncated, isFalse);
+
+      final bin = (await reader.readFileContent(
+        folder.path,
+        path: 'img.bin',
+      )).valueOrNull!;
+      expect(bin.isBinary, isTrue);
+      expect(bin.content, isEmpty);
+      expect(bin.sizeBytes, 6);
+
+      final empty = (await reader.readFileContent(
+        folder.path,
+        path: 'empty.txt',
+      )).valueOrNull!;
+      expect(empty.isBinary, isFalse);
+      expect(empty.content, isEmpty);
+      expect(empty.lineCount, 0);
+      expect(empty.sizeBytes, 0);
+    });
+
+    test('truncates files exceeding line or byte limits', () async {
+      final folder = Directory(p.join(tempDir.path, 'capped'))..createSync();
+      File(p.join(folder.path, 'many.txt')).writeAsStringSync(
+        <String>[for (var i = 1; i <= 20; i++) 'line $i'].join('\n'),
+      );
+      final smallReader = GitChatReviewReader(
+        processRunner: const IoProcessRunner(),
+        maxFileLines: 5,
+      );
+      final capped = (await smallReader.readFileContent(
+        folder.path,
+        path: 'many.txt',
+      )).valueOrNull!;
+      expect(capped.truncated, isTrue);
+      expect(capped.lineCount, 5);
+      expect(capped.notice, isNotNull);
+    });
+
+    test(
+      'never serves files outside the chat folder or via symlinks',
+      () async {
+        final parent = Directory(p.join(tempDir.path, 'contain'))..createSync();
+        final chatDir = Directory(p.join(parent.path, 'chat'))..createSync();
+        final secret = File(p.join(parent.path, 'secret.txt'))
+          ..writeAsStringSync('TOP_SECRET');
+        final subDir = Directory(p.join(chatDir.path, 'sub'))..createSync();
+        File(p.join(subDir.path, 'ok.txt')).writeAsStringSync('OK');
+
+        for (final bad in <String>[
+          '../secret.txt',
+          'sub/../../secret.txt',
+          secret.path,
+          '/etc/passwd',
+        ]) {
+          final res = await reader.readFileContent(chatDir.path, path: bad);
+          expect(res.isFailure, isTrue, reason: bad);
+          expect(
+            (res as FailureResult<ChatReviewFileContent>).failure,
+            isA<ValidationFailure>(),
+            reason: bad,
+          );
+        }
+
+        // Directory returns validation failure, missing returns not found.
+        final dirRes = await reader.readFileContent(chatDir.path, path: 'sub');
+        expect(
+          (dirRes as FailureResult<ChatReviewFileContent>).failure,
+          isA<ValidationFailure>(),
+        );
+        final missingRes = await reader.readFileContent(
+          chatDir.path,
+          path: 'nope.txt',
+        );
+        expect(
+          (missingRes as FailureResult<ChatReviewFileContent>).failure,
+          isA<NotFoundFailure>(),
+        );
+
+        // Symlink escaping outside chatDir is rejected when symlinks are
+        // permitted by the OS.
+        final link = Link(p.join(chatDir.path, 'escape_link.txt'));
+        var createdLink = false;
+        try {
+          link.createSync(secret.path);
+          createdLink = true;
+        } on FileSystemException {
+          // Windows without Developer Mode may disallow symlink creation.
+        }
+        if (createdLink) {
+          final escaped = await reader.readFileContent(
+            chatDir.path,
+            path: 'escape_link.txt',
+          );
+          expect(escaped.isFailure, isTrue);
+          expect(
+            (escaped as FailureResult<ChatReviewFileContent>).failure,
+            isA<ValidationFailure>(),
+          );
+        }
+      },
+    );
   });
 }
 

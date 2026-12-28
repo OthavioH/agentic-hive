@@ -206,6 +206,12 @@ final class ChatRepositoryImpl implements ChatRepository {
   );
 
   @override
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  }) => _remoteDataSource.getReviewFileContent(id, path: path);
+
+  @override
   Future<Result<void>> deleteChat(String id) =>
       _remoteDataSource.deleteChat(id);
 
