@@ -34,10 +34,23 @@ abstract interface class ChatsRemoteDataSource {
     SendChatMessageRequest request,
   );
 
+  /// Steers the running turn (`POST /api/v1/chats/:id/steer`).
+  Future<Result<ChatSteerResult>> steerMessage(
+    String id,
+    SendChatMessageRequest request,
+  );
+
   /// Queues a user message (`POST /api/v1/chats/:id/queue`).
   Future<Result<ChatQueue>> queueMessage(
     String id,
     SendChatMessageRequest request,
+  );
+
+  /// Turns a queued message into a steer
+  /// (`POST /api/v1/chats/:id/queue/:messageId/steer`).
+  Future<Result<ChatSteerResult>> steerQueuedMessage(
+    String id,
+    String messageId,
   );
 
   /// Edits a queued message (`PUT /api/v1/chats/:id/queue/:messageId`).
@@ -231,10 +244,38 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
   }
 
   @override
+  Future<Result<ChatSteerResult>> steerMessage(
+    String id,
+    SendChatMessageRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/steer',
+      body: request.toJson(),
+    );
+    return _decode(result, ChatSteerResult.fromJson);
+  }
+
+  @override
   Future<Result<ChatQueue>> queueMessage(
     String id,
     SendChatMessageRequest request,
   ) => _queueRequest('POST', id, body: request.toJson());
+
+  @override
+  Future<Result<ChatSteerResult>> steerQueuedMessage(
+    String id,
+    String messageId,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final encodedMessageId = Uri.encodeComponent(messageId);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/queue/$encodedMessageId/steer',
+    );
+    return _decode(result, ChatSteerResult.fromJson);
+  }
 
   @override
   Future<Result<ChatQueue>> editQueuedMessage(

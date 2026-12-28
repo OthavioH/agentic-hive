@@ -33,12 +33,27 @@ abstract interface class ChatRepository {
     List<ChatAttachmentPayload> attachments = const [],
   });
 
+  /// Steers the running turn of chat [id] with [text] and optional
+  /// [attachments].
+  Future<Result<ChatSteerResult>> steerMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  });
+
   /// Queues a message [text] with [attachments] behind the turns of chat [id].
   Future<Result<ChatQueue>> queueMessage(
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
   });
+
+  /// Turns queued message [messageId] of chat [id] into a steer of the running
+  /// turn.
+  Future<Result<ChatSteerResult>> steerQueuedMessage(
+    String id,
+    String messageId,
+  );
 
   /// Replaces the text of queued message [messageId] in chat [id].
   Future<Result<ChatQueue>> editQueuedMessage(

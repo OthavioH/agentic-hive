@@ -101,6 +101,12 @@ final class FakeChatRepository implements ChatRepository {
   /// Optional completer to hold [sendMessage] in flight.
   Completer<Result<ChatTurn>>? sendCompleter;
 
+  /// Optional completer to hold [steerMessage] in flight.
+  Completer<Result<ChatSteerResult>>? steerCompleter;
+
+  /// Optional canned result for [steerMessage] and [steerQueuedMessage].
+  Result<ChatSteerResult>? steerResult;
+
   /// Optional completer to hold [queueMessage] in flight.
   Completer<void>? queueCompleter;
 
@@ -123,6 +129,12 @@ final class FakeChatRepository implements ChatRepository {
       <({String id, String text})>[];
   final List<List<ChatAttachmentPayload>> sendAttachmentsCalls =
       <List<ChatAttachmentPayload>>[];
+  final List<({String id, String text})> steerCalls =
+      <({String id, String text})>[];
+  final List<List<ChatAttachmentPayload>> steerAttachmentsCalls =
+      <List<ChatAttachmentPayload>>[];
+  final List<({String id, String messageId})> steerQueuedCalls =
+      <({String id, String messageId})>[];
 
   /// Queue calls in order, like `add text` or `order q-2 q-1`.
   final List<String> queueCalls = <String>[];
@@ -291,6 +303,104 @@ final class FakeChatRepository implements ChatRepository {
       startedAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
     );
     return Success<ChatTurn>(turn);
+  }
+
+  @override
+  Future<Result<ChatSteerResult>> steerMessage(
+    String id,
+    String text, {
+    List<ChatAttachmentPayload> attachments = const [],
+  }) async {
+    steerCalls.add((id: id, text: text));
+    steerAttachmentsCalls.add(attachments);
+    if (steerCompleter != null) return await steerCompleter!.future;
+    if (steerResult != null) return steerResult!;
+    final detail = details[id];
+    final activeTurn = detail?.turns.where((t) => t.status.isActive).lastOrNull;
+    final seq = (detail?.blocks.length ?? 0) + ++_seq;
+    final block = ChatBlockUserMessage(
+      id: 'steer-$_seq',
+      sequence: seq,
+      turnId: activeTurn?.id,
+      createdAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
+      text: text,
+      steered: true,
+    );
+    if (detail != null) {
+      details[id] = detail.copyWith(
+        blocks: <ChatBlock>[...detail.blocks, block],
+      );
+      eventsController.add(
+        ChatEventPayload.blockUpserted(chatId: id, block: block),
+      );
+    }
+    return Success<ChatSteerResult>(
+      ChatSteerResult(outcome: ChatSteerOutcome.steered, block: block),
+    );
+  }
+
+  @override
+  Future<Result<ChatSteerResult>> steerQueuedMessage(
+    String id,
+    String messageId,
+  ) async {
+    steerQueuedCalls.add((id: id, messageId: messageId));
+    if (steerResult != null) return steerResult!;
+    final detail = details[id];
+    if (detail == null) {
+      return FailureResult<ChatSteerResult>(
+        NotFoundFailure('Chat $id not found'),
+      );
+    }
+    final queued = detail.queue.messages
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    if (queued == null) {
+      return FailureResult<ChatSteerResult>(
+        NotFoundFailure('Message "$messageId" is no longer queued.'),
+      );
+    }
+    final activeTurn = detail.turns.where((t) => t.status.isActive).lastOrNull;
+    final block = ChatBlockUserMessage(
+      id: 'steer-${++_seq}',
+      sequence: detail.blocks.length + _seq,
+      turnId: activeTurn?.id,
+      createdAt: DateTime.utc(2026, 12, 7, 10, 0, _seq),
+      text: queued.text,
+      attachmentIds: <String>[for (final a in queued.attachments) a.id],
+      steered: true,
+    );
+    final remaining = <ChatQueuedMessage>[
+      for (final m in detail.queue.messages)
+        if (m.id != messageId) m,
+    ];
+    final nextQueue = remaining.isEmpty
+        ? const ChatQueue()
+        : detail.queue.copyWith(messages: remaining);
+    final movedAttachments = <ChatAttachment>[
+      for (final a in queued.attachments) a.copyWith(blockId: block.id),
+    ];
+    details[id] = detail.copyWith(
+      blocks: <ChatBlock>[...detail.blocks, block],
+      attachments: <ChatAttachment>[...detail.attachments, ...movedAttachments],
+      queue: nextQueue,
+    );
+    eventsController
+      ..add(
+        ChatEventPayload.blockUpserted(
+          chatId: id,
+          block: block,
+          attachments: movedAttachments,
+        ),
+      )
+      ..add(ChatEventPayload.queueUpdated(chatId: id, queue: nextQueue));
+    return Success<ChatSteerResult>(
+      ChatSteerResult(
+        outcome: ChatSteerOutcome.steered,
+        block: block,
+        queue: nextQueue,
+      ),
+    );
   }
 
   /// Applies [change] to the queue of chat [id] and emits the event, like the

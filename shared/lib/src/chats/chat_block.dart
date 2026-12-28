@@ -91,6 +91,7 @@ sealed class ChatBlock with _$ChatBlock {
     required String text,
     String? turnId,
     @Default(<String>[]) List<String> attachmentIds,
+    @Default(false) bool steered,
   }) = ChatBlockUserMessage;
 
   /// A markdown reply from the harness.

@@ -781,6 +781,96 @@ final class DriftChatRepository implements ChatRepository {
     return Success(queue.copyWith(pauseReason: reason));
   });
 
+  @override
+  Future<Result<void>> addSteeredMessage(
+    String chatId, {
+    required ChatBlockUserMessage block,
+    required DateTime now,
+    List<(ChatAttachment attachment, String storedFileName)> attachments =
+        const [],
+  }) => _queueTransaction(chatId, () async {
+    final stamp = now.toUtc().toIso8601String();
+    await _db
+        .into(_db.chatBlocks)
+        .insert(
+          ChatBlocksCompanion.insert(
+            id: block.id,
+            chatId: chatId,
+            turnId: Value(block.turnId),
+            sequence: block.sequence,
+            type: 'userMessage',
+            payloadJson: jsonEncode(block.toJson()),
+            createdAt: block.createdAt.toUtc().toIso8601String(),
+            updatedAt: stamp,
+          ),
+        );
+    await _insertAttachments(attachments);
+    await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
+      ChatsCompanion(lastUsedAt: Value(stamp), updatedAt: Value(stamp)),
+    );
+    return const Success<void>(null);
+  });
+
+  @override
+  Future<Result<({ChatQueue queue, List<ChatAttachment> attachments})>>
+  promoteQueuedMessageToBlock(
+    String chatId, {
+    required String messageId,
+    required ChatBlockUserMessage block,
+    required DateTime now,
+  }) => _queueTransaction(chatId, () async {
+    final row =
+        await (_db.select(_db.chatQueuedMessages)
+              ..where((r) => r.id.equals(messageId) & r.chatId.equals(chatId)))
+            .getSingleOrNull();
+    if (row == null) return _notQueued(messageId);
+    final files =
+        await (_db.select(_db.chatAttachments)
+              ..where((r) => r.queuedMessageId.equals(messageId))
+              ..orderBy([(r) => OrderingTerm.asc(r.rowId)]))
+            .get();
+    final stamp = now.toUtc().toIso8601String();
+    await _db
+        .into(_db.chatBlocks)
+        .insert(
+          ChatBlocksCompanion.insert(
+            id: block.id,
+            chatId: chatId,
+            turnId: Value(block.turnId),
+            sequence: block.sequence,
+            type: 'userMessage',
+            payloadJson: jsonEncode(block.toJson()),
+            createdAt: block.createdAt.toUtc().toIso8601String(),
+            updatedAt: stamp,
+          ),
+        );
+    // Move the attachments out before the delete cascades to them.
+    await (_db.update(
+      _db.chatAttachments,
+    )..where((r) => r.queuedMessageId.equals(messageId))).write(
+      ChatAttachmentsCompanion(
+        blockId: Value(block.id),
+        queuedMessageId: const Value(null),
+      ),
+    );
+    await (_db.delete(
+      _db.chatQueuedMessages,
+    )..where((r) => r.id.equals(messageId) & r.chatId.equals(chatId))).go();
+    final queue = await _readQueue(chatId);
+    if (queue.messages.isEmpty) await _writeQueuePause(chatId, null);
+    await (_db.update(_db.chats)..where((r) => r.id.equals(chatId))).write(
+      ChatsCompanion(lastUsedAt: Value(stamp), updatedAt: Value(stamp)),
+    );
+    final updatedQueue = queue.messages.isEmpty ? const ChatQueue() : queue;
+    return Success((
+      queue: updatedQueue,
+      attachments: [
+        for (final f in files)
+          _attachmentFromRow(f).copyWith(blockId: block.id),
+      ],
+    ));
+  });
+
   Future<Result<T>> _queueTransaction<T>(
     String chatId,
     Future<Result<T>> Function() action,

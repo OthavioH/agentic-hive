@@ -230,7 +230,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     for (final turn in detail.turns) {
       final turnBlocks = blocksByTurn[turn.id] ?? const <ChatBlock>[];
       for (final block in turnBlocks) {
-        if (block is! ChatBlockUserMessage) continue;
+        if (block is! ChatBlockUserMessage || block.steered) continue;
         final converted = _toBlock(block, scope);
         if (converted != null) mapped.add(converted);
       }
@@ -239,7 +239,9 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         ..add(chatTurnAuthorBlock(l10n, visualRegistry, turn))
         ..addAll(
           groupToolCalls(
-            turnBlocks.where((block) => block is! ChatBlockUserMessage),
+            turnBlocks.where(
+              (block) => block is! ChatBlockUserMessage || block.steered,
+            ),
             scope,
             (block) => _toBlock(block, scope),
           ),

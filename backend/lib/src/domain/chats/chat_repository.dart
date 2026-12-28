@@ -121,6 +121,28 @@ abstract interface class ChatRepository {
     ChatQueuePauseReason? reason,
   );
 
+  /// Persists a steered user message [block] and its [attachments] in one
+  /// transaction, updating `updatedAt` and `lastUsedAt` to [now].
+  Future<Result<void>> addSteeredMessage(
+    String chatId, {
+    required ChatBlockUserMessage block,
+    required DateTime now,
+    List<(ChatAttachment attachment, String storedFileName)> attachments =
+        const [],
+  });
+
+  /// Moves queued message [messageId] out of the queue into the timeline as
+  /// [block] in one transaction, re-attaching its stored attachments to
+  /// [block]. Returns the updated queue and moved attachments, or
+  /// `NotFoundFailure` when [messageId] already left the queue.
+  Future<Result<({ChatQueue queue, List<ChatAttachment> attachments})>>
+  promoteQueuedMessageToBlock(
+    String chatId, {
+    required String messageId,
+    required ChatBlockUserMessage block,
+    required DateTime now,
+  });
+
   /// Lists all attachments for [chatId] paired with their backend-only stored
   /// filenames, ordered by `createdAt` ascending.
   Future<Result<List<(ChatAttachment, String storedFileName)>>>

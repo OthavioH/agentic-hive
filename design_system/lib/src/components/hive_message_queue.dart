@@ -132,7 +132,12 @@ class HiveQueuedMessageLabels {
     required this.moveUp,
     required this.moveDown,
     required this.remove,
+    this.steer,
   });
+
+  /// Label of the button that turns this queued message into a steer; omitted
+  /// when steering is not available.
+  final String? steer;
 
   /// Label of the edit button.
   final String edit;
@@ -157,6 +162,7 @@ class HiveQueuedMessage extends StatefulWidget {
     required this.text,
     required this.labels,
     this.attachments,
+    this.onSteer,
     this.onEdit,
     this.onMoveUp,
     this.onMoveDown,
@@ -176,6 +182,10 @@ class HiveQueuedMessage extends StatefulWidget {
 
   /// Labels of the buttons.
   final HiveQueuedMessageLabels labels;
+
+  /// Called by the steer button; omitted when null or when
+  /// [HiveQueuedMessageLabels.steer] is null.
+  final VoidCallback? onSteer;
 
   /// Called by the edit button.
   final VoidCallback? onEdit;
@@ -277,6 +287,12 @@ class _HiveQueuedMessageState extends State<HiveQueuedMessage> {
             ),
           ),
           SizedBox(width: spacing.space1),
+          if (widget.onSteer != null && labels.steer != null)
+            _RowButton(
+              icon: HiveIcons.send,
+              label: labels.steer!,
+              onPressed: widget.onSteer,
+            ),
           _RowButton(
             icon: HiveIcons.edit,
             label: labels.edit,

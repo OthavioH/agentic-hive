@@ -179,6 +179,12 @@ final class ChatSessionOpener {
       clientVersion: backendVersion,
     );
     session.capabilities = init.capabilities;
+    _timeline.emit(
+      ChatEventPayload.steeringSupportChanged(
+        chatId: chat.id,
+        supported: init.capabilities.steering,
+      ),
+    );
     // Granted for every session: a live session cannot gain a folder
     // when a later turn first attaches files.
     final additionalDirs = profile.buildAdditionalDirectories(

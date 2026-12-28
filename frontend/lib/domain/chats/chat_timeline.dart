@@ -44,6 +44,9 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
       chat: detail.chat.copyWith(contextUsage: contextUsage),
     ),
     ChatEventQueueUpdated(:final queue) => detail.copyWith(queue: queue),
+    ChatEventSteeringSupportChanged(:final supported) => detail.copyWith(
+      steeringSupported: supported,
+    ),
     ChatEventPermissionRequested() ||
     ChatEventPermissionResolved() ||
     ChatEventQuestionRequested() ||

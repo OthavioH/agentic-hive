@@ -58,6 +58,8 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dar
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_chat_message.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/steer_queued_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/stop_chat_turn.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/update_chat_settings.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/watch_chat_events.dart';
@@ -725,10 +727,20 @@ UpdateChatSettings updateChatSettings(Ref ref) =>
 SendChatMessage sendChatMessage(Ref ref) =>
     SendChatMessage(ref.watch(chatRepositoryProvider));
 
+/// Provides [SteerChatMessage].
+@riverpod
+SteerChatMessage steerChatMessage(Ref ref) =>
+    SteerChatMessage(ref.watch(chatRepositoryProvider));
+
 /// Provides [QueueChatMessage].
 @riverpod
 QueueChatMessage queueChatMessage(Ref ref) =>
     QueueChatMessage(ref.watch(chatRepositoryProvider));
+
+/// Provides [SteerQueuedMessage].
+@riverpod
+SteerQueuedMessage steerQueuedMessage(Ref ref) =>
+    SteerQueuedMessage(ref.watch(chatRepositoryProvider));
 
 /// Provides [EditQueuedMessage].
 @riverpod

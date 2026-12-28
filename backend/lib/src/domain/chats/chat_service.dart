@@ -110,6 +110,7 @@ final class ChatService {
           ..._sessions.pendingRequests(id),
           ?restoredChatQuestion(detail),
         ],
+        steeringSupported: _sessions.supportsSteering(id),
       ),
     );
   }
@@ -524,6 +525,77 @@ final class ChatService {
     );
     if (sent.isFailure) await stored.discard();
     return sent;
+  }
+
+  /// Steers the running turn in chat [id] with [request].
+  ///
+  /// When no turn is running, the turn ended before the steer arrived, or the
+  /// harness does not support steering, the message is queued instead (and
+  /// starts a new turn if the chat is idle and not paused) so it is never lost.
+  Future<Result<ChatSteerResult>> steer(
+    String id,
+    SendChatMessageRequest request,
+  ) async {
+    final preparedResult = prepareChatMessage(request);
+    if (preparedResult case FailureResult<List<PreparedChatAttachment>>(
+      :final failure,
+    )) {
+      return FailureResult(failure);
+    }
+    final prepared = preparedResult.valueOrNull!;
+
+    final existingResult = await _chats.getById(id);
+    if (existingResult case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+    final chat = existingResult.valueOrNull!;
+
+    final folderCheck = requireFolder(chat);
+    if (folderCheck case FailureResult<Chat>(:final failure)) {
+      return FailureResult(failure);
+    }
+
+    if (_sessions.supportsSteering(id) && _sessions.isTurnActive(id)) {
+      final storedResult = await _attachments.store(id, prepared);
+      if (storedResult case FailureResult<StoredChatAttachments>(
+        :final failure,
+      )) {
+        return FailureResult(failure);
+      }
+      final stored = storedResult.valueOrNull!;
+
+      final steered = await _sessions.steer(
+        chat,
+        request.text,
+        attachments: stored.files,
+        newAttachmentRows: stored.rows,
+      );
+      switch (steered) {
+        case FailureResult<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          :final failure,
+        ):
+          await stored.discard();
+          return FailureResult(failure);
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: final injected?,
+        ):
+          return Success(
+            ChatSteerResult(
+              outcome: ChatSteerOutcome.steered,
+              block: injected.block,
+            ),
+          );
+        case Success<({ChatBlockUserMessage block, ChatQueue? queue})?>(
+          value: null,
+        ):
+          await stored.discard();
+      }
+    }
+
+    final queued = await queue.add(id, request);
+    return queued.map(
+      (q) => ChatSteerResult(outcome: ChatSteerOutcome.queued, queue: q),
+    );
   }
 
   /// Stops the active turn in chat [id].
