@@ -60,7 +60,10 @@ final class ChatReviewService {
       if (detail case FailureResult<ChatDetail>(:final failure)) {
         return FailureResult(failure);
       }
-      return Success(chatEditSummary(detail.valueOrNull!.blocks));
+      final chatDetail = detail.valueOrNull!;
+      return Success(
+        chatEditSummary(chatDetail.blocks, rootDir: chatDetail.chat.targetPath),
+      );
     }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {
@@ -92,6 +95,27 @@ final class ChatReviewService {
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
   }) async {
+    // This chat's paths are the harness's own (absolute, e.g. `C:/x/calc.py`)
+    // and only key a lookup in the chat's reported diffs, so they skip the
+    // relative-path check that guards filesystem reads below.
+    if (source == ChatReviewSource.thisChat) {
+      final detail = await _chats.getDetail(chatId);
+      if (detail case FailureResult<ChatDetail>(:final failure)) {
+        return FailureResult(failure);
+      }
+      final chatDetail = detail.valueOrNull!;
+      final diff = chatEditFileDiff(
+        chatDetail.blocks,
+        path,
+        rootDir: chatDetail.chat.targetPath,
+      );
+      if (diff == null) {
+        return FailureResult(
+          NotFoundFailure('The chat reported no change to "$path".'),
+        );
+      }
+      return Success(diff);
+    }
     final pathError = validateReviewRelativePath(path);
     if (pathError != null) {
       return FailureResult(ValidationFailure(pathError));
@@ -103,19 +127,6 @@ final class ChatReviewService {
           ValidationFailure(oldPathError.replaceAll('"path"', '"oldPath"')),
         );
       }
-    }
-    if (source == ChatReviewSource.thisChat) {
-      final detail = await _chats.getDetail(chatId);
-      if (detail case FailureResult<ChatDetail>(:final failure)) {
-        return FailureResult(failure);
-      }
-      final diff = chatEditFileDiff(detail.valueOrNull!.blocks, path);
-      if (diff == null) {
-        return FailureResult(
-          NotFoundFailure('The chat reported no change to "$path".'),
-        );
-      }
-      return Success(diff);
     }
     final chatResult = await _chats.getById(chatId);
     if (chatResult case FailureResult<Chat>(:final failure)) {

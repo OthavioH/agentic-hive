@@ -315,4 +315,34 @@ void main() {
       expect(update.resourceLinkUris, ['/w/pic.png', 'file:///w/other.jpg']);
     });
   });
+
+  group('file paths', () {
+    test('strips the leading slash from file URI drive paths only', () {
+      final update = _update({
+        'content': [
+          {
+            'type': 'diff',
+            'path': '/C:/Users/x/repo/calc.py',
+            'newText': 'x\n',
+          },
+          {'type': 'diff', 'path': '/home/x/calc.py', 'newText': 'x\n'},
+        ],
+        'locations': [
+          {'path': r'/c:\Users\x\calc.py', 'line': 3},
+          {'path': 'C:/Users/x/native.py'},
+          {'path': '/tmp/posix.py'},
+        ],
+      });
+      final diffs = update.content!.cast<AcpToolCallDiff>();
+      expect(diffs.map((d) => d.path), [
+        'C:/Users/x/repo/calc.py',
+        '/home/x/calc.py',
+      ]);
+      expect(update.locations!.map((l) => l.path), [
+        r'c:\Users\x\calc.py',
+        'C:/Users/x/native.py',
+        '/tmp/posix.py',
+      ]);
+    });
+  });
 }
