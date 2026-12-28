@@ -69,6 +69,12 @@ void main() {
     return (manager, chats, chat);
   }
 
+  Future<void> waitUntil(Future<bool> Function() condition) async {
+    while (!await condition()) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   test(
     'streams outputFilePath, ignores turn tasks, and emits finish divider',
     () async {
@@ -305,16 +311,18 @@ void main() {
         'asyncTaskId': 'task-1',
       });
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      final detail = (await chats.getDetail(chat.id)).valueOrNull!;
-      expect(
-        detail.blocks.whereType<ChatBlockDivider>().any(
+      // The stopped divider is saved asynchronously after stop returns.
+      Future<bool> hasStoppedDivider() async {
+        final detail = (await chats.getDetail(chat.id)).valueOrNull!;
+        return detail.blocks.whereType<ChatBlockDivider>().any(
           (d) =>
               d.kind == ChatDividerKind.backgroundShellStopped &&
               d.label == 'Watch build',
-        ),
-        isTrue,
-      );
+        );
+      }
+
+      await waitUntil(hasStoppedDivider);
+      expect(await hasStoppedDivider(), isTrue);
     },
   );
 
