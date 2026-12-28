@@ -179,6 +179,8 @@ final class ChatSessionOpener {
     final init = await session.client.initialize(
       clientName: 'agentic-hive',
       clientVersion: backendVersion,
+      terminalOutputDelta: true,
+      asyncTasks: true,
       elicitationForm: true,
       compactionUpdates: true,
     );

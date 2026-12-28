@@ -174,7 +174,9 @@ class ChatListController extends _$ChatListController {
       ChatEventContextUsageUpdated() ||
       ChatEventAvailableCommandsUpdated() ||
       ChatEventQueueUpdated() ||
-      ChatEventReviewChanged() => null,
+      ChatEventReviewChanged() ||
+      ChatEventBackgroundShellUpserted() ||
+      ChatEventBackgroundShellOutputDelta() => null,
     };
 
     if (nextStatus == null) return;

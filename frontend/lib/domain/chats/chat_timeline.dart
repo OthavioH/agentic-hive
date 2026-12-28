@@ -43,6 +43,11 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
     ChatEventContextUsageUpdated(:final contextUsage) => detail.copyWith(
       chat: detail.chat.copyWith(contextUsage: contextUsage),
     ),
+    ChatEventBackgroundShellUpserted(:final shell) => detail.copyWith(
+      backgroundShells: _upsertBackgroundShell(detail.backgroundShells, shell),
+    ),
+    ChatEventBackgroundShellOutputDelta(:final shellId, :final text) =>
+      _appendBackgroundShellOutput(detail, shellId, text),
     ChatEventQueueUpdated(:final queue) => detail.copyWith(queue: queue),
     ChatEventPermissionRequested() ||
     ChatEventPermissionResolved() ||
@@ -99,4 +104,29 @@ List<ChatTurn> _upsertTurn(List<ChatTurn> turns, ChatTurn incoming) {
     incoming,
   ]..sort((a, b) => a.sequence.compareTo(b.sequence));
   return next;
+}
+
+List<ChatBackgroundShell> _upsertBackgroundShell(
+  List<ChatBackgroundShell> shells,
+  ChatBackgroundShell incoming,
+) {
+  final index = shells.indexWhere((s) => s.id == incoming.id);
+  if (index < 0) return <ChatBackgroundShell>[...shells, incoming];
+  final next = List<ChatBackgroundShell>.of(shells);
+  next[index] = incoming;
+  return next;
+}
+
+ChatDetail _appendBackgroundShellOutput(
+  ChatDetail detail,
+  String shellId,
+  String text,
+) {
+  if (text.isEmpty) return detail;
+  final index = detail.backgroundShells.indexWhere((s) => s.id == shellId);
+  if (index < 0) return detail;
+  final existing = detail.backgroundShells[index];
+  final next = List<ChatBackgroundShell>.of(detail.backgroundShells);
+  next[index] = existing.copyWith(output: '${existing.output}$text');
+  return detail.copyWith(backgroundShells: next);
 }

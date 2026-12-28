@@ -23,6 +23,12 @@ final class DividerMapper extends ChatBlockMapper<ChatBlockDivider> {
               : scope.l10n.chatDividerAgentChanged(label),
         ChatDividerKind.sessionRestored =>
           scope.l10n.chatDividerSessionRestored,
+        ChatDividerKind.backgroundShellCompleted =>
+          scope.l10n.chatDividerBackgroundShellCompleted(label ?? ''),
+        ChatDividerKind.backgroundShellStopped =>
+          scope.l10n.chatDividerBackgroundShellStopped(label ?? ''),
+        ChatDividerKind.backgroundShellFailed =>
+          scope.l10n.chatDividerBackgroundShellFailed(label ?? ''),
       },
     );
   }

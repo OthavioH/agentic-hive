@@ -52,6 +52,18 @@ enum ChatDividerKind {
   /// The session was restored after a restart or switch.
   @JsonValue('session_restored')
   sessionRestored,
+
+  /// A background shell finished normally.
+  @JsonValue('background_shell_completed')
+  backgroundShellCompleted,
+
+  /// A background shell was stopped by the user.
+  @JsonValue('background_shell_stopped')
+  backgroundShellStopped,
+
+  /// A background shell exited with a failure.
+  @JsonValue('background_shell_failed')
+  backgroundShellFailed,
 }
 
 /// A file diff shown inside a tool call block.
