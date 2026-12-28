@@ -281,9 +281,7 @@ class _McpServerRow extends StatelessWidget {
     final typography = context.hiveTypography;
 
     final statusLabel = _statusLabel(server.status, l10n);
-    final tooltipMessage = server.reason?.trim().isNotEmpty ?? false
-        ? server.reason!.trim()
-        : statusLabel;
+    final reason = server.reason?.trim() ?? '';
     final disabledReason =
         lockedReason ??
         (server.canToggle ? null : l10n.chatMcpToggleUnsupported);
@@ -344,25 +342,24 @@ class _McpServerRow extends StatelessWidget {
                       runSpacing: spacing.spaceHalf,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        HiveTooltip(
+                        Row(
                           key: Key('chat_mcp_status_${server.name}'),
-                          message: tooltipMessage,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              HiveStatusDot(
-                                status: _statusDot(server.status),
-                                semanticLabel: '$statusLabel: $tooltipMessage',
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            HiveStatusDot(
+                              status: _statusDot(server.status),
+                              semanticLabel: reason.isEmpty
+                                  ? statusLabel
+                                  : '$statusLabel: $reason',
+                            ),
+                            SizedBox(width: spacing.spaceHalf),
+                            Text(
+                              statusLabel,
+                              style: typography.bodySmall.copyWith(
+                                color: colors.onSurfaceMuted,
                               ),
-                              SizedBox(width: spacing.spaceHalf),
-                              Text(
-                                statusLabel,
-                                style: typography.bodySmall.copyWith(
-                                  color: colors.onSurfaceMuted,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                         if (server.host case final host?)
                           Text(
@@ -375,6 +372,15 @@ class _McpServerRow extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (reason.isNotEmpty) ...<Widget>[
+                      SizedBox(height: spacing.spaceHalf),
+                      Text(
+                        reason,
+                        style: typography.bodySmall.copyWith(
+                          color: colors.onSurfaceMuted,
+                        ),
+                      ),
+                    ],
                     if (server.isHive) ...<Widget>[
                       SizedBox(height: spacing.spaceHalf),
                       Text(

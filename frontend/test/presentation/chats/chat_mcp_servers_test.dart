@@ -19,7 +19,6 @@ import 'package:agentic_hive_frontend/presentation/chats/pages/chat_page.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/mcp/mcp_servers_list.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,7 +177,7 @@ void main() {
       ),
     );
 
-    testWidgets('shows all 5 statuses with tooltip reasons and hive warning', (
+    testWidgets('shows all 5 statuses with visible reasons and hive warning', (
       tester,
     ) async {
       reduceMotion(tester);
@@ -215,18 +214,17 @@ void main() {
       expect(find.text('Failed'), findsOneWidget);
       expect(find.text('Waiting for sign-in'), findsOneWidget);
       expect(find.text('Off'), findsOneWidget);
-      expect(find.text('Unknown'), findsOneWidget);
       expect(find.text('https://docs.example.com'), findsOneWidget);
-
-      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await gesture.addPointer(location: Offset.zero);
-      addTearDown(gesture.removePointer);
-      await gesture.moveTo(
-        tester.getCenter(find.byKey(const Key('chat_mcp_status_docs'))),
-      );
-      await tester.pump(HiveMotionTokens.standard.long);
-      await tester.pumpAndSettle();
       expect(find.text('Connection closed'), findsOneWidget);
+      expect(find.text('Sign in required.'), findsOneWidget);
+
+      await tester.dragUntilVisible(
+        find.text('Unknown'),
+        find.byType(ListView),
+        const Offset(0, -100),
+      );
+      expect(find.text('Unknown'), findsOneWidget);
+      expect(find.text('Not checked.'), findsOneWidget);
 
       final docsSwitch = find.byKey(const Key('chat_mcp_switch_docs'));
       await tester.tap(docsSwitch);

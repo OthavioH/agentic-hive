@@ -2347,6 +2347,50 @@ void main() {
     }
   });
 
+  group('HiveTranscriptToolCall result colour (#622)', () {
+    testWidgets('a failed call shows its output in danger, a passed one in '
+        'onSurface', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'cmd-ok',
+            name: 'Run',
+            target: 'git status',
+            input: 'git status',
+            result: 'On branch main',
+          ),
+          HiveTranscriptToolCall(
+            id: 'cmd-err',
+            name: 'Run',
+            target: 'dart test',
+            input: 'dart test',
+            status: HiveTranscriptToolStatus.failed,
+            statusLabel: 'Failed · exit code 1',
+            statusBadge: 'Exit 1',
+            result: '1 failing',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      final colors = HiveTheme.dark().extension<HiveColors>()!;
+      await tester.pumpWidget(_view(controller));
+
+      await tester.tap(find.text('dart test'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('1 failing')).style?.color,
+        colors.danger,
+      );
+
+      await tester.tap(find.text('git status'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('On branch main')).style?.color,
+        colors.onSurface,
+      );
+    });
+  });
+
   group('HiveTranscriptToolCall images (#600)', () {
     bool showsIcon(HiveIconData icon) => find
         .byWidgetPredicate((w) => w is HiveIcon && w.icon == icon)
