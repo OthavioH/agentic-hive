@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:acp_client/acp_client.dart';
 import 'package:agentic_hive_backend/src/domain/nodes/node_ports.dart';
+import 'package:agentic_hive_backend/src/logging/log_event.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 
 /// A pending permission request from a running subagent.
 typedef PendingSubagentPermission = ({
@@ -87,11 +89,17 @@ final class SubagentLiveSession {
   /// Returns the next 1-based block sequence number.
   int nextBlockSeq() => ++_blockSeq;
 
+  static final Logger _log = Logger('subagents');
+
   /// Currently open streaming agent message block, if any.
   ChatBlockAgentMessage? openMessage;
 
-  /// Accumulated text for [openMessage], flushed on close or turn end.
+  /// Accumulated text for [openMessage], flushed on checkpoint, close, or turn
+  /// end.
   final StringBuffer openMessageBuffer = StringBuffer();
+
+  /// Length of [openMessageBuffer] already persisted.
+  int openMessageFlushedLength = 0;
 
   /// Whether [openMessageBuffer] has unflushed chunks beyond [openMessage].
   bool openMessageDirty = false;
@@ -99,11 +107,24 @@ final class SubagentLiveSession {
   /// Currently open streaming thought block, if any.
   ChatBlockThought? openThought;
 
-  /// Accumulated text for [openThought], flushed on close or turn end.
+  /// Accumulated text for [openThought], flushed on checkpoint, close, or turn
+  /// end.
   final StringBuffer openThoughtBuffer = StringBuffer();
+
+  /// Length of [openThoughtBuffer] already persisted.
+  int openThoughtFlushedLength = 0;
 
   /// Whether [openThoughtBuffer] has unflushed chunks beyond [openThought].
   bool openThoughtDirty = false;
+
+  /// Periodic checkpoint timer for flushing dirty open message/thought buffers.
+  Timer? checkpointTimer;
+
+  /// Cancels any pending checkpoint flush timer.
+  void cancelCheckpointTimer() {
+    checkpointTimer?.cancel();
+    checkpointTimer = null;
+  }
 
   /// Tool call blocks indexed by ACP `toolCallId`.
   final Map<String, ChatBlockToolCall> toolBlocks =
@@ -128,18 +149,27 @@ final class SubagentLiveSession {
 
   /// Enqueues an async transcript persistence task in order.
   ///
-  /// Errors are absorbed so a failed write never skips subsequent writes or
-  /// surfaces as an unhandled async error.
+  /// Errors are logged and absorbed so a failed write never skips subsequent
+  /// writes or surfaces as an unhandled async error.
   Future<void> enqueueWrite(Future<void> Function() task) {
-    final next = _writeChain
-        .then((_) => task())
-        .catchError((Object _, StackTrace _) {});
+    final next = _writeChain.then((_) => task()).catchError((
+      Object error,
+      StackTrace _,
+    ) {
+      _log.warning(
+        LogEvent(
+          'subagent.block_write_failed',
+          fields: {'subagentId': subagent.id, 'error': '$error'},
+        ),
+      );
+    });
     _writeChain = next;
     return next;
   }
 
-  /// Releases stream subscriptions.
+  /// Releases stream subscriptions and cancels any pending checkpoint timer.
   Future<void> closeStreams() async {
+    cancelCheckpointTimer();
     await updatesSub?.cancel();
     updatesSub = null;
     await stderrSub?.cancel();

@@ -73,6 +73,8 @@ final class SubagentService {
     this._emitChatEvent,
     this._recordChatRestartNotice,
     this._cancelGrace = const Duration(seconds: 3),
+    this._checkpointInterval = const Duration(seconds: 2),
+    this._checkpointLength = 8 * 1024,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -115,6 +117,8 @@ final class SubagentService {
   EmitChatEvent? _emitChatEvent;
   RecordChatSubagentRestartNotice? _recordChatRestartNotice;
   final Duration _cancelGrace;
+  final Duration _checkpointInterval;
+  final int _checkpointLength;
   final String Function() _generateId;
   final DateTime Function() _now;
 
@@ -1280,6 +1284,7 @@ final class SubagentService {
         errorMessage = live.stopReason ?? 'Stopped.';
       }
       _cancelPendingInteractive(live);
+      live.cancelCheckpointTimer();
       await _killProcessTree(live);
       await live.enqueueWrite(() => _closeOpenBlocks(live));
 
@@ -1497,6 +1502,7 @@ final class SubagentService {
                 ..openMessage = block
                 ..openMessageBuffer.clear()
                 ..openMessageBuffer.write(text)
+                ..openMessageFlushedLength = text.length
                 ..openMessageDirty = false;
               await _saveBlock(subagentId, block);
             } else {
@@ -1510,6 +1516,14 @@ final class SubagentService {
                   text: text,
                 ),
               );
+              if (live.openMessageBuffer.length -
+                      live.openMessageFlushedLength >=
+                  _checkpointLength) {
+                live.cancelCheckpointTimer();
+                await _flushOpenMessage(live);
+              } else {
+                _scheduleCheckpoint(live);
+              }
             }
           }),
         );
@@ -1532,6 +1546,7 @@ final class SubagentService {
                 ..openThought = block
                 ..openThoughtBuffer.clear()
                 ..openThoughtBuffer.write(text)
+                ..openThoughtFlushedLength = text.length
                 ..openThoughtDirty = false;
               await _saveBlock(subagentId, block);
             } else {
@@ -1545,6 +1560,14 @@ final class SubagentService {
                   text: text,
                 ),
               );
+              if (live.openThoughtBuffer.length -
+                      live.openThoughtFlushedLength >=
+                  _checkpointLength) {
+                live.cancelCheckpointTimer();
+                await _flushOpenThought(live);
+              } else {
+                _scheduleCheckpoint(live);
+              }
             }
           }),
         );
@@ -1669,7 +1692,105 @@ final class SubagentService {
     });
   }
 
+  void _scheduleCheckpoint(SubagentLiveSession live) {
+    if (live.checkpointTimer != null) return;
+    live.checkpointTimer = Timer(_checkpointInterval, () {
+      live.checkpointTimer = null;
+      unawaited(
+        live.enqueueWrite(() async {
+          await _flushOpenMessage(live);
+          await _flushOpenThought(live);
+        }),
+      );
+    });
+  }
+
+  Future<void> _flushOpenMessage(SubagentLiveSession live) async {
+    final message = live.openMessage;
+    if (message == null || !live.openMessageDirty) return;
+    final text = live.openMessageBuffer.toString();
+    final flushed = message.copyWith(markdown: text);
+    try {
+      final result = await _repository.upsertBlock(
+        live.subagent.id,
+        flushed,
+        now: _now(),
+      );
+      if (result case FailureResult<void>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'subagent.checkpoint_flush_failed',
+            fields: {
+              'subagentId': live.subagent.id,
+              'blockId': message.id,
+              'error': failure.message,
+            },
+          ),
+        );
+        return;
+      }
+      live
+        ..openMessage = flushed
+        ..openMessageDirty = false
+        ..openMessageFlushedLength = text.length;
+    } on Object catch (error) {
+      _log.warning(
+        LogEvent(
+          'subagent.checkpoint_flush_failed',
+          fields: {
+            'subagentId': live.subagent.id,
+            'blockId': message.id,
+            'error': '$error',
+          },
+        ),
+      );
+    }
+  }
+
+  Future<void> _flushOpenThought(SubagentLiveSession live) async {
+    final thought = live.openThought;
+    if (thought == null || !live.openThoughtDirty) return;
+    final text = live.openThoughtBuffer.toString();
+    final flushed = thought.copyWith(text: text);
+    try {
+      final result = await _repository.upsertBlock(
+        live.subagent.id,
+        flushed,
+        now: _now(),
+      );
+      if (result case FailureResult<void>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'subagent.checkpoint_flush_failed',
+            fields: {
+              'subagentId': live.subagent.id,
+              'blockId': thought.id,
+              'error': failure.message,
+            },
+          ),
+        );
+        return;
+      }
+      live
+        ..openThought = flushed
+        ..openThoughtDirty = false
+        ..openThoughtFlushedLength = text.length;
+    } on Object catch (error) {
+      _log.warning(
+        LogEvent(
+          'subagent.checkpoint_flush_failed',
+          fields: {
+            'subagentId': live.subagent.id,
+            'blockId': thought.id,
+            'error': '$error',
+          },
+        ),
+      );
+    }
+  }
+
   Future<void> _closeOpenBlocks(SubagentLiveSession live) async {
+    live.cancelCheckpointTimer();
     await _closeOpenMessage(live);
     await _closeOpenThought(live);
   }
@@ -1678,10 +1799,14 @@ final class SubagentService {
     final message = live.openMessage;
     if (message == null) return;
     live.openMessage = null;
+    if (!live.openThoughtDirty) {
+      live.cancelCheckpointTimer();
+    }
     final dirty = live.openMessageDirty;
     final text = dirty ? live.openMessageBuffer.toString() : message.markdown;
     live
       ..openMessageDirty = false
+      ..openMessageFlushedLength = 0
       ..openMessageBuffer.clear();
     if (dirty) {
       final flushed = message.copyWith(markdown: text);
@@ -1693,10 +1818,14 @@ final class SubagentService {
     final thought = live.openThought;
     if (thought == null) return;
     live.openThought = null;
+    if (!live.openMessageDirty) {
+      live.cancelCheckpointTimer();
+    }
     final dirty = live.openThoughtDirty;
     final text = dirty ? live.openThoughtBuffer.toString() : thought.text;
     live
       ..openThoughtDirty = false
+      ..openThoughtFlushedLength = 0
       ..openThoughtBuffer.clear();
     final closed = thought.copyWith(text: text, endedAt: _now());
     await _saveBlock(live.subagent.id, closed);

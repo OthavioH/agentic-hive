@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:agentic_hive_backend/src/core/failure.dart';
 import 'package:agentic_hive_backend/src/core/result.dart';
 import 'package:agentic_hive_backend/src/data/agents/local_agent_repository.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/io_process_runner.dart';
@@ -26,6 +27,7 @@ import 'package:agentic_hive_backend/src/domain/subagents/subagent_worktree_help
 import 'package:agentic_hive_backend/src/domain/worktrees/active_run_lookup.dart';
 import 'package:agentic_hive_backend/src/domain/worktrees/worktree_service.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -1616,6 +1618,165 @@ void main() {
   );
 
   test(
+    'flushes buffered chunks periodically, on size threshold, and logs '
+    'failures (#691)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      final spyRepo = _SpySubagentRepository(subagentRepo);
+      var msgUpserts = 0;
+      var failNextUpsert = false;
+      spyRepo.onUpsertBlock = (subagentId, block) {
+        if (block is ChatBlockAgentMessage) {
+          msgUpserts++;
+        }
+      };
+      spyRepo.shouldFailUpsert = (block) {
+        if (failNextUpsert && block is ChatBlockAgentMessage) {
+          failNextUpsert = false;
+          return true;
+        }
+        return false;
+      };
+
+      final logs = <LogRecord>[];
+      final logSub = Logger('subagents').onRecord.listen(logs.add);
+      addTearDown(logSub.cancel);
+
+      final localService =
+          SubagentService(
+            repository: spyRepo,
+            worktreeHelper: worktreeHelper,
+            harnesses: _FakeHarnessService([
+              HarnessInfo(
+                id: HarnessId.codex,
+                displayName: 'Codex',
+                status: HarnessStatus.ready,
+                adapterStatus: HarnessAdapterStatus.acpInUse,
+                checkedAt: now,
+              ),
+            ]),
+            modelCatalog: const _FakeModelCatalogService({}),
+            agents: AgentService(
+              LocalAgentRepository(agentsDir: p.join(tempDir.path, 'agents')),
+            ),
+            agentPrompts: const _FakeAgentPromptResolver(),
+            profiles: [
+              CodexAcpNode(
+                processLauncher: launcher,
+                resultContract: const _UnusedResultContract(),
+                agentPromptResolver: const _FakeAgentPromptResolver(),
+              ),
+            ],
+            subagentsDir: p.join(tempDir.path, 'subagents'),
+            cancelGrace: const Duration(milliseconds: 200),
+            checkpointInterval: const Duration(milliseconds: 80),
+            checkpointLength: 20,
+            generateId: () => 'ckpt-${++nextId}',
+            now: () => now,
+          )..attachCallbacks(
+            resolveOwner: (o) async => Success(
+              ResolvedSubagentOwner(
+                owner: o,
+                workingDirectory: repoDir.path,
+                fullPermissions: false,
+                workspace: gitWorkspace,
+              ),
+            ),
+            deliverToChat: (chatId, msg) async =>
+                deliveredToChat.add((chatId, msg)),
+          );
+      addTearDown(localService.dispose);
+
+      final phase1Done = Completer<void>();
+      final finishGate = Completer<void>();
+      String? subId;
+
+      launcher.onPrompt = (proc, prompt) async {
+        subId = proc.runId.replaceFirst('subagent:', '');
+        // Send 20 small chunks (below size threshold: 20 * 1 = 20 total,
+        // wait: send 10 1-char chunks first so periodic flush fires).
+        for (var i = 0; i < 10; i++) {
+          proc._send({
+            'jsonrpc': '2.0',
+            'method': 'session/update',
+            'params': {
+              'sessionId': 'sess-${proc.runId}',
+              'update': {
+                'sessionUpdate': 'agent_message_chunk',
+                'content': {'type': 'text', 'text': '$i'},
+              },
+            },
+          });
+        }
+        phase1Done.complete();
+        await finishGate.future;
+        localService.handleFinish(subId!, answer: 'done');
+      };
+
+      await localService.start(
+        owner,
+        const StartSubagentInput(
+          name: 'checkpoint',
+          task: 'stream',
+          harness: 'codex',
+          mode: 'parallel',
+        ),
+      );
+      await phase1Done.future;
+
+      // Wait for periodic checkpoint flush to persist directly to the repo.
+      await _until(() => msgUpserts >= 2);
+      final persistedAfterTimer = (await subagentRepo.getDetail(subId!))
+          .valueOrNull!
+          .blocks
+          .whereType<ChatBlockAgentMessage>()
+          .single;
+      expect(persistedAfterTimer.markdown, equals('0123456789'));
+      expect(msgUpserts, lessThanOrEqualTo(3));
+
+      // Trigger a failed checkpoint flush and ensure it is logged.
+      failNextUpsert = true;
+      final proc = launcher.processes.last;
+      proc._send({
+        'jsonrpc': '2.0',
+        'method': 'session/update',
+        'params': {
+          'sessionId': 'sess-${proc.runId}',
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'X' * 25},
+          },
+        },
+      });
+      await _until(
+        () => logs.any(
+          (r) => r.message.contains('checkpoint_flush_failed'),
+        ),
+      );
+      expect(
+        logs.any((r) => r.message.contains('checkpoint_flush_failed')),
+        isTrue,
+      );
+
+      finishGate.complete();
+      await localService.wait(owner, names: const ['checkpoint']);
+
+      // Verify full text persisted after close despite the earlier failed flush.
+      final finalMsg = (await subagentRepo.getDetail(subId!))
+          .valueOrNull!
+          .blocks
+          .whereType<ChatBlockAgentMessage>()
+          .single;
+      expect(finalMsg.markdown, equals('0123456789${'X' * 25}'));
+
+      // Verify no leaked timer fires after close.
+      final upsertsAfterClose = msgUpserts;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(msgUpserts, equals(upsertsAfterClose));
+    },
+  );
+
+  test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {
       const owner = ChatSubagentOwner('chat-1');
@@ -1681,6 +1842,7 @@ final class _SpySubagentRepository implements SubagentRepository {
   final SubagentRepository _inner;
   Future<void> Function(String id)? onGetById;
   void Function(String subagentId, ChatBlock block)? onUpsertBlock;
+  bool Function(ChatBlock block)? shouldFailUpsert;
 
   @override
   Future<Result<Subagent>> getById(String id) async {
@@ -1716,8 +1878,11 @@ final class _SpySubagentRepository implements SubagentRepository {
     String subagentId,
     ChatBlock block, {
     required DateTime now,
-  }) {
+  }) async {
     onUpsertBlock?.call(subagentId, block);
+    if (shouldFailUpsert?.call(block) ?? false) {
+      return const FailureResult(UnexpectedFailure('simulated disk failure'));
+    }
     return _inner.upsertBlock(subagentId, block, now: now);
   }
 }
