@@ -56,14 +56,17 @@ class HivePageHeader extends StatelessWidget {
     if (actions.isEmpty) {
       return Padding(
         padding: EdgeInsets.only(bottom: spacing.space3),
-        child: titleColumn,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[Expanded(child: titleColumn)],
+        ),
       );
     }
 
-    final actionWrap = Wrap(
+    Widget buildActionWrap(WrapAlignment alignment) => Wrap(
       spacing: spacing.space1,
       runSpacing: spacing.space1,
-      alignment: WrapAlignment.end,
+      alignment: alignment,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: actions,
     );
@@ -82,7 +85,7 @@ class HivePageHeader extends StatelessWidget {
               children: <Widget>[
                 titleColumn,
                 SizedBox(height: spacing.space2),
-                actionWrap,
+                buildActionWrap(WrapAlignment.start),
               ],
             );
           }
@@ -98,7 +101,7 @@ class HivePageHeader extends StatelessWidget {
               SizedBox(width: spacing.space1),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxActionsWidth),
-                child: actionWrap,
+                child: buildActionWrap(WrapAlignment.end),
               ),
             ],
           );
