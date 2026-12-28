@@ -695,7 +695,10 @@ class _DiffCodeRow extends StatelessWidget {
     };
 
     final numWidth =
-        (mono.fontSize ?? 12) * lineDigits * 0.65 + spacing.spaceHalf;
+        MediaQuery.textScalerOf(context).scale(mono.fontSize ?? 12) *
+            lineDigits *
+            0.65 +
+        spacing.spaceHalf;
     final numStyle = mono.copyWith(color: colors.onSurfaceMuted);
     final oldText = line.oldLineNumber?.toString() ?? '';
     final newText = line.newLineNumber?.toString() ?? '';
@@ -949,7 +952,10 @@ class _SplitHalfCell extends StatelessWidget {
     };
 
     final numWidth =
-        (mono.fontSize ?? 12) * lineDigits * 0.65 + spacing.spaceHalf;
+        MediaQuery.textScalerOf(context).scale(mono.fontSize ?? 12) *
+            lineDigits *
+            0.65 +
+        spacing.spaceHalf;
     final numStyle = mono.copyWith(color: colors.onSurfaceMuted);
     final lineNumber = isOldSide
         ? current.oldLineNumber

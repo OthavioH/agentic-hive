@@ -234,7 +234,10 @@ class _HiveFileViewerState extends State<HiveFileViewer> {
     final typography = context.hiveTypography;
     final mono = typography.mono;
     final numWidth =
-        (mono.fontSize ?? 12) * _maxLineDigits * 0.65 + spacing.spaceHalf;
+        MediaQuery.textScalerOf(context).scale(mono.fontSize ?? 12) *
+            _maxLineDigits *
+            0.65 +
+        spacing.spaceHalf;
 
     final Widget content;
     if (_lines.isEmpty) {

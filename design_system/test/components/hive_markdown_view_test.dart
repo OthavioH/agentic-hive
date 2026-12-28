@@ -97,7 +97,7 @@ void main() {
       });
     }
 
-    testWidgets('inline code is not double-scaled at 1.5x text scale', (
+    testWidgets('inline code is scaled once at 1.6x text scale', (
       tester,
     ) async {
       final theme = HiveTheme.dark();
@@ -106,25 +106,28 @@ void main() {
         hiveTestApp(
           theme: theme,
           child: const MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            data: MediaQueryData(textScaler: TextScaler.linear(1.6)),
             child: HiveMarkdownView(data: 'a `code` b'),
           ),
         ),
       );
 
-      final codeRender = tester.renderObject<RenderParagraph>(
-        find.descendant(of: find.text('code'), matching: find.byType(RichText)),
+      // The paragraph holding the chip: its line box must stay one body line.
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().startsWith('a'),
+        ),
       );
       final bodyHeight =
           (typography.body.height ?? 1.5) *
           (typography.body.fontSize ?? 16) *
-          1.5;
+          1.6;
       final hairline = theme.extension<HiveElevation>()!.hairline;
-      expect(codeRender.textScaler, const TextScaler.linear(1.5));
-      expect(codeRender.size.height, closeTo(bodyHeight, 0.5));
+      // The chip's border is scaled with it, so allow for it at 1.6x.
+      expect(paragraph.size.height, greaterThanOrEqualTo(bodyHeight - 0.5));
       expect(
-        codeRender.size.height,
-        lessThanOrEqualTo(bodyHeight + 2 * hairline + 0.5),
+        paragraph.size.height,
+        lessThanOrEqualTo(bodyHeight + 2 * hairline * 1.6 + 0.5),
       );
     });
 

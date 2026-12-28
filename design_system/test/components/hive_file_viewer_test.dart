@@ -1,10 +1,13 @@
 import 'package:design_system/design_system.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
 
 void main() {
+  setUpAll(loadPackageGeistMono);
   testWidgets('renders line numbers, syntax colors, and highlighted line', (
     tester,
   ) async {
@@ -130,5 +133,37 @@ void main() {
     await tester.tap(find.text('two', findRichText: true));
     await tester.pump();
     expect(taps, <(int, bool)>[(2, false)]);
+  });
+  testWidgets('line numbers do not wrap at 1.6x text scale', (tester) async {
+    final content = List<String>.generate(
+      12,
+      (i) => 'line ${i + 1}',
+    ).join('\n');
+    await tester.pumpWidget(
+      hiveTestApp(
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+          child: SizedBox(
+            width: 640,
+            height: 600,
+            child: HiveFileViewer(
+              content: content,
+              path: 'lib/sample.dart',
+              semanticLabel: 'File content',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    for (final number in ['10', '11', '12']) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find
+            .descendant(of: find.text(number), matching: find.byType(RichText))
+            .first,
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: number);
+    }
   });
 }

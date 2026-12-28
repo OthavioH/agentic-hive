@@ -534,8 +534,10 @@ class _MarkdownRenderer {
               borderRadius: controlRadius,
               border: Border.all(color: colors.borderSubtle, width: hairline),
             ),
+            // RichText already scales WidgetSpan children by the text scale.
             child: Text(
               node.textContent,
+              textScaler: TextScaler.noScaling,
               style: typography.mono.copyWith(
                 color: colors.onSurface,
                 fontSize: style.fontSize,
