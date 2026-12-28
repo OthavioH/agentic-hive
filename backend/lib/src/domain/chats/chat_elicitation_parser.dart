@@ -193,6 +193,8 @@ final class ParsedChatForm extends ParsedChatElicitation {
   /// Validates [values] against [fields] and encodes them into the ACP
   /// `content` map and a persisted [ChatFormAnswerEntry] record (with sensitive
   /// values hidden).
+  ///
+  /// Error messages never quote a submitted value, which may be a secret.
   Result<({Map<String, Object?> content, List<ChatFormAnswerEntry> record})>
   validateAndEncode(Map<String, Object?> values) {
     final content = <String, Object?>{};
@@ -324,7 +326,7 @@ final class ParsedChatForm extends ParsedChatElicitation {
           if (option == null) {
             return FailureResult(
               ValidationFailure(
-                'Field "${field.label}" has an invalid choice "$selected".',
+                'Field "${field.label}" has an invalid choice.',
               ),
             );
           }
@@ -357,7 +359,7 @@ final class ParsedChatForm extends ParsedChatElicitation {
             if (option == null) {
               return FailureResult(
                 ValidationFailure(
-                  'Field "${field.label}" has an invalid choice "$value".',
+                  'Field "${field.label}" has an invalid choice.',
                 ),
               );
             }

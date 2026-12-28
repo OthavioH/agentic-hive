@@ -148,6 +148,11 @@ void main() {
       expect(apiKey.value, isEmpty);
     });
 
+    test('a rejected choice does not quote the submitted value', () {
+      final result = form.validateAndEncode({'color': 'sk-secret'});
+      expect(result.failureOrNull?.message, isNot(contains('sk-secret')));
+    });
+
     test('rejects a number below the minimum', () {
       expect(
         form.validateAndEncode({'color': 'red', 'count': 0}).isFailure,
