@@ -240,7 +240,10 @@ final class HiveTranscriptToolCall extends HiveTranscriptBlock {
           showAll: scope.isShowAll('$id#result'),
           labels: scope.labels,
           onToggleShowAll: () => scope.toggleShowAll('$id#result'),
-          builder: (context, visible) => _ToolResultWell(text: visible),
+          builder: (context, visible) => _ToolResultWell(
+            text: visible,
+            failed: status == HiveTranscriptToolStatus.failed,
+          ),
         ),
     ];
 
@@ -392,9 +395,12 @@ class _ToolStatus extends StatelessWidget {
 /// Scrolling `surface2` output well capped at `space8 * 4` so long command
 /// output scrolls inside its card without expanding the transcript.
 class _ToolResultWell extends StatefulWidget {
-  const new({required this.text});
+  const new({required this.text, this.failed = false});
 
   final String text;
+
+  /// Whether the call failed; its output text turns `danger`.
+  final bool failed;
 
   @override
   State<_ToolResultWell> createState() => _ToolResultWellState();
@@ -473,7 +479,9 @@ class _ToolResultWellState extends State<_ToolResultWell> {
                       child: Text(
                         widget.text,
                         style: context.hiveTypography.mono.copyWith(
-                          color: colors.onSurface,
+                          color: widget.failed
+                              ? colors.danger
+                              : colors.onSurface,
                         ),
                       ),
                     ),
