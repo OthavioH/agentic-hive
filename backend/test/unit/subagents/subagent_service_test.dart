@@ -1810,21 +1810,21 @@ void main() {
         if (block is ChatBlockAgentMessage) msgUpserts++;
       }
       ..customUpsertResult = (subagentId, block, now) async {
-      if (block is ChatBlockAgentMessage && failMode == 1) {
-        failMode = 0;
-        return FailureResult(
-          PersistenceFailure(
-            'SqliteException: payload_json=[$secret]',
-            cause: StateError('SqliteException: [$secret]'),
-          ),
-        );
-      }
-      if (block is ChatBlockAgentMessage && failMode == 2) {
-        failMode = 0;
-        throw StateError('SqliteException: [$secret]');
-      }
-      return subagentRepo.upsertBlock(subagentId, block, now: now);
-    };
+        if (block is ChatBlockAgentMessage && failMode == 1) {
+          failMode = 0;
+          return FailureResult(
+            PersistenceFailure(
+              'SqliteException: payload_json=[$secret]',
+              cause: StateError('SqliteException: [$secret]'),
+            ),
+          );
+        }
+        if (block is ChatBlockAgentMessage && failMode == 2) {
+          failMode = 0;
+          throw StateError('SqliteException: [$secret]');
+        }
+        return await subagentRepo.upsertBlock(subagentId, block, now: now);
+      };
 
     final logs = <LogRecord>[];
     final logSub = Logger('subagents').onRecord.listen(logs.add);
