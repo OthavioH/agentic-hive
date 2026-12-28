@@ -365,7 +365,10 @@ void main() {
 
         final labelButtonRect = tester.getRect(find.byKey(labelOnlyKey));
         final labelTextRect = tester.getRect(find.text('Change harness'));
-        expect(labelTextRect.center.dx, closeTo(labelButtonRect.center.dx, 0.5));
+        expect(
+          labelTextRect.center.dx,
+          closeTo(labelButtonRect.center.dx, 0.5),
+        );
 
         final iconButtonRect = tester.getRect(find.byKey(withIconKey));
         final iconRect = tester.getRect(
