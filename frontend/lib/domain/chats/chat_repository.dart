@@ -163,6 +163,19 @@ abstract interface class ChatRepository {
     required String path,
   });
 
+  /// Discards the uncommitted changes of one file of chat [id].
+  Future<Result<ChatReviewDiscardResult>> discardReviewFile(
+    String id, {
+    required String path,
+    String? oldPath,
+  });
+
+  /// Restores what the discard [undoId] saved.
+  Future<Result<ChatReviewUndoResult>> undoReviewDiscard(
+    String id, {
+    required String undoId,
+  });
+
   /// Deletes chat [id].
   Future<Result<void>> deleteChat(String id);
 

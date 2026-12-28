@@ -862,6 +862,36 @@ final class FakeChatRepository implements ChatRepository {
     );
   }
 
+  final List<String> discardedPaths = <String>[];
+  final List<String> undoneDiscards = <String>[];
+
+  @override
+  Future<Result<ChatReviewDiscardResult>> discardReviewFile(
+    String id, {
+    required String path,
+    String? oldPath,
+  }) async {
+    discardedPaths.add(path);
+    return Success<ChatReviewDiscardResult>(
+      ChatReviewDiscardResult(
+        undoId: 'undo-1',
+        path: path,
+        status: ChatReviewFileStatus.modified,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewUndoResult>> undoReviewDiscard(
+    String id, {
+    required String undoId,
+  }) async {
+    undoneDiscards.add(undoId);
+    return const Success<ChatReviewUndoResult>(
+      ChatReviewUndoResult(path: 'lib/app.dart'),
+    );
+  }
+
   @override
   Future<Result<ChatReviewFileContent>> getReviewFileContent(
     String id, {
