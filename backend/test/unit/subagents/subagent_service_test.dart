@@ -932,6 +932,32 @@ void main() {
       expect(waitRes.valueOrNull, contains('Finished during scan.'));
     },
   );
+
+  test(
+    'subagent settles when process exits even if stdout stays open (#682)',
+    () async {
+      const owner = ChatSubagentOwner('chat-1');
+      launcher.onPrompt = (proc, prompt) {
+        // Simulate process exit while a grandchild keeps stdout open.
+        proc.simulateExit(1);
+        return Completer<void>().future;
+      };
+
+      final res = await service
+          .start(
+            owner,
+            const StartSubagentInput(
+              name: 'orphan-stdout',
+              task: 'crash-with-open-stdout',
+              harness: 'codex',
+            ),
+          )
+          .timeout(const Duration(seconds: 5));
+
+      expect(res.isSuccess, isTrue);
+      expect(res.valueOrNull, contains('failed'));
+    },
+  );
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -1176,6 +1202,10 @@ final class _FakeDuplexProcess implements DuplexProcess {
   int get pid => 9999;
 
   bool killed = false;
+
+  void simulateExit(int code) {
+    if (!_exit.isCompleted) _exit.complete(code);
+  }
 
   void _send(Map<String, Object?> msg) {
     if (!_stdoutController.isClosed) {

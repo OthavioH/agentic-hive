@@ -1105,6 +1105,16 @@ final class SubagentService {
               }
             }, onError: (Object _) {});
 
+      // A child of the agent can hold stdout open after the agent exits, so the
+      // exit also ends the connection once buffered output is read.
+      unawaited(
+        process.exitCode.then((_) async {
+          if (live.killing != null) return;
+          await client.done.timeout(_drainTimeout, onTimeout: () {});
+          await client.close();
+        }),
+      );
+
       final init = await client.initialize(
         clientName: 'agentic-hive',
         clientVersion: backendVersion,
