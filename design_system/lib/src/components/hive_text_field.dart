@@ -5,10 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// A labelled text input with hint, helper and error text.
 ///
-/// Single-line fields are pills (`radiusPill`); multi-line fields use
-/// `radiusCard`. The field shows a hover layer, the focus ring while it is
-/// focused, a `danger` hairline when [errorText] is set and is announced to
-/// screen readers with [label] (or [semanticLabel]).
+/// Uses `radiusControl` corners. The field shows a hover layer, the focus ring
+/// while it is focused, a `danger` hairline when [errorText] is set and is
+/// announced to screen readers with [label] (or [semanticLabel]).
 class HiveTextField extends StatefulWidget {
   /// Creates a text field. Give it a visible [label], or a [semanticLabel]
   /// when the context already names it (for example a search input).
@@ -225,9 +224,6 @@ class _HiveTextFieldState extends State<HiveTextField> {
       helperText: widget.helperText,
       errorText: widget.errorText,
       states: states,
-      shape: widget.multiline
-          ? RoundedRectangleBorder(borderRadius: context.hiveRadii.card)
-          : const StadiumBorder(),
       padding: widget.multiline
           ? EdgeInsets.all(spacing.space2)
           : EdgeInsets.symmetric(horizontal: spacing.space2),

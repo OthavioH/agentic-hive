@@ -111,7 +111,7 @@ void main() {
       });
     }
 
-    testWidgets('paints onWarning text on a warning pill', (tester) async {
+    testWidgets('paints onWarning text on a warning badge', (tester) async {
       final theme = HiveTheme.light();
       await tester.pumpWidget(buildItem(badgeCount: 7, theme: theme));
 
@@ -119,16 +119,27 @@ void main() {
       final text = tester.widget<Text>(find.text('7'));
       expect(text.style?.color, colors.onWarning);
 
-      final pill = tester.widget<Container>(
+      final badge = tester.widget<Container>(
         find
             .ancestor(of: find.text('7'), matching: find.byType(Container))
             .first,
       );
-      final decoration = pill.decoration! as ShapeDecoration;
+      final decoration = badge.decoration! as ShapeDecoration;
       expect(decoration.color, colors.warning);
     });
 
-    testWidgets('announces the consumer semantics label, not the pill', (
+    testWidgets('expanded count badge keeps its text height in the row', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildItem(badgeCount: 7, expanded: true));
+
+      final badge = find
+          .ancestor(of: find.text('7'), matching: find.byType(Container))
+          .first;
+      expect(tester.getSize(badge).height, lessThan(24));
+    });
+
+    testWidgets('announces the consumer semantics label, not the badge', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();

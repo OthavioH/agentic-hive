@@ -10,6 +10,9 @@ enum WorktreeChangeKind {
   /// A worktree was created in a git workspace.
   created,
 
+  /// A worktree's branch or state changed in a git workspace.
+  updated,
+
   /// A worktree was removed from a git workspace.
   removed,
 }

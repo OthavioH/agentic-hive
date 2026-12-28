@@ -41,7 +41,50 @@ final class _FakeHarnessRepository implements HarnessRepository {
       throw UnimplementedError();
 
   @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(HarnessId id) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  ) => throw UnimplementedError();
+
+  @override
   Stream<HarnessInfo> watchHarnessUpdates() => const Stream.empty();
+
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() => const Stream.empty();
 }
 
 ModelCatalog _sampleCatalog({

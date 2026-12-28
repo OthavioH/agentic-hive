@@ -1,5 +1,11 @@
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
+import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
+import 'package:agentic_hive_shared/src/chats/chat_command.dart';
+import 'package:agentic_hive_shared/src/chats/chat_context_usage.dart';
+import 'package:agentic_hive_shared/src/chats/chat_form.dart';
+import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/pauses/question.dart';
@@ -70,6 +76,8 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required List<ChatPermissionOption> options,
     @Default('other') String toolKind,
     String? details,
+    String? subagentId,
+    String? subagentName,
   }) = ChatEventPermissionRequested;
 
   /// A pending permission request was resolved.
@@ -92,6 +100,69 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required String chatId,
     required String questionId,
   }) = ChatEventQuestionResolved;
+
+  /// An MCP server or harness asked the user to fill in a form.
+  const factory formRequested({
+    required String chatId,
+    required String turnId,
+    required String formId,
+    required String message,
+    required List<ChatFormField> fields,
+    String? description,
+  }) = ChatEventFormRequested;
+
+  /// A pending form request was resolved.
+  const factory formResolved({required String chatId, required String formId}) =
+      ChatEventFormResolved;
+
+  /// The harness reported updated context or turn token usage, or usage was
+  /// cleared when switching harness or agent.
+  const factory contextUsageUpdated({
+    required String chatId,
+    ChatContextUsage? contextUsage,
+  }) = ChatEventContextUsageUpdated;
+
+  /// The harness updated the slash commands available in this chat.
+  const factory availableCommandsUpdated({
+    required String chatId,
+    required List<ChatAvailableCommand> commands,
+  }) = ChatEventAvailableCommandsUpdated;
+
+  /// The queued messages, their order or the pause changed; [queue] is the
+  /// whole new state.
+  const factory queueUpdated({
+    required String chatId,
+    required ChatQueue queue,
+  }) = ChatEventQueueUpdated;
+
+  /// Whether the live session of [chatId] supports steering the running turn.
+  const factory steeringSupportChanged({
+    required String chatId,
+    required bool supported,
+  }) = ChatEventSteeringSupportChanged;
+
+  /// Files in the chat's folder changed so an open review panel can refresh.
+  const factory reviewChanged({required String chatId}) =
+      ChatEventReviewChanged;
+
+  /// Unsent review comments of [chatId] changed; [comments] is the full list.
+  const factory reviewCommentsUpdated({
+    required String chatId,
+    required List<ChatReviewComment> comments,
+  }) = ChatEventReviewCommentsUpdated;
+
+  /// A background shell was started, updated, or finished.
+  const factory backgroundShellUpserted({
+    required String chatId,
+    required ChatBackgroundShell shell,
+  }) = ChatEventBackgroundShellUpserted;
+
+  /// Incremental plain-text output appended to a running background shell.
+  const factory backgroundShellOutputDelta({
+    required String chatId,
+    required String shellId,
+    required String text,
+  }) = ChatEventBackgroundShellOutputDelta;
 
   /// Decodes a chat event payload; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatEventPayloadFromJson);

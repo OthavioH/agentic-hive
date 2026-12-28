@@ -18,6 +18,7 @@ AcpPermissionRequest _request({
   String kind = 'execute',
   List<String> options = _allKinds,
   List<String>? paths,
+  Map<String, Object?> toolCall = const {},
 }) => AcpAgentRequest.fromJsonRpc('session/request_permission', {
   'sessionId': 's',
   'toolCall': {
@@ -28,6 +29,7 @@ AcpPermissionRequest _request({
       'locations': [
         for (final path in paths) {'path': path},
       ],
+    ...toolCall,
   },
   'options': [
     for (final option in options)
@@ -75,6 +77,43 @@ void main() {
         expect(_answer(_request(title: title, kind: 'other')), 'allow_once');
       });
     }
+
+    test('allows a Hive tool named by the harness', () {
+      for (final toolCall in <Map<String, Object?>>[
+        {'name': 'mcp__hive__ask_human', 'title': 'hive: ask_human'},
+        {
+          'name': 'call_mcp_tool',
+          'title': 'MCP Tool ask_human',
+          'rawInput': {'ServerName': 'hive_session', 'ToolName': 'ask_human'},
+        },
+      ]) {
+        expect(
+          _answer(_request(toolCall: toolCall)),
+          'allow_once',
+          reason: '$toolCall',
+        );
+      }
+    });
+
+    test('asks for a tool of another server named by the harness', () {
+      for (final toolCall in <Map<String, Object?>>[
+        {'name': 'mcp__probe__ask_human'},
+        {
+          'name': 'call_mcp_tool',
+          'rawInput': {'ServerName': 'probe', 'ToolName': 'ask_human'},
+        },
+        {
+          'name': 'run_command',
+          'rawInput': {'ServerName': 'hive_session'},
+        },
+      ]) {
+        expect(
+          _answer(_request(toolCall: toolCall)),
+          'ask',
+          reason: '$toolCall',
+        );
+      }
+    });
 
     test('asks for a command that only mentions a Hive tool', () {
       for (final request in [

@@ -265,6 +265,8 @@ void main() {
       p.join(side.path, 'results'),
       '--add-dir',
       p.dirname(attachment),
+      '--add-dir',
+      p.join(side.path, 'mcp'),
       '--extra',
     ]);
     expect(
@@ -281,16 +283,30 @@ void main() {
       ),
       isFalse,
     );
-    expect((recorded('session_new.json')! as Map)['mcpServers'], [
+    // The hive server has another name than the user's global entry, which
+    // would win and has a limit.
+    expect((recorded('session_new.json')! as Map)['mcpServers'], isEmpty);
+    expect(
+      jsonDecode(
+        File(p.join(side.path, 'mcp', '.agents', 'mcp_config.json'))
+            .readAsStringSync(),
+      ),
       {
-        'name': 'hive',
-        'command': 'hive-mcp',
-        'args': ['--run-id', 'r'],
-        'env': [
-          {'name': 'HIVE_TEST_RUN_ID', 'value': runId},
-        ],
+        'mcpServers': {
+          'hive_session': {
+            'command': 'hive-mcp',
+            'args': ['--run-id', 'r'],
+            'env': {'HIVE_TEST_RUN_ID': runId},
+            'timeoutSeconds': -1,
+          },
+        },
       },
-    ]);
+    );
+    expect(prompt, contains('call `ask_human` on the `hive_session` MCP'));
+    expect(exists('.agents'), isFalse);
+    // The global `hive` server must not get an identity from the process.
+    expect(launcher.invocations.single.environment['HIVE_RUN_ID'], isEmpty);
+    expect(launcher.invocations.single.environment['HIVE_CHAT_ID'], isEmpty);
     expect(recorded('env.json'), {'HIVE_TEST_RUN_ID': runId});
     final stdout = stored('stdout');
     expect(stdout, contains('VISIBLE'));
@@ -738,6 +754,18 @@ void main() {
     ).execute(plainContext());
 
     expect(result.failureOrNull?.message, 'not confirmed');
+  });
+
+  test('fails the attempt when the MCP config cannot be written', () async {
+    File(p.join(side.path, 'mcp')).writeAsStringSync('in the way');
+
+    final result = await run([_report, _respond]);
+
+    expect(
+      result.failureOrNull?.message,
+      startsWith('Could not prepare the hive MCP server'),
+    );
+    expect(launcher.invocations, isEmpty);
   });
 
   test('passes no MCP server without a hive-mcp command', () async {

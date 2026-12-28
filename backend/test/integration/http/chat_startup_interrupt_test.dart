@@ -16,6 +16,21 @@ void main() {
     () async {
       final dataDir = (await createTempDir()).path;
       final at = DateTime.utc(2026, 12, 6, 10);
+      final queuedFile = ChatAttachment(
+        id: 'att-q',
+        chatId: 'chat-1',
+        fileName: 'spec.txt',
+        mimeType: 'text/plain',
+        sizeBytes: 1,
+        kind: ChatAttachmentKind.document,
+        createdAt: at,
+      );
+      const question = ChatEventQuestionRequested(
+        chatId: 'chat-2',
+        turnId: 't-ask',
+        questionId: 'q-1',
+        questions: [Question(question: 'Color?')],
+      );
       final db = AppDatabase.open(File(configFor(dataDir).databasePath));
       try {
         final repo = DriftChatRepository(db);
@@ -87,6 +102,46 @@ void main() {
           ),
           now: at,
         );
+        await repo.create(
+          Chat(
+            id: 'chat-2',
+            title: 'Asking chat',
+            targetKind: ChatTargetKind.scratch,
+            targetPath: dataDir,
+            harnessId: HarnessId.claudeCode,
+            fullPermissions: false,
+            createdAt: at,
+            updatedAt: at,
+            lastUsedAt: at,
+          ),
+        );
+        await repo.startTurn(
+          'chat-2',
+          turn: ChatTurn(
+            id: 't-ask',
+            chatId: 'chat-2',
+            sequence: 1,
+            status: ChatTurnStatus.running,
+            startedAt: at,
+          ),
+          userMessage: ChatBlockUserMessage(
+            id: 'b-ask',
+            sequence: 1,
+            turnId: 't-ask',
+            createdAt: at,
+            text: 'ask',
+          ),
+          now: at,
+        );
+        await repo.savePendingQuestion(question);
+        for (final chatId in ['chat-1', 'chat-2']) {
+          final queued = await repo.enqueueMessage(
+            chatId,
+            ChatQueuedMessage(id: 'q-$chatId', text: 'next', createdAt: at),
+            attachments: [if (chatId == 'chat-1') (queuedFile, 'att-q.txt')],
+          );
+          expect(queued.valueOrNull!.pauseReason, isNull);
+        }
       } finally {
         await db.close();
       }
@@ -104,6 +159,20 @@ void main() {
       expect(detail.turns[2].status, ChatTurnStatus.completed);
       expect(detail.turns[2].finishedAt, at);
       expect(detail.pendingRequests, isEmpty);
+
+      final asking = ChatDetail.fromJson(
+        (await client.get('/api/v1/chats/chat-2')).json,
+      );
+      expect(asking.turns.single.status, ChatTurnStatus.interrupted);
+      expect(asking.pendingRequests, [question]);
+
+      // The queue survives and waits, also when the last turn had finished.
+      for (final restored in [detail, asking]) {
+        expect(restored.queue.messages.single.text, 'next');
+        expect(restored.queue.pauseReason, ChatQueuePauseReason.interrupted);
+      }
+      expect(detail.turns, hasLength(3));
+      expect(detail.queue.messages.single.attachments, [queuedFile]);
     },
   );
 }

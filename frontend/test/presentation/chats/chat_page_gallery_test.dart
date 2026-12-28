@@ -36,6 +36,7 @@ import 'package:path/path.dart' as p;
 import '../../support/fake_attachment_input_source.dart';
 import '../../support/fake_chat_repository.dart';
 import '../../support/fake_model_catalog_repository.dart';
+import '../../support/reduced_motion.dart';
 
 const String _envCaptureDir = String.fromEnvironment('HIVE_CAPTURE_DIR');
 const ValueKey<String> _boundaryKey = ValueKey<String>(
@@ -125,6 +126,7 @@ void main() {
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
+    reduceMotion(tester);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -278,6 +280,103 @@ void main() {
     ],
   );
 
+  ChatDetail toolCallsDetail() {
+    var sequence = 0;
+    ChatBlock call(
+      String title, {
+      String kind = 'execute',
+      String status = 'completed',
+      String? toolName,
+      String? mcpTool,
+      String? parent,
+      int? exitCode,
+      String? input,
+      String output = '',
+      List<String> paths = const <String>[],
+    }) => ChatBlock.toolCall(
+      id: 'b${++sequence}',
+      sequence: sequence,
+      turnId: 't1',
+      createdAt: _now,
+      toolCallId: 'tc$sequence',
+      title: title,
+      kind: kind,
+      status: status,
+      toolName: toolName,
+      mcpServer: mcpTool == null ? null : 'context7',
+      mcpTool: mcpTool,
+      parentToolCallId: parent,
+      exitCode: exitCode,
+      input: input,
+      output: output,
+      paths: paths,
+    );
+    ChatBlock message(String markdown) => ChatBlock.agentMessage(
+      id: 'b${++sequence}',
+      sequence: sequence,
+      turnId: 't1',
+      createdAt: _now,
+      markdown: markdown,
+    );
+
+    return makeDetail(
+      title: 'Fix the scheduler test',
+      turns: <ChatTurn>[
+        ChatTurn(
+          id: 't1',
+          chatId: 'c1',
+          sequence: 1,
+          status: ChatTurnStatus.completed,
+          harnessId: HarnessId.claudeCode,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+          startedAt: _now,
+          finishedAt: _now,
+        ),
+      ],
+      blocks: <ChatBlock>[
+        message('I will read the scheduler and its test first.'),
+        call(
+          'Read scheduler.dart',
+          kind: 'read',
+          paths: <String>['/src/lib/engine/scheduler.dart'],
+        ),
+        call(
+          'Read scheduler_test.dart',
+          kind: 'read',
+          paths: <String>['/src/test/engine/scheduler_test.dart'],
+        ),
+        call('killAndWait', kind: 'search'),
+        message('The process tree is not awaited. Fixing that.'),
+        call(
+          'Edit scheduler.dart',
+          kind: 'edit',
+          paths: <String>['/src/lib/engine/scheduler.dart'],
+        ),
+        call(
+          'dart test backend',
+          status: 'failed',
+          exitCode: 1,
+          output:
+              'Exit code 1\n00:03 +41 -1: stops the tree [E]\n'
+              '  Expected: true\n    Actual: false',
+        ),
+        call(
+          'context7: query-docs',
+          kind: 'other',
+          mcpTool: 'query-docs',
+          input: 'libraryId: /dart-lang/sdk\nquery: Process.kill on Windows',
+          output: 'Process.kill ends only the process itself.',
+        ),
+        call('Check the callers', kind: 'think', toolName: 'Agent'),
+        call('git grep killTree', parent: 'tc9'),
+        call('dart test backend/test/engine --reporter expanded'),
+        message('All tests pass now.'),
+        call('git status --short'),
+      ],
+    );
+  }
+
   for (final vp in viewports) {
     testWidgets('01_loading ${vp.label}', (tester) async {
       final repo = _LoadingChatRepository();
@@ -343,6 +442,62 @@ void main() {
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       expect(tester.takeException(), isNull);
       await _capture(tester, '03_streaming_${vp.label}');
+    });
+
+    testWidgets('15_thinking ${vp.label}', (tester) async {
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.running,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text: 'Find why the scheduler test fails.',
+          ),
+          ChatBlock.thought(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            text: 'The user wants the cause, not only a fix.',
+            endedAt: DateTime.utc(2026, 12, 7, 10, 15, 7),
+          ),
+          ChatBlock.agentMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'I will start with the test history.',
+          ),
+          ChatBlock.thought(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            text: '**Reading the test history**',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '15_thinking_${vp.label}');
     });
 
     testWidgets('04_stopping ${vp.label}', (tester) async {
@@ -453,7 +608,7 @@ void main() {
             sequence: 1,
             status: ChatTurnStatus.failed,
             harnessId: HarnessId.claudeCode,
-            errorMessage: 'Harness exited unexpectedly',
+            errorMessage: 'Overloaded {"type":"overloaded_error","status":529}',
             startedAt: _now,
           ),
         ],
@@ -475,6 +630,67 @@ void main() {
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       expect(tester.takeException(), isNull);
       await _capture(tester, '06_error_with_retry_${vp.label}');
+    });
+
+    testWidgets('19_compaction ${vp.label}', (tester) async {
+      ChatTurn turn(String id, int sequence, ChatTurnStatus status) => ChatTurn(
+        id: id,
+        chatId: 'c1',
+        sequence: sequence,
+        status: status,
+        harnessId: HarnessId.claudeCode,
+        startedAt: _now,
+      );
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          turn('t1', 1, ChatTurnStatus.completed),
+          turn('t2', 2, ChatTurnStatus.running),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text: '/compact',
+          ),
+          ChatBlock.compaction(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            status: ChatCompactionStatus.completed,
+            summary:
+                '**Goal:** stop the scheduler from stalling.\n\n'
+                '- The backoff cap was too high\n'
+                '- `scheduler_test.dart` passes',
+          ),
+          ChatBlock.userMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't2',
+            createdAt: _now,
+            text: 'Continue with the docs.',
+          ),
+          ChatBlock.compaction(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't2',
+            createdAt: _now,
+            status: ChatCompactionStatus.inProgress,
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('Compacted'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '19_compaction_${vp.label}');
     });
 
     testWidgets('07_interrupted ${vp.label}', (tester) async {
@@ -564,7 +780,9 @@ void main() {
       addTearDown(repo.dispose);
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       final chip = find.byWidgetPredicate(
-        (w) => w is HiveToolChip && w.tooltip == 'A chat stays in its folder',
+        (w) =>
+            w is HiveWorkspaceButton &&
+            w.tooltip == 'A chat stays in its folder',
       );
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: Offset.zero);
@@ -654,6 +872,236 @@ void main() {
       await _capture(tester, '14_permission_answering_${vp.label}');
       repo.answerPermissionCompleter!.complete(const Success<void>(null));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('16_tool_calls ${vp.label}', (tester) async {
+      final detail = toolCallsDetail();
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(
+        find.text(
+          'Edited 1 file · Ran 3 commands · Called 1 MCP tool · '
+          'Used 1 other tool',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('context7 · query-docs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('dart test backend'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '16_tool_calls_${vp.label}');
+    });
+
+    testWidgets('17_edited_files_diff ${vp.label}', (tester) async {
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+            finishedAt: DateTime.utc(2026, 12, 7, 10, 15, 9),
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text:
+                'Update the greeter, add a helper, and remove the unused '
+                'file.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-1',
+            title: 'Edit greeter.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/greeter.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/greeter.dart',
+                oldText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Hello, \$name';\n"
+                    '  int retries = 2;\n'
+                    '}\n',
+                newText:
+                    "import 'dart:core';\n\n"
+                    'class Greeter {\n'
+                    "  String greet(String name) => 'Welcome, \$name!';\n"
+                    '  int retries = 2;\n'
+                    '  bool enabled = true;\n'
+                    '}\n',
+              ),
+            ],
+          ),
+          ChatBlock.toolCall(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-2',
+            title: 'Write helper.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/helper.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/helper.dart',
+                newText: 'bool isReady() => true;\n',
+              ),
+            ],
+          ),
+          ChatBlock.toolCall(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-3',
+            title: 'Delete legacy.dart',
+            kind: 'edit',
+            status: 'completed',
+            paths: const <String>['lib/legacy.dart'],
+            diffs: const <ChatFileDiff>[
+              ChatFileDiff(
+                path: 'lib/legacy.dart',
+                oldText: 'void unused() {}\n',
+                newText: '',
+              ),
+            ],
+          ),
+          ChatBlock.editedFiles(
+            id: 'b5',
+            sequence: 5,
+            turnId: 't1',
+            createdAt: _now,
+            paths: const <String>[
+              'lib/greeter.dart',
+              'lib/helper.dart',
+              'lib/legacy.dart',
+            ],
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('lib/greeter.dart'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '17_edited_files_diff_${vp.label}');
+    });
+
+    testWidgets('18_command_output ${vp.label}', (tester) async {
+      final longOutput = <String>[
+        for (var i = 1; i <= 24; i++)
+          '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+        'Expected: <0>',
+        '  Actual: <1>',
+      ].join('\n');
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          ChatTurn(
+            id: 't1',
+            chatId: 'c1',
+            sequence: 1,
+            status: ChatTurnStatus.completed,
+            harnessId: HarnessId.claudeCode,
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            startedAt: _now,
+            finishedAt: DateTime.utc(2026, 12, 7, 10, 15, 9),
+          ),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.agentMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'Running checks now.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-ok',
+            title: 'git status --short',
+            kind: 'execute',
+            status: 'completed',
+            exitCode: 0,
+            output: 'M frontend/lib/app.dart',
+          ),
+          ChatBlock.agentMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'Checking analysis next.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-fail-closed',
+            title: 'dart analyze --fatal-infos',
+            kind: 'execute',
+            status: 'failed',
+            exitCode: 2,
+            output: 'info - Unused import.',
+          ),
+          ChatBlock.agentMessage(
+            id: 'b5',
+            sequence: 5,
+            turnId: 't1',
+            createdAt: _now,
+            markdown: 'The backend test failed.',
+          ),
+          ChatBlock.toolCall(
+            id: 'b6',
+            sequence: 6,
+            turnId: 't1',
+            createdAt: _now,
+            toolCallId: 'tc-fail-open',
+            title: 'dart test backend',
+            kind: 'execute',
+            status: 'failed',
+            exitCode: 1,
+            output: '\x1b[31m$longOutput\x1b[0m',
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('dart test backend'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '18_command_output_${vp.label}');
     });
   }
 

@@ -27,21 +27,27 @@ final class WsGateway {
     required this._pingInterval,
     required this._serverVersion,
     Stream<HarnessInfo>? harnessStatusUpdates,
+    Stream<McpSignInState>? harnessMcpSignInUpdates,
     Stream<AppSettings>? settingsUpdates,
     Stream<RunEvent>? runEvents,
     Stream<RunOutputPayload>? runOutputs,
     PtySessionRegistry? ptySessions,
     ChatSessionManager? chatSessions,
+    Stream<ChatEventPayload>? reviewEvents,
     Stream<Pause>? pauseCreated,
     Stream<Pause>? pauseResolved,
     Stream<SkillAutoInstallNotice>? skillAutoInstalls,
     Stream<UsageLimitThresholdCrossed>? usageThresholdCrossings,
     Stream<HarnessUsageReport>? usageUpdates,
+    Stream<SubagentEventPayload>? subagentEvents,
     this._generateId = randomId,
   }) : _ptySessions = ptySessions,
        _chatSessions = chatSessions {
     _harnessUpdatesSubscription = harnessStatusUpdates?.listen(
       _broadcastHarnessStatus,
+    );
+    _mcpSignInUpdatesSubscription = harnessMcpSignInUpdates?.listen(
+      _broadcastMcpSignInState,
     );
     _settingsUpdatesSubscription = settingsUpdates?.listen(
       _broadcastSettingsUpdated,
@@ -62,6 +68,10 @@ final class WsGateway {
     );
     _usageUpdatesSubscription = usageUpdates?.listen(_broadcastUsageUpdated);
     _chatEventsSubscription = chatSessions?.events.listen(_broadcastChatEvent);
+    _reviewEventsSubscription = reviewEvents?.listen(_broadcastChatEvent);
+    _subagentEventsSubscription = subagentEvents?.listen(
+      _broadcastSubagentEvent,
+    );
   }
 
   static final _log = Logger('ws');
@@ -79,6 +89,7 @@ final class WsGateway {
   final ChatSessionManager? _chatSessions;
   final String Function() _generateId;
   StreamSubscription<HarnessInfo>? _harnessUpdatesSubscription;
+  StreamSubscription<McpSignInState>? _mcpSignInUpdatesSubscription;
   StreamSubscription<AppSettings>? _settingsUpdatesSubscription;
   StreamSubscription<RunEvent>? _runEventsSubscription;
   StreamSubscription<RunOutputPayload>? _runOutputsSubscription;
@@ -91,6 +102,8 @@ final class WsGateway {
   _usageThresholdCrossingsSubscription;
   StreamSubscription<HarnessUsageReport>? _usageUpdatesSubscription;
   StreamSubscription<ChatEventPayload>? _chatEventsSubscription;
+  StreamSubscription<ChatEventPayload>? _reviewEventsSubscription;
+  StreamSubscription<SubagentEventPayload>? _subagentEventsSubscription;
 
   void _broadcastSkillAutoInstalled(SkillAutoInstallNotice notice) =>
       _registry.broadcast(
@@ -126,10 +139,21 @@ final class WsGateway {
     ),
   );
 
+  void _broadcastSubagentEvent(SubagentEventPayload event) =>
+      _registry.broadcast(
+        WsEnvelope(
+          type: WsMessageType.subagentEvent,
+          id: _generateId(),
+          payload: event.toJson(),
+        ),
+      );
+
   /// Releases subscriptions held by the gateway.
   Future<void> close() async {
     await _harnessUpdatesSubscription?.cancel();
     _harnessUpdatesSubscription = null;
+    await _mcpSignInUpdatesSubscription?.cancel();
+    _mcpSignInUpdatesSubscription = null;
     await _settingsUpdatesSubscription?.cancel();
     _settingsUpdatesSubscription = null;
     await _runEventsSubscription?.cancel();
@@ -152,6 +176,10 @@ final class WsGateway {
     _usageUpdatesSubscription = null;
     await _chatEventsSubscription?.cancel();
     _chatEventsSubscription = null;
+    await _reviewEventsSubscription?.cancel();
+    _reviewEventsSubscription = null;
+    await _subagentEventsSubscription?.cancel();
+    _subagentEventsSubscription = null;
     _pauseResolvedSubscription = null;
   }
 
@@ -161,6 +189,16 @@ final class WsGateway {
         type: WsMessageType.harnessStatusUpdated,
         id: _generateId(),
         payload: HarnessStatusUpdatedPayload(harness: harness).toJson(),
+      ),
+    );
+  }
+
+  void _broadcastMcpSignInState(McpSignInState state) {
+    _registry.broadcast(
+      WsEnvelope(
+        type: WsMessageType.mcpSignInUpdated,
+        id: _generateId(),
+        payload: state.toJson(),
       ),
     );
   }

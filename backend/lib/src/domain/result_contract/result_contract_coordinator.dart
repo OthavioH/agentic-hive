@@ -26,10 +26,20 @@ final class _AttemptState {
 /// overwriting.
 final class ResultContractCoordinator {
   /// Creates a coordinator using [validator].
-  new({ResultContractValidator? validator})
+  new({ResultContractValidator? validator, this.activeSubagentNames})
     : _validator = validator ?? ResultContractValidator();
 
   final ResultContractValidator _validator;
+
+  /// Optional lookup returning names of still-running hive subagents for a
+  /// node attempt (ADR 0052). When non-empty, `report_result` is refused.
+  List<String> Function({
+    required String runId,
+    required String nodeId,
+    required int attempt,
+  })?
+  activeSubagentNames;
+
   final Map<ResultContractAttemptKey, _AttemptState> _attempts =
       <ResultContractAttemptKey, _AttemptState>{};
 
@@ -100,6 +110,24 @@ final class ResultContractCoordinator {
     if (state.lockedReport != null) {
       return const FailureResult(
         ConflictFailure('Result already reported for this node attempt.'),
+      );
+    }
+
+    final activeSubagents =
+        activeSubagentNames?.call(
+          runId: runId,
+          nodeId: nodeId,
+          attempt: attempt,
+        ) ??
+        const <String>[];
+    if (activeSubagents.isNotEmpty) {
+      final names = activeSubagents.map((n) => '"$n"').join(', ');
+      return FailureResult(
+        ConflictFailure(
+          'Cannot report_result while subagents are still active: $names. '
+          'Wait for them with `wait_subagents` or stop them with '
+          '`stop_subagent` before reporting the node result.',
+        ),
       );
     }
 

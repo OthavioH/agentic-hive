@@ -9,6 +9,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
+import '../helpers/sample_image.dart';
+
+List<Widget> _composerToolbar() => <Widget>[
+  HiveIconButton(
+    icon: HiveIcons.add,
+    semanticLabel: 'Attach files',
+    variant: HiveButtonVariant.secondary,
+    size: HiveButtonSize.small,
+    onPressed: () {},
+  ),
+  HiveToolChip(
+    label: 'Opus 4.6',
+    semanticLabel: 'Model settings',
+    icon: HiveIcons.harnessClaudeCode,
+    capped: false,
+    onPressed: () {},
+  ),
+  HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'High',
+      semanticLabel: 'Effort',
+      tooltip: 'Effort',
+      icon: HiveIcons.effort,
+      onPressed: () {},
+    ),
+  ),
+  HiveToolbarCollapsible(
+    child: HiveToolChip(
+      label: 'Agent',
+      semanticLabel: 'Agent',
+      tooltip: 'Agent',
+      icon: HiveIcons.agents,
+      onPressed: () {},
+    ),
+  ),
+  HiveToolChip(
+    label: 'agentic-hive',
+    semanticLabel: 'Workspace',
+    icon: HiveIcons.folder,
+    onPressed: () {},
+  ),
+];
 
 void main() {
   setUpAll(loadHiveFonts);
@@ -39,6 +81,12 @@ void main() {
             child: Center(child: child),
           ),
         );
+        // Images decode outside the fake clock.
+        await tester.runAsync(() async {
+          for (final image in find.byType(Image).evaluate()) {
+            await precacheImage((image.widget as Image).image, image);
+          }
+        });
         await tester.pumpAndSettle();
 
         await expectLater(
@@ -1193,11 +1241,19 @@ void main() {
             HiveTranscriptUserMessage(
               id: 'u1',
               text: 'Check the failing scheduler test and patch it.',
-              attachments: const <String>['failure.log'],
+              attachments: <HiveAttachmentCard>[
+                HiveAttachmentCard.image(
+                  fileName: 'login-mockup.png',
+                  image: sampleImage,
+                ),
+                const HiveAttachmentCard.file(fileName: 'failure.log'),
+              ],
             ),
             HiveTranscriptUserMessage(
               id: 'u2',
-              attachments: const <String>['trace.json'],
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.video(fileName: 'login-bug.mp4'),
+              ],
             ),
             const HiveTranscriptPlan(
               id: 'plan',
@@ -1257,10 +1313,65 @@ void main() {
           'hive_transcript_view_chat_blocks',
           SizedBox(
             width: 560,
-            height: 720,
+            height: 800,
             child: HiveTranscriptView(controller: controller, labels: labels),
           ),
-          size: const Size(600, 760),
+          size: const Size(600, 840),
+        );
+      });
+
+      testWidgets('HiveTranscriptView turn status', (tester) async {
+        String showAll(int lines) => 'Show all ($lines lines)';
+        final labels = HiveTranscriptLabels(
+          semanticLabel: 'Transcript',
+          jumpToBottom: 'Jump to bottom',
+          thinking: 'Thinking',
+          toolResult: 'Tool result',
+          error: 'Error',
+          stderr: 'Error',
+          showLess: 'Show less',
+          showAll: showAll,
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptThinking(
+              id: 'untimed',
+              text: 'Old',
+              title: 'Thought',
+            ),
+            HiveTranscriptThinking(
+              id: 'timed',
+              text: 'Done',
+              title: 'Thought',
+              detail: '7s',
+            ),
+            HiveTranscriptThinking(
+              id: 'thinking',
+              text: 'Now',
+              title: 'Thinking',
+              detail: 'Reading the test history',
+              running: true,
+            ),
+            HiveTranscriptWorking(id: 'working', label: 'Working'),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_transcript_view_turn_status',
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: SizedBox(
+              width: 560,
+              height: 200,
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: labels,
+                framed: false,
+              ),
+            ),
+          ),
+          size: const Size(600, 240),
         );
       });
 
@@ -1376,6 +1487,247 @@ void main() {
             ),
           ),
           size: const Size(560, 220),
+        );
+      });
+
+      testWidgets('HiveMarkdownView mermaid diagram', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_mermaid',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              copyCodeLabel: 'Copy code',
+              mermaidLabels: HiveMermaidLabels(
+                diagram: 'Diagram',
+                showSource: 'Show source',
+                showDiagram: 'Show diagram',
+              ),
+              data:
+                  '```mermaid\n'
+                  'flowchart TD\n'
+                  '  A[Start] --> B{Works?}\n'
+                  '  B -->|yes| C[Ship it]\n'
+                  '  B -->|no| D[Fix]\n'
+                  '  D --> A\n'
+                  '```\n\n'
+                  '```mermaid\nflowchart TD\n  A -->\n```',
+            ),
+          ),
+          size: const Size(560, 760),
+        );
+      });
+
+      testWidgets('HiveMarkdownView code and tables', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_markdown_view_code_and_tables',
+          const SizedBox(
+            width: 520,
+            child: HiveMarkdownView(
+              copyCodeLabel: 'Copy code',
+              data:
+                  '```dart\n'
+                  '/// Counts finished nodes.\n'
+                  'int finished(List<Node> nodes) {\n'
+                  "  return nodes.where((n) => n.status == 'done').length;\n"
+                  '}\n'
+                  '```\n\n'
+                  '```mystery\nplain text, no colors\n```\n\n'
+                  '| Node | Status | Started | Finished | Duration | '
+                  'Harness |\n'
+                  '| --- | --- | --- | --- | --- | --- |\n'
+                  '| checkout | done | 10:02:11 | 10:02:19 | 8 s | '
+                  'Claude Code |',
+            ),
+          ),
+          size: const Size(560, 420),
+        );
+      });
+
+      testWidgets('HiveTranscriptView tool group expanded', (tester) async {
+        final controller = HiveTranscriptController(
+          initialBlocks: const <HiveTranscriptBlock>[
+            HiveTranscriptToolGroup(
+              id: 'group',
+              title: 'Edited 1 file · Ran 2 commands · Used 1 other tool',
+              statusLabel: '1 failed',
+              calls: <HiveTranscriptToolCall>[
+                HiveTranscriptToolCall(
+                  id: 'edit',
+                  icon: HiveIcons.edit,
+                  name: 'Edit',
+                  target: 'scheduler.dart',
+                  input: '',
+                  diffs: <HiveTranscriptDiff>[
+                    HiveTranscriptDiff(
+                      path: '/src/lib/engine/scheduler.dart',
+                      diff:
+                          '- await process.kill();\n'
+                          '+ await process.killAndWait();',
+                    ),
+                  ],
+                ),
+                HiveTranscriptToolCall(
+                  id: 'failed',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'dart test backend/test/engine',
+                  input: 'dart test backend/test/engine',
+                  status: HiveTranscriptToolStatus.failed,
+                  statusLabel: 'Failed · exit code 1',
+                  statusBadge: 'Exit 1',
+                  resultNote: 'This is the end of the output.',
+                  result:
+                      '00:03 +41 -1: stops the tree [E]\n'
+                      '  Expected: true\n'
+                      '    Actual: false',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'agent',
+                  name: 'Agent',
+                  target: 'Check the callers',
+                  input: 'Check the callers',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'nested',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'git grep killTree',
+                  input: 'git grep killTree',
+                  resultNote: 'Output not recorded',
+                  depth: 1,
+                  nestedLabel: 'Called by a subagent',
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(600, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: SizedBox(
+                width: 560,
+                height: 440,
+                child: HiveTranscriptView(
+                  controller: controller,
+                  framed: false,
+                  labels: HiveTranscriptLabels(
+                    semanticLabel: 'Transcript',
+                    jumpToBottom: 'Jump to bottom',
+                    thinking: 'Thinking',
+                    toolResult: 'Tool result',
+                    error: 'Error',
+                    stderr: 'Error',
+                    showLess: 'Show less',
+                    showAll: (lines) => 'Show all ($lines lines)',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final view = tester.state<HiveTranscriptViewState>(
+          find.byType(HiveTranscriptView),
+        );
+        for (final id in const <String>['group', 'edit', 'failed', 'nested']) {
+          view.setBlockExpanded(id, expanded: true);
+        }
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_tool_group_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveTranscriptView command output', (tester) async {
+        final longOutput = <String>[
+          for (var i = 1; i <= 24; i++)
+            '00:${i.toString().padLeft(2, '0')} +$i: running check $i',
+          'Expected: <0>',
+          '  Actual: <1>',
+        ].join('\n');
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            const HiveTranscriptToolCall(
+              id: 'cmd-ok',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'git status --short',
+              input: 'git status --short',
+              result: 'M frontend/lib/app.dart',
+            ),
+            const HiveTranscriptToolCall(
+              id: 'cmd-fail-closed',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart analyze --fatal-infos',
+              input: 'dart analyze --fatal-infos',
+              status: HiveTranscriptToolStatus.failed,
+              statusLabel: 'Failed · exit code 2',
+              statusBadge: 'Exit 2',
+              result: 'info - Unused import.',
+            ),
+            HiveTranscriptToolCall(
+              id: 'cmd-fail-open',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart test backend',
+              input: 'dart test backend',
+              status: HiveTranscriptToolStatus.failed,
+              statusLabel: 'Failed · exit code 1',
+              statusBadge: 'Exit 1',
+              result: longOutput,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(600, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Center(
+              child: SizedBox(
+                width: 560,
+                height: 440,
+                child: HiveTranscriptView(
+                  controller: controller,
+                  framed: false,
+                  labels: HiveTranscriptLabels(
+                    semanticLabel: 'Transcript',
+                    jumpToBottom: 'Jump to bottom',
+                    thinking: 'Thinking',
+                    toolResult: 'Tool result',
+                    error: 'Error',
+                    stderr: 'Error',
+                    showLess: 'Show less',
+                    showAll: (lines) => 'Show all ($lines lines)',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        tester
+            .state<HiveTranscriptViewState>(find.byType(HiveTranscriptView))
+            .setBlockExpanded('cmd-fail-open', expanded: true);
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_command_output_$themeName.png',
+          ),
         );
       });
 
@@ -1612,6 +1964,52 @@ void main() {
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/hive_menu_panel_open_$themeName.png'),
+        );
+      });
+
+      testWidgets('HiveMenuPanel options', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 280));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: HiveMenuPanel(
+                  children: <Widget>[
+                    HiveMenuOptions<String>(
+                      options: const <HiveSelectOption<String>>[
+                        HiveSelectOption<String>(value: 'low', label: 'Low'),
+                        HiveSelectOption<String>(value: 'med', label: 'Medium'),
+                        HiveSelectOption<String>(value: 'high', label: 'High'),
+                      ],
+                      selected: 'high',
+                      onSelected: (_) {},
+                    ),
+                  ],
+                  builder: (context, open, toggle, focusNode) => HiveToolChip(
+                    label: 'High',
+                    semanticLabel: 'Effort',
+                    tooltip: 'Effort',
+                    icon: HiveIcons.effort,
+                    open: open,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(HiveToolChip));
+        await tester.pumpAndSettle();
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/hive_menu_panel_options_$themeName.png'),
         );
       });
 
@@ -1946,27 +2344,7 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Ask anything…',
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'agentic-hive',
-                  semanticLabel: 'Workspace',
-                  icon: HiveIcons.folder,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: const HiveChatComposerSend(
                 semanticLabel: 'Send',
                 tooltip: 'Send message',
@@ -1975,6 +2353,30 @@ void main() {
             ),
           ),
           size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveChatComposer narrow', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_narrow',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar(),
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(440, 240),
         );
       });
 
@@ -1992,33 +2394,26 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Reply…',
-              attachments: <Widget>[
-                HiveChip.removable(
-                  label: 'login-mockup.png · 248 KB',
+              attachments: <HiveAttachmentCard>[
+                HiveAttachmentCard.image(
+                  fileName: 'login-mockup.png',
+                  image: sampleImage,
                   removeSemanticLabel: 'Remove login-mockup.png',
                   onRemoved: () {},
                 ),
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
-                  removeSemanticLabel: 'Remove spec.md',
+                HiveAttachmentCard.video(
+                  fileName: 'login-bug.mp4',
+                  removeSemanticLabel: 'Remove login-bug.mp4',
+                  onRemoved: () {},
+                ),
+                HiveAttachmentCard.file(
+                  fileName: 'release-readiness-checklist-2026-12.pdf',
+                  removeSemanticLabel:
+                      'Remove release-readiness-checklist-2026-12.pdf',
                   onRemoved: () {},
                 ),
               ],
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: HiveChatComposerSend(
                 semanticLabel: 'Send',
                 tooltip: 'Send message',
@@ -2048,14 +2443,7 @@ void main() {
                   controller: controller,
                   semanticLabel: 'Message input',
                   enabled: false,
-                  toolbar: <Widget>[
-                    HiveToolChip(
-                      label: 'Claude Code · Opus 4.6 · High',
-                      semanticLabel: 'Model',
-                      icon: HiveIcons.model,
-                      onPressed: () {},
-                    ),
-                  ],
+                  toolbar: _composerToolbar(),
                   action: HiveChatComposerSend(
                     semanticLabel: 'Send',
                     tooltip: 'Send message',
@@ -2089,21 +2477,7 @@ void main() {
               controller: controller,
               semanticLabel: 'Message input',
               hintText: 'Reply…',
-              toolbar: <Widget>[
-                HiveToolChip(
-                  label: 'Attach',
-                  semanticLabel: 'Attach',
-                  icon: HiveIcons.add,
-                  showChevron: false,
-                  onPressed: () {},
-                ),
-                HiveToolChip(
-                  label: 'Claude Code · Opus 4.6 · High',
-                  semanticLabel: 'Model',
-                  icon: HiveIcons.model,
-                  onPressed: () {},
-                ),
-              ],
+              toolbar: _composerToolbar(),
               action: HiveChatComposerStop(
                 semanticLabel: 'Stop',
                 tooltip: 'Stop response',
@@ -2112,6 +2486,408 @@ void main() {
             ),
           ),
           size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveChatComposer footer', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpAndMatch(
+          tester,
+          'hive_chat_composer_footer',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: HiveChatComposer(
+              controller: controller,
+              semanticLabel: 'Message input',
+              hintText: 'Ask anything…',
+              toolbar: _composerToolbar().take(4).toList(),
+              footer: HiveWorkspaceRow(
+                leading: HiveWorkspaceButton(
+                  workspaceIcon: HiveIcons.folder,
+                  workspaceName: 'agentic-hive',
+                  branch: 'feat/composer',
+                  branchDetail: 'from main',
+                  semanticLabel: 'Workspace',
+                  onPressed: () {},
+                ),
+                path: '/Users/developer/src/agentic-hive',
+              ),
+              action: HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: () {},
+              ),
+            ),
+          ),
+          size: const Size(960, 320),
+        );
+      });
+
+      testWidgets('HiveWorkspaceRow states', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_workspace_row_states',
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: SizedBox(
+              width: 720,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: <Widget>[
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'main',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: '/Users/developer/src/agentic-hive',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'feat/workspace-row',
+                      branchDetail: 'from main',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path:
+                        '/Users/developer/work/organizations/acme/projects/'
+                        'agentic-hive',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'notes',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: '/Users/developer/Documents/notes',
+                  ),
+                  HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.global,
+                      workspaceName: 'Global',
+                      semanticLabel: 'Workspace',
+                      onPressed: () {},
+                    ),
+                    path: 'No repository',
+                  ),
+                  const HiveWorkspaceRow(
+                    leading: HiveWorkspaceButton(
+                      workspaceIcon: HiveIcons.folder,
+                      workspaceName: 'agentic-hive',
+                      branch: 'main',
+                      semanticLabel: 'A chat stays in its folder',
+                    ),
+                    path:
+                        '/Users/developer/work/organizations/acme/projects/'
+                        'agentic-hive',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          size: const Size(820, 320),
+        );
+      });
+
+      testWidgets('HiveDiffView', (tester) async {
+        final doc = HiveDiffDocument.fromTexts(
+          oldText:
+              "import 'package:design_system/design_system.dart';\n\n"
+              'class Greeter {\n'
+              "  String greet(String name) => 'Hello, \$name';\n"
+              '  int count = 1;\n'
+              '}\n',
+          newText:
+              "import 'package:design_system/design_system.dart';\n\n"
+              'class Greeter {\n'
+              "  String greet(String name) => 'Welcome, \$name!';\n"
+              '  int count = 2;\n'
+              '  bool active = true;\n'
+              '}\n',
+        );
+        await pumpAndMatch(
+          tester,
+          'hive_diff_view',
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: 680,
+              child: HiveDiffView(
+                document: doc,
+                path: 'lib/greeter.dart',
+                framed: true,
+                maxHeight: 320,
+                labels: HiveDiffLabels(
+                  semanticLabel: 'Diff',
+                  addedLine: 'Added',
+                  removedLine: 'Removed',
+                  empty: 'No changes',
+                  truncated: (shown, total) =>
+                      'Showing first $shown of $total lines',
+                ),
+              ),
+            ),
+          ),
+          size: const Size(760, 320),
+        );
+      });
+
+      testWidgets('HiveTranscriptView edited files diff', (tester) async {
+        final diffLabels = HiveDiffLabels(
+          semanticLabel: 'Diff',
+          addedLine: 'Added',
+          removedLine: 'Removed',
+          empty: 'No changes',
+          truncated: (shown, total) => 'Showing first $shown of $total lines',
+        );
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptEditedFiles(
+              id: 'ef-1',
+              title: 'Edited files',
+              labels: HiveTranscriptEditedFilesLabels(
+                created: 'Created',
+                deleted: 'Deleted',
+                lineCounts: (added, removed) =>
+                    '$added added, $removed removed',
+                diff: diffLabels,
+              ),
+              files: <HiveTranscriptEditedFile>[
+                HiveTranscriptEditedFile(
+                  path: 'lib/greeter.dart',
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText:
+                        "String greet(String name) => 'Hello, \$name';\n"
+                        'final retries = 2;\n',
+                    newText:
+                        "String greet(String name) => 'Welcome, \$name!';\n"
+                        'final retries = 2;\n'
+                        'final enabled = true;\n',
+                  ),
+                ),
+                HiveTranscriptEditedFile(
+                  path: 'lib/new_helper.dart',
+                  status: HiveDiffFileStatus.created,
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText: null,
+                    newText: 'bool isReady() => true;\n',
+                  ),
+                ),
+                HiveTranscriptEditedFile(
+                  path: 'lib/legacy_helper.dart',
+                  status: HiveDiffFileStatus.deleted,
+                  diff: HiveDiffDocument.fromTexts(
+                    oldText: 'void unused() {}\n',
+                    newText: '',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.binding.setSurfaceSize(const Size(760, 420));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          hiveTestApp(
+            theme: theme,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: HiveTranscriptView(
+                controller: controller,
+                labels: HiveTranscriptLabels(
+                  semanticLabel: 'Transcript',
+                  jumpToBottom: 'Jump to bottom',
+                  thinking: 'Thinking',
+                  toolResult: 'Tool result',
+                  error: 'Error',
+                  stderr: 'Error',
+                  showLess: 'Show less',
+                  showAll: (lines) => 'Show all ($lines lines)',
+                ),
+              ),
+            ),
+          ),
+        );
+        tester
+            .state<HiveTranscriptViewState>(find.byType(HiveTranscriptView))
+            .setBlockExpanded('ef-1#file0', expanded: true);
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(HiveSurface),
+          matchesGoldenFile(
+            'goldens/hive_transcript_view_edited_files_diff_$themeName.png',
+          ),
+        );
+      });
+
+      testWidgets('HiveMessageQueue', (tester) async {
+        const labels = HiveQueuedMessageLabels(
+          edit: 'Edit message',
+          moveUp: 'Move message up',
+          moveDown: 'Move message down',
+          remove: 'Remove message',
+        );
+        await pumpAndMatch(
+          tester,
+          'hive_message_queue',
+          SizedBox(
+            width: 560,
+            child: HiveMessageQueue(
+              title: '2 queued messages',
+              notice: 'Paused because you stopped the turn.',
+              action: HiveButton(
+                label: 'Resume',
+                icon: HiveIcons.play,
+                variant: HiveButtonVariant.secondary,
+                size: HiveButtonSize.small,
+                onPressed: () {},
+              ),
+              children: <Widget>[
+                HiveQueuedMessage(
+                  position: 1,
+                  text: 'Then run the affected tests and fix what fails.',
+                  labels: labels,
+                  onEdit: () {},
+                  onMoveDown: () {},
+                  onRemove: () {},
+                ),
+                HiveQueuedMessage(
+                  position: 2,
+                  text:
+                      'Compare the result with the mockup, and list every '
+                      'difference in spacing, color and type before you '
+                      'change any of the widgets.',
+                  attachments: 'login-mockup.png, spec.md',
+                  labels: labels,
+                  onEdit: () {},
+                  onMoveUp: () {},
+                  onRemove: () {},
+                ),
+              ],
+            ),
+          ),
+          size: const Size(640, 240),
+        );
+      });
+
+      testWidgets('HiveCommandMenu', (tester) async {
+        await pumpAndMatch(
+          tester,
+          'hive_command_menu',
+          SizedBox(
+            width: 560,
+            child: HiveCommandMenu(
+              groups: const <HiveCommandGroup>[
+                HiveCommandGroup(
+                  label: 'HIVE',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'hive:model',
+                      label: '/model',
+                      description: 'Change harness or model',
+                      icon: HiveIcons.model,
+                    ),
+                    HiveCommandItem(
+                      id: 'hive:effort',
+                      label: '/effort',
+                      description: 'Change reasoning effort',
+                      icon: HiveIcons.effort,
+                    ),
+                    HiveCommandItem(
+                      id: 'hive:new',
+                      label: '/new',
+                      description: 'Start a new chat',
+                      icon: HiveIcons.add,
+                    ),
+                  ],
+                ),
+                HiveCommandGroup(
+                  label: 'SKILLS',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'skill:tdd',
+                      label: '/tdd',
+                      description: 'Test-driven development workflow',
+                      icon: HiveIcons.tool,
+                    ),
+                  ],
+                ),
+                HiveCommandGroup(
+                  label: 'CLAUDE CODE',
+                  items: <HiveCommandItem>[
+                    HiveCommandItem(
+                      id: 'harness:review',
+                      label: '/review',
+                      inputHint: '<PR>',
+                      description: 'Review code changes',
+                      icon: HiveIcons.terminal,
+                    ),
+                  ],
+                ),
+              ],
+              selectedIndex: 0,
+              semanticLabel: 'Slash commands',
+              onSelected: (_) {},
+            ),
+          ),
+          size: const Size(640, 380),
+        );
+      });
+
+      testWidgets('HiveTaskList', (tester) async {
+        const items = <HiveTaskItem>[
+          HiveTaskItem(
+            text: 'Inspect scheduler loop and exit path',
+            status: HiveTaskStatus.completed,
+            statusLabel: 'Completed',
+          ),
+          HiveTaskItem(
+            text: 'Patch cancellation handling in scheduler',
+            status: HiveTaskStatus.inProgress,
+            statusLabel: 'In progress',
+          ),
+          HiveTaskItem(
+            text: 'Run scheduler and cancellation tests',
+            status: HiveTaskStatus.pending,
+            statusLabel: 'Pending',
+          ),
+        ];
+        await pumpAndMatch(
+          tester,
+          'hive_task_list',
+          const SizedBox(
+            width: 560,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                HiveTaskList(
+                  currentTask: 'Patch cancellation handling in scheduler',
+                  currentStatus: HiveTaskStatus.inProgress,
+                  progress: '1/3',
+                  items: items,
+                ),
+                SizedBox(height: 16),
+                HiveTaskList(
+                  currentTask: 'Patch cancellation handling in scheduler',
+                  currentStatus: HiveTaskStatus.inProgress,
+                  progress: '1/3',
+                  items: items,
+                  initiallyExpanded: true,
+                ),
+              ],
+            ),
+          ),
+          size: const Size(640, 300),
         );
       });
     });

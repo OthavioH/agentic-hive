@@ -63,6 +63,11 @@ SemanticsNode#
          │   label: "Install"
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+         │   label: "Skills"
+         │
+         ├─SemanticsNode#
          │ │ flags: isLiveRegion
          │ │
          │ ├─SemanticsNode#
@@ -90,6 +95,8 @@ Executable
 /usr/local/bin/claude
 MCP not installed
 Install
+Skills
+Your own skills and the ones from plugins
 Skill installed
 Remove
 The skill needs the Hive MCP server.

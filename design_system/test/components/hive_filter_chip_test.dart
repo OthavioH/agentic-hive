@@ -21,7 +21,7 @@ ShapeDecoration _decoration(WidgetTester tester) {
 
 void main() {
   group('HiveFilterChip', () {
-    testWidgets('unselected chip sits on surface2 with a hairline pill', (
+    testWidgets('unselected chip sits on surface2 with a hairline', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -36,7 +36,8 @@ void main() {
 
       final decoration = _decoration(tester);
       expect(decoration.color, HiveColors.dark.surface2);
-      final shape = decoration.shape as StadiumBorder;
+      final shape = decoration.shape as RoundedRectangleBorder;
+      expect(shape.borderRadius, HiveRadii.standard.control);
       expect(shape.side.color, HiveColors.dark.borderSubtle);
       final text = tester.widget<Text>(find.text('Failed'));
       expect(text.style?.color, HiveColors.dark.onSurface);

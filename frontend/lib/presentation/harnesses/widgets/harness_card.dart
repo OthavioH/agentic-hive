@@ -18,6 +18,8 @@ class HarnessCard extends StatelessWidget {
     required this.onCopyPath,
     this.isInstallingMcp = false,
     this.onInstallMcp,
+    this.mcpServersSection,
+    this.skillsSection,
     this.skillAction,
     this.skillError,
     this.onInstallSkill,
@@ -48,6 +50,12 @@ class HarnessCard extends StatelessWidget {
 
   /// Called when the user triggers Hive MCP installation or update.
   final VoidCallback? onInstallMcp;
+
+  /// Optional section for adding, editing, and removing user-level MCP servers.
+  final Widget? mcpServersSection;
+
+  /// Skills management section below the MCP servers.
+  final Widget? skillsSection;
 
   /// In-flight skill operation for this harness, if any.
   final SkillRowAction? skillAction;
@@ -90,12 +98,22 @@ class HarnessCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              HiveInsetPanel(
-                padding: HiveInsetPadding.tight,
-                child: HiveIcon(
-                  harnessLogo(harness.id),
-                  size: spacing.space3,
-                  color: colors.onSurface,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface2,
+                  borderRadius: context.hiveRadii.pill,
+                  border: Border.all(
+                    color: colors.borderSubtle,
+                    width: context.hiveElevation.hairline,
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(spacing.space1),
+                  child: HiveIcon(
+                    harnessLogo(harness.id),
+                    size: spacing.space3,
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
               SizedBox(width: spacing.space2),
@@ -209,6 +227,14 @@ class HarnessCard extends StatelessWidget {
             isInstallingMcp: isInstallingMcp,
             onInstallMcp: onInstallMcp,
           ),
+          if (mcpServersSection case final section?) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            section,
+          ],
+          if (skillsSection case final section?) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            section,
+          ],
           if (adapterStatus != null) ...<Widget>[
             SizedBox(height: spacing.space2),
             _AcpSection(
@@ -231,35 +257,30 @@ class HarnessCard extends StatelessWidget {
               onRetry: onRetrySkill ?? _noop,
             ),
           ],
+          if (_questionsExpire(harness.id) &&
+              harness.status != HarnessStatus.notInstalled) ...<Widget>[
+            SizedBox(height: spacing.space2),
+            _Notice(
+              icon: HiveIcons.alert,
+              iconColor: colors.warning,
+              text: l10n.harnessQuestionLimitNotice(harness.displayName),
+            ),
+          ],
           if (guidance != null) ...<Widget>[
             SizedBox(height: spacing.space2),
-            HiveInsetPanel(
-              padding: HiveInsetPadding.comfortable,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  HiveIcon(
-                    statusSpec.icon,
-                    size: spacing.space2,
-                    color: _guidanceIconColor(harness.status, colors),
-                  ),
-                  SizedBox(width: spacing.space1),
-                  Expanded(
-                    child: Text(
-                      guidance,
-                      style: typography.bodySmall.copyWith(
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            _Notice(
+              icon: statusSpec.icon,
+              iconColor: _guidanceIconColor(harness.status, colors),
+              text: guidance,
             ),
           ],
         ],
       ),
     );
   }
+
+  /// Known gap of ADR 0049: the hive cannot lift this harness's limit.
+  bool _questionsExpire(HarnessId id) => id == HarnessId.geminiCli;
 
   String? _acpInstallCommand(HarnessId id) => switch (id) {
     HarnessId.claudeCode => 'npm i -g @agentclientprotocol/claude-agent-acp',
@@ -326,6 +347,37 @@ class HarnessCard extends StatelessWidget {
       };
 
   static void _noop() {}
+}
+
+class _Notice extends StatelessWidget {
+  const new({required this.icon, required this.iconColor, required this.text});
+
+  final HiveIconData icon;
+  final Color iconColor;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.hiveSpacing;
+    return HiveInsetPanel(
+      padding: HiveInsetPadding.comfortable,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          HiveIcon(icon, size: spacing.space2, color: iconColor),
+          SizedBox(width: spacing.space1),
+          Expanded(
+            child: Text(
+              text,
+              style: context.hiveTypography.bodySmall.copyWith(
+                color: context.hiveColors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _McpStatusSection extends StatelessWidget {

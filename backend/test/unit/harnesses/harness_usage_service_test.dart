@@ -1233,6 +1233,29 @@ final class _FakeHarnessService implements HarnessService {
       Success(_cache[id]!);
 
   @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) => throw UnimplementedError();
+
+  @override
   Future<Result<HarnessInfo>> installMcp(HarnessId id) async =>
       Success(_cache[id]!);
 

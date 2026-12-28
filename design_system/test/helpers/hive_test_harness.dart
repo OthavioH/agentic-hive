@@ -41,3 +41,13 @@ Future<void> loadHiveFonts() async {
     await loader.load();
   }
 }
+
+/// Loads GeistMono under the package-qualified family that [HiveTypography]
+/// resolves to, so text metrics match the app instead of the Ahem fallback.
+Future<void> loadPackageGeistMono() async {
+  final bytes = await File('assets/fonts/geist_mono/GeistMono-Variable.ttf')
+      .readAsBytes();
+  final loader = FontLoader('packages/design_system/GeistMono')
+    ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+  await loader.load();
+}

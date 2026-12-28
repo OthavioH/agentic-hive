@@ -1,10 +1,14 @@
 import 'package:agentic_hive_shared/src/chats/chat.dart';
 import 'package:agentic_hive_shared/src/chats/chat_attachment.dart';
+import 'package:agentic_hive_shared/src/chats/chat_background_shell.dart';
 import 'package:agentic_hive_shared/src/chats/chat_block.dart';
+import 'package:agentic_hive_shared/src/chats/chat_queue.dart';
+import 'package:agentic_hive_shared/src/chats/chat_review_comment.dart';
 import 'package:agentic_hive_shared/src/chats/chat_turn.dart';
 import 'package:agentic_hive_shared/src/harnesses/harness_id.dart';
 import 'package:agentic_hive_shared/src/json_fields.dart';
 import 'package:agentic_hive_shared/src/runs/run_dtos.dart';
+import 'package:agentic_hive_shared/src/subagents/subagent.dart';
 import 'package:agentic_hive_shared/src/ws/chat_event_payload.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -95,6 +99,12 @@ sealed class ChatDetail with _$ChatDetail {
     required List<ChatBlock> blocks,
     required List<ChatAttachment> attachments,
     @Default(<ChatEventPayload>[]) List<ChatEventPayload> pendingRequests,
+    @Default(<ChatBackgroundShell>[])
+    List<ChatBackgroundShell> backgroundShells,
+    @Default(<Subagent>[]) List<Subagent> subagents,
+    @Default(ChatQueue()) ChatQueue queue,
+    @Default(<ChatReviewComment>[]) List<ChatReviewComment> reviewComments,
+    @Default(false) bool steeringSupported,
   }) = _ChatDetail;
 
   /// Decodes a chat detail response; throws a [FormatException] on a bad shape.
@@ -108,12 +118,41 @@ sealed class SendChatMessageRequest with _$SendChatMessageRequest {
   const factory({
     @Default('') String text,
     @Default(<ChatAttachmentPayload>[]) List<ChatAttachmentPayload> attachments,
+    @Default(<String>[]) List<String> reviewCommentIds,
   }) = _SendChatMessageRequest;
 
   /// Decodes a send-chat-message request; throws a [FormatException] on a bad
   /// shape.
   factory fromJson(JsonMap json) =>
       parseJson(json, _$SendChatMessageRequestFromJson);
+}
+
+/// Outcome of a steer request (`POST /api/v1/chats/:id/steer` or
+/// `POST /api/v1/chats/:id/queue/:messageId/steer`).
+enum ChatSteerOutcome {
+  /// The message joined the running turn.
+  @JsonValue('steered')
+  steered,
+
+  /// No running turn accepted the steer, so the message was queued (and
+  /// started a new turn when the chat was idle).
+  @JsonValue('queued')
+  queued,
+}
+
+/// Response body for `POST /api/v1/chats/:id/steer` and
+/// `POST /api/v1/chats/:id/queue/:messageId/steer`.
+@freezed
+sealed class ChatSteerResult with _$ChatSteerResult {
+  /// Creates a steer result.
+  const factory({
+    required ChatSteerOutcome outcome,
+    ChatBlockUserMessage? block,
+    ChatQueue? queue,
+  }) = _ChatSteerResult;
+
+  /// Decodes a steer result; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) => parseJson(json, _$ChatSteerResultFromJson);
 }
 
 /// Request body for `POST /api/v1/chats/:id/permissions/:requestId/answer`.

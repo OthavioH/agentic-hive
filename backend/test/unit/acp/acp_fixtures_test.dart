@@ -18,6 +18,42 @@ _Entry _decode(String line) {
 }
 
 void main() {
+  group('real ACP captures', () {
+    final files = Directory('test/fixtures/acp/captures')
+        .listSync()
+        .whereType<File>()
+        .toList();
+
+    test('exist', () => expect(files, isNotEmpty));
+
+    for (final file in files) {
+      test('${file.uri.pathSegments.last} is sanitized and parses', () {
+        final text = file.readAsStringSync();
+        expect(
+          text,
+          isNot(
+            matches(
+              RegExp(
+                r'[\\/](Users|home|AppData)[\\/]|https?://|\w@\w+\.\w',
+                caseSensitive: false,
+              ),
+            ),
+          ),
+        );
+        for (final line in text.trim().split('\n')) {
+          final entry = _decode(line);
+          expect(entry.direction, anyOf('incoming', 'outgoing'));
+          expect(entry.message['jsonrpc'], '2.0');
+          if (entry.message['method'] == 'session/update') {
+            AcpSessionUpdate.fromParams(
+              entry.message['params']! as Map<String, Object?>,
+            );
+          }
+        }
+      });
+    }
+  });
+
   for (final harness in acpFixtureHarnesses) {
     group('ACP fixture $harness', () {
       late List<String> lines;

@@ -45,8 +45,54 @@ final class HarnessRepositoryImpl implements HarnessRepository {
       _remoteDataSource.removeSkill(id);
 
   @override
+  Future<Result<HarnessMcpConfigListResponse>> listMcpServers(HarnessId id) =>
+      _remoteDataSource.listMcpServers(id);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> addMcpServer(
+    HarnessId id,
+    SaveMcpServerRequest request,
+  ) => _remoteDataSource.addMcpServer(id, request);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> updateMcpServer(
+    HarnessId id,
+    String serverName,
+    SaveMcpServerRequest request,
+  ) => _remoteDataSource.updateMcpServer(id, serverName, request);
+
+  @override
+  Future<Result<HarnessMcpConfigListResponse>> removeMcpServer(
+    HarnessId id,
+    String serverName,
+  ) => _remoteDataSource.removeMcpServer(id, serverName);
+
+  @override
+  Future<Result<List<McpSignInState>>> listMcpSignInStates(HarnessId id) async {
+    final result = await _remoteDataSource.listMcpSignInStates(id);
+    return result.map((response) => response.sessions);
+  }
+
+  @override
+  Future<Result<McpSignInState>> startMcpSignIn(
+    HarnessId id,
+    String serverName, {
+    String? chatId,
+  }) => _remoteDataSource.startMcpSignIn(id, serverName, chatId: chatId);
+
+  @override
+  Future<Result<McpSignInState>> cancelMcpSignIn(
+    HarnessId id,
+    String serverName,
+  ) => _remoteDataSource.cancelMcpSignIn(id, serverName);
+
+  @override
   Stream<HarnessInfo> watchHarnessUpdates() =>
       _remoteDataSource.watchHarnessUpdates();
+
+  @override
+  Stream<McpSignInState> watchMcpSignInUpdates() =>
+      _remoteDataSource.watchMcpSignInUpdates();
 }
 
 /// Provides the [HarnessRepository] implementation.

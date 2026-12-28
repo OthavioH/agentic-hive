@@ -59,6 +59,11 @@ SemanticsNode#
          │   label: "MCP installed"
          │
          ├─SemanticsNode#
+         │   actions: tap
+         │   flags: isButton, hasEnabledState, isEnabled, hasExpandedState
+         │   label: "Skills"
+         │
+         ├─SemanticsNode#
          │ │ flags: isLiveRegion
          │ │
          │ ├─SemanticsNode#
@@ -76,11 +81,14 @@ SemanticsNode#
            │   label: "The skill action failed"
            │
            ├─SemanticsNode#
+           │   flags: isHidden
+           │   HIDDEN
            │   label: "Could not write to ~/.claude/skills: disk full."
            │
            └─SemanticsNode#
                actions: tap
-               flags: isButton, hasEnabledState, isEnabled
+               flags: isButton, hasEnabledState, isEnabled, isHidden
+               HIDDEN
                label: "Retry"
 
 --- texts ---
@@ -93,6 +101,8 @@ Ready
 Executable
 /usr/local/bin/claude
 MCP installed
+Skills
+Your own skills and the ones from plugins
 Skill not installed
 Install
 The skill action failed

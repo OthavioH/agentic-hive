@@ -154,6 +154,7 @@ final class WorkflowEdgesPainter extends CustomPainter {
     required this.warningEdgeIds,
     required this.colors,
     required this.typography,
+    required this.labelRadius,
     required this.flowPhase,
     this.draftStart,
     this.draftEnd,
@@ -179,6 +180,9 @@ final class WorkflowEdgesPainter extends CustomPainter {
 
   /// Design system typography tokens.
   final HiveTypography typography;
+
+  /// Corner radius of the edge labels.
+  final double labelRadius;
 
   /// Normalized `0..1` animation phase for selected-edge flow pulse.
   final double flowPhase;
@@ -320,10 +324,7 @@ final class WorkflowEdgesPainter extends CustomPainter {
       width: textPainter.width + hPad * 2,
       height: textPainter.height + vPad * 2,
     );
-    final rrect = RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(rect.height / 2),
-    );
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(labelRadius));
 
     canvas
       ..drawRRect(
@@ -353,6 +354,7 @@ final class WorkflowEdgesPainter extends CustomPainter {
         oldDelegate.flowPhase != flowPhase ||
         oldDelegate.draftStart != draftStart ||
         oldDelegate.draftEnd != draftEnd ||
+        oldDelegate.labelRadius != labelRadius ||
         oldDelegate.colors != colors;
   }
 }

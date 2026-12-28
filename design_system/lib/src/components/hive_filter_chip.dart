@@ -2,8 +2,8 @@ import 'package:design_system/src/foundation/hive_interaction.dart';
 import 'package:design_system/src/tokens/hive_tokens_context.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A pill toggle that turns one quick filter on or off (for example a run
-/// status in the event log).
+/// A `radiusControl` toggle that turns one quick filter on or off (for example
+/// a run status in the event log).
 ///
 /// Unselected chips sit on `surface2` with a hairline border; the selected
 /// chip fills with `accent`. A null [onSelected] disables the chip.
@@ -82,7 +82,9 @@ class HiveFilterChip extends StatelessWidget {
               : 1,
           child: HiveFocusRing(
             focused: states.contains(WidgetState.focused),
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: context.hiveRadii.control,
+            ),
             child: AnimatedContainer(
               duration: motion.resolve(context, motion.short),
               curve: motion.standardCurve,
@@ -95,7 +97,8 @@ class HiveFilterChip extends StatelessWidget {
                   states: states,
                   colors: colors,
                 ),
-                shape: StadiumBorder(
+                shape: RoundedRectangleBorder(
+                  borderRadius: context.hiveRadii.control,
                   side: BorderSide(
                     color: border,
                     width: context.hiveElevation.hairline,

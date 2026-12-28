@@ -42,7 +42,7 @@ Color _success(HiveColors c) => c.success;
 Color _warning(HiveColors c) => c.warning;
 Color _danger(HiveColors c) => c.danger;
 
-/// A compact pill summarizing a change set as `+A ~M -D`.
+/// A compact badge summarizing a change set as `+A ~M -D`.
 ///
 /// Sits on `surface2` with `radiusPill`. Counts use Geist Mono in `onSurface`;
 /// the feedback tones (`success`, `warning`, `danger`) color only the leading
@@ -87,7 +87,7 @@ class HiveDiffStat extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surface2,
-            borderRadius: context.hiveRadii.pill,
+            borderRadius: context.hiveRadii.control,
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(

@@ -294,6 +294,36 @@ void main() {
       },
     );
 
+    test('unsent review comments go with the next message, even without '
+        'text', () async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail().copyWith(
+            reviewComments: <ChatReviewComment>[
+              ChatReviewComment(
+                id: 'comment-1',
+                path: 'lib/app.dart',
+                body: 'rename this',
+                createdAt: DateTime.utc(2026),
+              ),
+            ],
+          ),
+        },
+      );
+      addTearDown(repo.dispose);
+      final container = ProviderContainer.test(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+      );
+
+      await container.read(activeChatControllerProvider('c1').future);
+      await container
+          .read(activeChatControllerProvider('c1').notifier)
+          .send('');
+
+      expect(repo.sendCalls.single.text, '');
+      expect(repo.sentReviewCommentIds.single, <String>['comment-1']);
+    });
+
     test('send forwards attachment payloads even when text is empty', () async {
       final repo = FakeChatRepository(
         initialDetails: <String, ChatDetail>{'c1': makeDetail()},

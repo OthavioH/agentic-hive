@@ -239,6 +239,15 @@
   "@harnessGuidanceUnavailable": {
     "description": "Actionable guidance shown when a harness probe fails."
   },
+  "harnessQuestionLimitNotice": "Questions expire: {name} stops waiting for your answer after 10 minutes and goes on without it.",
+  "@harnessQuestionLimitNotice": {
+    "description": "Known gap shown on the card of a harness whose limit on an unanswered question cannot be lifted.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "harnessesMcpStatusInstalled": "MCP installed",
   "@harnessesMcpStatusInstalled": {
     "description": "Badge label when the Hive MCP server is installed and current for a harness."
@@ -5064,11 +5073,129 @@
   "@chatWelcomeSubtitle": {
     "description": "Subtitle on the empty New Chat welcome screen."
   },
-  "chatComposerHint": "Reply…",
+  "chatComposerHint": "Reply… Type / for commands",
   "@chatComposerHint": {
     "description": "Placeholder text inside the chat message composer."
   },
-  "chatComposerNewChatHint": "Ask anything…",
+  "chatComposerQueueHint": "Write the next message… Enter to queue",
+  "@chatComposerQueueHint": {
+    "description": "Placeholder text inside the chat message composer while a turn is running on a harness that does not support steering."
+  },
+  "chatComposerSteerHint": "Steer the running turn… Ctrl+Enter to queue",
+  "@chatComposerSteerHint": {
+    "description": "Placeholder text inside the chat message composer while a turn is running on a harness that supports steering."
+  },
+  "chatSteeredBadge": "Steered",
+  "@chatSteeredBadge": {
+    "description": "Badge shown on a user message that was sent as a steer during a running turn."
+  },
+  "chatQueueTitle": "{count, plural, =0{No queued messages} =1{1 queued message} other{{count} queued messages}}",
+  "@chatQueueTitle": {
+    "description": "Heading of the message queue above the chat composer.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueuePausedStopped": "Paused because you stopped the turn.",
+  "@chatQueuePausedStopped": {
+    "description": "Why the message queue does not advance, after the user stopped a turn."
+  },
+  "chatQueuePausedFailed": "Paused because the last turn failed.",
+  "@chatQueuePausedFailed": {
+    "description": "Why the message queue does not advance, after a failed turn."
+  },
+  "chatQueuePausedInterrupted": "Paused because the Agentic Hive backend restarted.",
+  "@chatQueuePausedInterrupted": {
+    "description": "Why the message queue does not advance, after the backend restarted."
+  },
+  "chatQueuePausedNotStarted": "Paused because the next message could not be sent.",
+  "@chatQueuePausedNotStarted": {
+    "description": "Why the message queue does not advance, after a queued message failed to start."
+  },
+  "chatQueueResume": "Resume",
+  "@chatQueueResume": {
+    "description": "Button that lets a paused message queue advance again."
+  },
+  "chatQueueSteer": "Steer with message {position}",
+  "@chatQueueSteer": {
+    "description": "Tooltip and semantic label of the button that turns a queued message into a steer of the running turn.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueEdit": "Edit message {position}",
+  "@chatQueueEdit": {
+    "description": "Tooltip and semantic label of the edit button of a queued message.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueMoveUp": "Move message {position} up",
+  "@chatQueueMoveUp": {
+    "description": "Tooltip and semantic label of the button that moves a queued message earlier.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueMoveDown": "Move message {position} down",
+  "@chatQueueMoveDown": {
+    "description": "Tooltip and semantic label of the button that moves a queued message later.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueRemove": "Remove message {position}",
+  "@chatQueueRemove": {
+    "description": "Tooltip and semantic label of the remove button of a queued message.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueMoved": "Message moved to position {position} of {count}",
+  "@chatQueueMoved": {
+    "description": "Screen reader announcement after moving a queued message.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatQueueEditorLabel": "Queued message text",
+  "@chatQueueEditorLabel": {
+    "description": "Semantic label of the field that edits a queued message."
+  },
+  "chatQueueEditorGone": "This message already left the queue. Queue your text as a new message, or cancel.",
+  "@chatQueueEditorGone": {
+    "description": "Note in the queued message editor when the message was sent or removed while it was being edited."
+  },
+  "chatQueueEditorSave": "Save",
+  "@chatQueueEditorSave": {
+    "description": "Button that saves the edited text of a queued message."
+  },
+  "chatQueueEditorSaveNew": "Queue as new",
+  "@chatQueueEditorSaveNew": {
+    "description": "Button that queues the edited text as a new message."
+  },
+  "chatQueueEditorCancel": "Cancel",
+  "@chatQueueEditorCancel": {
+    "description": "Button that closes the queued message editor without saving."
+  },
+  "chatComposerNewChatHint": "Ask anything… Type / for commands",
   "@chatComposerNewChatHint": {
     "description": "Placeholder text inside the New Chat message composer."
   },
@@ -5120,10 +5247,6 @@
   "@chatFullPermissions": {
     "description": "Label for the full permissions switch in chat header and welcome."
   },
-  "chatAttach": "Attach",
-  "@chatAttach": {
-    "description": "Short label on the attach tool chip in the chat composer toolbar."
-  },
   "chatAttachFiles": "Attach files",
   "@chatAttachFiles": {
     "description": "Tooltip and semantic label for the attach files button."
@@ -5138,7 +5261,7 @@
   },
   "chatModelSettings": "Model settings",
   "@chatModelSettings": {
-    "description": "Semantic label for the model settings chip in the chat composer."
+    "description": "Semantic label for the model button in the chat composer."
   },
   "chatModelSection": "MODEL",
   "@chatModelSection": {
@@ -5147,10 +5270,6 @@
   "chatEffortDefault": "Default",
   "@chatEffortDefault": {
     "description": "Default effort option label in the model settings menu."
-  },
-  "chatEffortNotSupported": "Not supported by this model",
-  "@chatEffortNotSupported": {
-    "description": "Disabled reason when effort is not supported by the selected harness or model."
   },
   "chatNotOffered": "{value} · not offered",
   "@chatNotOffered": {
@@ -5235,9 +5354,17 @@
       }
     }
   },
-  "chatRunning": "Running…",
-  "@chatRunning": {
-    "description": "Status label announced and shown while a chat turn is running."
+  "chatWorking": "Working",
+  "@chatWorking": {
+    "description": "Status line announced and shown in the conversation while a chat turn runs."
+  },
+  "chatThinking": "Thinking",
+  "@chatThinking": {
+    "description": "Title of the reasoning row while the agent is thinking, followed by the current subject."
+  },
+  "chatThought": "Thought",
+  "@chatThought": {
+    "description": "Title of a finished reasoning row, followed by how long it took."
   },
   "chatRetry": "Retry",
   "@chatRetry": {
@@ -5259,9 +5386,29 @@
   "@chatTurnInterrupted": {
     "description": "Warning banner shown when a turn was interrupted by a backend restart."
   },
+  "chatTurnInterruptedWithQuestion": "The backend restarted while the agent waited for your answer. Answer below to continue.",
+  "@chatTurnInterruptedWithQuestion": {
+    "description": "Info banner shown when a backend restart interrupted a turn whose question can still be answered."
+  },
   "chatOffline": "Reconnecting to backend…",
   "@chatOffline": {
     "description": "Warning banner shown when the backend WebSocket is disconnected."
+  },
+  "markdownCopyCode": "Copy code",
+  "@markdownCopyCode": {
+    "description": "Tooltip and semantics label of the copy button on a fenced code block in rendered Markdown."
+  },
+  "markdownMermaidDiagram": "Diagram",
+  "@markdownMermaidDiagram": {
+    "description": "Accessible name of a Mermaid diagram drawn in rendered Markdown; its source is the semantics value."
+  },
+  "markdownMermaidShowSource": "Show source",
+  "@markdownMermaidShowSource": {
+    "description": "Tooltip and semantics label of the button that switches a Mermaid diagram to its source."
+  },
+  "markdownMermaidShowDiagram": "Show diagram",
+  "@markdownMermaidShowDiagram": {
+    "description": "Tooltip and semantics label of the button that switches a Mermaid source back to the diagram."
   },
   "chatCopyMessage": "Copy message",
   "@chatCopyMessage": {
@@ -5292,6 +5439,40 @@
   "@chatSubmit": {
     "description": "Submit button label on the inline question card."
   },
+  "chatFormDismiss": "Dismiss",
+  "@chatFormDismiss": {
+    "description": "Button that declines a form an MCP server or harness asked the user to fill in."
+  },
+  "chatFormRequired": "Required",
+  "@chatFormRequired": {
+    "description": "Error under a required form field left empty."
+  },
+  "chatFormInvalidNumber": "Enter a number",
+  "@chatFormInvalidNumber": {
+    "description": "Error under a number form field whose text is not a number."
+  },
+  "chatFormInvalidInteger": "Enter a whole number",
+  "@chatFormInvalidInteger": {
+    "description": "Error under an integer form field whose text is not a whole number."
+  },
+  "chatFormSubmitted": "Form answered: {message}",
+  "@chatFormSubmitted": {
+    "description": "Transcript divider recording that the user submitted a form or answered a native question.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormDismissed": "Form dismissed: {message}",
+  "@chatFormDismissed": {
+    "description": "Transcript divider recording that the user dismissed a form.",
+    "placeholders": {
+      "message": {"type": "String"}
+    }
+  },
+  "chatFormHiddenValue": "hidden",
+  "@chatFormHiddenValue": {
+    "description": "Shown instead of a sensitive answer in the record of a form."
+  },
   "chatDividerSwitchedTo": "Switched to {harness}",
   "@chatDividerSwitchedTo": {
     "description": "Transcript divider label when switching harnesses.",
@@ -5318,6 +5499,186 @@
   "@chatDividerSessionRestored": {
     "description": "Transcript divider label when a chat session is restored."
   },
+  "chatToolEdit": "Edit",
+  "@chatToolEdit": {
+    "description": "Name of a tool call that edited files, followed by the file names."
+  },
+  "chatToolRun": "Run",
+  "@chatToolRun": {
+    "description": "Name of a tool call that ran a command, followed by the command."
+  },
+  "chatToolRead": "Read",
+  "@chatToolRead": {
+    "description": "Name of a tool call that read files, followed by the file names."
+  },
+  "chatToolSearch": "Search",
+  "@chatToolSearch": {
+    "description": "Name of a tool call that searched, followed by what it searched for."
+  },
+  "chatToolFetch": "Fetch",
+  "@chatToolFetch": {
+    "description": "Name of a tool call that fetched a page, followed by its address."
+  },
+  "chatToolMcp": "MCP tool",
+  "@chatToolMcp": {
+    "description": "Name of a call to an MCP server's tool, followed by the server and tool names."
+  },
+  "chatToolOther": "Tool",
+  "@chatToolOther": {
+    "description": "Name of a tool call whose harness sent no name."
+  },
+  "chatToolsEdited": "{count, plural, =1{Edited 1 file} other{Edited {count} files}}",
+  "@chatToolsEdited": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsRan": "{count, plural, =1{Ran 1 command} other{Ran {count} commands}}",
+  "@chatToolsRan": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsRead": "{count, plural, =1{Read 1 file} other{Read {count} files}}",
+  "@chatToolsRead": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsSearched": "{count, plural, =1{Searched once} other{Searched {count} times}}",
+  "@chatToolsSearched": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsFetched": "{count, plural, =1{Fetched 1 page} other{Fetched {count} pages}}",
+  "@chatToolsFetched": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsMcp": "{count, plural, =1{Called 1 MCP tool} other{Called {count} MCP tools}}",
+  "@chatToolsMcp": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsUsed": "{count, plural, =1{Used 1 other tool} other{Used {count} other tools}}",
+  "@chatToolsUsed": {
+    "description": "Part of the line that sums up consecutive tool calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolsFailed": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@chatToolsFailed": {
+    "description": "How many of the summed up tool calls failed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolRunning": "Running",
+  "@chatToolRunning": {
+    "description": "State of a tool call that has not ended."
+  },
+  "chatToolNotFinished": "Not finished",
+  "@chatToolNotFinished": {
+    "description": "State of a tool call that had not ended when its turn did."
+  },
+  "chatToolFailed": "Failed",
+  "@chatToolFailed": {
+    "description": "State of a failed tool call."
+  },
+  "chatToolFailedExitCode": "Failed · exit code {code}",
+  "@chatToolFailedExitCode": {
+    "description": "State of a command that ended with a non-zero exit code.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolExitBadge": "Exit {code}",
+  "@chatToolExitBadge": {
+    "description": "Red badge shown on a failed command with its non-zero exit code.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "chatToolInput": "Input",
+  "@chatToolInput": {
+    "description": "Label of the arguments a tool call was given."
+  },
+  "chatToolInputCut": "Input · too long to keep whole, this is the start of it",
+  "@chatToolInputCut": {
+    "description": "Label of the arguments of a tool call when only their start was stored."
+  },
+  "chatToolNested": "Called by a subagent",
+  "@chatToolNested": {
+    "description": "Said by a screen reader for a tool call that a subagent made, which the screen shows by indentation."
+  },
+  "chatToolNoOutput": "No output",
+  "@chatToolNoOutput": {
+    "description": "Shown in place of the result of a tool call that returned nothing."
+  },
+  "chatToolNoOutputYet": "No output yet",
+  "@chatToolNoOutputYet": {
+    "description": "Shown in place of the result of a tool call that still runs."
+  },
+  "chatToolOutputNotRecorded": "Output not recorded",
+  "@chatToolOutputNotRecorded": {
+    "description": "Shown in place of the result of a tool call from a chat recorded before results were stored."
+  },
+  "chatToolOutputCut": "The output was too long to keep whole. This is the end of it.",
+  "@chatToolOutputCut": {
+    "description": "Shown above a tool call result that was cut to its last part."
+  },
+  "chatToolImageOpen": "Open {fileName}",
+  "@chatToolImageOpen": {
+    "description": "Accessibility label for a tool-call image thumbnail button that opens the image larger.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageUnavailable": "Image unavailable: {fileName}",
+  "@chatToolImageUnavailable": {
+    "description": "Accessibility label shown when a tool-call image is missing or unreadable and falls back to its file name.",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolImageClose": "Close image preview",
+  "@chatToolImageClose": {
+    "description": "Accessibility label and tooltip for closing the enlarged tool-call image preview dialog."
+  },
   "chatEditedFilesTitle": "Edited files",
   "@chatEditedFilesTitle": {
     "description": "Header label for the edited files block in the chat transcript."
@@ -5338,21 +5699,56 @@
   "@chatPlanCompleted": {
     "description": "Label for a completed item in a chat plan block."
   },
-  "chatDropCaption": "Drop images or documents to attach",
+  "chatTaskListProgress": "{completed}/{total}",
+  "@chatTaskListProgress": {
+    "description": "Progress count shown on the collapsed task list above the chat composer.",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTaskListSemanticLabel": "Tasks, {completed} of {total} completed. Current task: {task}",
+  "@chatTaskListSemanticLabel": {
+    "description": "Screen reader label for the collapsible task list toggle above the chat composer.",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDropCaption": "Drop files to attach",
   "@chatDropCaption": {
     "description": "Overlay caption shown when dragging files onto the chat drop zone."
   },
-  "chatAttachmentTooLarge": "Attachment exceeds 10 MiB limit",
+  "chatAttachmentTooLarge": "Images, PDF and text files must be 10 MiB or smaller.",
   "@chatAttachmentTooLarge": {
-    "description": "Validation error shown when a chat attachment is too large."
+    "description": "Validation error shown when an image, PDF, or text chat attachment exceeds 10 MiB."
   },
-  "chatAttachmentUnsupported": "Unsupported file type",
-  "@chatAttachmentUnsupported": {
-    "description": "Validation error shown when a chat attachment has an unsupported type."
+  "chatAttachmentOtherTooLarge": "Files must be 100 MiB or smaller.",
+  "@chatAttachmentOtherTooLarge": {
+    "description": "Validation error shown when a non-block chat attachment exceeds 100 MiB."
   },
-  "chatAttachmentLimits": "Up to 10 attachments (25 MiB total) per message",
+  "chatAttachmentUnreadable": "Couldn't read the selected file.",
+  "@chatAttachmentUnreadable": {
+    "description": "Validation error shown when a selected chat attachment could not be read from disk."
+  },
+  "chatAttachmentLimits": "Up to 10 attachments per message (25 MiB total for images, PDF and text).",
   "@chatAttachmentLimits": {
     "description": "Helper text describing chat attachment limits."
+  },
+  "attachmentClipboardError": "Couldn't read the clipboard. Copy it again and paste.",
+  "@attachmentClipboardError": {
+    "description": "Error shown when the image or files on the clipboard could not be pasted as attachments."
   },
   "chatRemoveAttachment": "Remove {name}",
   "@chatRemoveAttachment": {
@@ -5371,6 +5767,19 @@
   "@chatNewWorktreeBranchLabel": {
     "description": "Label for the optional branch name field in the new worktree dialog."
   },
+  "chatWorktreeNewBranch": "New branch",
+  "@chatWorktreeNewBranch": {
+    "description": "Fallback branch label shown below the composer when a new worktree has no custom branch name yet."
+  },
+  "chatBranchFromBase": "from {base}",
+  "@chatBranchFromBase": {
+    "description": "Suffix shown after a new worktree branch below the composer to indicate its base branch.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
   "chatCreate": "Create",
   "@chatCreate": {
     "description": "Confirm button label in the new worktree dialog."
@@ -5378,5 +5787,1724 @@
   "chatCancel": "Cancel",
   "@chatCancel": {
     "description": "Cancel button label in chat dialogs."
+  },
+  "chatEditedFileCreated": "Created",
+  "@chatEditedFileCreated": {
+    "description": "Badge label for a newly created file in the edited files list."
+  },
+  "chatEditedFileDeleted": "Deleted",
+  "@chatEditedFileDeleted": {
+    "description": "Badge label for a deleted file in the edited files list."
+  },
+  "chatEditedFileLineCounts": "{added} added, {removed} removed",
+  "@chatEditedFileLineCounts": {
+    "description": "Screen-reader summary of added and removed line counts for an edited file.",
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "diffSemanticLabel": "Diff",
+  "@diffSemanticLabel": {
+    "description": "Accessible region label for an inline diff view."
+  },
+  "diffAddedLine": "Added",
+  "@diffAddedLine": {
+    "description": "Screen-reader prefix before an added diff line."
+  },
+  "diffRemovedLine": "Removed",
+  "@diffRemovedLine": {
+    "description": "Screen-reader prefix before a removed diff line."
+  },
+  "diffEmpty": "No changes",
+  "@diffEmpty": {
+    "description": "Shown when a diff contains no changed lines."
+  },
+  "diffTruncated": "Showing first {shown} of {total} lines",
+  "@diffTruncated": {
+    "description": "Footer shown when a very large diff is capped for display.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatCommandMenuLabel": "Slash commands",
+  "@chatCommandMenuLabel": {
+    "description": "Accessible label for the slash command picker above the chat composer."
+  },
+  "chatCommandGroupHive": "HIVE",
+  "@chatCommandGroupHive": {
+    "description": "Group header for built-in Agentic Hive slash commands."
+  },
+  "chatCommandGroupSkills": "SKILLS",
+  "@chatCommandGroupSkills": {
+    "description": "Group header for skill slash commands."
+  },
+  "chatCommandLoading": "Loading commands…",
+  "@chatCommandLoading": {
+    "description": "Status text shown while harness slash commands are loading."
+  },
+  "chatCommandEmpty": "No matching commands",
+  "@chatCommandEmpty": {
+    "description": "Empty state shown when no slash command matches the typed query."
+  },
+  "chatCommandMcpDescription": "Manage MCP servers",
+  "@chatCommandMcpDescription": {
+    "description": "Description for the /mcp Hive slash command."
+  },
+  "chatCommandSkillsDescription": "Browse and toggle skills",
+  "@chatCommandSkillsDescription": {
+    "description": "Description for the /skills Hive slash command."
+  },
+  "chatCommandModelDescription": "Change harness or model",
+  "@chatCommandModelDescription": {
+    "description": "Description for the /model Hive slash command."
+  },
+  "chatCommandEffortDescription": "Change reasoning effort",
+  "@chatCommandEffortDescription": {
+    "description": "Description for the /effort Hive slash command."
+  },
+  "chatCommandAgentDescription": "Change agent",
+  "@chatCommandAgentDescription": {
+    "description": "Description for the /agent Hive slash command."
+  },
+  "chatCommandNewDescription": "Start a new chat",
+  "@chatCommandNewDescription": {
+    "description": "Description for the /new Hive slash command."
+  },
+  "chatCommandChangesDescription": "Open review changes",
+  "@chatCommandChangesDescription": {
+    "description": "Description for the /changes Hive slash command."
+  },
+  "chatToolsButton": "Tools",
+  "@chatToolsButton": {
+    "description": "Chat header button that opens the harness MCP servers and skills dialog."
+  },
+  "chatToolsTooltip": "MCP servers and skills",
+  "@chatToolsTooltip": {
+    "description": "Tooltip for the Tools button in the chat header."
+  },
+  "chatMcpSectionTitle": "MCP servers",
+  "@chatMcpSectionTitle": {
+    "description": "Section title for the list of MCP servers owned by the chat's harness."
+  },
+  "chatMcpSearchHint": "Search MCP servers",
+  "@chatMcpSearchHint": {
+    "description": "Hint and accessible label for the MCP server search input."
+  },
+  "chatMcpRefresh": "Refresh",
+  "@chatMcpRefresh": {
+    "description": "Action label to re-check MCP server states."
+  },
+  "chatMcpClose": "Close",
+  "@chatMcpClose": {
+    "description": "Button label to close the MCP servers dialog."
+  },
+  "chatMcpLoading": "Checking MCP servers…",
+  "@chatMcpLoading": {
+    "description": "Progress label shown while loading MCP servers for a chat."
+  },
+  "chatMcpErrorTitle": "Couldn't load MCP servers",
+  "@chatMcpErrorTitle": {
+    "description": "Title shown when loading MCP servers fails."
+  },
+  "chatMcpUnsupported": "MCP server controls are not available for {harness}.",
+  "@chatMcpUnsupported": {
+    "description": "Empty-state message when a harness has no MCP server manager.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpEmpty": "No MCP servers configured for {harness}.",
+  "@chatMcpEmpty": {
+    "description": "Empty-state message when a harness has no configured MCP servers.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpSearchEmpty": "No MCP servers match \"{query}\".",
+  "@chatMcpSearchEmpty": {
+    "description": "Shown when the MCP server search matches no entries.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpReachThisFolder": "Changes apply to this folder only.",
+  "@chatMcpReachThisFolder": {
+    "description": "Explains that toggling an MCP server saves the state for the current folder."
+  },
+  "chatMcpReachAllFolders": "Changes apply to all folders.",
+  "@chatMcpReachAllFolders": {
+    "description": "Explains that toggling an MCP server saves the state globally across every folder."
+  },
+  "chatMcpNextMessageNote": "Changes take effect on the next message without losing this chat.",
+  "@chatMcpNextMessageNote": {
+    "description": "Explains when an MCP server switch takes effect."
+  },
+  "chatMcpHiveBadge": "Hive",
+  "@chatMcpHiveBadge": {
+    "description": "Badge marking the hive MCP server in the list."
+  },
+  "chatMcpHiveWarning": "Turning this off disables questions from the agent.",
+  "@chatMcpHiveWarning": {
+    "description": "Warning shown on the hive MCP server row."
+  },
+  "chatMcpStatusConnected": "Connected",
+  "@chatMcpStatusConnected": {
+    "description": "MCP server status when live connection succeeded."
+  },
+  "chatMcpStatusFailed": "Failed",
+  "@chatMcpStatusFailed": {
+    "description": "MCP server status when connection failed."
+  },
+  "chatMcpStatusWaitingForSignIn": "Waiting for sign-in",
+  "@chatMcpStatusWaitingForSignIn": {
+    "description": "MCP server status when authentication is required."
+  },
+  "chatMcpStatusOff": "Off",
+  "@chatMcpStatusOff": {
+    "description": "MCP server status when disabled in the harness configuration."
+  },
+  "chatMcpStatusUnknown": "Unknown",
+  "@chatMcpStatusUnknown": {
+    "description": "MCP server status when live state could not be checked."
+  },
+  "chatMcpTransportStdio": "stdio",
+  "@chatMcpTransportStdio": {
+    "description": "Badge label for a local stdio MCP server."
+  },
+  "chatMcpTransportHttp": "HTTP",
+  "@chatMcpTransportHttp": {
+    "description": "Badge label for a remote HTTP MCP server."
+  },
+  "chatMcpTransportSse": "SSE",
+  "@chatMcpTransportSse": {
+    "description": "Badge label for a remote SSE MCP server."
+  },
+  "chatMcpToggleLabel": "Enable {name}",
+  "@chatMcpToggleLabel": {
+    "description": "Accessible label for toggling an MCP server switch.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMcpLockedTurnRunning": "Stop the running turn before changing MCP servers.",
+  "@chatMcpLockedTurnRunning": {
+    "description": "Reason MCP switches are disabled while a turn runs."
+  },
+  "chatMcpLockedFolderMissing": "This chat's folder no longer exists.",
+  "@chatMcpLockedFolderMissing": {
+    "description": "Reason MCP switches are disabled when the chat folder is missing."
+  },
+  "chatMcpLockedOffline": "Reconnect to change MCP servers.",
+  "@chatMcpLockedOffline": {
+    "description": "Reason MCP switches are disabled while offline."
+  },
+  "chatMcpToggleUnsupported": "Switch this server in the harness configuration.",
+  "@chatMcpToggleUnsupported": {
+    "description": "Reason a specific MCP server switch is disabled."
+  },
+  "skillsTitle": "Skills",
+  "@skillsTitle": {
+    "description": "Title of the skills section in the Tools dialog and on harness cards."
+  },
+  "skillsSubtitle": "Your own skills and the ones from plugins",
+  "@skillsSubtitle": {
+    "description": "Line under the Skills section title on a harness card."
+  },
+  "skillsLoading": "Reading skills…",
+  "@skillsLoading": {
+    "description": "Progress label while skills load."
+  },
+  "skillsErrorTitle": "Couldn't load skills",
+  "@skillsErrorTitle": {
+    "description": "Title shown when loading skills fails."
+  },
+  "skillsSearchHint": "Search skills",
+  "@skillsSearchHint": {
+    "description": "Hint and accessible label of the skill search field."
+  },
+  "skillsRefresh": "Refresh skills of {harness}",
+  "@skillsRefresh": {
+    "description": "Accessible label of the button that reads the skills again.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsEmpty": "No skills found for {harness}.",
+  "@skillsEmpty": {
+    "description": "Shown when a harness has no skills.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsSearchEmpty": "No skills match \"{query}\".",
+  "@skillsSearchEmpty": {
+    "description": "Shown when the skill search matches nothing.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsReachThisFolder": "Changes apply to this folder only.",
+  "@skillsReachThisFolder": {
+    "description": "Tells that a skill switch is saved for the current folder."
+  },
+  "skillsReachAllFolders": "Changes apply to all folders.",
+  "@skillsReachAllFolders": {
+    "description": "Tells that a skill switch is saved for every folder."
+  },
+  "skillsNextMessageNote": "Chats pick up changes on their next message.",
+  "@skillsNextMessageNote": {
+    "description": "Tells when a skill switch takes effect."
+  },
+  "skillsOriginWorkspace": "Workspace",
+  "@skillsOriginWorkspace": {
+    "description": "Badge of a skill found in the folder of the chat."
+  },
+  "skillsOriginGlobal": "Global",
+  "@skillsOriginGlobal": {
+    "description": "Badge of a skill found in the folders of the user."
+  },
+  "skillsOriginPlugin": "Plugin",
+  "@skillsOriginPlugin": {
+    "description": "Badge of a skill that comes with a harness plugin."
+  },
+  "skillsOffBadge": "Off",
+  "@skillsOffBadge": {
+    "description": "Badge of a skill that is off and has no switch here."
+  },
+  "skillsPluginNote": "Comes with the {plugin} plugin. Switch the plugin in {harness}.",
+  "@skillsPluginNote": {
+    "description": "Explains why a plugin skill has no switch.",
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsNotLoadedNote": "{harness} does not load this folder itself. The skill works from the / menu.",
+  "@skillsNotLoadedNote": {
+    "description": "Explains why a skill in a folder that the harness does not read has no switch.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsToggleLabel": "Enable {name}",
+  "@skillsToggleLabel": {
+    "description": "Accessible label of a skill switch.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsOpenFolder": "Open the folder of {name}",
+  "@skillsOpenFolder": {
+    "description": "Accessible label and tooltip of the button that opens a skill folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsOpenFile": "Open SKILL.md of {name}",
+  "@skillsOpenFile": {
+    "description": "Accessible label and tooltip of the button that opens a SKILL.md file.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsLockedTurnRunning": "Stop the running turn before changing skills.",
+  "@skillsLockedTurnRunning": {
+    "description": "Reason skill switches are disabled while a turn runs."
+  },
+  "skillsLockedOffline": "Reconnect to change skills.",
+  "@skillsLockedOffline": {
+    "description": "Reason skill switches are disabled while offline."
+  },
+  "harnessesMcpServersTitle": "MCP servers",
+  "@harnessesMcpServersTitle": {
+    "description": "Section title for user-level MCP servers on a harness card."
+  },
+  "harnessesMcpServersReachAllFolders": "All folders",
+  "@harnessesMcpServersReachAllFolders": {
+    "description": "Badge explaining that user-level MCP servers apply to every folder."
+  },
+  "harnessesMcpServersAdd": "Add",
+  "@harnessesMcpServersAdd": {
+    "description": "Button label to add a new MCP server for a harness."
+  },
+  "harnessesMcpServersLoading": "Loading MCP servers...",
+  "@harnessesMcpServersLoading": {
+    "description": "Loading label while reading a harness's MCP servers."
+  },
+  "harnessesMcpServersErrorTitle": "Could not load MCP servers",
+  "@harnessesMcpServersErrorTitle": {
+    "description": "Error banner title when loading MCP servers fails."
+  },
+  "harnessesMcpServersEmpty": "No MCP servers configured.",
+  "@harnessesMcpServersEmpty": {
+    "description": "Empty state copy when a harness has no MCP servers configured."
+  },
+  "harnessesMcpServersRetry": "Retry",
+  "@harnessesMcpServersRetry": {
+    "description": "Retry button label on an MCP servers error banner."
+  },
+  "harnessesMcpServersRefreshTooltip": "Refresh {harness} MCP servers",
+  "@harnessesMcpServersRefreshTooltip": {
+    "description": "Tooltip for refreshing a harness's MCP server list.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpServersOffBadge": "Off",
+  "@harnessesMcpServersOffBadge": {
+    "description": "Badge shown when an MCP server is disabled in the harness config."
+  },
+  "harnessesMcpServersHiveBadge": "hive",
+  "@harnessesMcpServersHiveBadge": {
+    "description": "Badge marking the hive MCP server that provides ask_human."
+  },
+  "harnessesMcpServersTransportStdio": "Local",
+  "@harnessesMcpServersTransportStdio": {
+    "description": "Label for a local stdio MCP server transport."
+  },
+  "harnessesMcpServersTransportHttp": "HTTP",
+  "@harnessesMcpServersTransportHttp": {
+    "description": "Label for a remote HTTP MCP server transport."
+  },
+  "harnessesMcpServersTransportSse": "SSE",
+  "@harnessesMcpServersTransportSse": {
+    "description": "Label for a remote SSE MCP server transport."
+  },
+  "harnessesMcpServersMaskedEnvCount": "{count, plural, =1{1 env var hidden} other{{count} env vars hidden}}",
+  "@harnessesMcpServersMaskedEnvCount": {
+    "description": "Summary of hidden environment variable keys on an MCP server row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpServersMaskedHeaderCount": "{count, plural, =1{1 header hidden} other{{count} headers hidden}}",
+  "@harnessesMcpServersMaskedHeaderCount": {
+    "description": "Summary of hidden HTTP header keys on an MCP server row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpServersPreservedExtras": "Extra harness settings preserved on edit.",
+  "@harnessesMcpServersPreservedExtras": {
+    "description": "Short note when an entry carries extra fields kept untouched on edit."
+  },
+  "harnessesMcpServersEditTooltip": "Edit {name}",
+  "@harnessesMcpServersEditTooltip": {
+    "description": "Tooltip and semantic label for editing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpServersRemoveTooltip": "Remove {name}",
+  "@harnessesMcpServersRemoveTooltip": {
+    "description": "Tooltip and semantic label for removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogAddTitle": "Add MCP server · {harness}",
+  "@harnessesMcpDialogAddTitle": {
+    "description": "Dialog title when adding a new MCP server.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogEditTitle": "Edit MCP server · {name}",
+  "@harnessesMcpDialogEditTitle": {
+    "description": "Dialog title when editing an existing MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogReachNote": "Saved in {harness}'s own configuration for all folders. Secret values stay hidden and are never stored by Agentic Hive.",
+  "@harnessesMcpDialogReachNote": {
+    "description": "Explanation of reach and secret handling in the MCP server dialog.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogNameLabel": "Server name",
+  "@harnessesMcpDialogNameLabel": {
+    "description": "Label for the MCP server name text field."
+  },
+  "harnessesMcpDialogNameHint": "my-server",
+  "@harnessesMcpDialogNameHint": {
+    "description": "Placeholder for the MCP server name text field."
+  },
+  "harnessesMcpDialogTransportLabel": "Transport",
+  "@harnessesMcpDialogTransportLabel": {
+    "description": "Semantic label for the MCP server transport selector."
+  },
+  "harnessesMcpDialogCommandLabel": "Command",
+  "@harnessesMcpDialogCommandLabel": {
+    "description": "Label for the stdio executable command field."
+  },
+  "harnessesMcpDialogCommandHint": "npx",
+  "@harnessesMcpDialogCommandHint": {
+    "description": "Placeholder for the stdio executable command field."
+  },
+  "harnessesMcpDialogArgsLabel": "Arguments",
+  "@harnessesMcpDialogArgsLabel": {
+    "description": "Label for the command-line arguments editor."
+  },
+  "harnessesMcpDialogArgsEmpty": "No arguments.",
+  "@harnessesMcpDialogArgsEmpty": {
+    "description": "Empty copy when no command-line arguments are configured."
+  },
+  "harnessesMcpDialogArgLabel": "Argument {index}",
+  "@harnessesMcpDialogArgLabel": {
+    "description": "Accessibility label for one argument field.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpDialogArgHint": "-y @modelcontextprotocol/server-filesystem",
+  "@harnessesMcpDialogArgHint": {
+    "description": "Placeholder for a command-line argument field."
+  },
+  "harnessesMcpDialogArgSecretHint": "Leave blank to keep",
+  "@harnessesMcpDialogArgSecretHint": {
+    "description": "Placeholder for a masked secret argument field."
+  },
+  "harnessesMcpDialogAddArg": "Add argument",
+  "@harnessesMcpDialogAddArg": {
+    "description": "Button label to add a command-line argument row."
+  },
+  "harnessesMcpDialogRemoveArg": "Remove argument {index}",
+  "@harnessesMcpDialogRemoveArg": {
+    "description": "Tooltip and semantic label for removing a command-line argument row.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "harnessesMcpDialogUrlLabel": "Server URL",
+  "@harnessesMcpDialogUrlLabel": {
+    "description": "Label for the remote MCP server URL field."
+  },
+  "harnessesMcpDialogUrlHint": "https://example.com/mcp",
+  "@harnessesMcpDialogUrlHint": {
+    "description": "Placeholder for a remote MCP server URL when adding."
+  },
+  "harnessesMcpDialogUrlMaskedHint": "Leave blank to keep current URL",
+  "@harnessesMcpDialogUrlMaskedHint": {
+    "description": "Placeholder for a remote MCP server URL when editing a masked URL."
+  },
+  "harnessesMcpDialogUrlMaskedHelper": "Current host: {host} (full URL hidden — leave blank to keep).",
+  "@harnessesMcpDialogUrlMaskedHelper": {
+    "description": "Helper text showing only the safe host when editing a remote MCP server.",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogUrlMaskedHelperNoHost": "Current URL is hidden — leave blank to keep it.",
+  "@harnessesMcpDialogUrlMaskedHelperNoHost": {
+    "description": "Fallback helper text when editing a remote MCP server with an unparsable host."
+  },
+  "harnessesMcpDialogEnvLabel": "Environment variables",
+  "@harnessesMcpDialogEnvLabel": {
+    "description": "Label for the stdio environment variables editor."
+  },
+  "harnessesMcpDialogEnvEmpty": "No environment variables.",
+  "@harnessesMcpDialogEnvEmpty": {
+    "description": "Empty copy when no environment variables are set."
+  },
+  "harnessesMcpDialogAddEnv": "Add variable",
+  "@harnessesMcpDialogAddEnv": {
+    "description": "Button label to add an environment variable row."
+  },
+  "harnessesMcpDialogHeadersLabel": "HTTP headers",
+  "@harnessesMcpDialogHeadersLabel": {
+    "description": "Label for the remote HTTP headers editor."
+  },
+  "harnessesMcpDialogHeadersEmpty": "No HTTP headers.",
+  "@harnessesMcpDialogHeadersEmpty": {
+    "description": "Empty copy when no HTTP headers are set."
+  },
+  "harnessesMcpDialogAddHeader": "Add header",
+  "@harnessesMcpDialogAddHeader": {
+    "description": "Button label to add an HTTP header row."
+  },
+  "harnessesMcpDialogKeyLabel": "Name",
+  "@harnessesMcpDialogKeyLabel": {
+    "description": "Accessibility label for a secret entry key field."
+  },
+  "harnessesMcpDialogKeyHintEnv": "API_KEY",
+  "@harnessesMcpDialogKeyHintEnv": {
+    "description": "Placeholder for an environment variable key."
+  },
+  "harnessesMcpDialogKeyHintHeader": "Authorization",
+  "@harnessesMcpDialogKeyHintHeader": {
+    "description": "Placeholder for an HTTP header key."
+  },
+  "harnessesMcpDialogValueLabel": "Value for {key}",
+  "@harnessesMcpDialogValueLabel": {
+    "description": "Accessibility label for a secret entry value field.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogValueHintNew": "Value (hidden)",
+  "@harnessesMcpDialogValueHintNew": {
+    "description": "Placeholder for a new masked value field."
+  },
+  "harnessesMcpDialogValueHintMasked": "Keep if blank",
+  "@harnessesMcpDialogValueHintMasked": {
+    "description": "Placeholder for an existing masked secret value field."
+  },
+  "harnessesMcpDialogSecretSavedBadge": "Hidden",
+  "@harnessesMcpDialogSecretSavedBadge": {
+    "description": "Badge indicating an existing secret value will be kept unchanged."
+  },
+  "harnessesMcpDialogSecretReplaceBadge": "Will replace",
+  "@harnessesMcpDialogSecretReplaceBadge": {
+    "description": "Badge indicating an existing secret value will be replaced on save."
+  },
+  "harnessesMcpDialogRemoveEntryTooltip": "Remove {key}",
+  "@harnessesMcpDialogRemoveEntryTooltip": {
+    "description": "Tooltip and semantic label for removing an env or header row.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpDialogSave": "Save changes",
+  "@harnessesMcpDialogSave": {
+    "description": "Primary button label when saving edits to an MCP server."
+  },
+  "harnessesMcpDialogAddSubmit": "Add server",
+  "@harnessesMcpDialogAddSubmit": {
+    "description": "Primary button label when adding a new MCP server."
+  },
+  "harnessesMcpDialogCancel": "Cancel",
+  "@harnessesMcpDialogCancel": {
+    "description": "Cancel button label in the MCP server dialog."
+  },
+  "harnessesMcpValidationNameRequired": "Server name is required.",
+  "@harnessesMcpValidationNameRequired": {
+    "description": "Validation error when the MCP server name is blank."
+  },
+  "harnessesMcpValidationNameInvalid": "Server name cannot start with '-' or contain spaces or slashes.",
+  "@harnessesMcpValidationNameInvalid": {
+    "description": "Validation error when the MCP server name has invalid characters."
+  },
+  "harnessesMcpValidationCommandRequired": "Command is required for a local server.",
+  "@harnessesMcpValidationCommandRequired": {
+    "description": "Validation error when the stdio command is blank."
+  },
+  "harnessesMcpValidationUrlRequired": "Server URL is required.",
+  "@harnessesMcpValidationUrlRequired": {
+    "description": "Validation error when a remote server URL is blank on create."
+  },
+  "harnessesMcpValidationUrlInvalid": "Enter a valid http:// or https:// URL without spaces.",
+  "@harnessesMcpValidationUrlInvalid": {
+    "description": "Validation error when a remote server URL is invalid."
+  },
+  "harnessesMcpValidationKeyRequired": "Each name is required.",
+  "@harnessesMcpValidationKeyRequired": {
+    "description": "Validation error when an env or header key is blank."
+  },
+  "harnessesMcpValidationDuplicateKey": "Duplicate name.",
+  "@harnessesMcpValidationDuplicateKey": {
+    "description": "Validation error when an env or header key appears more than once."
+  },
+  "harnessesMcpValidationKeyInvalid": "Name contains invalid characters.",
+  "@harnessesMcpValidationKeyInvalid": {
+    "description": "Validation error when an env or header key contains invalid characters."
+  },
+  "harnessesMcpRemoveTitle": "Remove {name}?",
+  "@harnessesMcpRemoveTitle": {
+    "description": "Confirmation dialog title when removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveMessage": "Remove MCP server \"{name}\" from {harness}? Terminal sessions using this harness will lose it too.",
+  "@harnessesMcpRemoveMessage": {
+    "description": "Confirmation dialog message when removing a regular MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveHiveMessage": "Remove MCP server \"{name}\" from {harness}? Removing hive disables ask_human in workflow runs and chats until you reinstall it.",
+  "@harnessesMcpRemoveHiveMessage": {
+    "description": "Confirmation dialog message when removing the hive MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveConfirm": "Remove",
+  "@harnessesMcpRemoveConfirm": {
+    "description": "Destructive confirm button label when removing an MCP server."
+  },
+  "harnessesMcpAddSuccess": "Added \"{name}\" to {harness}.",
+  "@harnessesMcpAddSuccess": {
+    "description": "Toast shown after adding an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpUpdateSuccess": "Updated \"{name}\" in {harness}.",
+  "@harnessesMcpUpdateSuccess": {
+    "description": "Toast shown after updating an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpRemoveSuccess": "Removed \"{name}\" from {harness}.",
+  "@harnessesMcpRemoveSuccess": {
+    "description": "Toast shown after removing an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "harnessesMcpActionErrorFallback": "Could not update MCP servers.",
+  "@harnessesMcpActionErrorFallback": {
+    "description": "Fallback error message when an MCP CRUD action fails without details."
+  },
+  "chatContextLabel": "Context",
+  "@chatContextLabel": {
+    "description": "Fallback label for the chat header context usage indicator when window usage is not reported."
+  },
+  "chatContextTooltip": "Context window and token usage",
+  "@chatContextTooltip": {
+    "description": "Tooltip for the context use indicator in the chat header."
+  },
+  "chatContextPanelTitle": "CONTEXT",
+  "@chatContextPanelTitle": {
+    "description": "Section header for context window metrics inside the context usage popover."
+  },
+  "chatContextUsedLabel": "Used",
+  "@chatContextUsedLabel": {
+    "description": "Row label for used context tokens inside the context usage popover."
+  },
+  "chatContextLimitLabel": "Limit",
+  "@chatContextLimitLabel": {
+    "description": "Row label for context window limit tokens inside the context usage popover."
+  },
+  "chatContextUsagePercentLabel": "Usage",
+  "@chatContextUsagePercentLabel": {
+    "description": "Row label for context window usage percentage inside the context usage popover."
+  },
+  "chatContextModelLabel": "Model",
+  "@chatContextModelLabel": {
+    "description": "Row label for the reported model inside the context usage popover."
+  },
+  "chatContextTokensSection": "LAST TURN TOKENS",
+  "@chatContextTokensSection": {
+    "description": "Section header for token counts reported by the latest turn result."
+  },
+  "chatContextInputTokensLabel": "Input",
+  "@chatContextInputTokensLabel": {
+    "description": "Row label for input tokens inside the context usage popover."
+  },
+  "chatContextOutputTokensLabel": "Output",
+  "@chatContextOutputTokensLabel": {
+    "description": "Row label for output tokens inside the context usage popover."
+  },
+  "chatContextCachedReadTokensLabel": "Cache read",
+  "@chatContextCachedReadTokensLabel": {
+    "description": "Row label for cache-read tokens inside the context usage popover."
+  },
+  "chatContextCachedWriteTokensLabel": "Cache write",
+  "@chatContextCachedWriteTokensLabel": {
+    "description": "Row label for cache-write tokens inside the context usage popover."
+  },
+  "chatContextThoughtTokensLabel": "Reasoning",
+  "@chatContextThoughtTokensLabel": {
+    "description": "Row label for reasoning/thought tokens inside the context usage popover."
+  },
+  "chatContextTotalTokensLabel": "Total",
+  "@chatContextTotalTokensLabel": {
+    "description": "Row label for total turn tokens inside the context usage popover."
+  },
+  "chatContextMessagesSection": "MESSAGES",
+  "@chatContextMessagesSection": {
+    "description": "Section header for chat message and turn counts inside the context usage popover."
+  },
+  "chatContextUserMessagesLabel": "User",
+  "@chatContextUserMessagesLabel": {
+    "description": "Row label for user message count inside the context usage popover."
+  },
+  "chatContextAgentMessagesLabel": "Agent",
+  "@chatContextAgentMessagesLabel": {
+    "description": "Row label for agent message count inside the context usage popover."
+  },
+  "chatContextTurnsLabel": "Turns",
+  "@chatContextTurnsLabel": {
+    "description": "Row label for turn count inside the context usage popover."
+  },
+  "chatContextCompactChipUsedAndPercent": "{used} · {percent}",
+  "@chatContextCompactChipUsedAndPercent": {
+    "description": "Compact label on the chat header context indicator chip when both used tokens and limit are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextUsedOfLimitRatio": "{used} / {limit}",
+  "@chatContextUsedOfLimitRatio": {
+    "description": "Meter label showing compact used tokens out of compact limit tokens.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextSummaryUsedOfLimit": "Context usage: {used} of {limit} tokens ({percent})",
+  "@chatContextSummaryUsedOfLimit": {
+    "description": "Accessible summary of context usage when both used tokens and limit are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextSummaryUsedOnly": "Context usage: {used} tokens",
+  "@chatContextSummaryUsedOnly": {
+    "description": "Accessible summary of context usage when only used tokens are reported.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "chatContextPercentLessThanPointOne": "<0.1%",
+  "@chatContextPercentLessThanPointOne": {
+    "description": "Percentage label when used tokens are greater than zero but below 0.05 percent of the limit."
+  },
+  "mcpSignInButton": "Sign in",
+  "@mcpSignInButton": {
+    "description": "Button label to launch browser sign-in for an MCP server."
+  },
+  "mcpSignInTooltip": "Sign in to {name}",
+  "@mcpSignInTooltip": {
+    "description": "Accessibility label for signing in to an MCP server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCancelButton": "Cancel",
+  "@mcpSignInCancelButton": {
+    "description": "Button label to cancel an in-progress MCP server sign-in."
+  },
+  "mcpSignInWaiting": "Waiting for browser sign-in...",
+  "@mcpSignInWaiting": {
+    "description": "Status message shown while the harness CLI waits for the user to finish signing in in their browser."
+  },
+  "mcpSignInCancelling": "Stopping sign-in...",
+  "@mcpSignInCancelling": {
+    "description": "Status message shown while the backend stops the sign-in subprocess tree and confirms exit."
+  },
+  "mcpSignInSucceeded": "Signed in to {name}.",
+  "@mcpSignInSucceeded": {
+    "description": "Success message shown after an MCP server sign-in exits cleanly.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCancelled": "Sign-in cancelled.",
+  "@mcpSignInCancelled": {
+    "description": "Status message shown after cancellation confirms the sign-in process tree exited."
+  },
+  "mcpSignInCancelUncertain": "Could not confirm that the sign-in process stopped.",
+  "@mcpSignInCancelUncertain": {
+    "description": "Warning shown when cancellation or timeout could not confirm process-tree exit."
+  },
+  "mcpSignInFailedFallback": "MCP sign-in failed. Try again.",
+  "@mcpSignInFailedFallback": {
+    "description": "Fallback error message shown when MCP sign-in fails without a detail message."
+  },
+  "mcpSignInUnsupportedFallback": "Sign in to MCP servers directly in {harness}.",
+  "@mcpSignInUnsupportedFallback": {
+    "description": "Fallback explanation when a harness has no CLI sign-in command.",
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpSignInCliNotInstalled": "Install this harness CLI before signing in.",
+  "@mcpSignInCliNotInstalled": {
+    "description": "Tooltip shown when Sign in is disabled because the harness CLI is not installed."
+  },
+  "chatReviewButton": "Changes",
+  "@chatReviewButton": {
+    "description": "Label for the chat header button that opens or closes the review panel."
+  },
+  "chatReviewOpenTooltip": "Show uncommitted changes (/changes)",
+  "@chatReviewOpenTooltip": {
+    "description": "Tooltip for opening the review panel from the chat header."
+  },
+  "chatReviewCloseTooltip": "Hide changes panel",
+  "@chatReviewCloseTooltip": {
+    "description": "Tooltip and semantic label for closing the review panel."
+  },
+  "chatReviewPanelTitle": "Changes",
+  "@chatReviewPanelTitle": {
+    "description": "Heading shown at the top of the review panel."
+  },
+  "chatReviewPanelLabel": "Review panel",
+  "@chatReviewPanelLabel": {
+    "description": "Accessible region label for the chat review panel."
+  },
+  "chatReviewSourceUncommitted": "Uncommitted",
+  "@chatReviewSourceUncommitted": {
+    "description": "Label for the default review source showing staged, unstaged, and untracked changes."
+  },
+  "chatReviewSourceLabel": "Changes source",
+  "@chatReviewSourceLabel": {
+    "description": "Accessible label for the control that chooses the review source."
+  },
+  "chatReviewSourceBranch": "Whole branch",
+  "@chatReviewSourceBranch": {
+    "description": "Review source segment comparing the whole branch with its base."
+  },
+  "chatReviewSourceThisChat": "This chat",
+  "@chatReviewSourceThisChat": {
+    "description": "Review source segment showing the changes the chat reported."
+  },
+  "chatReviewAgainstBase": "Against {base}",
+  "@chatReviewAgainstBase": {
+    "description": "Header note naming the base branch of the whole-branch review.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewThisChatEmptyTitle": "No changes from this chat",
+  "@chatReviewThisChatEmptyTitle": {
+    "description": "Empty state title when the chat reported no file changes."
+  },
+  "chatReviewThisChatEmptyMessage": "The agent has not reported any file changes in this chat yet.",
+  "@chatReviewThisChatEmptyMessage": {
+    "description": "Empty state message when the chat reported no file changes."
+  },
+  "chatReviewBaseUnknownTitle": "Base branch not found",
+  "@chatReviewBaseUnknownTitle": {
+    "description": "Empty state title when the whole-branch review cannot find a base branch."
+  },
+  "chatReviewBaseUnknownMessage": "No main, master or development branch was found to compare this branch with, so its changes cannot be shown.",
+  "@chatReviewBaseUnknownMessage": {
+    "description": "Empty state message explaining why the whole-branch review has no base."
+  },
+  "chatReviewBranchCleanTitle": "No changes on this branch",
+  "@chatReviewBranchCleanTitle": {
+    "description": "Empty state title when the branch matches its base branch."
+  },
+  "chatReviewBranchCleanMessage": "This branch has no changes compared with {base}.",
+  "@chatReviewBranchCleanMessage": {
+    "description": "Empty state message when the branch matches its base branch.",
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRefreshTooltip": "Refresh changes",
+  "@chatReviewRefreshTooltip": {
+    "description": "Tooltip and semantic label for manually refreshing the review panel."
+  },
+  "chatReviewResizeLabel": "Resize review panel",
+  "@chatReviewResizeLabel": {
+    "description": "Slider accessibility label for the splitter between the chat and the review panel."
+  },
+  "chatReviewTreeResizeLabel": "Resize file list",
+  "@chatReviewTreeResizeLabel": {
+    "description": "Slider accessibility label for the splitter between the file tree and the diff viewer."
+  },
+  "chatReviewSearchLabel": "Filter changed files",
+  "@chatReviewSearchLabel": {
+    "description": "Accessibility label for the review panel file search field."
+  },
+  "chatReviewSearchHint": "Filter files…",
+  "@chatReviewSearchHint": {
+    "description": "Placeholder text inside the review panel file search field."
+  },
+  "chatReviewClearSearch": "Clear filter",
+  "@chatReviewClearSearch": {
+    "description": "Semantic label and tooltip for clearing the review file search filter."
+  },
+  "chatReviewNoMatchesTitle": "No matching files",
+  "@chatReviewNoMatchesTitle": {
+    "description": "Empty state title when the review file filter matches no changed files."
+  },
+  "chatReviewNoMatchesMessage": "No changed files match \"{query}\".",
+  "@chatReviewNoMatchesMessage": {
+    "description": "Empty state description when the review file filter matches nothing.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFilesCount": "{count, plural, =0{0 files} =1{1 file} other{{count} files}}",
+  "@chatReviewFilesCount": {
+    "description": "Count of changed files shown in the review panel header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewFilteredFilesCount": "{shown} of {total} files",
+  "@chatReviewFilteredFilesCount": {
+    "description": "Count shown under the review file search box when filtering.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewSummaryTruncated": "Showing the first {shown} of {total} changed files.",
+  "@chatReviewSummaryTruncated": {
+    "description": "Banner shown when the review file list was capped for safety.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewLoading": "Loading changes…",
+  "@chatReviewLoading": {
+    "description": "Loading label shown while the review summary is fetched."
+  },
+  "chatReviewLoadErrorTitle": "Could not load changes",
+  "@chatReviewLoadErrorTitle": {
+    "description": "Error state title when loading the review summary fails."
+  },
+  "chatReviewDiffLoading": "Loading diff…",
+  "@chatReviewDiffLoading": {
+    "description": "Loading label shown while a file diff is fetched."
+  },
+  "chatReviewDiffLoadErrorTitle": "Could not load diff",
+  "@chatReviewDiffLoadErrorTitle": {
+    "description": "Error state title when loading a file diff fails."
+  },
+  "chatReviewRetry": "Retry",
+  "@chatReviewRetry": {
+    "description": "Button label to retry loading review changes or a file diff."
+  },
+  "chatReviewFolderMissingTitle": "Folder not found",
+  "@chatReviewFolderMissingTitle": {
+    "description": "Empty state title when the chat folder no longer exists on disk."
+  },
+  "chatReviewFolderMissingMessage": "This chat's folder no longer exists on disk.",
+  "@chatReviewFolderMissingMessage": {
+    "description": "Empty state message when the chat folder no longer exists on disk."
+  },
+  "chatReviewCleanTitle": "No uncommitted changes",
+  "@chatReviewCleanTitle": {
+    "description": "Empty state title when a git repository has no uncommitted changes."
+  },
+  "chatReviewCleanMessage": "The working tree matches the last commit.",
+  "@chatReviewCleanMessage": {
+    "description": "Empty state message when a git repository with commits has no changes."
+  },
+  "chatReviewCleanUnbornMessage": "No files have been added yet.",
+  "@chatReviewCleanUnbornMessage": {
+    "description": "Empty state message when a new git repository with no commits yet has no files."
+  },
+  "chatReviewSelectFile": "Select a file to view its diff.",
+  "@chatReviewSelectFile": {
+    "description": "Prompt shown in the diff pane when no file is selected."
+  },
+  "chatReviewStatusModified": "Modified",
+  "@chatReviewStatusModified": {
+    "description": "Accessible full status label for a modified file."
+  },
+  "chatReviewStatusAdded": "Added",
+  "@chatReviewStatusAdded": {
+    "description": "Accessible full status label for a newly staged file."
+  },
+  "chatReviewStatusDeleted": "Deleted",
+  "@chatReviewStatusDeleted": {
+    "description": "Accessible full status label for a deleted file."
+  },
+  "chatReviewStatusRenamed": "Renamed",
+  "@chatReviewStatusRenamed": {
+    "description": "Accessible full status label for a renamed file."
+  },
+  "chatReviewStatusUntracked": "Untracked",
+  "@chatReviewStatusUntracked": {
+    "description": "Accessible full status label for an untracked new file."
+  },
+  "chatReviewBadgeStaged": "Staged",
+  "@chatReviewBadgeStaged": {
+    "description": "Badge indicating a file has staged changes in the git index."
+  },
+  "chatReviewBadgeBinary": "Binary",
+  "@chatReviewBadgeBinary": {
+    "description": "Badge indicating a changed file is binary."
+  },
+  "chatReviewBinaryTitle": "Binary file",
+  "@chatReviewBinaryTitle": {
+    "description": "Title shown in the diff pane for a binary file."
+  },
+  "chatReviewBinaryMessage": "Binary files cannot be displayed as a text diff.",
+  "@chatReviewBinaryMessage": {
+    "description": "Message shown in the diff pane for a binary file."
+  },
+  "chatReviewBinarySizes": "{oldSize} → {newSize}",
+  "@chatReviewBinarySizes": {
+    "description": "Comparison of old and new byte sizes for a modified binary file.",
+    "placeholders": {
+      "oldSize": {
+        "type": "String"
+      },
+      "newSize": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedFrom": "Renamed from {oldPath}",
+  "@chatReviewRenamedFrom": {
+    "description": "Subtitle showing the previous path of a renamed file.",
+    "placeholders": {
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedNoChanges": "Renamed from {oldPath} with no content changes.",
+  "@chatReviewRenamedNoChanges": {
+    "description": "Message shown when a renamed file has identical content.",
+    "placeholders": {
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewEmptyFile": "Empty file.",
+  "@chatReviewEmptyFile": {
+    "description": "Message shown when an added or untracked file has zero bytes."
+  },
+  "chatReviewNoDiffContent": "No line changes to display.",
+  "@chatReviewNoDiffContent": {
+    "description": "Fallback text shown when a diff contains no hunks."
+  },
+  "chatReviewStatsUnavailable": "—",
+  "@chatReviewStatsUnavailable": {
+    "description": "Placeholder shown instead of line counts for binary or oversized files."
+  },
+  "chatReviewDiffRegionLabel": "Unified diff",
+  "@chatReviewDiffRegionLabel": {
+    "description": "Accessible region label for the unified diff viewer in the review panel."
+  },
+  "chatReviewDiffAddedLine": "Added",
+  "@chatReviewDiffAddedLine": {
+    "description": "Screen-reader prefix for added lines in the review panel diff viewer."
+  },
+  "chatReviewDiffRemovedLine": "Removed",
+  "@chatReviewDiffRemovedLine": {
+    "description": "Screen-reader prefix for removed lines in the review panel diff viewer."
+  },
+  "chatReviewDiffTruncated": "Showing {shown} of {total} diff lines.",
+  "@chatReviewDiffTruncated": {
+    "description": "Footer note shown when a large diff was truncated by HiveDiffView.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewExpandFolder": "Expand {name}",
+  "@chatReviewExpandFolder": {
+    "description": "Accessibility label for expanding a collapsed folder in the review file tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewCollapseFolder": "Collapse {name}",
+  "@chatReviewCollapseFolder": {
+    "description": "Accessibility label for collapsing an expanded folder in the review file tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewRenamedLabel": "{path}, renamed from {oldPath}",
+  "@chatReviewRenamedLabel": {
+    "description": "Screen-reader description for a renamed file entry.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "oldPath": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFileSemanticLabel": "{path}, {status}",
+  "@chatReviewFileSemanticLabel": {
+    "description": "Base screen-reader label for a file row in the review panel tree.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewFileCountsSemantic": "{added} added, {removed} removed",
+  "@chatReviewFileCountsSemantic": {
+    "description": "Screen-reader suffix announcing added and removed line counts for a review file.",
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "chatDividerBackgroundShellCompleted": "Background shell finished · {name}",
+  "@chatDividerBackgroundShellCompleted": {
+    "description": "Transcript divider label when a background shell finishes normally.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerBackgroundShellStopped": "Background shell stopped · {name}",
+  "@chatDividerBackgroundShellStopped": {
+    "description": "Transcript divider label when a background shell is stopped.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDividerBackgroundShellFailed": "Background shell failed · {name}",
+  "@chatDividerBackgroundShellFailed": {
+    "description": "Transcript divider label when a background shell exits with a failure.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellsPillLabel": "{count, plural, =1{1 background shell} other{{count} background shells}}",
+  "@chatBackgroundShellsPillLabel": {
+    "description": "Label of the pill above the composer counting running background shells.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatBackgroundShellsPillSemantic": "Background shells",
+  "@chatBackgroundShellsPillSemantic": {
+    "description": "Accessibility label for the background shells pill above the composer."
+  },
+  "chatBackgroundShellStop": "Stop",
+  "@chatBackgroundShellStop": {
+    "description": "Action label to stop a running background shell."
+  },
+  "chatBackgroundShellStopSemantic": "Stop {name}",
+  "@chatBackgroundShellStopSemantic": {
+    "description": "Accessibility label for the stop button of a specific background shell.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellOpenSemantic": "Open background shell {name}, running for {elapsed}",
+  "@chatBackgroundShellOpenSemantic": {
+    "description": "Accessibility label for a background shell row in the list above the composer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "chatBackgroundShellCommandLabel": "Command",
+  "@chatBackgroundShellCommandLabel": {
+    "description": "Header label for the full command code block in the background shell dialog."
+  },
+  "chatBackgroundShellOutputSemantic": "Background shell output",
+  "@chatBackgroundShellOutputSemantic": {
+    "description": "Accessibility label for the live output viewer in the background shell dialog."
+  },
+  "chatBackgroundShellOutputEmpty": "No output yet",
+  "@chatBackgroundShellOutputEmpty": {
+    "description": "Placeholder text when a background shell has not emitted any output yet."
+  },
+  "chatBackgroundShellOutputTruncated": "Showing the latest output.",
+  "@chatBackgroundShellOutputTruncated": {
+    "description": "Note shown when older output of a background shell was trimmed."
+  },
+  "chatBackgroundShellStatusRunning": "Running",
+  "@chatBackgroundShellStatusRunning": {
+    "description": "Status badge label for a running background shell."
+  },
+  "chatBackgroundShellStatusCompleted": "Finished",
+  "@chatBackgroundShellStatusCompleted": {
+    "description": "Status badge label for a completed background shell."
+  },
+  "chatBackgroundShellStatusStopped": "Stopped",
+  "@chatBackgroundShellStatusStopped": {
+    "description": "Status badge label for a stopped background shell."
+  },
+  "chatBackgroundShellStatusFailed": "Failed",
+  "@chatBackgroundShellStatusFailed": {
+    "description": "Status badge label for a failed background shell."
+  },
+  "chatBackgroundShellExitCode": "Exit {code}",
+  "@chatBackgroundShellExitCode": {
+    "description": "Badge label showing the exit code of a background shell.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "chatBackgroundShellJumpToBottom": "Jump to bottom",
+  "@chatBackgroundShellJumpToBottom": {
+    "description": "Button label to scroll to the latest line of background shell output."
+  },
+  "chatBackgroundShellStderrLabel": "Error",
+  "@chatBackgroundShellStderrLabel": {
+    "description": "Screen-reader prefix for stderr lines in the background shell output viewer."
+  },
+  "chatBackgroundShellClose": "Close",
+  "@chatBackgroundShellClose": {
+    "description": "Button label to close the background shell detail dialog."
+  },
+  "chatMentionMenuLabel": "Mention files and folders",
+  "@chatMentionMenuLabel": {
+    "description": "Accessibility label for the floating @ mention picker above the chat composer."
+  },
+  "chatMentionGroupFiles": "FILES & FOLDERS",
+  "@chatMentionGroupFiles": {
+    "description": "Group header in the @ mention menu for workspace or worktree files and folders."
+  },
+  "chatMentionGroupAttachments": "ATTACHMENTS",
+  "@chatMentionGroupAttachments": {
+    "description": "Group header in the @ mention menu for chat attachments when the chat has no workspace."
+  },
+  "chatMentionLoading": "Searching…",
+  "@chatMentionLoading": {
+    "description": "Loading label in the @ mention menu while results are being fetched."
+  },
+  "chatMentionEmpty": "No matching files or folders",
+  "@chatMentionEmpty": {
+    "description": "Empty-state label in the @ mention menu when no workspace files or folders match."
+  },
+  "chatMentionEmptyAttachments": "No attachments in this chat",
+  "@chatMentionEmptyAttachments": {
+    "description": "Empty-state label in the @ mention menu when the chat has no workspace and no matching attachments."
+  },
+  "chatMentionRemoveLabel": "Remove mention {label}",
+  "@chatMentionRemoveLabel": {
+    "description": "Accessibility label for the remove button on a mention chip in the chat composer.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewLayoutLabel": "Diff layout",
+  "@chatReviewLayoutLabel": {
+    "description": "Accessible group label for switching between unified and side-by-side diff layouts."
+  },
+  "chatReviewLayoutUnified": "Unified",
+  "@chatReviewLayoutUnified": {
+    "description": "Segmented control option for unified diff layout."
+  },
+  "chatReviewLayoutSideBySide": "Side-by-side",
+  "@chatReviewLayoutSideBySide": {
+    "description": "Segmented control option for side-by-side diff layout."
+  },
+  "chatReviewOpenFullFile": "Full file",
+  "@chatReviewOpenFullFile": {
+    "description": "Button label in the review diff header to view the full file."
+  },
+  "chatReviewBackToDiff": "Back to diff",
+  "@chatReviewBackToDiff": {
+    "description": "Button label in the full-file viewer header to return to the diff view."
+  },
+  "chatReviewCloseFile": "Close file",
+  "@chatReviewCloseFile": {
+    "description": "Button label in the full-file viewer header when no diff list is shown."
+  },
+  "chatReviewFileLoading": "Loading file…",
+  "@chatReviewFileLoading": {
+    "description": "Loading indicator text while fetching a full file in the review panel."
+  },
+  "chatReviewFileLoadErrorTitle": "Could not open file",
+  "@chatReviewFileLoadErrorTitle": {
+    "description": "Error heading when loading a full file in the review panel fails."
+  },
+  "chatReviewFileEmpty": "File is empty.",
+  "@chatReviewFileEmpty": {
+    "description": "Empty state shown when an opened full file has zero bytes."
+  },
+  "chatReviewFileRegionLabel": "File content",
+  "@chatReviewFileRegionLabel": {
+    "description": "Accessible region label for the full-file viewer inside the review panel."
+  },
+  "chatReviewCommentFile": "Comment on file",
+  "@chatReviewCommentFile": {
+    "description": "Button that comments on a whole file."
+  },
+  "chatReviewCommentOnFile": "Comment on this file",
+  "@chatReviewCommentOnFile": {
+    "description": "Label of the editor for a file comment."
+  },
+  "chatReviewCommentOnLine": "Comment on line {line}",
+  "@chatReviewCommentOnLine": {
+    "description": "Label of the editor for one line.",
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewCommentOnLines": "Comment on lines {start} to {end}",
+  "@chatReviewCommentOnLines": {
+    "description": "Label of the editor for a range.",
+    "placeholders": {
+      "start": {
+        "type": "int"
+      },
+      "end": {
+        "type": "int"
+      }
+    }
+  },
+  "chatReviewCommentAdd": "Add comment",
+  "@chatReviewCommentAdd": {
+    "description": "Saves the review comment being written."
+  },
+  "chatReviewRemoveComment": "Remove comment on {path}",
+  "@chatReviewRemoveComment": {
+    "description": "Semantic label of a comment card's remove button.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewDiscard": "Discard changes",
+  "@chatReviewDiscard": {
+    "description": "Review panel button that discards one file's uncommitted changes."
+  },
+  "chatReviewDiscardConfirmTitle": "Discard changes?",
+  "@chatReviewDiscardConfirmTitle": {
+    "description": "Title of the discard-file confirmation."
+  },
+  "chatReviewDiscardConfirmMessage": "The uncommitted changes of {path} will be removed. You can undo this afterwards.",
+  "@chatReviewDiscardConfirmMessage": {
+    "description": "Body of the discard-file confirmation.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewDiscarded": "Discarded changes of {path}",
+  "@chatReviewDiscarded": {
+    "description": "Banner shown after a file was discarded.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewUndoDiscard": "Undo",
+  "@chatReviewUndoDiscard": {
+    "description": "Button that restores the discarded file."
+  },
+  "chatReviewDismissNotice": "Dismiss",
+  "@chatReviewDismissNotice": {
+    "description": "Semantic label of the close button of the discard banner."
+  },
+  "chatReviewFileDeletedDisabled": "Deleted files cannot be opened in full.",
+  "@chatReviewFileDeletedDisabled": {
+    "description": "Tooltip shown when Full file is disabled for a deleted file."
+  },
+  "chatReviewFileOutsideFolder": "Files outside this chat's folder cannot be opened.",
+  "@chatReviewFileOutsideFolder": {
+    "description": "Warning toast shown when a conversation link points outside the chat folder."
+  },
+  "chatReviewFileLinesCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@chatReviewFileLinesCount": {
+    "description": "Line count badge shown in the full-file viewer header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTurnFailed": "The agent couldn't finish this turn",
+  "@chatTurnFailed": {
+    "description": "Title of a failed turn in the chat transcript"
+  },
+  "chatTurnFailedDetails": "Error details",
+  "@chatTurnFailedDetails": {
+    "description": "Section that opens the full error of a failed turn"
+  },
+  "chatCompacting": "Compacting",
+  "@chatCompacting": {
+    "description": "Transcript divider while the harness summarizes the conversation to free context"
+  },
+  "chatCompacted": "Compacted",
+  "@chatCompacted": {
+    "description": "Transcript divider after the conversation was summarized"
+  },
+  "chatCompactionFailed": "Compaction failed",
+  "@chatCompactionFailed": {
+    "description": "Transcript divider when the conversation could not be summarized"
+  },
+  "chatCompactionStopped": "Compaction stopped",
+  "@chatCompactionStopped": {
+    "description": "Transcript divider when the turn ended before the summary was ready"
+  },
+  "subagentDefaultValue": "Default",
+  "@subagentDefaultValue": {
+    "description": "Shown for a subagent setting (model, effort, or agent) left to the harness default."
+  },
+  "subagentStartedTitle": "Started subagent {name}",
+  "@subagentStartedTitle": {
+    "description": "Heading of the chat timeline row when a subagent starts.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentStatusRunning": "Running",
+  "@subagentStatusRunning": {
+    "description": "Status label for a running subagent."
+  },
+  "subagentStatusFinished": "Finished",
+  "@subagentStatusFinished": {
+    "description": "Status label for a finished subagent."
+  },
+  "subagentStatusFailed": "Failed",
+  "@subagentStatusFailed": {
+    "description": "Status label for a failed subagent."
+  },
+  "subagentStatusCancelled": "Cancelled",
+  "@subagentStatusCancelled": {
+    "description": "Status label for a cancelled subagent."
+  },
+  "subagentChipSemantic": "Subagent {name}, {status}. Open session",
+  "@subagentChipSemantic": {
+    "description": "Screen reader label for a subagent chip above the chat composer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionPanelLabel": "Subagent session: {name}",
+  "@subagentSessionPanelLabel": {
+    "description": "Semantics label for the read-only subagent session panel.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionCloseTooltip": "Close subagent session",
+  "@subagentSessionCloseTooltip": {
+    "description": "Tooltip and semantic label for closing the subagent session panel."
+  },
+  "subagentSessionStop": "Stop",
+  "@subagentSessionStop": {
+    "description": "Button label to stop a running subagent."
+  },
+  "subagentSessionStopSemantic": "Stop subagent {name}",
+  "@subagentSessionStopSemantic": {
+    "description": "Screen reader label for stopping a running subagent.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentSessionEmpty": "Waiting for subagent activity...",
+  "@subagentSessionEmpty": {
+    "description": "Placeholder text inside a subagent session before any blocks arrive."
+  },
+  "subagentSessionLoadError": "Failed to load subagent session",
+  "@subagentSessionLoadError": {
+    "description": "Error heading when a subagent session fails to load."
+  },
+  "subagentPermissionTitle": "Subagent {subagentName} ({harnessName}) wants to use a tool",
+  "@subagentPermissionTitle": {
+    "description": "Title of a permission request card originating from a hive subagent.",
+    "placeholders": {
+      "subagentName": {
+        "type": "String"
+      },
+      "harnessName": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentMetaHarness": "Harness",
+  "@subagentMetaHarness": {
+    "description": "Metadata label for a subagent's harness."
+  },
+  "subagentMetaModel": "Model",
+  "@subagentMetaModel": {
+    "description": "Metadata label for a subagent's model."
+  },
+  "subagentMetaEffort": "Effort",
+  "@subagentMetaEffort": {
+    "description": "Metadata label for a subagent's effort level."
+  },
+  "subagentMetaAgent": "Agent",
+  "@subagentMetaAgent": {
+    "description": "Metadata label for a subagent's agent role."
+  },
+  "subagentMetaBranch": "Branch",
+  "@subagentMetaBranch": {
+    "description": "Metadata label for a subagent's git worktree branch."
+  },
+  "runDetailSubagentsTitle": "Subagents",
+  "@runDetailSubagentsTitle": {
+    "description": "Section heading for subagents started by a selected harness node in a workflow run."
+  },
+  "runDetailSubagentOpenSemantic": "Open subagent {name}, {status}",
+  "@runDetailSubagentOpenSemantic": {
+    "description": "Screen reader label for opening a subagent session from a workflow run node.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
   }
 }

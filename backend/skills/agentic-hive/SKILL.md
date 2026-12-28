@@ -1,37 +1,33 @@
 ---
 name: agentic-hive
-description: Use when the user wants to create, read, edit, duplicate or delete Agentic Hive workflows, or asks an agent to build or change a workflow through the hive MCP tools.
+description: Use when the user wants to create, read, edit, duplicate or delete Agentic Hive workflows, or asks to delegate work or use subagents through the hive MCP tools.
 ---
 
-# Agentic Hive workflows
+# Agentic Hive
 
-Manage workflows only through the `hive` MCP tools. Never edit workspace workflow files by hand. Tool schemas and field details come from the tools themselves; this skill only gives the flow.
+Manage workflows and delegate work to subagents only through the `hive` MCP tools. Never edit workspace workflow files by hand. Tool schemas and field details come from the tools themselves; this skill gives the flow.
 
-## Flow
+## Workflows
 
-1. **Find the scope.** Call `list_workspaces` to see the workspaces and the Global scope. Pass `workspace` (id, root path or `global`) on the other tools when the current directory is not the workspace you mean.
+1. **Find the scope.** Call `list_workspaces` for workspaces and Global scope. Pass `workspace` (id, root path or `global`) when the current directory is not the target.
 2. **See what exists.** Call `list_workflows` for ids and revisions.
-3. **Know the building blocks.** Call `list_building_blocks` before you create or edit a workflow. Use only the node types and agents it lists.
-4. **Read compact first.** Call `get_workflow` with the default compact detail. Ask for full detail only when the compact text lacks what you need.
-5. **Create in one call.** Call `create_workflow` with every node and edge, short unique node ids and the entry node. Problems in the graph are saved as a draft and returned as validation; fix them with an edit.
-6. **Edit with patch operations.** Call `edit_workflow` with only the operations that change something, not the whole workflow. The operations apply together or not at all.
-   - **Change a harness in place.** To switch a node between the headless harnesses (Claude Code, Codex, Gemini CLI, Antigravity), send `update_node` with the new `type`. The node keeps its id, label, position, edges and the config the new harness supports; the answer names the config fields it dropped. A change to or from any other node type is refused: use `remove_node` and `add_node`.
-   - **Fall back on rate limit.** Set `fallback` in a headless harness node's config to an ordered list of `{harness, model?, effort?}`. When the node's harness reports a rate limit, the run switches to the next entry in the same folder. Effort is the harness's own level name (for example `low`, `xhigh`, `ultra`), only on harnesses that support it. A type change keeps the list; node overrides never change it.
+3. **Know the building blocks.** Call `list_building_blocks` once per task before creating or editing. Use only listed node types and agents.
+4. **Read compact first.** Call `get_workflow` with compact detail; request full only when needed.
+5. **Create in one call.** Call `create_workflow` with all nodes, edges, short unique ids and entry node. Graph issues save as a draft; fix them with an edit.
+6. **Edit with patch operations.** Call `edit_workflow` with only changed operations (`add_node`, `update_node`, `remove_node`, `connect`, `disconnect`, `set_entry`, `set_meta`); they apply atomically.
+   - **Switch harness in place:** `update_node` with a new headless harness `type` keeps id, edges and supported config.
+   - **Rate-limit fallback:** set `fallback: [{harness, model?, effort?}]` in a headless harness node config.
 7. **Copy instead of rebuilding.** Call `duplicate_workflow` to start from an existing workflow.
+8. **Revisions & delete.** Send the last read `revision` to `edit_workflow` and `delete_workflow`. On stale revision, re-read with `get_workflow` first. `delete_workflow` deletes runs too and refuses while runs are active.
 
-## Revision
+## Subagents and delegation
 
-- Every `get_workflow` and `list_workflows` result carries a `revision`. Send the revision you last read to `edit_workflow` and `delete_workflow`.
-- Every successful edit returns a new revision. Use it for the next edit; do not reuse the old one.
-- If an edit is refused as stale, someone changed the workflow. Call `get_workflow` again, check that your change still makes sense, then repeat the edit with the new revision. Never retry with the old revision.
+Always delegate through Agentic Hive's subagent tools. **Never** use the harness's own built-in subagent feature (such as Claude Code's Agent tool, Codex's native subagents, or Antigravity's built-in subagents), even when the user only says "use subagents".
 
-## Deleting
-
-- `delete_workflow` also removes the workflow's runs. Delete only what the user asked to delete.
-- If it is refused because runs are active, do not try to stop them yourself. Tell the user to stop those runs in Agentic Hive, then try again.
-
-## Token habits
-
-- Read compact, edit by patch, and do not re-read a workflow after an edit: the result already has the summary, the new revision and the validation.
-- Call `list_building_blocks` once per task, not before every edit.
-- Do not paste whole workflows into the chat; refer to nodes by id.
+1. **Check valid choices.** Call `list_subagent_options` first to see available harnesses, models, effort levels and agents. Invalid combinations are refused.
+2. **Start subagents.** Call `start_subagent` with a unique `name`, `task`, `harness` and optional `model`, `effort`, `agent`, `folder` and `mode`:
+   - **`mode: "wait"`** blocks until the subagent finishes or asks a question. To wait on several together, start them in `parallel` and call `wait_subagents`.
+   - **`mode: "parallel"`** returns at once so you keep working; each answer arrives later when the subagent finishes.
+   - **`folder: "same"`** (default) shares your folder; **`folder: "worktree"`** creates a new git worktree branched from your current commit so subagents can edit files concurrently without conflicts.
+3. **Communicate and monitor.** Call `message_subagent` to reply when a subagent asks a question (which ends a wait early to avoid deadlock) or to send guidance. Call `list_subagents` to inspect status and `stop_subagent` to stop one.
+4. **Join worktree changes.** Each worktree subagent commits on its branch and returns the branch and path. Merge its branch into your folder yourself and resolve conflicts (the hive never merges automatically). After merging, call `remove_subagent_worktree` to clean up; removal is refused while uncommitted changes or unmerged commits remain.

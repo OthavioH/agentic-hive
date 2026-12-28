@@ -251,7 +251,7 @@ class _ChatsRailSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.hiveColors;
     final spacing = context.hiveSpacing;
-    final radius = context.hiveRadii.pill;
+    final radius = context.hiveRadii.control;
 
     Widget row() => SizedBox(
       height: spacing.space5,

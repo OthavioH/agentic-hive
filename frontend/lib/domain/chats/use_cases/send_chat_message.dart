@@ -14,5 +14,11 @@ final class SendChatMessage {
     String id,
     String text, {
     List<ChatAttachmentPayload> attachments = const [],
-  }) => _repository.sendMessage(id, text, attachments: attachments);
+    List<String> reviewCommentIds = const [],
+  }) => _repository.sendMessage(
+    id,
+    text,
+    attachments: attachments,
+    reviewCommentIds: reviewCommentIds,
+  );
 }

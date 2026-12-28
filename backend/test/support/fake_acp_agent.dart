@@ -40,13 +40,20 @@ Future<void> main(List<String> args) async {
           await _send(<String, Object?>{'id': id, 'error': error});
           break;
         }
+        final steeringSupported = scenario['steeringSupported'] == true;
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
             'protocolVersion': 1,
             'agentCapabilities':
                 scenario['agentCapabilities'] ?? <String, Object?>{},
-            '_meta': <String, Object?>{'tier': 'pro'},
+            '_meta':
+                scenario['initializeMeta'] ??
+                <String, Object?>{
+                  'tier': 'pro',
+                  if (steeringSupported)
+                    'steering': <String, Object?>{'supported': true},
+                },
           },
         });
       case 'session/new':
@@ -59,13 +66,49 @@ Future<void> main(List<String> args) async {
           await _awaitCancel(lines);
           await Future<void>.delayed(const Duration(minutes: 10));
         }
+        final sessionId = (scenario['sessionId'] as String?) ?? 'sess-1';
+        final beforeCommands =
+            scenario['commandsBeforeSessionNew'] as List<Object?>?;
+        if (beforeCommands != null) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': sessionId,
+              'update': <String, Object?>{
+                'sessionUpdate': 'available_commands_update',
+                'availableCommands': beforeCommands,
+              },
+            },
+          });
+        }
         await _send(<String, Object?>{
           'id': id,
           'result': <String, Object?>{
-            'sessionId': scenario['sessionId'] ?? 'sess-1',
+            'sessionId': sessionId,
             'configOptions': scenario['configOptions'] ?? <Object?>[],
           },
         });
+        final afterCommands =
+            scenario['commandsAfterSessionNew'] as List<Object?>?;
+        if (afterCommands != null) {
+          final delayMs =
+              (scenario['commandsAfterSessionNewDelayMs'] as int?) ?? 0;
+          if (delayMs > 0) {
+            await Future<void>.delayed(Duration(milliseconds: delayMs));
+          }
+          for (final commands in afterCommands) {
+            await _send(<String, Object?>{
+              'method': 'session/update',
+              'params': <String, Object?>{
+                'sessionId': sessionId,
+                'update': <String, Object?>{
+                  'sessionUpdate': 'available_commands_update',
+                  'availableCommands': commands,
+                },
+              },
+            });
+          }
+        }
       case 'session/resume':
         _append('session_resume.jsonl', params);
         final resumeError = scenario['resumeError'];
@@ -125,6 +168,25 @@ Future<void> main(List<String> args) async {
                 <Object?>[],
           },
         });
+      case '_session/steering':
+        _append('steering.jsonl', params);
+        if (scenario['steeringSupported'] != true) {
+          await _send(<String, Object?>{
+            'id': id,
+            'error': <String, Object?>{
+              'code': -32601,
+              'message': 'Method not found: _session/steering',
+            },
+          });
+          break;
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{
+            'outcome': 'promptRequired',
+            'reason': 'noRunningTurn',
+          },
+        });
       case 'session/prompt':
         _record('prompt.json', params);
         _append('prompts.jsonl', params);
@@ -134,6 +196,35 @@ Future<void> main(List<String> args) async {
             : scenario['steps']! as List<Object?>;
         promptIndex++;
         await _runSteps(steps, id, lines);
+      case '_session/async_task/stop':
+        _append('async_task_stop.jsonl', params);
+        final stopError = scenario['asyncTaskStopError'];
+        if (stopError != null) {
+          await _send(<String, Object?>{'id': id, 'error': stopError});
+          break;
+        }
+        final stopParams = params! as Map<String, Object?>;
+        final sessionId = stopParams['sessionId'] as String? ?? 'sess-1';
+        final asyncTaskId = stopParams['asyncTaskId'] as String? ?? '';
+        final emitState = scenario['asyncTaskStopEmitState'] != false;
+        final stopped = scenario['asyncTaskStopResult'] != false;
+        if (stopped && emitState) {
+          await _send(<String, Object?>{
+            'method': 'session/update',
+            'params': <String, Object?>{
+              'sessionId': sessionId,
+              'update': <String, Object?>{
+                'sessionUpdate': 'async_task_state_update',
+                'asyncTaskId': asyncTaskId,
+                'state': 'stopped',
+              },
+            },
+          });
+        }
+        await _send(<String, Object?>{
+          'id': id,
+          'result': <String, Object?>{'stopped': stopped},
+        });
     }
   }
   stderr.writeln(
@@ -215,6 +306,20 @@ Future<void> _runSteps(
         });
       case 'sleep':
         await Future<void>.delayed(Duration(milliseconds: value! as int));
+      // Holds the turn until the test creates this file in the target folder.
+      case 'waitForFile':
+        while (!File(value! as String).existsSync()) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      // Waits for `_session/steering`, records its params, and answers with
+      // the configured map (or `{"outcome": "injected"}` when true/empty).
+      case 'waitForSteer':
+        await _awaitSteer(
+          lines,
+          response: value is Map<String, Object?>
+              ? value
+              : const <String, Object?>{'outcome': 'injected'},
+        );
       case 'report':
         _record('report.json', value);
       case 'stderr':
@@ -275,6 +380,33 @@ Future<void> _awaitCancel(StreamIterator<String> lines) async {
     return;
   }
   await _quit(4, 'stdin closed before session/cancel');
+}
+
+/// Reads until `_session/steering`, records its params, and replies with
+/// [response] (or an error when [response] contains an `error` key).
+Future<void> _awaitSteer(
+  StreamIterator<String> lines, {
+  required Map<String, Object?> response,
+}) async {
+  while (await lines.moveNext()) {
+    final message = jsonDecode(lines.current) as Map<String, Object?>;
+    if (message['method'] == 'session/cancel') {
+      _record('cancel.json', message['params']);
+      return;
+    }
+    if (message['method'] != '_session/steering') continue;
+    _append('steering.jsonl', message['params']);
+    if (response.containsKey('error')) {
+      await _send(<String, Object?>{
+        'id': message['id'],
+        'error': response['error'],
+      });
+    } else {
+      await _send(<String, Object?>{'id': message['id'], 'result': response});
+    }
+    return;
+  }
+  await _quit(4, 'stdin closed before _session/steering');
 }
 
 /// Exits with [code] after saying why on stderr, so a test failure shows it.

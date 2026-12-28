@@ -1,11 +1,13 @@
 import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:design_system/design_system.dart';
+import 'package:design_system/src/foundation/hive_streamed_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/hive_test_harness.dart';
+import '../helpers/sample_image.dart';
 
 String _showAll(int lines) => 'Show all ($lines lines)';
 
@@ -624,6 +626,331 @@ void main() {
     }
   });
 
+  group('streamed text (#597)', () {
+    /// The faded parts of the transcript, as (text, hidden) in paint order.
+    List<(String, double)> fading(WidgetTester tester) => [
+      for (final mask
+          in tester.allRenderObjects.toSet().whereType<RenderHiveFadeMask>())
+        for (final (:start, :end, :hidden) in mask.fading)
+          (
+            find
+                .descendant(
+                  of: find.byElementPredicate((e) => e.renderObject == mask),
+                  matching: find.byType(RichText),
+                )
+                .evaluate()
+                .map((e) => (e.widget as RichText).text.toPlainText())
+                .first
+                .substring(start, end),
+            hidden,
+          ),
+    ];
+
+    HiveTranscriptMessage message(String markdown, {bool streaming = true}) =>
+        HiveTranscriptMessage(
+          id: 'm',
+          markdown: markdown,
+          streaming: streaming,
+        );
+
+    Future<HiveTranscriptController> open(
+      WidgetTester tester,
+      String markdown, {
+      double height = 400,
+    }) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: <HiveTranscriptBlock>[message(markdown)],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: height));
+      return controller;
+    }
+
+    testWidgets('fades in only the words that arrive', (tester) async {
+      final controller = await open(tester, 'The first');
+      await tester.pump();
+      expect(fading(tester), isEmpty);
+
+      controller.upsert(message('The first words'));
+      await tester.pump();
+      expect(fading(tester), <(String, double)>[(' words', 1)]);
+
+      await tester.pump(const Duration(milliseconds: 60));
+      controller.upsert(message('The first words and more'));
+      await tester.pump();
+      final both = fading(tester);
+      expect(both.map((f) => f.$1), <String>[' words', ' and more']);
+      expect(both.first.$2, allOf(greaterThan(0), lessThan(1)));
+
+      await tester.pumpAndSettle();
+      expect(fading(tester), isEmpty);
+    });
+
+    testWidgets('fades in new paragraphs, code and new messages', (
+      tester,
+    ) async {
+      final controller = await open(tester, 'One');
+      controller.upsert(message('One\n\nTwo\n\n```\ncode\n```'));
+      await tester.pump();
+      expect(fading(tester).map((f) => f.$1), <String>['Two', 'code']);
+      await tester.pumpAndSettle();
+
+      controller.upsert(
+        const HiveTranscriptMessage(id: 'n', markdown: 'Next', streaming: true),
+      );
+      await tester.pump();
+      expect(fading(tester).map((f) => f.$1), <String>['Next']);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('never fades text already shown', (tester) async {
+      // A line that turns into a table header is mounted again.
+      final controller = await open(tester, '| Name | Size |');
+      controller.upsert(message('| Name | Size |\n|---|---|'));
+      await tester.pump();
+      expect(find.byType(Table), findsOneWidget);
+      expect(fading(tester), isEmpty);
+
+      controller.upsert(message('| Name | Size |\n|---|---|'));
+      await tester.pump();
+      expect(fading(tester), isEmpty);
+    });
+
+    testWidgets('finished messages and Show all never fade', (tester) async {
+      String lines(int count) =>
+          [for (var i = 0; i < count; i++) 'line $i'].join('\n');
+      final controller = await open(tester, lines(250));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_showAll(250)));
+      await tester.pump();
+      expect(find.textContaining('line 249'), findsOneWidget);
+      expect(fading(tester), isEmpty);
+
+      controller.upsert(message('${lines(250)} end', streaming: false));
+      await tester.pump();
+      expect(fading(tester), isEmpty);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('text that arrived off screen does not fade when scrolled to', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController();
+      addTearDown(controller.dispose);
+      _fill(controller, 60);
+      controller.upsert(message('Start'));
+      await tester.pumpWidget(_view(controller, height: 200));
+      await tester.pumpAndSettle();
+      _position(tester).jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('Start'), findsNothing);
+
+      controller
+        ..upsert(message('Start and end'))
+        ..upsert(
+          const HiveTranscriptMessage(
+            id: 'later',
+            markdown: 'Later',
+            streaming: true,
+          ),
+        );
+      await tester.pump();
+      expect(_position(tester).pixels, 0);
+
+      for (var i = 0; i < 4; i++) {
+        _position(tester).jumpTo(_position(tester).maxScrollExtent);
+        await tester.pump();
+      }
+      expect(find.text('Later'), findsOneWidget);
+      expect(fading(tester), isEmpty);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('reduced motion shows new words at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final controller = await open(tester, 'One');
+      controller
+        ..upsert(message('One two\n\nThree'))
+        ..upsert(
+          const HiveTranscriptMessage(id: 'n', markdown: 'N', streaming: true),
+        );
+      await tester.pump();
+      expect(find.text('Three'), findsOneWidget);
+      expect(fading(tester), isEmpty);
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('a chunk rebuilds only the block it changes', (tester) async {
+      final controller = await open(tester, 'First\n\n- a\n- b\n\nLast');
+      final first = tester.widget(find.text('First'));
+      final item = tester.widget(find.text('a'));
+      controller.upsert(message('First\n\n- a\n- b\n\nLast words'));
+      await tester.pump();
+      expect(tester.widget(find.text('First')), same(first));
+      expect(tester.widget(find.text('a')), same(item));
+      expect(find.text('Last words'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('an open fence keeps its highlighter while it streams', (
+      tester,
+    ) async {
+      State<StatefulWidget> fence() => tester.state(
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_CodeBody'),
+      );
+      final controller = await open(tester, 'Run:\n\n```dart\nfinal a');
+      final state = fence();
+
+      for (final markdown in <String>[
+        'Run:\n\n```dart\nfinal a = 1;',
+        'Run:\n\n```dart\nfinal a = 1;\n```',
+        'Run:\n\n```dart\nfinal a = 1;\n```\n\nDone',
+      ]) {
+        controller.upsert(message(markdown));
+        await tester.pump();
+        expect(fence(), same(state));
+        expect(fading(tester), hasLength(lessThanOrEqualTo(2)));
+      }
+      expect(find.text('final a = 1;'), findsOneWidget);
+      expect(fading(tester).map((f) => f.$1), contains(' = 1;'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a paragraph that never faded unmounts cleanly', (
+      tester,
+    ) async {
+      await open(tester, 'Still');
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps a selection and copies it while words fade in', (
+      tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied =
+                (call.arguments as Map<Object?, Object?>)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final controller = await open(tester, 'Selected text\n\nLast');
+      final target = tester.getRect(find.text('Selected text'));
+      final gesture = await tester.startGesture(
+        target.centerLeft,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(target.center);
+      await tester.pump();
+      await gesture.moveTo(target.centerRight);
+      await gesture.up();
+      await tester.pump();
+
+      controller.upsert(message('Selected text\n\nLast words'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pumpAndSettle();
+      expect(copied, 'Selected text');
+    });
+
+    testWidgets('selecting the words that are fading in keeps painting', (
+      tester,
+    ) async {
+      final controller = await open(tester, 'Some');
+      controller.upsert(message('Some fading words'));
+      await tester.pump();
+      final target = tester.getRect(find.text('Some fading words'));
+      final gesture = await tester.startGesture(
+        target.centerLeft,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(target.center);
+      await tester.pump();
+      await gesture.moveTo(target.centerRight);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(fading(tester), isNotEmpty);
+      expect(tester.takeException(), isNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('turn status (#597)', () {
+    testWidgets('Working is a live region with its label', (tester) async {
+      final handle = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptWorking(id: 'w', label: 'Working'),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, framed: false));
+      expect(
+        tester.getSemantics(find.text('Working')),
+        matchesSemantics(label: 'Working', isLiveRegion: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a titled thought is one line that expands to its text', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptThinking(
+            id: 't',
+            text: 'Some reasoning',
+            title: 'Thinking',
+            detail: 'Reading',
+            running: true,
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, framed: false));
+      expect(find.byType(HiveSpinner), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('Reading')).dy,
+        closeTo(tester.getCenter(find.text('Thinking')).dy, 2),
+      );
+      expect(find.text('Some reasoning'), findsNothing);
+
+      await tester.tap(find.text('Thinking'));
+      controller.upsert(
+        const HiveTranscriptThinking(
+          id: 't',
+          text: 'Some reasoning',
+          title: 'Thought',
+          detail: '7s',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveSpinner), findsNothing);
+      expect(find.text('7s'), findsOneWidget);
+      expect(find.text('Some reasoning'), findsOneWidget);
+    });
+  });
+
   group('HiveTranscriptToolCall thin row', () {
     testWidgets(
       'lays name and preview on one line, is thinner than thinking, and '
@@ -830,12 +1157,17 @@ void main() {
           HiveTranscriptUserMessage(
             id: 'u2',
             text: 'Here are the files.',
-            attachments: const <String>['error.log', 'trace.json'],
+            attachments: const <HiveAttachmentCard>[
+              HiveAttachmentCard.file(fileName: 'error.log'),
+              HiveAttachmentCard.file(fileName: 'trace.json'),
+            ],
           ),
           HiveTranscriptUserMessage(
             id: 'u3',
             text: '  ',
-            attachments: const <String>['only-attachment.png'],
+            attachments: const <HiveAttachmentCard>[
+              HiveAttachmentCard.video(fileName: 'only-attachment.mp4'),
+            ],
           ),
         ],
       );
@@ -844,8 +1176,8 @@ void main() {
 
       expect(find.text('Please check the logs.'), findsOneWidget);
       expect(find.text('Here are the files.'), findsOneWidget);
-      expect(find.byType(HiveReadOnlyChip), findsNWidgets(3));
-      expect(find.text('only-attachment.png'), findsOneWidget);
+      expect(find.bySubtype<HiveAttachmentCard>(), findsNWidgets(3));
+      expect(find.text('only-attachment.mp4'), findsOneWidget);
       expect(find.text('  '), findsNothing);
     });
 
@@ -948,11 +1280,7 @@ void main() {
             title: 'Edited files',
             paths: <String>['lib/a.dart', longPath],
           ),
-          const HiveTranscriptEditedFiles(
-            id: 'ef2',
-            title: 'No files edited',
-            paths: <String>[],
-          ),
+          const HiveTranscriptEditedFiles(id: 'ef2', title: 'No files edited'),
         ],
       );
       addTearDown(controller.dispose);
@@ -969,6 +1297,77 @@ void main() {
       final tooltips = tester.widgetList<HiveTooltip>(find.byType(HiveTooltip));
       expect(tooltips.any((t) => t.message == longPath), isTrue);
     });
+
+    testWidgets(
+      'shows counts, Created/Deleted labels, expands inline diff, and keeps '
+      'expanded state across upsert',
+      (tester) async {
+        final labels = HiveTranscriptEditedFilesLabels(
+          created: 'Created',
+          deleted: 'Deleted',
+          lineCounts: (added, removed) => '$added added, $removed removed',
+          diff: HiveDiffLabels(
+            semanticLabel: 'Diff',
+            addedLine: 'Added',
+            removedLine: 'Removed',
+            empty: 'No changes',
+            truncated: (shown, total) => 'Showing $shown of $total',
+          ),
+        );
+        HiveTranscriptEditedFiles buildBlock() => HiveTranscriptEditedFiles(
+          id: 'ef-diffs',
+          title: 'Edited files',
+          labels: labels,
+          files: <HiveTranscriptEditedFile>[
+            HiveTranscriptEditedFile(
+              path: 'lib/app.dart',
+              diff: HiveDiffDocument.fromTexts(
+                oldText: 'final a = 1;\nfinal b = 2;\n',
+                newText: 'final a = 1;\nfinal b = 3;\nfinal c = 4;\n',
+              ),
+            ),
+            HiveTranscriptEditedFile(
+              path: 'lib/new_file.dart',
+              status: HiveDiffFileStatus.created,
+              diff: HiveDiffDocument.fromTexts(
+                oldText: null,
+                newText: 'void added() {}\n',
+              ),
+            ),
+            HiveTranscriptEditedFile(
+              path: 'lib/old_file.dart',
+              status: HiveDiffFileStatus.deleted,
+              diff: HiveDiffDocument.fromTexts(
+                oldText: 'void removed() {}\n',
+                newText: '',
+              ),
+            ),
+            const HiveTranscriptEditedFile(path: 'lib/legacy.dart'),
+          ],
+        );
+
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[buildBlock()],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, width: 640, height: 600));
+
+        expect(find.text('+2'), findsOneWidget);
+        expect(find.text('-1'), findsNWidgets(2));
+        expect(find.text('Created'), findsOneWidget);
+        expect(find.text('Deleted'), findsOneWidget);
+        expect(find.text('lib/legacy.dart'), findsOneWidget);
+        expect(find.byType(HiveDiffView), findsNothing);
+
+        await tester.tap(find.text('lib/app.dart'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HiveDiffView), findsOneWidget);
+
+        controller.upsert(buildBlock());
+        await tester.pumpAndSettle();
+        expect(find.byType(HiveDiffView), findsOneWidget);
+      },
+    );
   });
 
   group('HiveTranscriptDivider', () {
@@ -999,6 +1398,62 @@ void main() {
                 c.color == HiveColors.dark.borderSubtle,
           );
       expect(hairlines.length, 2);
+    });
+
+    testWidgets('running announces its label beside a spinner', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(id: 'd', label: 'Compacting', running: true),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+
+      expect(find.byType(HiveSpinner), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Compacting')),
+        isSemantics(isLiveRegion: true),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('markdown opens and closes by click and keyboard', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptDivider(
+            id: 'd',
+            label: 'Compacted',
+            markdown: 'The summary',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Compacted')),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false),
+      );
+
+      final ring = find.byType(HiveFocusRing);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (tester.widget<HiveFocusRing>(ring).focused) break;
+      }
+      expect(tester.widget<HiveFocusRing>(ring).focused, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsOneWidget);
+
+      await tester.tap(find.text('Compacted'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HiveMarkdownView), findsNothing);
+      semantics.dispose();
     });
 
     testWidgets('dense tool call chevron sits at trailing edge', (
@@ -1098,10 +1553,10 @@ void main() {
       final container = tester.widget<Container>(bubbleFinder.first);
       final decoration = container.decoration! as BoxDecoration;
       final resolved = decoration.borderRadius!.resolve(TextDirection.ltr);
-      expect(resolved.topLeft, const Radius.circular(24));
-      expect(resolved.topRight, const Radius.circular(24));
-      expect(resolved.bottomLeft, const Radius.circular(24));
-      expect(resolved.bottomRight, const Radius.circular(8));
+      expect(resolved.topLeft, const Radius.circular(12));
+      expect(resolved.topRight, const Radius.circular(12));
+      expect(resolved.bottomLeft, const Radius.circular(12));
+      expect(resolved.bottomRight, const Radius.circular(4));
     });
 
     testWidgets('default mode omits Chat author and meta rows', (tester) async {
@@ -1563,6 +2018,551 @@ void main() {
       final listView = tester.widget<ListView>(find.byType(ListView));
       expect(listView.padding, EdgeInsets.all(spacing.space2));
     });
+  });
+
+  group('HiveTranscriptToolGroup', () {
+    const group = HiveTranscriptToolGroup(
+      id: 'group',
+      title: 'Ran 2 commands',
+      statusLabel: '1 failed',
+      calls: <HiveTranscriptToolCall>[
+        HiveTranscriptToolCall(
+          id: 'ok',
+          name: 'Run',
+          target: 'dart pub get --offline --no-example --directory backend',
+          input: 'dart pub get',
+          resultNote: 'No output',
+        ),
+        HiveTranscriptToolCall(
+          id: 'bad',
+          name: 'Run',
+          target: 'dart test',
+          input: 'dart test',
+          status: HiveTranscriptToolStatus.failed,
+          statusLabel: 'Failed',
+          result: '1 failing',
+          depth: 1,
+          nestedLabel: 'Called by a subagent',
+        ),
+      ],
+    );
+
+    testWidgets('keeps rows open across updates of the group', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[group],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller));
+      expect(find.text('dart test'), findsNothing);
+
+      await tester.tap(find.text('Ran 2 commands'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('dart test'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 failing'), findsOneWidget);
+
+      controller.upsert(
+        HiveTranscriptToolGroup(
+          id: 'group',
+          title: 'Ran 3 commands',
+          calls: <HiveTranscriptToolCall>[
+            ...group.calls,
+            const HiveTranscriptToolCall(id: 'new', name: 'Run', input: 'ls'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ran 3 commands'), findsOneWidget);
+      expect(find.text('1 failing'), findsOneWidget);
+    });
+
+    testWidgets('fits a narrow pane at large text and never animates when '
+        'motion is reduced', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          group,
+          HiveTranscriptToolGroup(
+            id: 'live',
+            title: 'Ran 1 command',
+            running: true,
+            statusLabel: 'Running',
+            calls: <HiveTranscriptToolCall>[],
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            textScaler: TextScaler.linear(1.5),
+            disableAnimations: true,
+          ),
+          child: _view(controller, width: 360),
+        ),
+      );
+      await tester.tap(find.text('Ran 2 commands'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Failed'), findsOneWidget);
+    });
+  });
+
+  group('HiveTranscriptToolCall command output (#601)', () {
+    test('asserts when statusBadge is set without failed status', () {
+      expect(
+        () => HiveTranscriptToolCall(
+          id: 'ok',
+          name: 'Run',
+          input: 'git status',
+          statusBadge: 'Exit 0',
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => HiveTranscriptToolCall(
+          id: 'run',
+          name: 'Run',
+          input: 'dart test',
+          status: HiveTranscriptToolStatus.running,
+          statusLabel: 'Running',
+          statusBadge: 'Exit 1',
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets(
+      'renders danger statusBadge beside red icon and preserves statusLabel '
+      'semantics',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = HiveTranscriptController(
+            initialBlocks: const <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'cmd-fail',
+                icon: HiveIcons.terminal,
+                name: 'Run',
+                target: 'dart test',
+                input: 'dart test',
+                status: HiveTranscriptToolStatus.failed,
+                statusLabel: 'Failed · exit code 2',
+                statusBadge: 'Exit 2',
+                result: '1 failing',
+              ),
+            ],
+          );
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(_view(controller));
+
+          final badge = tester.widget<HiveBadge>(find.byType(HiveBadge));
+          expect(badge.label, 'Exit 2');
+          expect(badge.tone, HiveBadgeTone.danger);
+          expect(find.text('Failed · exit code 2'), findsNothing);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is HiveIcon && w.color == HiveColors.dark.danger,
+            ),
+            findsOneWidget,
+          );
+          final row = find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == 'Run',
+          );
+          expect(
+            tester.getSemantics(row).value,
+            'dart test, Failed · exit code 2',
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'long result scrolls inside a capped card with keyboard focus and keeps '
+      'Show all outside the scroll well',
+      (tester) async {
+        final longLines = <String>[
+          for (var i = 1; i <= 250; i++) 'output line $i',
+        ].join('\n');
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'cmd-long',
+              icon: HiveIcons.terminal,
+              name: 'Run',
+              target: 'dart test --reporter expanded',
+              input: 'dart test --reporter expanded',
+              result: longLines,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(_view(controller, height: 600));
+
+        expect(find.textContaining('output line 1'), findsNothing);
+        await tester.tap(find.text('dart test --reporter expanded'));
+        await tester.pumpAndSettle();
+
+        final innerScroll = find.descendant(
+          of: find.byKey(const ValueKey<String>('cmd-long')),
+          matching: find.byType(SingleChildScrollView),
+        );
+        final innerRect = tester.getRect(innerScroll);
+        expect(
+          innerRect.height,
+          lessThanOrEqualTo(HiveSpacing.standard.space8 * 4),
+        );
+        expect(find.text('Show all (250 lines)'), findsOneWidget);
+
+        final innerState = tester.state<ScrollableState>(
+          find.descendant(of: innerScroll, matching: find.byType(Scrollable)),
+        );
+        expect(innerState.position.maxScrollExtent, greaterThan(0));
+        expect(innerState.position.pixels, 0);
+
+        final outerPosition = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(HiveTranscriptView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        final outerBefore = outerPosition.pixels;
+        // Focus the overflowing output well and scroll with PageDown.
+        Focus.of(tester.element(find.textContaining('output line 1')))
+            .requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pumpAndSettle();
+
+        expect(innerState.position.pixels, greaterThan(0));
+        expect(outerPosition.pixels, outerBefore);
+
+        // Expanding Show all keeps the well height capped.
+        await tester.ensureVisible(find.text('Show all (250 lines)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Show all (250 lines)'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(innerScroll).height,
+          lessThanOrEqualTo(HiveSpacing.standard.space8 * 4),
+        );
+        expect(find.text('Show less'), findsOneWidget);
+      },
+    );
+
+    testWidgets('short result shrinks to content without a scrollbar thumb', (
+      tester,
+    ) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'cmd-short',
+            icon: HiveIcons.terminal,
+            name: 'Run',
+            target: 'git status',
+            input: 'git status',
+            result: 'clean',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_view(controller, height: 400));
+
+      await tester.tap(find.text('git status'));
+      await tester.pumpAndSettle();
+
+      final innerScroll = find.descendant(
+        of: find.byKey(const ValueKey<String>('cmd-short')),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(
+        tester.getRect(innerScroll).height,
+        lessThan(HiveSpacing.standard.space8 * 4),
+      );
+      final innerState = tester.state<ScrollableState>(
+        find.descendant(of: innerScroll, matching: find.byType(Scrollable)),
+      );
+      expect(innerState.position.maxScrollExtent, 0);
+      final scrollbar = tester.widget<Scrollbar>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('cmd-short')),
+          matching: find.byType(Scrollbar),
+        ),
+      );
+      expect(scrollbar.thumbVisibility, isFalse);
+    });
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets(
+        'command badge and result meet accessibility (${entry.key})',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          try {
+            final controller = HiveTranscriptController(
+              initialBlocks: const <HiveTranscriptBlock>[
+                HiveTranscriptToolCall(
+                  id: 'cmd-ok',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'git status',
+                  input: 'git status',
+                  result: 'On branch main',
+                ),
+                HiveTranscriptToolCall(
+                  id: 'cmd-err',
+                  icon: HiveIcons.terminal,
+                  name: 'Run',
+                  target: 'dart test',
+                  input: 'dart test',
+                  status: HiveTranscriptToolStatus.failed,
+                  statusLabel: 'Failed · exit code 1',
+                  statusBadge: 'Exit 1',
+                  result: '1 failing',
+                ),
+              ],
+            );
+            addTearDown(controller.dispose);
+            await tester.pumpWidget(_view(controller, theme: entry.value));
+            await tester.tap(find.text('dart test'));
+            await tester.pumpAndSettle();
+
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
+    }
+  });
+
+  group('HiveTranscriptToolCall result colour (#622)', () {
+    testWidgets('a failed call shows its output in danger, a passed one in '
+        'onSurface', (tester) async {
+      final controller = HiveTranscriptController(
+        initialBlocks: const <HiveTranscriptBlock>[
+          HiveTranscriptToolCall(
+            id: 'cmd-ok',
+            name: 'Run',
+            target: 'git status',
+            input: 'git status',
+            result: 'On branch main',
+          ),
+          HiveTranscriptToolCall(
+            id: 'cmd-err',
+            name: 'Run',
+            target: 'dart test',
+            input: 'dart test',
+            status: HiveTranscriptToolStatus.failed,
+            statusLabel: 'Failed · exit code 1',
+            statusBadge: 'Exit 1',
+            result: '1 failing',
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
+      final colors = HiveTheme.dark().extension<HiveColors>()!;
+      await tester.pumpWidget(_view(controller));
+
+      await tester.tap(find.text('dart test'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('1 failing')).style?.color,
+        colors.danger,
+      );
+
+      await tester.tap(find.text('git status'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('On branch main')).style?.color,
+        colors.onSurface,
+      );
+    });
+  });
+
+  group('HiveTranscriptToolCall images (#600)', () {
+    bool showsIcon(HiveIconData icon) => find
+        .byWidgetPredicate((w) => w is HiveIcon && w.icon == icon)
+        .evaluate()
+        .isNotEmpty;
+
+    testWidgets(
+      'shows thumbnails under the tool line while collapsed and opens on tap '
+      'and keyboard',
+      (tester) async {
+        var opened = 0;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc-img',
+              icon: HiveIcons.watch,
+              name: 'Read',
+              target: 'shot.png',
+              input: '',
+              images: <HiveTranscriptToolImage>[
+                HiveTranscriptToolImage(
+                  fileName: 'shot.png',
+                  image: sampleImage,
+                  semanticLabel: 'Open shot.png',
+                  onOpen: () => opened++,
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(_view(controller));
+          final image = find.byType(Image);
+          await tester.runAsync(
+            () => precacheImage(
+              tester.widget<Image>(image).image,
+              tester.element(image),
+            ),
+          );
+          await tester.pump();
+
+          expect(find.bySemanticsLabel('Open shot.png'), findsOneWidget);
+          expect(find.text('shot.png'), findsOneWidget); // header target only
+
+          await tester.tap(find.bySemanticsLabel('Open shot.png'));
+          expect(opened, 1);
+
+          final ringFinder = find.ancestor(
+            of: find.byType(Image),
+            matching: find.byType(HiveFocusRing),
+          );
+          for (var i = 0; i < 6; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            if (tester.widget<HiveFocusRing>(ringFinder.first).focused) break;
+          }
+          expect(
+            tester.widget<HiveFocusRing>(ringFinder.first).focused,
+            isTrue,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(opened, 2);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'falls back to a non-interactive file-name card when unreadable',
+      (tester) async {
+        var opened = 0;
+        final controller = HiveTranscriptController(
+          initialBlocks: <HiveTranscriptBlock>[
+            HiveTranscriptToolCall(
+              id: 'tc-bad',
+              icon: HiveIcons.watch,
+              name: 'Read',
+              target: 'broken.png',
+              input: '',
+              images: <HiveTranscriptToolImage>[
+                HiveTranscriptToolImage(
+                  fileName: 'broken.png',
+                  image: MemoryImage(Uint8List.fromList(<int>[0])),
+                  semanticLabel: 'Open broken.png',
+                  errorSemanticLabel: 'Image unavailable: broken.png',
+                  onOpen: () => opened++,
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(_view(controller));
+          await tester.runAsync(() => Future<void>.delayed(Durations.short4));
+          await tester.pump();
+          await tester.pump();
+
+          expect(showsIcon(HiveIcons.imageBroken), isTrue);
+          expect(find.text('broken.png'), findsNWidgets(2));
+          expect(
+            find.bySemanticsLabel('Image unavailable: broken.png'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('broken.png').last);
+          expect(opened, 0);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    for (final entry in <String, ThemeData>{
+      'dark': HiveTheme.dark(),
+      'light': HiveTheme.light(),
+    }.entries) {
+      testWidgets('image states meet accessibility (${entry.key})', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = HiveTranscriptController(
+            initialBlocks: <HiveTranscriptBlock>[
+              HiveTranscriptToolCall(
+                id: 'tc-a11y',
+                icon: HiveIcons.watch,
+                name: 'Read',
+                target: 'shots',
+                input: '',
+                images: <HiveTranscriptToolImage>[
+                  HiveTranscriptToolImage(
+                    fileName: 'ok.png',
+                    image: sampleImage,
+                    semanticLabel: 'Open ok.png',
+                    onOpen: () {},
+                  ),
+                  HiveTranscriptToolImage(
+                    fileName: 'bad.png',
+                    image: MemoryImage(Uint8List.fromList(<int>[0])),
+                    semanticLabel: 'Open bad.png',
+                    errorSemanticLabel: 'Image unavailable: bad.png',
+                    onOpen: () {},
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(_view(controller, theme: entry.value));
+          await tester.runAsync(() async {
+            for (final element in find.byType(Image).evaluate()) {
+              await precacheImage(
+                (element.widget as Image).image,
+                element,
+                onError: (_, _) {},
+              );
+            }
+            await Future<void>.delayed(Durations.short4);
+          });
+          await tester.pump();
+
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        } finally {
+          handle.dispose();
+        }
+      });
+    }
   });
 }
 

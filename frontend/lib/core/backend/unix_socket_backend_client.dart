@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agentic_hive_frontend/core/backend/backend_client.dart';
 import 'package:agentic_hive_frontend/core/backend/backend_web_socket_session.dart';
@@ -168,6 +169,10 @@ final class UnixSocketBackendClient implements BackendClient {
       _requestJson('GET', path, timeout: timeout);
 
   @override
+  Future<Result<Uint8List>> getBytes(String path) =>
+      _request('GET', path, decode: Success.new);
+
+  @override
   Future<Result<JsonMap>> postJson(
     String path, {
     JsonMap? body,
@@ -177,6 +182,33 @@ final class UnixSocketBackendClient implements BackendClient {
   Future<Result<JsonMap>> _requestJson(
     String method,
     String path, {
+    JsonMap? body,
+    Duration? timeout,
+  }) => _request(
+    method,
+    path,
+    body: body,
+    timeout: timeout,
+    decode: (bytes) {
+      final rawBody = utf8.decode(bytes);
+      if (rawBody.trim().isEmpty) {
+        return const Success(<String, Object?>{});
+      }
+      final decoded = jsonDecode(rawBody);
+      if (decoded is! Map<String, Object?>) {
+        return const FailureResult(
+          BackendFailure('Invalid JSON response payload.'),
+        );
+      }
+      return Success(decoded);
+    },
+  );
+
+  /// Sends a request and converts a successful response body with [decode].
+  Future<Result<T>> _request<T>(
+    String method,
+    String path, {
+    required Result<T> Function(Uint8List bytes) decode,
     JsonMap? body,
     Duration? timeout,
   }) async {
@@ -206,27 +238,18 @@ final class UnixSocketBackendClient implements BackendClient {
         return await request.close();
       }().timeout(effectiveTimeout);
 
-      final rawBody = await response
-          .transform(utf8.decoder)
-          .join()
+      final builder = await response
+          .fold(BytesBuilder(copy: false), (b, chunk) => b..add(chunk))
           .timeout(effectiveTimeout);
+      final bytes = builder.takeBytes();
 
       if (response.statusCode < HttpStatus.ok ||
           response.statusCode >= HttpStatus.multipleChoices) {
-        return FailureResult(_mapHttpError(response.statusCode, rawBody));
-      }
-
-      if (rawBody.trim().isEmpty) {
-        return const Success(<String, Object?>{});
-      }
-
-      final decoded = jsonDecode(rawBody);
-      if (decoded is! Map<String, Object?>) {
-        return const FailureResult(
-          BackendFailure('Invalid JSON response payload.'),
+        return FailureResult(
+          _mapHttpError(response.statusCode, utf8.decode(bytes)),
         );
       }
-      return Success(decoded);
+      return decode(bytes);
     } on TimeoutException catch (error) {
       _resetHttpClient();
       return FailureResult(

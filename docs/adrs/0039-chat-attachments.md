@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded in part by ADR 0050 (formats, limits and transport)
 ---
 
 # Chat attachments live with their chat and travel as ACP blocks when the harness accepts them

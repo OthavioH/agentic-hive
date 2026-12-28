@@ -52,7 +52,7 @@ void main() {
       );
 
       // The spinner is the only painter inside the label row (the focus
-      // ring's painter wraps the whole pill).
+      // ring's painter wraps the whole button).
       expect(
         find.descendant(
           of: find.byType(Row),
@@ -511,7 +511,7 @@ void main() {
       }
     });
 
-    testWidgets('tooltip uses surface3, onSurface bodySmall and a pill', (
+    testWidgets('tooltip uses surface3, onSurface bodySmall text', (
       tester,
     ) async {
       const reason = 'Unavailable while the workflow is being deleted.';
@@ -537,8 +537,8 @@ void main() {
         final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
         final decoration = tooltip.decoration! as ShapeDecoration;
         expect(decoration.color, colors.surface3);
-        expect(decoration.shape, isA<StadiumBorder>());
-        final border = decoration.shape as StadiumBorder;
+        final border = decoration.shape as RoundedRectangleBorder;
+        expect(border.borderRadius, HiveRadii.standard.control);
         expect(border.side.color, colors.borderSubtle);
         expect(tooltip.textStyle!.color, colors.onSurface);
       }
@@ -754,6 +754,7 @@ void main() {
       );
       expect(HiveIcons.interface['send'], HiveIcons.send);
       expect(HiveIcons.interface['chat'], HiveIcons.chat);
+      expect(HiveIcons.interface['contextUsage'], HiveIcons.contextUsage);
     });
   });
 }

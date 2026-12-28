@@ -2,6 +2,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -183,14 +184,14 @@ void main() {
             child: HiveChatComposer(
               controller: controller,
               semanticLabel: 'Message input',
-              attachments: const <Widget>[
-                HiveChip.removable(
-                  label: 'login-mockup.png · 248 KB',
-                  removeSemanticLabel: 'Remove login-mockup.png',
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.video(
+                  fileName: 'login-bug.mp4',
+                  removeSemanticLabel: 'Remove login-bug.mp4',
                   onRemoved: _noop,
                 ),
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
+                HiveAttachmentCard.file(
+                  fileName: 'spec.md',
                   removeSemanticLabel: 'Remove spec.md',
                   onRemoved: _noop,
                 ),
@@ -211,7 +212,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.byType(HiveRemovableChip), findsNWidgets(2));
+        expect(find.bySubtype<HiveAttachmentCard>(), findsNWidgets(2));
       },
     );
 
@@ -576,7 +577,97 @@ void main() {
     );
 
     testWidgets(
-      '(n) Tab focus order: text area -> attachment remove -> chips -> Send',
+      '(m2) collapsible controls become icons before another label truncates',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const model = 'Claude Opus 4.6 (1M context)';
+
+        final seen = <(bool collapsed, bool modelCut)>{};
+        for (var width = 820.0; width >= 260; width -= 20) {
+          await tester.binding.setSurfaceSize(Size(width, 600));
+          await tester.pumpWidget(
+            hiveTestApp(
+              child: HiveChatComposer(
+                controller: controller,
+                semanticLabel: 'Message input',
+                toolbar: const <Widget>[
+                  HiveIconButton(
+                    icon: HiveIcons.add,
+                    semanticLabel: 'Attach files',
+                    size: HiveButtonSize.small,
+                    onPressed: _noop,
+                  ),
+                  HiveToolChip(
+                    label: model,
+                    semanticLabel: 'Model settings',
+                    icon: HiveIcons.model,
+                    capped: false,
+                    onPressed: _noop,
+                  ),
+                  HiveToolbarCollapsible(
+                    child: HiveToolChip(
+                      label: 'High',
+                      semanticLabel: 'Effort',
+                      icon: HiveIcons.effort,
+                      onPressed: _noop,
+                    ),
+                  ),
+                  HiveToolbarCollapsible(
+                    child: HiveToolChip(
+                      label: 'Reviewer',
+                      semanticLabel: 'Agent',
+                      icon: HiveIcons.agents,
+                      onPressed: _noop,
+                    ),
+                  ),
+                ],
+                action: const HiveChatComposerSend(
+                  semanticLabel: 'Send',
+                  tooltip: 'Send message',
+                  onPressed: _noop,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          final collapsed =
+              find.text('High').evaluate().isEmpty &&
+              find.text('Reviewer').evaluate().isEmpty;
+          final modelText = find.text(model);
+          final modelCut =
+              modelText.evaluate().isEmpty ||
+              tester.renderObject<RenderParagraph>(modelText).didExceedMaxLines;
+          if (modelCut) expect(collapsed, isTrue, reason: 'at $width');
+          seen.add((collapsed, modelCut));
+
+          final chips = find.byType(HiveToolChip);
+          for (var i = 1; i < 3; i++) {
+            expect(
+              tester.getTopLeft(chips.at(i)).dx,
+              greaterThanOrEqualTo(tester.getTopRight(chips.at(i - 1)).dx),
+            );
+          }
+          expect(
+            tester.getTopRight(chips.last).dx,
+            lessThanOrEqualTo(
+              tester.getTopLeft(find.byType(HiveIconButton).last).dx,
+            ),
+          );
+        }
+        expect(seen, <(bool, bool)>{
+          (false, false),
+          (true, false),
+          (true, true),
+        });
+      },
+    );
+
+    testWidgets(
+      '(n) Tab focus order: attachment remove -> text area -> chips -> Send',
       (tester) async {
         final controller = TextEditingController();
         addTearDown(controller.dispose);
@@ -593,9 +684,9 @@ void main() {
               controller: controller,
               focusNode: fieldFocus,
               semanticLabel: 'Message input',
-              attachments: const <Widget>[
-                HiveChip.removable(
-                  label: 'spec.md · 4 KB',
+              attachments: const <HiveAttachmentCard>[
+                HiveAttachmentCard.file(
+                  fileName: 'spec.md',
                   removeSemanticLabel: 'Remove spec.md',
                   onRemoved: _noop,
                 ),
@@ -627,11 +718,25 @@ void main() {
         await tester.pump();
         expect(fieldFocus.hasFocus, isTrue);
 
-        // Tab -> attachment remove button
+        // Shift+Tab -> attachment remove button, above the text area
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.byWidget(
+              FocusManager.instance.primaryFocus!.context!.widget,
+            ),
+            matching: find.bySubtype<HiveAttachmentCard>(),
+          ),
+          findsOneWidget,
+        );
+
+        // Tab -> text area
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
-        expect(fieldFocus.hasFocus, isFalse);
-        expect(chip1Focus.hasFocus, isFalse);
+        expect(fieldFocus.hasFocus, isTrue);
 
         // Tab -> chip 1
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -700,6 +805,75 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         expect(cardRing().focused, isFalse);
+      },
+    );
+
+    testWidgets(
+      '(p) footer aligns horizontally with text field and sits below card',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        final fieldFocus = FocusNode();
+        addTearDown(fieldFocus.dispose);
+        final workspaceFocus = FocusNode();
+        addTearDown(workspaceFocus.dispose);
+
+        await tester.binding.setSurfaceSize(const Size(1200, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: HiveChatComposer(
+              controller: controller,
+              focusNode: fieldFocus,
+              semanticLabel: 'Message input',
+              action: const HiveChatComposerSend(
+                semanticLabel: 'Send',
+                tooltip: 'Send message',
+                onPressed: _noop,
+              ),
+              footer: HiveWorkspaceRow(
+                leading: HiveWorkspaceButton(
+                  workspaceIcon: HiveIcons.folder,
+                  workspaceName: 'agentic-hive',
+                  branch: 'main',
+                  semanticLabel: 'Workspace',
+                  focusNode: workspaceFocus,
+                  onPressed: _noop,
+                ),
+                path: '/Users/developer/src/agentic-hive',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final fieldRect = tester.getRect(find.byType(TextField));
+        final cardRect = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(HiveChatComposer),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        final btnRect = tester.getRect(find.byType(HiveWorkspaceButton));
+        final pathRect = tester.getRect(
+          find.text('/Users/developer/src/agentic-hive'),
+        );
+
+        expect(btnRect.top, greaterThan(cardRect.bottom));
+        expect(btnRect.left, closeTo(fieldRect.left, 0.5));
+        expect(pathRect.right, closeTo(fieldRect.right, 0.5));
+
+        // Tab: text area -> Send -> workspace button.
+        fieldFocus.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(workspaceFocus.hasFocus, isTrue);
       },
     );
   });

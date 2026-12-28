@@ -463,7 +463,7 @@ class _AgentDetailPaneState extends State<AgentDetailPane> {
                     padding: EdgeInsets.all(spacing.space2),
                     decoration: BoxDecoration(
                       color: colors.surface2,
-                      borderRadius: context.hiveRadii.card,
+                      borderRadius: context.hiveRadii.control,
                       border: Border.all(
                         color: colors.borderSubtle,
                         width: context.hiveElevation.hairline,
@@ -476,7 +476,10 @@ class _AgentDetailPaneState extends State<AgentDetailPane> {
                               color: colors.onSurfaceMuted,
                             ),
                           )
-                        : HiveMarkdownView(data: draft.prompt),
+                        : HiveMarkdownView(
+                            data: draft.prompt,
+                            copyCodeLabel: l10n.markdownCopyCode,
+                          ),
                   ),
               ],
             ),

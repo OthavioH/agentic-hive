@@ -11,8 +11,8 @@ abstract interface class WorkspaceEvents {
     Workspace? workspace,
   });
 
-  /// Reports that a worktree of [workspaceId] was created or removed.
-  /// [worktree] is null for a removal.
+  /// Reports that a worktree of [workspaceId] was created, updated or removed.
+  /// [worktree] is null for a removal and may be null for an update.
   void worktreeChanged(
     WorktreeChangeKind kind,
     String workspaceId,

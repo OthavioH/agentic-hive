@@ -30,7 +30,8 @@ class HiveTooltip extends StatelessWidget {
       ),
       decoration: ShapeDecoration(
         color: colors.surface3,
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: context.hiveRadii.control,
           side: BorderSide(
             color: colors.borderSubtle,
             width: context.hiveElevation.hairline,

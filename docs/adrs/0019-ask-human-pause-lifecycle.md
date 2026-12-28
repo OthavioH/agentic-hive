@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, refined by ADR 0049 (questions never expire)
 ---
 
 # Hybrid lifecycle for `ask_human` pauses across live sessions and backend restarts

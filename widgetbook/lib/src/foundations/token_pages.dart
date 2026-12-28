@@ -157,7 +157,7 @@ class _SingleSwatch extends StatelessWidget {
             height: spacing.space6,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: context.hiveRadii.pill,
+              borderRadius: context.hiveRadii.control,
               border: Border.all(
                 color: colors.borderSubtle,
                 width: context.hiveElevation.hairline,
@@ -344,9 +344,13 @@ class RadiusPage extends StatelessWidget {
     final spacing = context.hiveSpacing;
     final radii = context.hiveRadii;
     final uses = <String, String>{
-      'radiusPill': 'buttons, inputs, chips, badges, nav items, avatars',
-      'radiusCard': 'cards',
-      'radiusPanel': 'large containers, dialogs, the side rail',
+      'radiusControl':
+          'text buttons, inputs,\nchips, badges, nav and\n'
+          'menu items, inline code',
+      'radiusCard': 'cards, menus, toasts',
+      'radiusPanel': 'large containers,\ndialogs, the side rail',
+      'radiusPill':
+          'icon-only buttons,\navatars, switches, status\ndots, meter tracks',
     };
     return ShowcasePage(
       title: 'Radius',

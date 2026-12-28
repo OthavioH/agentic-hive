@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_attachment_input_source.dart';
 import '../../support/fake_chat_repository.dart';
+import '../../support/reduced_motion.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 7, 10);
@@ -71,6 +72,7 @@ void main() {
     bool offline = false,
     String? chatId = 'c1',
   }) async {
+    reduceMotion(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -178,7 +180,9 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
 
-      expect(find.text('Pasted image 1.png'), findsOneWidget);
+      // The image shows no name, only its accessible label.
+      expect(find.bySemanticsLabel('Pasted image 1.png'), findsOneWidget);
+      expect(find.text('Pasted image 1.png'), findsNothing);
 
       // Without clipboard image, Ctrl+V falls back to PasteTextIntent without
       // adding a chip.
@@ -187,7 +191,128 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(find.text('Pasted image 2.png'), findsNothing);
+      expect(find.byType(HiveImageAttachmentCard), findsOneWidget);
+    });
+
+    testWidgets('sent attachments show previews and load each image once', (
+      tester,
+    ) async {
+      const png =
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+          'hgGAWjR9awAAAABJRU5ErkJggg==';
+      ChatAttachment sent(String id, String mimeType) => ChatAttachment(
+        id: id,
+        chatId: 'c1',
+        fileName: '$id.bin',
+        mimeType: mimeType,
+        sizeBytes: 1,
+        kind: ChatAttachmentKind.document,
+        createdAt: now,
+        blockId: 'b1',
+      );
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{
+          'c1': makeDetail().copyWith(
+            blocks: <ChatBlock>[
+              ChatBlock.userMessage(
+                id: 'b1',
+                sequence: 1,
+                createdAt: now,
+                text: 'See these',
+              ),
+            ],
+            attachments: <ChatAttachment>[
+              sent('picture', 'image/png'),
+              sent('gone', 'image/png'),
+              sent('clip', 'video/mp4'),
+              sent('spec', 'application/pdf'),
+            ],
+          ),
+        },
+      )..attachmentBytes['picture'] = base64Decode(png);
+      final inputSource = FakeAttachmentInputSource();
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+      addTearDown(imageCache.clear);
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+      await tester.runAsync(() => Future<void>.delayed(Durations.short4));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HiveImageAttachmentCard), findsNWidgets(2));
+      expect(find.byType(HiveVideoAttachmentCard), findsOneWidget);
+      expect(find.byType(HiveFileAttachmentCard), findsOneWidget);
+      expect(find.text('picture.bin'), findsNothing);
+      expect(find.text('clip.bin'), findsOneWidget);
+      expect(find.text('spec.bin'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is HiveIcon && w.icon == HiveIcons.imageBroken,
+        ),
+        findsOneWidget,
+      );
+      expect(repo.getAttachmentCalls, <String>['picture', 'gone']);
+
+      // A rebuild of the transcript fetches nothing again.
+      repo.eventsController.add(
+        ChatEventPayload.blockUpserted(
+          chatId: 'c1',
+          block: ChatBlock.agentMessage(
+            id: 'b2',
+            sequence: 2,
+            createdAt: now,
+            markdown: 'On it.',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('On it.', findRichText: true), findsOneWidget);
+      expect(repo.getAttachmentCalls, <String>['picture', 'gone']);
+    });
+
+    testWidgets('Ctrl+V attaches copied files and reports a failed read', (
+      tester,
+    ) async {
+      final repo = FakeChatRepository(
+        initialDetails: <String, ChatDetail>{'c1': makeDetail()},
+      );
+      final inputSource = FakeAttachmentInputSource()
+        ..clipboardFiles = <RunAttachmentCandidate>[
+          for (final name in <String>['a.txt', 'b.txt'])
+            RunAttachmentCandidate(
+              fileName: name,
+              sizeBytes: txtBytes.length,
+              bytes: txtBytes,
+            ),
+        ];
+      addTearDown(repo.dispose);
+      addTearDown(inputSource.dispose);
+      await mountPage(tester, chatRepo: repo, inputSource: inputSource);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('chat_composer_input')),
+          matching: find.byType(TextField),
+        ),
+      );
+      await tester.pump();
+
+      Future<void> paste() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await paste();
+      expect(find.text('a.txt'), findsOneWidget);
+      expect(find.text('b.txt'), findsOneWidget);
+
+      inputSource.clipboardFailure = const UnexpectedFailure('busy');
+      await paste();
+      expect(
+        find.text("Couldn't read the clipboard. Copy it again and paste."),
+        findsOneWidget,
+      );
+      expect(find.text('a.txt'), findsOneWidget);
     });
 
     testWidgets(
@@ -204,7 +329,7 @@ void main() {
 
         inputSource.emit(AttachmentDragEntered());
         await tester.pump();
-        expect(find.text('Drop images or documents to attach'), findsOneWidget);
+        expect(find.text('Drop files to attach'), findsOneWidget);
 
         inputSource.emit(
           AttachmentFilesDropped(<RunAttachmentCandidate>[
@@ -216,7 +341,7 @@ void main() {
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('shot.png'), findsOneWidget);
+        expect(find.bySemanticsLabel('shot.png'), findsOneWidget);
 
         // Push a modal dialog on top; drop events should be ignored.
         showDialog<void>(
@@ -240,7 +365,8 @@ void main() {
     );
 
     testWidgets(
-      'shows all 3 error banner messages and disables attach offline',
+      'accepts any file type, shows ADR 0050 error banners, sends disk files '
+      'as path, and disables attach offline',
       (tester) async {
         final repo = FakeChatRepository(
           initialDetails: <String, ChatDetail>{'c1': makeDetail()},
@@ -251,31 +377,101 @@ void main() {
 
         await mountPage(tester, chatRepo: repo, inputSource: inputSource);
 
-        // tooLarge
+        // unreadable
         inputSource.emit(
           AttachmentFilesDropped(const <RunAttachmentCandidate>[
             RunAttachmentCandidate(
-              fileName: 'huge.png',
-              sizeBytes: 11 * 1024 * 1024,
+              fileName: 'missing.png',
+              sizeBytes: 0,
               bytes: null,
             ),
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Attachment exceeds 10 MiB limit'), findsOneWidget);
+        expect(find.text("Couldn't read the selected file."), findsOneWidget);
 
-        // unsupported
+        // tooLarge (11 MiB text)
+        final over10 = Uint8List(11 * 1024 * 1024)
+          ..fillRange(0, 11 * 1024 * 1024, 0x61);
         inputSource.emit(
           AttachmentFilesDropped(<RunAttachmentCandidate>[
             RunAttachmentCandidate(
-              fileName: 'bad.bin',
-              sizeBytes: 2,
-              bytes: Uint8List.fromList(<int>[0xC3, 0x28]),
+              fileName: 'huge.txt',
+              sizeBytes: over10.length,
+              bytes: over10,
+              path: '/tmp/huge.txt',
             ),
           ]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Unsupported file type'), findsOneWidget);
+        expect(
+          find.text('Images, PDF and text files must be 10 MiB or smaller.'),
+          findsOneWidget,
+        );
+
+        // otherTooLarge (101 MiB video)
+        inputSource.emit(
+          AttachmentFilesDropped(const <RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'huge.mp4',
+              sizeBytes: 101 * 1024 * 1024,
+              bytes: null,
+              path: '/tmp/huge.mp4',
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Files must be 100 MiB or smaller.'), findsOneWidget);
+
+        // Any binary file (invalid UTF-8) and 50 MiB video are accepted.
+        inputSource.emit(
+          AttachmentFilesDropped(<RunAttachmentCandidate>[
+            RunAttachmentCandidate(
+              fileName: 'data.bin',
+              sizeBytes: 2,
+              bytes: Uint8List.fromList(<int>[0xC3, 0x28]),
+              path: '/tmp/data.bin',
+            ),
+            const RunAttachmentCandidate(
+              fileName: 'clip.mp4',
+              sizeBytes: 50 * 1024 * 1024,
+              bytes: null,
+              path: '/tmp/clip.mp4',
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('data.bin'), findsOneWidget);
+        expect(find.text('clip.mp4'), findsOneWidget);
+        expect(find.byType(HiveVideoAttachmentCard), findsOneWidget);
+        expect(find.byType(HiveFileAttachmentCard), findsOneWidget);
+
+        // Send sends disk files by path (no base64 data).
+        final sendFinder = find.byWidgetPredicate(
+          (w) => w is HiveIconButton && w.semanticLabel == 'Send',
+        );
+        await tester.tap(sendFinder);
+        await tester.pumpAndSettle();
+        expect(repo.sendAttachmentsCalls.single, const <ChatAttachmentPayload>[
+          ChatAttachmentPayload(fileName: 'data.bin', path: '/tmp/data.bin'),
+          ChatAttachmentPayload(fileName: 'clip.mp4', path: '/tmp/clip.mp4'),
+        ]);
+
+        // Finish the fake turn so the composer returns from Stop to Send.
+        repo.eventsController.add(
+          ChatEventPayload.turnFinished(
+            chatId: 'c1',
+            turn: ChatTurn(
+              id: 'turn-1',
+              chatId: 'c1',
+              sequence: 1,
+              status: ChatTurnStatus.completed,
+              startedAt: now,
+              finishedAt: now,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
         // limits (11th file)
         inputSource.emit(
@@ -290,7 +486,29 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Up to 10 attachments (25 MiB total) per message'),
+          find.text(
+            'Up to 10 attachments per message '
+            '(25 MiB total for images, PDF and text).',
+          ),
+          findsOneWidget,
+        );
+
+        // Backend validation error is displayed clearly.
+        repo.sendResult = const FailureResult<ChatTurn>(
+          BackendFailure(
+            'Attachment 1 exceeds the 10 MiB limit for images, PDF and text '
+            'files.',
+            code: ApiErrorCode.badRequest,
+            statusCode: 400,
+          ),
+        );
+        await tester.tap(sendFinder);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Attachment 1 exceeds the 10 MiB limit for images, PDF and text '
+            'files.',
+          ),
           findsOneWidget,
         );
 
@@ -302,10 +520,10 @@ void main() {
           inputSource: inputSource,
           offline: true,
         );
-        final attachChip = tester.widget<HiveToolChip>(
+        final attachButton = tester.widget<HiveIconButton>(
           find.byKey(const Key('chat_attach_button')),
         );
-        expect(attachChip.onPressed, isNull);
+        expect(attachButton.onPressed, isNull);
       },
     );
 
@@ -384,8 +602,8 @@ void main() {
     });
 
     testWidgets(
-      'focus traversal order is input -> attachment remove -> Attach -> '
-      'Model -> Workspace -> Send',
+      'focus traversal order is attachment remove -> input -> Attach -> '
+      'Model -> Effort -> Agent -> Workspace -> Send',
       (tester) async {
         final repo = FakeChatRepository();
         final inputSource = FakeAttachmentInputSource()
@@ -418,8 +636,10 @@ void main() {
 
         FocusNode? focusedNode() => FocusManager.instance.primaryFocus;
 
-        // Input -> attachment remove chip
+        // Input -> attachment remove button above it, and back
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
         await tester.pump();
         expect(
           find.ancestor(
@@ -430,6 +650,8 @@ void main() {
           ),
           findsWidgets,
         );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
 
         // -> Attach chip
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -455,18 +677,21 @@ void main() {
           isTrue,
         );
 
-        // -> Workspace chip
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        expect(
-          tester
-              .widget<HiveToolChip>(
-                find.byKey(const Key('chat_workspace_chip')),
-              )
-              .focusNode!
-              .hasFocus,
-          isTrue,
-        );
+        // -> Effort and Agent buttons
+        for (final key in const <String>[
+          'chat_effort_chip',
+          'chat_agent_chip',
+        ]) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(
+            tester
+                .widget<HiveToolChip>(find.byKey(Key(key)))
+                .focusNode!
+                .hasFocus,
+            isTrue,
+          );
+        }
 
         // -> Send button
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -481,6 +706,19 @@ void main() {
             ),
           ),
           findsWidgets,
+        );
+
+        // -> Workspace button below the composer
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+          tester
+              .widget<HiveWorkspaceButton>(
+                find.byKey(const Key('chat_workspace_chip')),
+              )
+              .focusNode!
+              .hasFocus,
+          isTrue,
         );
       },
     );
@@ -534,11 +772,14 @@ void main() {
       final modelY = tester
           .getCenter(find.byKey(const Key('chat_model_chip')))
           .dy;
-      final wsY = tester
-          .getCenter(find.byKey(const Key('chat_workspace_chip')))
+      final wsTop = tester
+          .getTopLeft(find.byKey(const Key('chat_workspace_chip')))
+          .dy;
+      final attachBottom = tester
+          .getBottomLeft(find.byKey(const Key('chat_attach_button')))
           .dy;
       expect((attachY - modelY).abs(), lessThan(1.0));
-      expect((modelY - wsY).abs(), lessThan(1.0));
+      expect(wsTop, greaterThan(attachBottom));
 
       final handle = tester.ensureSemantics();
       await expectLater(tester, meetsGuideline(textContrastGuideline));

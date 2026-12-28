@@ -27,7 +27,7 @@ class HiveSegment<T> {
   final String? semanticLabel;
 }
 
-/// A pill track of mutually exclusive options (for example Raw / Preview).
+/// A `radiusControl` track of mutually exclusive options (for example Raw / Preview).
 ///
 /// The selected segment uses the inverse `onSurface` fill with `background`
 /// text; the others are `onSurfaceMuted` on the `surface3` track. Each
@@ -74,7 +74,8 @@ class HiveSegmentedControl<T> extends StatelessWidget {
           padding: EdgeInsets.all(spacing.spaceHalf),
           decoration: ShapeDecoration(
             color: colors.surface3,
-            shape: StadiumBorder(
+            shape: RoundedRectangleBorder(
+              borderRadius: context.hiveRadii.control,
               side: BorderSide(
                 color: colors.borderSubtle,
                 width: context.hiveElevation.hairline,
@@ -123,6 +124,12 @@ class _SegmentButton<T> extends StatelessWidget {
     final motion = context.hiveMotion;
     final foreground = selected ? colors.background : colors.onSurfaceMuted;
     final icon = segment.icon;
+    // Concentric with the track, which insets the segments by `spaceHalf`.
+    final segmentShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(
+        context.hiveRadii.radiusControl - spacing.spaceHalf,
+      ),
+    );
     return HiveInteraction(
       semanticLabel: segment.semanticLabel ?? segment.label,
       selected: selected,
@@ -130,7 +137,7 @@ class _SegmentButton<T> extends StatelessWidget {
       statesController: statesController,
       builder: (context, states) => HiveFocusRing(
         focused: states.contains(WidgetState.focused),
-        shape: const StadiumBorder(),
+        shape: segmentShape,
         child: AnimatedContainer(
           duration: motion.resolve(context, motion.short),
           curve: motion.standardCurve,
@@ -138,7 +145,7 @@ class _SegmentButton<T> extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: spacing.space2),
           alignment: Alignment.center,
           decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
+            shape: segmentShape,
             color: hiveStateLayer(
               base: selected
                   ? colors.onSurface

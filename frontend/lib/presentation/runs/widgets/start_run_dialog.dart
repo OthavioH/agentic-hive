@@ -145,38 +145,32 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
 
   Future<void> _paste() async {
     if (_isSubmitting) return;
-    final bytes = await ref
-        .read(attachmentInputSourceProvider)
-        .readClipboardImage();
-    if (!mounted) return;
-    if (bytes == null) {
-      final focusContext = _inputFocusNode.context;
-      if (focusContext != null && focusContext.mounted) {
-        Actions.maybeInvoke<PasteTextIntent>(
-          focusContext,
-          const PasteTextIntent(SelectionChangedCause.keyboard),
-        );
-      }
-      return;
-    }
-
     final l10n = AppLocalizations.of(context)!;
-    final mime = sniffImageMimeType(bytes);
-    final ext = mime == null ? 'png' : extensionForMime(mime);
-    final fileName = l10n.startRunPastedImageName(_pastedCount + 1, ext);
-    final accepted = _addCandidates(<RunAttachmentCandidate>[
-      RunAttachmentCandidate(
-        fileName: fileName,
-        sizeBytes: bytes.length,
-        bytes: bytes,
-      ),
-    ]);
-    if (accepted > 0) {
-      _pastedCount += 1;
+    final result = await ref
+        .read(attachmentInputSourceProvider)
+        .readClipboard(
+          imageName: () => l10n.startRunPastedImageName(++_pastedCount, 'png'),
+        );
+    if (!mounted) return;
+    switch (result) {
+      case FailureResult<List<RunAttachmentCandidate>>():
+        setState(() {
+          _attachmentErrors = <String>[l10n.attachmentClipboardError];
+        });
+      case Success<List<RunAttachmentCandidate>>(value: []):
+        final focusContext = _inputFocusNode.context;
+        if (focusContext != null && focusContext.mounted) {
+          Actions.maybeInvoke<PasteTextIntent>(
+            focusContext,
+            const PasteTextIntent(SelectionChangedCause.keyboard),
+          );
+        }
+      case Success<List<RunAttachmentCandidate>>(:final value):
+        _addCandidates(value);
     }
   }
 
-  int _addCandidates(List<RunAttachmentCandidate> candidates) {
+  void _addCandidates(List<RunAttachmentCandidate> candidates) {
     final l10n = AppLocalizations.of(context)!;
     final result = addRunAttachments(_attachments, candidates);
     final errors = <String>[];
@@ -215,7 +209,6 @@ class _StartRunDialogState extends ConsumerState<StartRunDialog> {
         ),
       );
     }
-    return result.accepted.length;
   }
 
   Future<void> _loadInitial() async {

@@ -1,3 +1,4 @@
+import 'package:agentic_hive_backend/src/domain/chats/chat_prompt_builder.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 
 /// Maximum character count for a transcript replay prompt block.
@@ -54,8 +55,16 @@ String _renderTurn(
   final sections = <String>[];
   for (final block in blocks) {
     switch (block) {
-      case ChatBlockUserMessage(:final text, :final attachmentIds):
-        final lines = <String>['## User', text];
+      case ChatBlockUserMessage(
+        :final text,
+        :final attachmentIds,
+        :final reviewComments,
+      ):
+        final lines = <String>['## User'];
+        if (reviewComments.isNotEmpty) {
+          lines.add(formatReviewCommentsMarkdown(reviewComments));
+        }
+        if (text.isNotEmpty) lines.add(text);
         final attLines = <String>[
           for (final id in attachmentIds)
             if (attachments[id] case final att?)
@@ -81,10 +90,23 @@ String _renderTurn(
         final state = status != null && status.isNotEmpty ? status : 'pending';
         final pathSuffix = paths.isNotEmpty ? ' — ${paths.join(', ')}' : '';
         sections.add('- Tool: $name [$state]$pathSuffix');
+      case ChatBlockFormResponse(:final message, :final action, :final entries):
+        if (action == ChatFormAction.dismissed) {
+          sections.add('## Form dismissed\n$message');
+        } else {
+          final lines = <String>[
+            '## Form submitted: $message',
+            for (final entry in entries)
+              '- ${entry.label}: ${entry.sensitive ? '[hidden]' : entry.value}',
+          ];
+          sections.add(lines.join('\n'));
+        }
       case ChatBlockThought():
       case ChatBlockPlan():
       case ChatBlockEditedFiles():
       case ChatBlockDivider():
+      case ChatBlockCompaction():
+      case ChatBlockSubagentStarted():
         break;
     }
   }

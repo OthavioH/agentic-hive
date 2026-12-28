@@ -96,6 +96,21 @@ void main() {
     );
   });
 
+  test('ChatBlockCompaction round-trips and omits what is not known', () {
+    final block = ChatBlock.compaction(
+      id: 'b-1',
+      sequence: 1,
+      createdAt: now,
+      turnId: 't-1',
+      status: ChatCompactionStatus.inProgress,
+    );
+    final json = block.toJson();
+    expect(json['type'], 'compaction');
+    expect(json['status'], 'in_progress');
+    expect(json.containsKey('summary'), isFalse);
+    expect(ChatBlock.fromJson(json), block);
+  });
+
   group('ChatTargetKind & Chat', () {
     test('Chat round-trips through JSON with snake_case targetKind', () {
       final chat = Chat(
@@ -164,6 +179,7 @@ void main() {
           turnId: 't-1',
           createdAt: now,
           text: 'Thinking...',
+          endedAt: now,
         ),
         ChatBlock.toolCall(
           id: 'b-4',
@@ -173,7 +189,16 @@ void main() {
           toolCallId: 'tc-1',
           title: 'Read file',
           kind: 'read',
-          status: 'completed',
+          status: 'failed',
+          toolName: 'mcp__files__read',
+          mcpServer: 'files',
+          mcpTool: 'read',
+          parentToolCallId: 'tc-0',
+          exitCode: 1,
+          output: 'last lines',
+          outputTruncated: true,
+          input: 'text: hi',
+          inputTruncated: true,
           paths: const ['a.dart'],
           diffs: const [
             ChatFileDiff(path: 'a.dart', oldText: 'old', newText: 'new'),
@@ -223,6 +248,26 @@ void main() {
         {'content': 'Step 3', 'status': 'completed'},
       ]);
       expect(blocks[6].toJson()['kind'], 'harness_changed');
+    });
+
+    test('decodes a tool call stored before outputs were recorded', () {
+      final block = ChatBlock.fromJson(<String, Object?>{
+        'type': 'toolCall',
+        'id': 'b-1',
+        'sequence': 1,
+        'createdAt': now.toIso8601String(),
+        'toolCallId': 'tc-1',
+        'title': 'npm test',
+        'kind': 'execute',
+        'status': 'completed',
+        'paths': <String>[],
+        'diffs': <Object?>[],
+      }) as ChatBlockToolCall;
+
+      expect(block.output, isNull);
+      expect(block.outputTruncated, isFalse);
+      expect((block.input, block.inputTruncated), (null, false));
+      expect(block.exitCode, isNull);
     });
 
     test('throws FormatException on unknown type', () {
@@ -311,6 +356,30 @@ void main() {
         const ChatEventPayload.questionResolved(
           chatId: 'chat-1',
           questionId: 'q-1',
+        ),
+        ChatEventPayload.queueUpdated(
+          chatId: 'chat-1',
+          queue: ChatQueue(
+            messages: [
+              ChatQueuedMessage(
+                id: 'm-1',
+                text: 'Next',
+                createdAt: now,
+                attachments: [
+                  ChatAttachment(
+                    id: 'a-1',
+                    chatId: 'chat-1',
+                    fileName: 'a.txt',
+                    mimeType: 'text/plain',
+                    sizeBytes: 1,
+                    kind: ChatAttachmentKind.document,
+                    createdAt: now,
+                  ),
+                ],
+              ),
+            ],
+            pauseReason: ChatQueuePauseReason.notStarted,
+          ),
         ),
       ];
 
@@ -427,11 +496,24 @@ void main() {
         kind: ChatAttachmentKind.image,
         createdAt: now,
       );
+      final fileAtt = ChatAttachment(
+        id: 'att-2',
+        chatId: 'chat-1',
+        blockId: 'b-1',
+        fileName: 'demo.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: 456,
+        kind: ChatAttachmentKind.file,
+        createdAt: now,
+      );
+      expect(ChatAttachment.fromJson(fileAtt.toJson()), fileAtt);
+      expect(fileAtt.toJson()['kind'], 'file');
+
       final detail = ChatDetail(
         chat: chat,
         turns: [turn],
         blocks: [block],
-        attachments: [att],
+        attachments: [att, fileAtt],
       );
       expect(ChatDetail.fromJson(detail.toJson()), detail);
       expect(
@@ -466,6 +548,44 @@ void main() {
       expect(
         ChatAttachmentPayload.fromJson(attachmentPayload.toJson()),
         attachmentPayload,
+      );
+      expect(
+        ChatAttachmentPayload.fromJson(<String, Object?>{
+          'fileName': 'note.txt',
+          'mimeType': 'text/plain',
+          'data': 'aGk=',
+        }),
+        attachmentPayload,
+      );
+
+      const pathPayload = ChatAttachmentPayload(
+        fileName: 'demo.mp4',
+        path: '/tmp/demo.mp4',
+      );
+      expect(ChatAttachmentPayload.fromJson(pathPayload.toJson()), pathPayload);
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('clip.MP4'),
+        'video/mp4',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('archive.zip'),
+        'application/zip',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('deck.pptx'),
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('fake.png'),
+        ChatAttachmentLimits.octetStreamMimeType,
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('/dir.v1/README'),
+        ChatAttachmentLimits.octetStreamMimeType,
+      );
+      expect(
+        ChatAttachmentLimits.mimeTypeForOtherFile('unknown.xyz'),
+        ChatAttachmentLimits.octetStreamMimeType,
       );
 
       const attachmentOnlyMsg = SendChatMessageRequest(
@@ -535,6 +655,14 @@ void main() {
         ChatDetail.fromJson(detailWithPending.toJson()),
         detailWithPending,
       );
+
+      // A backend without the queue leaves it out.
+      final withoutQueue = detail.toJson()..remove('queue');
+      expect(ChatDetail.fromJson(withoutQueue).queue, const ChatQueue());
+      const reorder = ReorderChatQueueRequest(messageIds: ['b', 'a']);
+      expect(ReorderChatQueueRequest.fromJson(reorder.toJson()), reorder);
+      const edit = EditQueuedMessageRequest(text: 'New text');
+      expect(EditQueuedMessageRequest.fromJson(edit.toJson()), edit);
     });
 
     test('WsMessageType and ApiErrorCode expose chat constants', () {
