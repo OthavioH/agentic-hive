@@ -33,6 +33,7 @@ final class UserMessageMapper extends ChatBlockMapper<ChatBlockUserMessage> {
     return HiveTranscriptUserMessage(
       id: block.id,
       text: text,
+      badge: block.steered ? scope.l10n.chatSteeredBadge : null,
       attachments: <HiveAttachmentCard>[
         for (final file in files)
           ChatAttachmentPreview.of(file.mimeType).card(

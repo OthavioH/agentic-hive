@@ -32,10 +32,12 @@ final class ChatsHandler {
       ..patch('/<id>', _rename)
       ..put('/<id>/settings', _updateSettings)
       ..post('/<id>/messages', _sendMessage)
+      ..post('/<id>/steer', _steer)
       ..post('/<id>/queue', _enqueue)
       ..put('/<id>/queue', _reorderQueue)
       ..post('/<id>/queue/resume', _resumeQueue)
       ..put('/<id>/queue/<messageId>', _editQueued)
+      ..post('/<id>/queue/<messageId>/steer', _steerQueued)
       ..delete('/<id>/queue/<messageId>', _removeQueued)
       ..post('/<id>/stop', _stop)
       ..post('/<id>/background-shells/<shellId>/stop', _stopBackgroundShell)
@@ -301,6 +303,16 @@ final class ChatsHandler {
     );
   }
 
+  Future<Response> _steer(Request request, String id) async {
+    final parsed = await _readBody(
+      request,
+      SendChatMessageRequest.fromJson,
+      maxBytes: maxSendMessageBodyBytes,
+    );
+    if (parsed.error != null) return parsed.error!;
+    return _mapResult(request, await _service.steer(id, parsed.value!), 202);
+  }
+
   Future<Response> _enqueue(Request request, String id) async {
     final parsed = await _readBody(
       request,
@@ -348,6 +360,13 @@ final class ChatsHandler {
     String messageId,
   ) async =>
       _mapResult(request, await _service.queue.remove(id, messageId), 200);
+
+  Future<Response> _steerQueued(
+    Request request,
+    String id,
+    String messageId,
+  ) async =>
+      _mapResult(request, await _service.queue.steer(id, messageId), 202);
 
   Future<Response> _stop(Request request, String id) async =>
       _mapResult(request, await _service.stop(id), 200);

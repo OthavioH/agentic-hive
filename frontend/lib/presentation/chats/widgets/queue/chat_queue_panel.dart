@@ -19,6 +19,7 @@ class ChatQueuePanel extends ConsumerStatefulWidget {
     required this.maxHeight,
     required this.offline,
     required this.readOnly,
+    this.canSteer = false,
     super.key,
   });
 
@@ -36,6 +37,9 @@ class ChatQueuePanel extends ConsumerStatefulWidget {
 
   /// Whether the chat folder is missing, so the queue cannot resume.
   final bool readOnly;
+
+  /// Whether a queued message can be turned into a steer of the running turn.
+  final bool canSteer;
 
   @override
   ConsumerState<ChatQueuePanel> createState() => _ChatQueuePanelState();
@@ -160,12 +164,16 @@ class _ChatQueuePanelState extends ConsumerState<ChatQueuePanel> {
       text: hasText ? message.text.trim() : files,
       attachments: hasText && files.isNotEmpty ? files : null,
       labels: HiveQueuedMessageLabels(
+        steer: widget.canSteer ? l10n.chatQueueSteer(position) : null,
         edit: l10n.chatQueueEdit(position),
         moveUp: l10n.chatQueueMoveUp(position),
         moveDown: l10n.chatQueueMoveDown(position),
         remove: l10n.chatQueueRemove(position),
       ),
       editFocusNode: message.id == _lastEditedId ? _editFocus : null,
+      onSteer: enabled && widget.canSteer
+          ? () => unawaited(_controller.steerQueuedMessage(message.id))
+          : null,
       onEdit: enabled && _editing == null ? () => _edit(message) : null,
       onMoveUp: enabled && position > 1
           ? () => unawaited(_move(message, position, -1))

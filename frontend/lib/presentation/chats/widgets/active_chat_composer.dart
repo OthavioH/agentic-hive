@@ -79,6 +79,8 @@ class ActiveChatComposer extends ConsumerWidget {
       readOnly: state.readOnly,
       hintText: state.activeTurn == null
           ? l10n.chatComposerHint
+          : state.detail.steeringSupported
+          ? l10n.chatComposerSteerHint
           : l10n.chatComposerQueueHint,
       onHarnessChanged: (harness) {
         if (harness == null) return;
@@ -127,8 +129,11 @@ class ActiveChatComposer extends ConsumerWidget {
       ),
       onSend: (text, attachments) =>
           notifier.send(text, attachments: attachments),
+      onSteer: (text, attachments) =>
+          notifier.steer(text, attachments: attachments),
       onQueue: (text, attachments) =>
           notifier.queueMessage(text, attachments: attachments),
+      steeringSupported: state.detail.steeringSupported,
       queueing: state.selectorsLocked || state.detail.queue.messages.isNotEmpty,
       onStop: () => unawaited(notifier.stop()),
     );

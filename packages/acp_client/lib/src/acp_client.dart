@@ -213,6 +213,36 @@ final class AcpClient {
     );
   }
 
+  /// Sends `_session/steering` with `idleBehavior: "promptRequired"` so the
+  /// message joins the running turn or reports
+  /// [AcpSteeringOutcome.promptRequired] when the turn already ended.
+  /// Throws [ArgumentError] when both [text] and [content] are empty.
+  Future<AcpSteeringResult> steer({
+    required String sessionId,
+    String? text,
+    List<AcpContentBlock> content = const [],
+  }) async {
+    final blocks = [
+      if (text != null) {'type': 'text', 'text': text},
+      for (final block in content) block.toJson(),
+    ];
+    if (blocks.isEmpty) {
+      throw ArgumentError('steer needs text or content');
+    }
+    final result = await _connection.sendRequest('_session/steering', {
+      'sessionId': sessionId,
+      'prompt': blocks,
+      '_meta': const <String, Object?>{
+        'steering': <String, Object?>{'idleBehavior': 'promptRequired'},
+      },
+    });
+    return _parse<AcpSteeringResult>(
+      '_session/steering',
+      result,
+      AcpSteeringResult.fromJson,
+    );
+  }
+
   /// Asks the agent to cancel the running turn. This is a notification, so
   /// it has no reply.
   void cancel(String sessionId) {

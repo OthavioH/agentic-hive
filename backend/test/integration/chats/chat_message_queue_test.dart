@@ -47,7 +47,10 @@ void main() {
   late List<ChatEventPayload> events;
   final now = DateTime.utc(2026, 12, 27, 12);
 
-  Future<Chat> start(List<List<Map<String, Object?>>> turns) async {
+  Future<Chat> start(
+    List<List<Map<String, Object?>>> turns, {
+    bool steering = false,
+  }) async {
     tempDir = await Directory.systemTemp.createTemp('chat_queue_');
     db = AppDatabase.open(File(p.join(tempDir.path, 'app.db')));
     chatRepo = DriftChatRepository(db);
@@ -55,6 +58,7 @@ void main() {
     launcher = RedirectingDuplexLauncher(
       writeScenario(Directory(p.join(tempDir.path, 'scenario'))..createSync(), {
         'turns': turns,
+        'steeringSupported': steering,
       }),
     );
     agents = _Agents();
@@ -631,6 +635,129 @@ void main() {
       Directory(p.dirname(folders.attachmentsDir(chat.id))).existsSync(),
       isFalse,
     );
+  });
+
+  /// Texts the harness received through `_session/steering`.
+  List<String> steers(Chat chat) {
+    final file = File(p.join(chat.targetPath, 'steering.jsonl'));
+    if (!file.existsSync()) return const [];
+    return [
+      for (final line in file.readAsLinesSync())
+        (((jsonDecode(line) as Map)['prompt'] as List).first as Map)['text']
+            as String,
+    ];
+  }
+
+  Future<void> waitPrompted(Chat chat) => waitUntil(
+    () => File(p.join(chat.targetPath, 'prompts.jsonl')).existsSync(),
+  );
+
+  Future<ChatSteerResult> steer(Chat chat, String text) async =>
+      (await service.steer(
+        chat.id,
+        SendChatMessageRequest(text: text),
+      )).valueOrNull!;
+
+  test('steers the running turn and marks the message in it', () async {
+    final chat = await start([
+      [
+        {'waitForSteer': true},
+        _done,
+      ],
+    ], steering: true);
+    await send(chat, 'one');
+    await waitPrompted(chat);
+    expect((await detailOf(chat)).steeringSupported, isTrue);
+
+    final result = await steer(chat, 'nudge');
+    expect(result.outcome, ChatSteerOutcome.steered);
+    await waitFinishedTurns(1);
+
+    final detail = await detailOf(chat);
+    final steered = detail.blocks.whereType<ChatBlockUserMessage>().last;
+    expect(steered.text, 'nudge');
+    expect(steered.steered, isTrue);
+    expect(steered.turnId, detail.turns.single.id);
+    expect(steers(chat), ['nudge']);
+    expect(prompts(chat), ['one']);
+  });
+
+  test('queues instead when the harness does not support steering', () async {
+    final chat = await start([
+      [_gate, _done],
+      [_done],
+    ]);
+    await send(chat, 'one');
+    await waitPrompted(chat);
+    expect((await detailOf(chat)).steeringSupported, isFalse);
+
+    final result = await steer(chat, 'later');
+    expect(result.outcome, ChatSteerOutcome.queued);
+    expect(queuedTexts(result.queue!), ['later']);
+
+    release(chat);
+    await waitFinishedTurns(2);
+    expect(sentTexts(await detailOf(chat)), ['one', 'later']);
+    expect(steers(chat), isEmpty);
+  });
+
+  test(
+    'a steer that arrives after the turn ended is queued, not lost',
+    () async {
+      final chat = await start([
+        [
+          {
+            'waitForSteer': {'outcome': 'promptRequired'},
+          },
+          _done,
+        ],
+        [_done],
+      ], steering: true);
+      // Keeps the session alive if the turn ends before the message is queued.
+      sessions.viewed(chat.id, 'app');
+      await send(chat, 'one');
+      await waitPrompted(chat);
+
+      final result = await steer(chat, 'late');
+      expect(result.outcome, ChatSteerOutcome.queued);
+      await waitFinishedTurns(2);
+
+      final detail = await detailOf(chat);
+      expect(sentTexts(detail), ['one', 'late']);
+      expect(
+        detail.blocks.whereType<ChatBlockUserMessage>().any((b) => b.steered),
+        isFalse,
+      );
+      expect(prompts(chat), ['one', 'late']);
+    },
+  );
+
+  test('a queued message turns into a steer with its files', () async {
+    final chat = await start([
+      [
+        {'waitForSteer': true},
+        _done,
+      ],
+    ], steering: true);
+    await send(chat, 'one');
+    await waitPrompted(chat);
+    final queue = await add(chat, 'two', attachments: [textFile('two.txt')]);
+
+    final result = (await service.queue.steer(
+      chat.id,
+      queue.messages.single.id,
+    )).valueOrNull!;
+    expect(result.outcome, ChatSteerOutcome.steered);
+    expect(result.queue, const ChatQueue());
+    await waitFinishedTurns(1);
+
+    final detail = await detailOf(chat);
+    expect(detail.queue, const ChatQueue());
+    final steered = detail.blocks.whereType<ChatBlockUserMessage>().last;
+    expect(steered.steered, isTrue);
+    expect(steered.attachmentIds, hasLength(1));
+    expect(detail.attachments.single.blockId, steered.id);
+    expect(steers(chat).single, contains('two'));
   });
 }
 

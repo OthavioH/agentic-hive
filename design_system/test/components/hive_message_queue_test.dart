@@ -114,6 +114,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Message f').hitTestable(), findsOneWidget);
   });
+
+  testWidgets('renders the steer button only when onSteer and label are set', (
+    tester,
+  ) async {
+    var steered = 0;
+    await tester.pumpWidget(
+      hiveTestApp(
+        child: HiveMessageQueue(
+          title: '2 queued messages',
+          children: <Widget>[
+            HiveQueuedMessage(
+              key: const ValueKey<String>('a'),
+              position: 1,
+              text: 'Steerable message',
+              labels: const HiveQueuedMessageLabels(
+                steer: 'Steer with message 1',
+                edit: 'Edit 1',
+                moveUp: 'Move 1 up',
+                moveDown: 'Move 1 down',
+                remove: 'Remove 1',
+              ),
+              onSteer: () => steered++,
+              onEdit: () {},
+              onRemove: () {},
+            ),
+            HiveQueuedMessage(
+              key: const ValueKey<String>('b'),
+              position: 2,
+              text: 'Queue-only message',
+              labels: const HiveQueuedMessageLabels(
+                edit: 'Edit 2',
+                moveUp: 'Move 2 up',
+                moveDown: 'Move 2 down',
+                remove: 'Remove 2',
+              ),
+              onEdit: () {},
+              onRemove: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Steer with message 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Steer with message 2'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Steer with message 1'));
+    expect(steered, 1);
+  });
 }
 
 List<Widget> _rows(

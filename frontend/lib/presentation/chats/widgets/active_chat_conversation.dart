@@ -121,6 +121,8 @@ class ActiveChatConversation extends ConsumerWidget {
               maxHeight: constraints.maxHeight * 0.3,
               offline: offline,
               readOnly: state.readOnly,
+              canSteer:
+                  state.activeTurn != null && state.detail.steeringSupported,
             ),
             SizedBox(height: spacing.space2),
             ConstrainedBox(
