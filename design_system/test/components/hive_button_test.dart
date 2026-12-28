@@ -193,7 +193,7 @@ void main() {
           testWidgets(
             'all variants share equal ${size.name} height at ${scale}x',
             (tester) async {
-              final heights = <HiveButtonVariant, double>{};
+              final sizes = <HiveButtonVariant, Size>{};
               for (final variant in HiveButtonVariant.values) {
                 await tester.pumpWidget(
                   hiveTestApp(
@@ -217,12 +217,10 @@ void main() {
                     ),
                   ),
                 );
-                heights[variant] = tester
-                    .getSize(find.byType(HiveButton))
-                    .height;
+                sizes[variant] = tester.getSize(find.byType(HiveButton));
                 if (scale == 1) {
                   expect(
-                    heights[variant],
+                    sizes[variant]!.height,
                     expected1xHeights[size],
                     reason:
                         '${variant.name} ${size.name} should stay '
@@ -231,16 +229,24 @@ void main() {
                 }
               }
 
-              final expected = heights[HiveButtonVariant.primary]!;
-              for (final entry in heights.entries) {
+              final primarySize = sizes[HiveButtonVariant.primary]!;
+              for (final entry in sizes.entries) {
                 expect(
-                  entry.value,
-                  expected,
+                  entry.value.height,
+                  primarySize.height,
                   reason:
-                      '${entry.key.name} ${size.name} height (${entry.value}) '
-                      'must match primary ($expected) at ${scale}x',
+                      '${entry.key.name} ${size.name} height '
+                      '(${entry.value.height}) must match primary '
+                      '(${primarySize.height}) at ${scale}x',
                 );
               }
+              expect(
+                sizes[HiveButtonVariant.secondary]!.width,
+                primarySize.width + 2 * HiveElevation.dark.hairline,
+                reason:
+                    'secondary ${size.name} should be 2*hairline wider than '
+                    'primary at ${scale}x (matching development)',
+              );
             },
           );
         }

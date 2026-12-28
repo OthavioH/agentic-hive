@@ -162,7 +162,9 @@ class HiveButton extends StatelessWidget {
               curve: motion.standardCurve,
               constraints: BoxConstraints(minHeight: size.height(spacing)),
               padding: EdgeInsets.symmetric(
-                horizontal: size.horizontalPadding(spacing),
+                horizontal:
+                    size.horizontalPadding(spacing) +
+                    (borderRole == null ? 0 : context.hiveElevation.hairline),
                 vertical: spacing.spaceHalf,
               ),
               decoration: ShapeDecoration(
