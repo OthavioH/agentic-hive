@@ -82,6 +82,10 @@ class NewChatWelcome extends ConsumerWidget {
               ChatComposerBar(
                 chatKey: 'new',
                 workspaceId: draft?.workspaceId,
+                worktreeId:
+                    draft?.targetKind == NewChatTargetKind.existingWorktree
+                    ? draft?.worktreeId
+                    : null,
                 harnessId: draft?.harnessId,
                 model: draft?.model,
                 effort: draft?.effort,

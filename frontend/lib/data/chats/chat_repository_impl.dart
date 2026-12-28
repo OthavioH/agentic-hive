@@ -100,8 +100,8 @@ final class ChatRepositoryImpl implements ChatRepository {
       _remoteDataSource.stopTurn(id);
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) =>
-      _remoteDataSource.retryTurn(id);
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) =>
+      _remoteDataSource.retryTurn(id, turnId);
 
   @override
   Future<Result<void>> answerPermission(
@@ -146,6 +146,23 @@ final class ChatRepositoryImpl implements ChatRepository {
     String? workspaceId,
   }) =>
       _remoteDataSource.getHarnessCommands(harnessId, workspaceId: workspaceId);
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) => _remoteDataSource.searchMentions(id, query: query);
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) => _remoteDataSource.searchWorkspaceMentions(
+    workspaceId: workspaceId,
+    worktreeId: worktreeId,
+    query: query,
+  );
 
   @override
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) =>

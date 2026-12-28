@@ -177,6 +177,7 @@ final class ChatSessionOpener {
     final init = await session.client.initialize(
       clientName: 'agentic-hive',
       clientVersion: backendVersion,
+      compactionUpdates: true,
     );
     session.capabilities = init.capabilities;
     // Granted for every session: a live session cannot gain a folder

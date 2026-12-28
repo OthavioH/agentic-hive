@@ -54,10 +54,14 @@ abstract interface class ChatRepository {
   /// `NotFoundFailure`. Attachments of queued messages come only in the queue.
   Future<Result<ChatDetail>> getDetail(String id);
 
-  /// Inserts [turn], its [userMessage] block, and any [attachments] in one
-  /// transaction, updates `lastUsedAt` to [now], and derives the chat title
-  /// from [userMessage] (or the first attachment's file name) if the chat's
-  /// title is currently empty.
+  /// Inserts [turn], its [userMessage] block (null when [turn] retries the
+  /// message of an earlier one), and any [attachments] in one transaction,
+  /// updates `lastUsedAt` to [now], and derives the chat title from
+  /// [userMessage] (or the first attachment's file name) if the chat's title is
+  /// currently empty.
+  ///
+  /// Returns `ConflictFailure` and writes nothing when another turn is active
+  /// or already took the turn's sequence number.
   ///
   /// Also drops the chat's unanswered questions. When the turn answers one of
   /// them, [answeredQuestionId] must still be unanswered, or nothing is written
@@ -70,7 +74,7 @@ abstract interface class ChatRepository {
   Future<Result<void>> startTurn(
     String chatId, {
     required ChatTurn turn,
-    required ChatBlockUserMessage userMessage,
+    required ChatBlockUserMessage? userMessage,
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],

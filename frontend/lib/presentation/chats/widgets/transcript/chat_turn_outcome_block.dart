@@ -3,6 +3,18 @@ import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Longest error shown without opening its details.
+const int _maxShortError = 160;
+
+/// The part of [error] worth reading at a glance: its first line, without the
+/// JSON data that agents append.
+String _shortError(String error) {
+  final line = error.trim().split('\n').first.split(RegExp(r'\s[{\[]"')).first;
+  return line.length <= _maxShortError
+      ? line
+      : '${line.substring(0, _maxShortError).trimRight()}…';
+}
+
 /// Builds the banner of a [turn] that failed, was cancelled or was
 /// interrupted, or null when there is nothing to report.
 ///
@@ -17,12 +29,29 @@ HiveTranscriptSlot? chatTurnOutcomeBlock(
   required VoidCallback? onRetry,
 }) {
   if (turn.status == ChatTurnStatus.failed) {
+    final error = turn.errorMessage?.trim() ?? '';
+    final short = _shortError(error);
     return HiveTranscriptSlot(
       id: 'slot_failed_${turn.id}',
       child: HiveBanner(
         key: ValueKey<String>('chat_turn_failed_${turn.id}'),
         tone: HiveFeedbackTone.danger,
-        title: turn.errorMessage ?? l10n.chatsLoadError,
+        liveRegion: isLatest,
+        title: l10n.chatTurnFailed,
+        message: short.isEmpty ? null : short,
+        detail: short == error
+            ? null
+            : HiveCollapsibleSection(
+                title: l10n.chatTurnFailedDetails,
+                child: Builder(
+                  builder: (context) => Text(
+                    error,
+                    style: context.hiveTypography.mono.copyWith(
+                      color: context.hiveColors.onSurfaceMuted,
+                    ),
+                  ),
+                ),
+              ),
         actions: isLatest
             ? <Widget>[
                 HiveButton(

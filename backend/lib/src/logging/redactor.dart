@@ -2,7 +2,8 @@
 ///
 /// Secrets must never appear in a log at any level. Two layers enforce it:
 /// - values of fields whose name looks sensitive are replaced;
-/// - known secret values and `Bearer` credentials are replaced inside text.
+/// - known secret values, `Bearer` credentials and well-known API key formats
+///   are replaced inside text.
 final class Redactor {
   /// Creates a redactor that also hides each of [secrets].
   new({Iterable<String> secrets = const []}) {
@@ -20,6 +21,12 @@ final class Redactor {
 
   static final _bearer = RegExp(r'(Bearer\s+)[^\s"]+', caseSensitive: false);
 
+  static final _apiKey = RegExp(
+    r'\b(?:sk-[\w-]{16,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|'
+    r'xox[abprs]-[\w-]{10,}|AIza[\w-]{30,}|ya29\.[\w-]{16,}|'
+    r'eyJ[\w-]+\.[\w-]+\.[\w-]+)',
+  );
+
   final _secrets = <String>{};
 
   /// Registers a value that must never be logged, such as a generated key.
@@ -30,12 +37,12 @@ final class Redactor {
   /// Whether a field named [key] must have its value hidden.
   bool isSensitiveKey(String key) => _sensitiveKey.hasMatch(key);
 
-  /// Hides `Bearer` credentials and registered secrets inside [text].
+  /// Hides `Bearer` credentials, API keys and registered secrets inside
+  /// [text].
   String redactText(String text) {
-    var result = text.replaceAllMapped(
-      _bearer,
-      (match) => '${match[1]}$placeholder',
-    );
+    var result = text
+        .replaceAllMapped(_bearer, (match) => '${match[1]}$placeholder')
+        .replaceAll(_apiKey, placeholder);
     for (final secret in _secrets) {
       result = result.replaceAll(secret, placeholder);
     }
