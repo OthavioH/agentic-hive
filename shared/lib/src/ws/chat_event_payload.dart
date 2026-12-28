@@ -74,6 +74,8 @@ sealed class ChatEventPayload with _$ChatEventPayload {
     required List<ChatPermissionOption> options,
     @Default('other') String toolKind,
     String? details,
+    String? subagentId,
+    String? subagentName,
   }) = ChatEventPermissionRequested;
 
   /// A pending permission request was resolved.
