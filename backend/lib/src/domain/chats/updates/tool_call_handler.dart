@@ -74,6 +74,12 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
     final output = _isFinished(status)
         ? (terminal.isEmpty ? result : terminal).stored()
         : null;
+    // Claude Code reports a failed command as exit 1 and writes its real code
+    // at the start of the output; a Claude call is one that names its tool.
+    final toolName = update.toolName ?? prev?.block.toolName;
+    final claudeExit = status == 'failed' && toolName != null
+        ? claudeExitCodeOf(output?.text ?? '')
+        : null;
     final mcp = update.mcpTool;
     final arguments = update.toolArguments ?? prev?.arguments;
 
@@ -106,11 +112,11 @@ final class ToolCallHandler extends ChatUpdateHandler<AcpToolCallUpdate> {
       title: update.title ?? prev?.block.title ?? '',
       kind: update.kind ?? prev?.block.kind ?? '',
       status: status,
-      toolName: update.toolName ?? prev?.block.toolName,
+      toolName: toolName,
       mcpServer: mcp?.server ?? prev?.block.mcpServer,
       mcpTool: mcp?.tool ?? prev?.block.mcpTool,
       parentToolCallId: update.parentToolCallId ?? prev?.block.parentToolCallId,
-      exitCode: exitCode,
+      exitCode: claudeExit ?? exitCode,
       output: output?.text,
       outputTruncated: output?.truncated ?? false,
       paths: paths,
