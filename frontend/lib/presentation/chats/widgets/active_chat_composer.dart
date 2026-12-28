@@ -149,7 +149,10 @@ class ActiveChatComposer extends ConsumerWidget {
             onPressed: () => unawaited(
               ref
                   .read(chatReviewControllerProvider(chat.id).notifier)
-                  .openFullFile(comment.path, line: comment.startLine),
+                  .openFullFile(
+                    comment.path,
+                    line: reviewCommentFileLine(comment),
+                  ),
             ),
           ),
       ],

@@ -61,3 +61,8 @@ String reviewCommentLabel(ChatReviewComment comment) {
       : ':$start-$end';
   return '${comment.path}$lines · ${comment.body}';
 }
+
+/// Line a comment card opens the full file at. A removed-side line number has
+/// no place in the current file, so such a card opens the top of the file.
+int? reviewCommentFileLine(ChatReviewComment comment) =>
+    comment.side == ChatReviewCommentSide.newSide ? comment.startLine : null;
