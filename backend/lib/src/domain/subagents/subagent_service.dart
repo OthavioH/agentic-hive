@@ -80,6 +80,8 @@ final class SubagentService {
        _now = now ?? _utcNow;
 
   static final Logger _log = Logger('subagents');
+  static const String _untrustedStart = '<<<SUBAGENT_OUTPUT>>>';
+  static const String _untrustedEnd = '<<<END_SUBAGENT_OUTPUT>>>';
   static const int _maxStderrLength = 64 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
 
@@ -537,7 +539,7 @@ final class SubagentService {
             buf
               ..writeln()
               ..writeln('### Question from "${item.subagent.name}"')
-              ..writeln(item.message);
+              ..writeln(_delimitSubagentOutput(item.message));
           }
           return Success(buf.toString().trimRight());
         }
@@ -826,7 +828,8 @@ final class SubagentService {
         unawaited(
           _deliverToChat?.call(
             chatId,
-            'Message from subagent "${subagent.name}":\n\n$trimmed',
+            'Message from subagent "${subagent.name}":\n\n'
+            '${_delimitSubagentOutput(trimmed)}',
           ),
         );
       }
@@ -844,7 +847,7 @@ final class SubagentService {
         _deliverToChat?.call(
           subagent.chatId!,
           'Question from subagent "${subagent.name}" (reply with '
-          '`message_subagent`):\n\n$trimmed',
+          '`message_subagent`):\n\n${_delimitSubagentOutput(trimmed)}',
         ),
       );
     }
@@ -1816,12 +1819,23 @@ final class SubagentService {
       if (s.finalAnswer != null && s.finalAnswer!.isNotEmpty) {
         buf
           ..writeln()
-          ..writeln(s.finalAnswer);
+          ..writeln(_delimitSubagentOutput(s.finalAnswer!));
       } else if (s.errorMessage != null && s.errorMessage!.isNotEmpty) {
-        buf.writeln('- Reason: ${s.errorMessage}');
+        buf
+          ..writeln('- Reason:')
+          ..writeln(_delimitSubagentOutput(s.errorMessage!));
       }
     }
     return buf.toString().trimRight();
+  }
+
+  /// Wraps subagent-authored text in explicit untrusted-output delimiters,
+  /// neutralizing any embedded delimiter markers.
+  static String _delimitSubagentOutput(String text) {
+    final safe = text
+        .replaceAll(_untrustedStart, '<SUBAGENT_OUTPUT>')
+        .replaceAll(_untrustedEnd, '<END_SUBAGENT_OUTPUT>');
+    return '$_untrustedStart\n$safe\n$_untrustedEnd';
   }
 
   void _emitSubagent(Subagent subagent) =>
