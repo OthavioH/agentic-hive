@@ -141,6 +141,8 @@ class _SubagentSessionPanelState extends ConsumerState<SubagentSessionPanel> {
           blocks.add(
             HiveTranscriptDivider(id: id, label: summary ?? l10n.chatCompacted),
           );
+        case ChatBlockFormResponse(:final id, :final message):
+          blocks.add(HiveTranscriptDivider(id: id, label: message));
         case ChatBlockSubagentStarted(:final id, :final name):
           blocks.add(
             HiveTranscriptDivider(
