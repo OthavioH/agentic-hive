@@ -69,8 +69,7 @@ final class AcpClient {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
         if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
-        if (elicitationForm)
-          'elicitation': const {'form': <String, Object?>{}},
+        if (elicitationForm) 'elicitation': const {'form': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });

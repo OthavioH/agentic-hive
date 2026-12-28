@@ -186,7 +186,8 @@ final class ParsedChatForm extends ParsedChatElicitation {
   /// Ordered fields to render.
   final List<ChatFormField> fields;
 
-  /// Whether the adapter delivers the answer asynchronously after the turn ends.
+  /// Whether the adapter delivers the answer asynchronously after the turn
+  /// ends.
   final bool isAsync;
 
   /// Validates [values] against [fields] and encodes them into the ACP
@@ -201,11 +202,8 @@ final class ParsedChatForm extends ParsedChatElicitation {
       final raw = values[field.name];
       switch (field.type) {
         case ChatFormFieldType.boolean:
-          final boolValue = raw is bool
-              ? raw
-              : (field.defaultValue is bool
-                    ? field.defaultValue! as bool
-                    : false);
+          final fallback = field.defaultValue;
+          final boolValue = raw is bool ? raw : (fallback is bool && fallback);
           content[field.name] = boolValue;
           record.add(
             ChatFormAnswerEntry(
@@ -382,7 +380,9 @@ final class ParsedChatForm extends ParsedChatElicitation {
 
 final RegExp _nativeQuestionKeyPattern = RegExp(r'^(?:question_\d+|q\d+)$');
 final RegExp _sensitiveNamePattern = RegExp(
-  r'(?:^|[^a-z0-9])(password|passwd|secret|token|api[_-]?key|credential|private[_-]?key|passphrase)(?:$|[^a-z0-9])',
+  '(?:^|[^a-z0-9])'
+  '(password|passwd|secret|token|api[_-]?key|credential|private[_-]?key'
+  r'|passphrase)(?:$|[^a-z0-9])',
   caseSensitive: false,
 );
 

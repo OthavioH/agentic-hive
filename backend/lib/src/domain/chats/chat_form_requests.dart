@@ -150,7 +150,9 @@ final class ChatFormRequests {
     final encoded = pending.parsed.validateAndEncode(request.values);
     if (encoded case FailureResult<
       ({Map<String, Object?> content, List<ChatFormAnswerEntry> record})
-    >(:final failure)) {
+    >(
+      :final failure,
+    )) {
       return FailureResult(failure);
     }
     final result = encoded.valueOrNull!;

@@ -34,6 +34,7 @@ import 'package:agentic_hive_frontend/domain/agents/get_agents_migration_status_
 import 'package:agentic_hive_frontend/domain/agents/list_agents_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/update_agent_use_case.dart';
 import 'package:agentic_hive_frontend/domain/agents/watch_agent_changes_use_case.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_form.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_permission.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/answer_chat_question.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/create_chat.dart';
@@ -776,6 +777,11 @@ AnswerChatPermission answerChatPermission(Ref ref) =>
 @riverpod
 AnswerChatQuestion answerChatQuestion(Ref ref) =>
     AnswerChatQuestion(ref.watch(chatRepositoryProvider));
+
+/// Provides [AnswerChatForm].
+@riverpod
+AnswerChatForm answerChatForm(Ref ref) =>
+    AnswerChatForm(ref.watch(chatRepositoryProvider));
 
 /// Provides [RetryChatTurn].
 @riverpod

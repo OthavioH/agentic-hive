@@ -19,6 +19,7 @@ final class ActiveChatState {
     required this.detail,
     this.pendingPermissions = const <String, ChatEventPermissionRequested>{},
     this.pendingQuestions = const <String, ChatEventQuestionRequested>{},
+    this.pendingForms = const <String, ChatEventFormRequested>{},
     this.answeringIds = const <String>{},
     this.availableCommands,
     this.isSending = false,
@@ -35,7 +36,10 @@ final class ActiveChatState {
   /// Pending human questions keyed by `questionId`.
   final Map<String, ChatEventQuestionRequested> pendingQuestions;
 
-  /// Request/question IDs whose answer call is currently in flight.
+  /// Pending forms keyed by `formId`, shown in place of the composer.
+  final Map<String, ChatEventFormRequested> pendingForms;
+
+  /// Request/question/form IDs whose answer call is currently in flight.
   final Set<String> answeringIds;
 
   /// Latest slash commands announced over WebSocket, or `null` before any
@@ -71,6 +75,7 @@ final class ActiveChatState {
     ChatDetail? detail,
     Map<String, ChatEventPermissionRequested>? pendingPermissions,
     Map<String, ChatEventQuestionRequested>? pendingQuestions,
+    Map<String, ChatEventFormRequested>? pendingForms,
     Set<String>? answeringIds,
     List<ChatAvailableCommand>? Function()? availableCommands,
     bool? isSending,
@@ -80,6 +85,7 @@ final class ActiveChatState {
     detail: detail ?? this.detail,
     pendingPermissions: pendingPermissions ?? this.pendingPermissions,
     pendingQuestions: pendingQuestions ?? this.pendingQuestions,
+    pendingForms: pendingForms ?? this.pendingForms,
     answeringIds: answeringIds ?? this.answeringIds,
     availableCommands: availableCommands != null
         ? availableCommands()
@@ -125,12 +131,15 @@ class ActiveChatController extends _$ActiveChatController {
   }) {
     final permissions = <String, ChatEventPermissionRequested>{};
     final questions = <String, ChatEventQuestionRequested>{};
+    final forms = <String, ChatEventFormRequested>{};
     for (final req in detail.pendingRequests) {
       switch (req) {
         case ChatEventPermissionRequested(:final requestId):
           permissions[requestId] = req;
         case ChatEventQuestionRequested(:final questionId):
           questions[questionId] = req;
+        case ChatEventFormRequested(:final formId):
+          forms[formId] = req;
         default:
           break;
       }
@@ -139,6 +148,7 @@ class ActiveChatController extends _$ActiveChatController {
       detail: detail,
       pendingPermissions: permissions,
       pendingQuestions: questions,
+      pendingForms: forms,
       isSending: false,
       isStopping: false,
     );
@@ -232,6 +242,50 @@ class ActiveChatController extends _$ActiveChatController {
           ),
         );
     }
+  }
+
+  /// Submits [values] for pending form [formId], or dismisses it when
+  /// [dismiss] is true.
+  Future<void> answerForm(
+    String formId, {
+    Map<String, Object?> values = const <String, Object?>{},
+    bool dismiss = false,
+  }) async {
+    final current = state.asData?.value;
+    if (current == null || current.answeringIds.contains(formId)) return;
+
+    state = AsyncData<ActiveChatState>(
+      current.copyWith(
+        answeringIds: <String>{...current.answeringIds, formId},
+        sendError: () => null,
+      ),
+    );
+
+    final result = await ref.read(answerChatFormProvider)(
+      chatId,
+      formId,
+      AnswerChatFormRequest(
+        action: dismiss ? ChatFormAction.dismissed : ChatFormAction.submitted,
+        values: dismiss ? const <String, Object?>{} : values,
+      ),
+    );
+    if (!ref.mounted) return;
+
+    final latest = state.asData?.value;
+    if (latest == null) return;
+    final nextAnswering = Set<String>.of(latest.answeringIds)..remove(formId);
+    state = AsyncData<ActiveChatState>(switch (result) {
+      Success<void>() => latest.copyWith(
+        answeringIds: nextAnswering,
+        pendingForms: Map<String, ChatEventFormRequested>.of(
+          latest.pendingForms,
+        )..remove(formId),
+      ),
+      FailureResult<void>(:final failure) => latest.copyWith(
+        answeringIds: nextAnswering,
+        sendError: () => failure,
+      ),
+    });
   }
 
   /// Sends [text] and optional [attachments] to the chat. Ignores empty input.
@@ -547,6 +601,23 @@ class ActiveChatController extends _$ActiveChatController {
         )..remove(questionId);
         state = AsyncData<ActiveChatState>(
           current.copyWith(pendingQuestions: next),
+        );
+      case ChatEventFormRequested(:final formId):
+        state = AsyncData<ActiveChatState>(
+          current.copyWith(
+            pendingForms: <String, ChatEventFormRequested>{
+              ...current.pendingForms,
+              formId: event,
+            },
+          ),
+        );
+      case ChatEventFormResolved(:final formId):
+        state = AsyncData<ActiveChatState>(
+          current.copyWith(
+            pendingForms: Map<String, ChatEventFormRequested>.of(
+              current.pendingForms,
+            )..remove(formId),
+          ),
         );
       case ChatEventContextUsageUpdated() || ChatEventQueueUpdated():
         state = AsyncData<ActiveChatState>(

@@ -108,10 +108,8 @@ sealed class ChatEventPayload with _$ChatEventPayload {
   }) = ChatEventFormRequested;
 
   /// A pending form request was resolved.
-  const factory formResolved({
-    required String chatId,
-    required String formId,
-  }) = ChatEventFormResolved;
+  const factory formResolved({required String chatId, required String formId}) =
+      ChatEventFormResolved;
 
   /// The harness reported updated context or turn token usage, or usage was
   /// cleared when switching harness or agent.

@@ -126,6 +126,13 @@ final class ChatRepositoryImpl implements ChatRepository {
   );
 
   @override
+  Future<Result<void>> answerForm(
+    String id,
+    String formId,
+    AnswerChatFormRequest request,
+  ) => _remoteDataSource.answerForm(id, formId, request);
+
+  @override
   Future<Result<Uint8List>> getAttachment(String id, String attachmentId) =>
       _remoteDataSource.getAttachment(id, attachmentId);
 

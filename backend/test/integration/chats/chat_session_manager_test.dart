@@ -2179,6 +2179,87 @@ void main() {
       await mgr.end(chat.id);
     });
 
+    test('a form request waits for the answer and records it with '
+        'sensitive values hidden', () async {
+      final chat = await insertChat();
+      final launcher = RedirectingDuplexLauncher(
+        writeScenario(scenarioDir, {
+          'steps': [
+            {
+              'request': {
+                'method': 'elicitation/create',
+                'params': {
+                  'sessionId': 'sess-1',
+                  'mode': 'form',
+                  'message': 'Sign in',
+                  'requestedSchema': {
+                    'type': 'object',
+                    'properties': {
+                      'user': {'type': 'string', 'title': 'User'},
+                      'password': {'type': 'string', 'title': 'Password'},
+                    },
+                    'required': ['user'],
+                  },
+                },
+              },
+            },
+            {
+              'respond': {'stopReason': 'end_turn'},
+            },
+          ],
+        }),
+      );
+      final mgr = makeManager(launcher)..viewed(chat.id, 'v-1');
+
+      final requested = Completer<ChatEventFormRequested>();
+      final finished = Completer<ChatEventTurnFinished>();
+      final sub = mgr.events.listen((event) {
+        if (event is ChatEventFormRequested && !requested.isCompleted) {
+          requested.complete(event);
+        } else if (event is ChatEventTurnFinished && !finished.isCompleted) {
+          finished.complete(event);
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await mgr.send(chat, 'Log in');
+      final form = await requested.future;
+      expect(form.fields.map((f) => f.name), ['user', 'password']);
+      expect(mgr.pendingRequests(chat.id), [form]);
+
+      final missing = await mgr.answerForm(
+        chat.id,
+        form.formId,
+        const AnswerChatFormRequest(action: ChatFormAction.submitted),
+      );
+      expect(missing.failureOrNull, isA<ValidationFailure>());
+
+      final answered = await mgr.answerForm(
+        chat.id,
+        form.formId,
+        const AnswerChatFormRequest(
+          action: ChatFormAction.submitted,
+          values: {'user': 'ana', 'password': 'hunter2'},
+        ),
+      );
+      expect(answered.isSuccess, isTrue);
+      await finished.future;
+
+      expect(readReplies(chat.targetPath).single['result'], {
+        'action': 'accept',
+        'content': {'user': 'ana', 'password': 'hunter2'},
+      });
+      final record = (await chatRepo.getDetail(chat.id)).valueOrNull!.blocks
+          .whereType<ChatBlockFormResponse>()
+          .single;
+      expect(record.action, ChatFormAction.submitted);
+      expect(record.entries.last.sensitive, isTrue);
+      expect(record.entries.last.value, isEmpty);
+      expect(jsonEncode(record.toJson()), isNot(contains('hunter2')));
+
+      await mgr.end(chat.id);
+    });
+
     test('2: agent deniedTools rejects and allowedTools allows without '
         'emitting event', () async {
       final chat = await insertChat();

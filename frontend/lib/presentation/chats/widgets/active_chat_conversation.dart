@@ -4,6 +4,7 @@ import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_form_panel.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/tasks/chat_task_list_panel.dart';
@@ -42,6 +43,7 @@ class ActiveChatConversation extends ConsumerWidget {
     final notifier = ref.read(
       activeChatControllerProvider(state.detail.chat.id).notifier,
     );
+    final form = state.pendingForms.values.firstOrNull;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -109,11 +111,30 @@ class ActiveChatConversation extends ConsumerWidget {
               ),
               child: SingleChildScrollView(
                 reverse: true,
-                child: ActiveChatComposer(
-                  state: state,
-                  workspace: workspace,
-                  offline: offline,
-                ),
+                child: form == null
+                    ? ActiveChatComposer(
+                        state: state,
+                        workspace: workspace,
+                        offline: offline,
+                      )
+                    : ChatFormPanel(
+                        key: ValueKey<String>(form.formId),
+                        event: form,
+                        busy: state.answeringIds.contains(form.formId),
+                        onSubmit: offline
+                            ? null
+                            : (values) => unawaited(
+                                notifier.answerForm(
+                                  form.formId,
+                                  values: values,
+                                ),
+                              ),
+                        onDismiss: offline
+                            ? null
+                            : () => unawaited(
+                                notifier.answerForm(form.formId, dismiss: true),
+                              ),
+                      ),
               ),
             ),
           ],

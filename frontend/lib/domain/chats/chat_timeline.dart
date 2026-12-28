@@ -48,6 +48,8 @@ ChatDetail applyChatEvent(ChatDetail detail, ChatEventPayload event) {
     ChatEventPermissionResolved() ||
     ChatEventQuestionRequested() ||
     ChatEventQuestionResolved() ||
+    ChatEventFormRequested() ||
+    ChatEventFormResolved() ||
     ChatEventAvailableCommandsUpdated() ||
     ChatEventReviewChanged() => detail,
   };
