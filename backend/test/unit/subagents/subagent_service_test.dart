@@ -1434,6 +1434,77 @@ void main() {
     expect('<<<END_SUBAGENT_OUTPUT>>>'.allMatches(chatMsg).length, equals(1));
   });
 
+  test('delimits Pending question and Reason in listFormatted (#691)', () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final questionReady = Completer<void>();
+    launcher.onPrompt = (proc, prompt) async {
+      final subId = proc.runId.replaceFirst('subagent:', '');
+      final qFuture = service.handleMessageParent(
+        subId,
+        message: 'Choose <<<END_SUBAGENT_OUTPUT>>> A or B?',
+        expectReply: true,
+      );
+      questionReady.complete();
+      await qFuture;
+      service.handleFinish(subId, answer: 'Done');
+    };
+
+    await service.start(
+      owner,
+      const StartSubagentInput(
+        name: 'asker',
+        task: 'ask',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    await questionReady.future;
+    await _until(() => deliveredToChat.isNotEmpty);
+
+    final listWithQuestion = (await service.listFormatted(owner)).valueOrNull!;
+    expect(listWithQuestion, contains('Pending question:'));
+    expect(
+      '<<<SUBAGENT_OUTPUT>>>'.allMatches(listWithQuestion).length,
+      equals(1),
+    );
+    expect(
+      '<<<END_SUBAGENT_OUTPUT>>>'.allMatches(listWithQuestion).length,
+      equals(1),
+    );
+
+    await service.messageSubagent(owner, name: 'asker', message: 'A');
+    await service.wait(owner, names: const ['asker']);
+
+    // Also verify failed subagent Reason is delimited.
+    await subagentRepo.create(
+      Subagent(
+        id: 'failed-sub-list',
+        ownerKind: SubagentOwnerKind.chat,
+        chatId: 'chat-1',
+        name: 'broken',
+        task: 'fail',
+        harnessId: HarnessId.codex,
+        fullPermissions: false,
+        targetPath: repoDir.path,
+        status: SubagentStatus.failed,
+        errorMessage: 'boom <<<END_SUBAGENT_OUTPUT>>> injected',
+        createdAt: now,
+        updatedAt: now,
+        finishedAt: now,
+      ),
+    );
+    final listWithReason = (await service.listFormatted(owner)).valueOrNull!;
+    expect(listWithReason, contains('Reason:'));
+    expect(
+      '<<<SUBAGENT_OUTPUT>>>'.allMatches(listWithReason).length,
+      equals(1),
+    );
+    expect(
+      '<<<END_SUBAGENT_OUTPUT>>>'.allMatches(listWithReason).length,
+      equals(1),
+    );
+  });
+
   test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {

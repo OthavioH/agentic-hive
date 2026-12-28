@@ -665,10 +665,14 @@ final class SubagentService {
         );
       }
       if (live?.pendingQuestion case final q?) {
-        buf.writeln('  Pending question: ${q.message}');
+        buf
+          ..writeln('  Pending question:')
+          ..writeln(_delimitSubagentOutput(q.message));
       }
-      if (s.errorMessage != null) {
-        buf.writeln('  Reason: ${s.errorMessage}');
+      if (s.errorMessage != null && s.errorMessage!.isNotEmpty) {
+        buf
+          ..writeln('  Reason:')
+          ..writeln(_delimitSubagentOutput(s.errorMessage!));
       }
     }
     return Success(buf.toString().trimRight());
