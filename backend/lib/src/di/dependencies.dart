@@ -1135,7 +1135,6 @@ Future<void> registerDependencies(
         SubagentRepository,
         SubagentWorktreeHelper,
         ModelCatalogService,
-        HumanPauseGateway,
       ],
       dispose: (service) => service.dispose(),
     )
