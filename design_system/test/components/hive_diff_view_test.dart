@@ -200,4 +200,60 @@ void main() {
       handle.dispose();
     }
   });
+
+  testWidgets(
+    'renders side-by-side layout with paired lines, word highlights, and '
+    'semantics',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final doc = HiveDiffDocument.fromTexts(
+          oldText: "import 'dart:core';\nfinal label = 'old';\n",
+          newText:
+              "import 'dart:core';\nfinal label = 'new';\nfinal extra = 1;\n",
+        );
+
+        await tester.pumpWidget(
+          hiveTestApp(
+            child: SizedBox(
+              width: 800,
+              height: 300,
+              child: HiveDiffView(
+                document: doc,
+                layout: HiveDiffLayout.sideBySide,
+                path: 'lib/example.dart',
+                labels: _labels,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('@@ -1,2 +1,3 @@'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel("Removed 2: final label = 'old';"),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel("Added 2: final label = 'new';"),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Added 3: final extra = 1;'),
+          findsOneWidget,
+        );
+
+        // Old and new paired lines sit on the same row (same Y coordinate).
+        final oldRect = tester.getRect(
+          find.bySemanticsLabel("Removed 2: final label = 'old';"),
+        );
+        final newRect = tester.getRect(
+          find.bySemanticsLabel("Added 2: final label = 'new';"),
+        );
+        expect(oldRect.top, closeTo(newRect.top, 1.0));
+        expect(newRect.left, greaterThan(oldRect.left));
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
 }

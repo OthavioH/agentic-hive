@@ -52,15 +52,20 @@ final class AcpClient {
 
   /// Sends `initialize` with protocol version 1. The client offers no file
   /// system or terminal access.
+  ///
+  /// With [compactionUpdates] the agent reports context compaction as
+  /// [AcpCompactionReport]s instead of a tool call.
   Future<AcpInitializeResult> initialize({
     required String clientName,
     required String clientVersion,
+    bool compactionUpdates = false,
   }) async {
     final result = await _connection.sendRequest('initialize', {
       'protocolVersion': 1,
       'clientCapabilities': {
         'fs': {'readTextFile': false, 'writeTextFile': false},
         'terminal': false,
+        if (compactionUpdates) 'session': {'compaction': <String, Object?>{}},
       },
       'clientInfo': {'name': clientName, 'version': clientVersion},
     });

@@ -11,6 +11,7 @@ import 'package:hive_widgetbook/src/components/input_use_cases.dart';
 import 'package:hive_widgetbook/src/components/menu_use_cases.dart';
 import 'package:hive_widgetbook/src/components/overlay_use_cases.dart';
 import 'package:hive_widgetbook/src/components/queue_use_cases.dart';
+import 'package:hive_widgetbook/src/components/task_list_use_cases.dart';
 import 'package:hive_widgetbook/src/components/terminal_use_cases.dart';
 import 'package:hive_widgetbook/src/foundations/icon_pages.dart';
 import 'package:hive_widgetbook/src/foundations/motion_page.dart';
@@ -76,6 +77,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           textFieldComponent(),
           textAreaComponent(),
           chatComposerComponent(),
+          taskListComponent(),
           messageQueueComponent(),
           workspaceRowComponent(),
           chipComponent(),
@@ -133,6 +135,7 @@ final List<WidgetbookNode> directories = <WidgetbookNode>[
           meterComponent(),
           codeBlockComponent(),
           diffViewComponent(),
+          fileViewerComponent(),
           logStreamViewerComponent(),
           transcriptViewComponent(),
           terminalViewComponent(),

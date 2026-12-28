@@ -45,6 +45,7 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_commands.d
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_preset.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_diff.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/get_chat_review_file.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_harness_commands.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/get_tool_call_image.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/list_chat_mcp_servers.dart';
@@ -55,6 +56,8 @@ import 'package:agentic_hive_frontend/domain/chats/use_cases/rename_chat.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/reorder_chat_queue.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/resume_chat_queue.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/retry_chat_turn.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_chat_mentions.dart';
+import 'package:agentic_hive_frontend/domain/chats/use_cases/search_workspace_mentions.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/send_chat_message.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_mcp_server_enabled.dart';
 import 'package:agentic_hive_frontend/domain/chats/use_cases/set_chat_presence.dart';
@@ -693,6 +696,16 @@ GetChatCommands getChatCommands(Ref ref) =>
 GetHarnessCommands getHarnessCommands(Ref ref) =>
     GetHarnessCommands(ref.watch(chatRepositoryProvider));
 
+/// Provides [SearchChatMentions].
+@riverpod
+SearchChatMentions searchChatMentions(Ref ref) =>
+    SearchChatMentions(ref.watch(chatRepositoryProvider));
+
+/// Provides [SearchWorkspaceMentions].
+@riverpod
+SearchWorkspaceMentions searchWorkspaceMentions(Ref ref) =>
+    SearchWorkspaceMentions(ref.watch(chatRepositoryProvider));
+
 /// Provides [ListChatMcpServers].
 @riverpod
 ListChatMcpServers listChatMcpServers(Ref ref) =>
@@ -712,6 +725,11 @@ GetChatReview getChatReview(Ref ref) =>
 @riverpod
 GetChatReviewDiff getChatReviewDiff(Ref ref) =>
     GetChatReviewDiff(ref.watch(chatRepositoryProvider));
+
+/// Provides [GetChatReviewFile].
+@riverpod
+GetChatReviewFile getChatReviewFile(Ref ref) =>
+    GetChatReviewFile(ref.watch(chatRepositoryProvider));
 
 /// Provides [RenameChat].
 @riverpod

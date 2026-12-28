@@ -52,6 +52,7 @@ final class FakeChatRepository implements ChatRepository {
   Result<HarnessMcpServersResponse>? setMcpServerResult;
   Result<ChatReviewSummary>? reviewResult;
   Result<ChatReviewFileDiff>? reviewDiffResult;
+  Result<ChatReviewFileContent>? reviewFileResult;
 
   /// Review summaries returned by [getReview], keyed by chat id.
   final Map<String, ChatReviewSummary> reviewByChat =
@@ -61,9 +62,15 @@ final class FakeChatRepository implements ChatRepository {
   final Map<String, ChatReviewFileDiff> reviewDiffs =
       <String, ChatReviewFileDiff>{};
 
+  /// Full file contents returned by [getReviewFileContent], keyed by
+  /// `chatId:path`.
+  final Map<String, ChatReviewFileContent> reviewFiles =
+      <String, ChatReviewFileContent>{};
+
   /// Optional completers to hold review requests in flight during tests.
   Completer<Result<ChatReviewSummary>>? reviewCompleter;
   Completer<Result<ChatReviewFileDiff>>? reviewDiffCompleter;
+  Completer<Result<ChatReviewFileContent>>? reviewFileCompleter;
 
   /// In-memory MCP servers per chat id for [listMcpServers] and
   /// [setMcpServerEnabled] when explicit results are not set.
@@ -88,6 +95,19 @@ final class FakeChatRepository implements ChatRepository {
   /// Optional completer to hold [getCommands] or [getHarnessCommands] in
   /// flight.
   Completer<Result<List<ChatAvailableCommand>>>? commandsCompleter;
+
+  /// `@` mention candidates returned by [searchMentions], by chat id.
+  final Map<String, List<ChatMentionCandidate>> mentionsByChat =
+      <String, List<ChatMentionCandidate>>{};
+
+  /// `@` mention candidates returned by [searchWorkspaceMentions], by
+  /// workspace id.
+  final Map<String, List<ChatMentionCandidate>> mentionsByWorkspace =
+      <String, List<ChatMentionCandidate>>{};
+
+  /// Optional completer to hold [searchMentions] or [searchWorkspaceMentions]
+  /// in flight.
+  Completer<Result<ChatMentionsResponse>>? mentionsCompleter;
 
   /// Optional completer to hold [answerPermission] in flight.
   Completer<Result<void>>? answerPermissionCompleter;
@@ -139,7 +159,8 @@ final class FakeChatRepository implements ChatRepository {
   /// Queue calls in order, like `add text` or `order q-2 q-1`.
   final List<String> queueCalls = <String>[];
   final List<String> stopCalls = <String>[];
-  final List<String> retryCalls = <String>[];
+  final List<({String id, String turnId})> retryCalls =
+      <({String id, String turnId})>[];
   final List<({String id, String requestId, String optionId})>
   answerPermissionCalls = <({String id, String requestId, String optionId})>[];
   final List<({String id, String questionId, List<String> answers})>
@@ -151,6 +172,11 @@ final class FakeChatRepository implements ChatRepository {
   final List<String> getCommandsCalls = <String>[];
   final List<({HarnessId harnessId, String? workspaceId})>
   getHarnessCommandsCalls = <({HarnessId harnessId, String? workspaceId})>[];
+  final List<({String chatId, String query})> searchMentionsCalls =
+      <({String chatId, String query})>[];
+  final List<({String? workspaceId, String? worktreeId, String query})>
+  searchWorkspaceMentionsCalls =
+      <({String? workspaceId, String? worktreeId, String query})>[];
   final List<String> listMcpServersCalls = <String>[];
   final List<({String chatId, String serverName, bool enabled})>
   setMcpServerCalls = <({String chatId, String serverName, bool enabled})>[];
@@ -163,6 +189,8 @@ final class FakeChatRepository implements ChatRepository {
       <
         ({String chatId, String path, String? oldPath, ChatReviewSource source})
       >[];
+  final List<({String chatId, String path})> getReviewFileCalls =
+      <({String chatId, String path})>[];
   final List<String> deleteCalls = <String>[];
   final List<({String chatId, bool viewed})> viewedCalls =
       <({String chatId, bool viewed})>[];
@@ -536,8 +564,8 @@ final class FakeChatRepository implements ChatRepository {
   }
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) async {
-    retryCalls.add(id);
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) async {
+    retryCalls.add((id: id, turnId: turnId));
     if (retryResult != null) return retryResult!;
     final turn = ChatTurn(
       id: 'turn-${++_seq}',
@@ -635,6 +663,59 @@ final class FakeChatRepository implements ChatRepository {
     return Success<List<ChatAvailableCommand>>(
       commandsByHarness[harnessId] ?? const <ChatAvailableCommand>[],
     );
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) async {
+    searchMentionsCalls.add((chatId: id, query: query));
+    if (mentionsCompleter case final completer?) {
+      return await completer.future;
+    }
+    final all = mentionsByChat[id] ?? const <ChatMentionCandidate>[];
+    final lower = query.trim().toLowerCase();
+    final matched = lower.isEmpty
+        ? all
+        : all
+              .where(
+                (m) =>
+                    m.path.toLowerCase().contains(lower) ||
+                    m.label.toLowerCase().contains(lower),
+              )
+              .toList();
+    return Success<ChatMentionsResponse>(ChatMentionsResponse(items: matched));
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) async {
+    searchWorkspaceMentionsCalls.add((
+      workspaceId: workspaceId,
+      worktreeId: worktreeId,
+      query: query,
+    ));
+    if (mentionsCompleter case final completer?) {
+      return await completer.future;
+    }
+    final all = workspaceId == null
+        ? const <ChatMentionCandidate>[]
+        : (mentionsByWorkspace[workspaceId] ?? const <ChatMentionCandidate>[]);
+    final lower = query.trim().toLowerCase();
+    final matched = lower.isEmpty
+        ? all
+        : all
+              .where(
+                (m) =>
+                    m.path.toLowerCase().contains(lower) ||
+                    m.label.toLowerCase().contains(lower),
+              )
+              .toList();
+    return Success<ChatMentionsResponse>(ChatMentionsResponse(items: matched));
   }
 
   @override
@@ -742,6 +823,23 @@ final class FakeChatRepository implements ChatRepository {
     if (existing != null) return Success<ChatReviewFileDiff>(existing);
     return FailureResult<ChatReviewFileDiff>(
       NotFoundFailure('Diff not found for $path'),
+    );
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  }) async {
+    getReviewFileCalls.add((chatId: id, path: path));
+    if (reviewFileCompleter case final completer?) {
+      return await completer.future;
+    }
+    if (reviewFileResult != null) return reviewFileResult!;
+    final existing = reviewFiles['$id:$path'];
+    if (existing != null) return Success<ChatReviewFileContent>(existing);
+    return FailureResult<ChatReviewFileContent>(
+      NotFoundFailure('File not found for $path'),
     );
   }
 

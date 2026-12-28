@@ -19,6 +19,25 @@ enum ChatPlanItemStatus {
   completed,
 }
 
+/// State of a context compaction.
+enum ChatCompactionStatus {
+  /// The harness is summarizing the conversation.
+  @JsonValue('in_progress')
+  inProgress,
+
+  /// The conversation was replaced by a summary.
+  @JsonValue('completed')
+  completed,
+
+  /// The harness could not compact the conversation.
+  @JsonValue('failed')
+  failed,
+
+  /// The compaction stopped before it ended.
+  @JsonValue('cancelled')
+  cancelled,
+}
+
 /// Reason a divider block was inserted into a chat timeline.
 enum ChatDividerKind {
   /// The chat's harness was changed.
@@ -179,6 +198,21 @@ sealed class ChatBlock with _$ChatBlock {
     String? turnId,
     String? label,
   }) = ChatBlockDivider;
+
+  /// A context compaction reported by the harness.
+  ///
+  /// [status] stays `inProgress` when a backend restart cut the turn, so it
+  /// only means "running" while the turn is active. [summary] is Markdown and
+  /// null when the harness gives none; [error] says why it failed.
+  const factory compaction({
+    required String id,
+    required int sequence,
+    required DateTime createdAt,
+    required ChatCompactionStatus status,
+    String? turnId,
+    String? summary,
+    String? error,
+  }) = ChatBlockCompaction;
 
   /// Decodes a chat block; throws a [FormatException] on a bad shape.
   factory fromJson(JsonMap json) => parseJson(json, _$ChatBlockFromJson);

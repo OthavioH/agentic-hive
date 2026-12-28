@@ -1365,6 +1365,179 @@ void main() {
       },
     );
 
+    group('failed turn', () {
+      ChatTurn failed(String id, int sequence, String error) => ChatTurn(
+        id: id,
+        chatId: 'c1',
+        sequence: sequence,
+        status: ChatTurnStatus.failed,
+        errorMessage: error,
+        startedAt: now,
+        finishedAt: now,
+      );
+      final message = ChatBlock.userMessage(
+        id: 'u1',
+        sequence: 1,
+        createdAt: now,
+        turnId: 't1',
+        text: 'Fix it',
+      );
+      final retry = find.byKey(const Key('chat_turn_retry_button'));
+
+      testWidgets('shows a short error, and the rest behind its details', (
+        tester,
+      ) async {
+        const error = 'Overloaded {"status":529,"retryable":true}';
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[failed('t1', 1, error)],
+              blocks: <ChatBlock>[message],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+
+        expect(find.text("The agent couldn't finish this turn"), findsOne);
+        expect(find.text('Overloaded'), findsOne);
+        expect(find.text(error), findsNothing);
+
+        await tester.tap(find.text('Error details'));
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsOne);
+      });
+
+      testWidgets('only the last one can be retried, once, keeping the draft', (
+        tester,
+      ) async {
+        final repo =
+            FakeChatRepository(
+                initialDetails: <String, ChatDetail>{
+                  'c1': makeDetail(
+                    turns: <ChatTurn>[
+                      failed('t1', 1, 'First'),
+                      failed('t2', 2, 'Second'),
+                    ],
+                    blocks: <ChatBlock>[message],
+                  ),
+                },
+              )
+              ..retryResult = Success<ChatTurn>(
+                ChatTurn(
+                  id: 't3',
+                  chatId: 'c1',
+                  sequence: 3,
+                  status: ChatTurnStatus.running,
+                  startedAt: now,
+                ),
+              );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        await tester.enterText(find.byType(EditableText).last, 'My draft');
+        await tester.pumpAndSettle();
+        expect(retry, findsOne);
+
+        await tester.tap(retry);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+
+        expect(repo.retryCalls, [(id: 'c1', turnId: 't2')]);
+        expect(retry, findsNothing);
+        expect(find.text('Fix it'), findsOne);
+        expect(find.text('My draft'), findsOne);
+      });
+
+      testWidgets('cannot be retried offline', (tester) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[failed('t1', 1, 'Boom')],
+              blocks: <ChatBlock>[message],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(
+          tester,
+          chatRepo: repo,
+          chatId: 'c1',
+          offline: true,
+        );
+        expect(tester.widget<HiveButton>(retry).onPressed, isNull);
+      });
+    });
+
+    group('compaction', () {
+      ChatBlock compaction(ChatCompactionStatus status, {String? summary}) =>
+          ChatBlock.compaction(
+            id: 'k1',
+            sequence: 2,
+            createdAt: now,
+            turnId: 't1',
+            status: status,
+            summary: summary,
+          );
+
+      Future<FakeChatRepository> open(
+        WidgetTester tester,
+        ChatTurnStatus status,
+      ) async {
+        final repo = FakeChatRepository(
+          initialDetails: <String, ChatDetail>{
+            'c1': makeDetail(
+              turns: <ChatTurn>[
+                ChatTurn(
+                  id: 't1',
+                  chatId: 'c1',
+                  sequence: 1,
+                  status: status,
+                  startedAt: now,
+                ),
+              ],
+              blocks: <ChatBlock>[compaction(ChatCompactionStatus.inProgress)],
+            ),
+          },
+        );
+        addTearDown(repo.dispose);
+        await mountChatPage(tester, chatRepo: repo, chatId: 'c1');
+        return repo;
+      }
+
+      testWidgets('Compacting becomes Compacted and opens the summary', (
+        tester,
+      ) async {
+        final repo = await open(tester, ChatTurnStatus.running);
+        expect(find.text('Compacting'), findsOne);
+        expect(find.text('Working'), findsNothing);
+
+        repo.eventsController.add(
+          ChatEventPayload.blockUpserted(
+            chatId: 'c1',
+            block: compaction(
+              ChatCompactionStatus.completed,
+              summary: 'We fixed the scheduler',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Compacting'), findsNothing);
+
+        await tester.tap(find.text('Compacted'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('We fixed the scheduler', findRichText: true),
+          findsOne,
+        );
+      });
+
+      testWidgets('is not stuck after a backend restart', (tester) async {
+        await open(tester, ChatTurnStatus.interrupted);
+        expect(find.text('Compacting'), findsNothing);
+        expect(find.text('Compaction stopped'), findsOne);
+      });
+    });
+
     group('reasoning', () {
       ChatTurn turn(ChatTurnStatus status) => ChatTurn(
         id: 't1',

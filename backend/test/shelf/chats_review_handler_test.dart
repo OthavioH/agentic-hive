@@ -220,6 +220,63 @@ void main() {
     );
     expect(futureSource.statusCode, 400);
   });
+
+  test(
+    'GET review/file serves files inside folder and blocks escapes',
+    () async {
+      final ok = await api(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/chats/c1/review/file?path=a.txt'),
+        ),
+      );
+      expect(ok.statusCode, 200);
+      final file = ChatReviewFileContent.fromJson(
+        jsonDecode(await ok.readAsString()) as Map<String, Object?>,
+      );
+      expect(file.path, 'a.txt');
+      expect(file.isBinary, isFalse);
+      expect(file.content, 'hello world\n');
+      expect(file.lineCount, 1);
+
+      final missingParam = await api(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/chats/c1/review/file'),
+        ),
+      );
+      expect(missingParam.statusCode, 400);
+
+      final traversal = await api(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/chats/c1/review/file?path=../secret.txt',
+          ),
+        ),
+      );
+      expect(traversal.statusCode, 400);
+
+      final missingFile = await api(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/chats/c1/review/file?path=does_not_exist.txt',
+          ),
+        ),
+      );
+      expect(missingFile.statusCode, 404);
+
+      final origin = await api(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/chats/c1/review/file?path=a.txt'),
+          headers: const <String, String>{'origin': 'https://evil.example'},
+        ),
+      );
+      expect(origin.statusCode, 403);
+    },
+  );
 }
 
 final class _HealthyDb implements DatabaseHealthCheck {

@@ -608,7 +608,7 @@ void main() {
             sequence: 1,
             status: ChatTurnStatus.failed,
             harnessId: HarnessId.claudeCode,
-            errorMessage: 'Harness exited unexpectedly',
+            errorMessage: 'Overloaded {"type":"overloaded_error","status":529}',
             startedAt: _now,
           ),
         ],
@@ -630,6 +630,67 @@ void main() {
       await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
       expect(tester.takeException(), isNull);
       await _capture(tester, '06_error_with_retry_${vp.label}');
+    });
+
+    testWidgets('19_compaction ${vp.label}', (tester) async {
+      ChatTurn turn(String id, int sequence, ChatTurnStatus status) => ChatTurn(
+        id: id,
+        chatId: 'c1',
+        sequence: sequence,
+        status: status,
+        harnessId: HarnessId.claudeCode,
+        startedAt: _now,
+      );
+      final detail = makeDetail(
+        turns: <ChatTurn>[
+          turn('t1', 1, ChatTurnStatus.completed),
+          turn('t2', 2, ChatTurnStatus.running),
+        ],
+        blocks: <ChatBlock>[
+          ChatBlock.userMessage(
+            id: 'b1',
+            sequence: 1,
+            turnId: 't1',
+            createdAt: _now,
+            text: '/compact',
+          ),
+          ChatBlock.compaction(
+            id: 'b2',
+            sequence: 2,
+            turnId: 't1',
+            createdAt: _now,
+            status: ChatCompactionStatus.completed,
+            summary:
+                '**Goal:** stop the scheduler from stalling.\n\n'
+                '- The backoff cap was too high\n'
+                '- `scheduler_test.dart` passes',
+          ),
+          ChatBlock.userMessage(
+            id: 'b3',
+            sequence: 3,
+            turnId: 't2',
+            createdAt: _now,
+            text: 'Continue with the docs.',
+          ),
+          ChatBlock.compaction(
+            id: 'b4',
+            sequence: 4,
+            turnId: 't2',
+            createdAt: _now,
+            status: ChatCompactionStatus.inProgress,
+          ),
+        ],
+      );
+      final repo = FakeChatRepository(
+        initialChats: <Chat>[detail.chat],
+        initialDetails: <String, ChatDetail>{'c1': detail},
+      );
+      addTearDown(repo.dispose);
+      await mountChat(tester, size: vp.size, theme: vp.theme(), chatRepo: repo);
+      await tester.tap(find.text('Compacted'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _capture(tester, '19_compaction_${vp.label}');
     });
 
     testWidgets('07_interrupted ${vp.label}', (tester) async {

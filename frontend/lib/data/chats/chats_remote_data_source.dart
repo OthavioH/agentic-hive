@@ -75,8 +75,9 @@ abstract interface class ChatsRemoteDataSource {
   /// Requests stopping the active turn (`POST /api/v1/chats/:id/stop`).
   Future<Result<ChatTurn>> stopTurn(String id);
 
-  /// Retries the latest failed turn (`POST /api/v1/chats/:id/retry`).
-  Future<Result<ChatTurn>> retryTurn(String id);
+  /// Retries the last failed turn
+  /// (`POST /api/v1/chats/:id/turns/:turnId/retry`).
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId);
 
   /// Answers a pending permission request
   /// (`POST /api/v1/chats/:id/permissions/:requestId/answer`).
@@ -117,6 +118,21 @@ abstract interface class ChatsRemoteDataSource {
     String? workspaceId,
   });
 
+  /// Searches `@` mention candidates for an existing chat
+  /// (`GET /api/v1/chats/:id/mentions`).
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  });
+
+  /// Searches `@` mention candidates for a New Chat draft
+  /// (`GET /api/v1/chats/mentions`).
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  });
+
   /// Lists MCP servers configured in chat [id]'s harness
   /// (`GET /api/v1/chats/:id/mcp/servers`).
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
@@ -141,6 +157,12 @@ abstract interface class ChatsRemoteDataSource {
     required String path,
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
+  /// Fetches the full content of one file (`GET /api/v1/chats/:id/review/file`).
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
   });
 
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
@@ -328,11 +350,11 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
   }
 
   @override
-  Future<Result<ChatTurn>> retryTurn(String id) async {
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId) async {
     final encodedId = Uri.encodeComponent(id);
     final result = await _client.sendJsonRequest(
       'POST',
-      '$_basePath/$encodedId/retry',
+      '$_basePath/$encodedId/turns/${Uri.encodeComponent(turnId)}/retry',
     );
     return _decode(result, ChatTurn.fromJson);
   }
@@ -422,6 +444,41 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
   }
 
   @override
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final queryParameters = <String, String>{if (query.isNotEmpty) 'q': query};
+    final path = Uri(
+      path: '$_basePath/$encodedId/mentions',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatMentionsResponse.fromJson);
+  }
+
+  @override
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  }) async {
+    final queryParameters = <String, String>{
+      if (workspaceId != null && workspaceId.isNotEmpty)
+        'workspaceId': workspaceId,
+      if (worktreeId != null && worktreeId.isNotEmpty) 'worktreeId': worktreeId,
+      if (query.isNotEmpty) 'q': query,
+    };
+    final path = Uri(
+      path: '$_basePath/mentions',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', path);
+    return _decode(result, ChatMentionsResponse.fromJson);
+  }
+
+  @override
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id) async {
     final encodedId = Uri.encodeComponent(id);
     final result = await _client.sendJsonRequest(
@@ -479,6 +536,20 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     ).toString();
     final result = await _client.sendJsonRequest('GET', requestPath);
     return _decode(result, ChatReviewFileDiff.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
+  }) async {
+    final encodedId = Uri.encodeComponent(id);
+    final requestPath = Uri(
+      path: '$_basePath/$encodedId/review/file',
+      queryParameters: <String, String>{'path': path},
+    ).toString();
+    final result = await _client.sendJsonRequest('GET', requestPath);
+    return _decode(result, ChatReviewFileContent.fromJson);
   }
 
   @override

@@ -74,8 +74,8 @@ abstract interface class ChatRepository {
   /// Requests stopping the active turn in chat [id].
   Future<Result<ChatTurn>> stopTurn(String id);
 
-  /// Retries the latest failed turn in chat [id].
-  Future<Result<ChatTurn>> retryTurn(String id);
+  /// Retries the failed turn [turnId], which must be the last of chat [id].
+  Future<Result<ChatTurn>> retryTurn(String id, String turnId);
 
   /// Answers a pending permission request [requestId] in chat [id].
   Future<Result<void>> answerPermission(
@@ -112,6 +112,19 @@ abstract interface class ChatRepository {
     String? workspaceId,
   });
 
+  /// Searches `@` mention candidates for chat [id].
+  Future<Result<ChatMentionsResponse>> searchMentions(
+    String id, {
+    String query = '',
+  });
+
+  /// Searches `@` mention candidates for a New Chat draft in [workspaceId].
+  Future<Result<ChatMentionsResponse>> searchWorkspaceMentions({
+    String? workspaceId,
+    String? worktreeId,
+    String query = '',
+  });
+
   /// Lists MCP servers configured in chat [id]'s harness.
   Future<Result<HarnessMcpServersResponse>> listMcpServers(String id);
 
@@ -135,6 +148,13 @@ abstract interface class ChatRepository {
     required String path,
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
+  });
+
+  /// Fetches the full file content (or binary metadata) for [path] in chat
+  /// [id].
+  Future<Result<ChatReviewFileContent>> getReviewFileContent(
+    String id, {
+    required String path,
   });
 
   /// Deletes chat [id].

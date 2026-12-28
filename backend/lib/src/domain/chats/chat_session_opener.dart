@@ -177,6 +177,7 @@ final class ChatSessionOpener {
     final init = await session.client.initialize(
       clientName: 'agentic-hive',
       clientVersion: backendVersion,
+      compactionUpdates: true,
     );
     session.capabilities = init.capabilities;
     _timeline.emit(

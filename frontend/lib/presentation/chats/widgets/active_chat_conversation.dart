@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:agentic_hive_frontend/core/di/use_case_providers.dart';
+import 'package:agentic_hive_frontend/domain/chats/chat_file_link.dart';
 import 'package:agentic_hive_frontend/l10n/generated/app_localizations.dart';
 import 'package:agentic_hive_frontend/presentation/chats/controllers/active_chat_controller.dart';
+import 'package:agentic_hive_frontend/presentation/chats/controllers/chat_review_controller.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/active_chat_composer.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/chat_transcript.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/queue/chat_queue_panel.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/tasks/chat_task_list_panel.dart';
 import 'package:agentic_hive_shared/agentic_hive_shared.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +44,9 @@ class ActiveChatConversation extends ConsumerWidget {
     final notifier = ref.read(
       activeChatControllerProvider(state.detail.chat.id).notifier,
     );
+    final reviewNotifier = ref.read(
+      chatReviewControllerProvider(state.detail.chat.id).notifier,
+    );
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -62,8 +68,14 @@ class ActiveChatConversation extends ConsumerWidget {
                     unawaited(notifier.answerPermission(requestId, optionId)),
                 onAnswerQuestion: (questionId, answers) =>
                     unawaited(notifier.answerQuestion(questionId, answers)),
+                onTapLink: (href) => _handleConversationLink(
+                  context,
+                  href: href,
+                  chatFolderPath: state.detail.chat.targetPath,
+                  reviewNotifier: reviewNotifier,
+                ),
                 isRetrying: state.isSending,
-                onRetry: () => unawaited(notifier.retry()),
+                onRetry: offline ? null : () => unawaited(notifier.retry()),
               ),
             ),
             if (state.readOnly) ...<Widget>[
@@ -83,6 +95,11 @@ class ActiveChatConversation extends ConsumerWidget {
                 title: failure.message,
               ),
             ],
+            ChatTaskListPanel(
+              key: ValueKey<String>('tasks-${state.detail.chat.id}'),
+              detail: state.detail,
+              maxHeight: constraints.maxHeight * 0.3,
+            ),
             ChatQueuePanel(
               key: ValueKey<String>(state.detail.chat.id),
               chatId: state.detail.chat.id,
@@ -116,5 +133,29 @@ class ActiveChatConversation extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  void _handleConversationLink(
+    BuildContext context, {
+    required String href,
+    required String chatFolderPath,
+    required ChatReviewController reviewNotifier,
+  }) {
+    final resolution = resolveChatFileLink(
+      href,
+      chatFolderPath: chatFolderPath,
+    );
+    switch (resolution) {
+      case ChatFileLink(:final relativePath, :final line):
+        unawaited(reviewNotifier.openFullFile(relativePath, line: line));
+      case OutsideChatFolderLink():
+        HiveToast.show(
+          context,
+          tone: HiveToastTone.warning,
+          message: AppLocalizations.of(context)!.chatReviewFileOutsideFolder,
+        );
+      case ExternalOrIgnoredLink():
+        break;
+    }
   }
 }

@@ -386,7 +386,7 @@ final class DriftChatRepository implements ChatRepository {
   Future<Result<void>> startTurn(
     String chatId, {
     required ChatTurn turn,
-    required ChatBlockUserMessage userMessage,
+    required ChatBlockUserMessage? userMessage,
     required DateTime now,
     List<(ChatAttachment attachment, String storedFileName)> attachments =
         const [],
@@ -400,6 +400,20 @@ final class DriftChatRepository implements ChatRepository {
         )..where((r) => r.id.equals(chatId))).getSingleOrNull();
         if (chatRow == null) {
           return FailureResult(NotFoundFailure('Chat "$chatId" not found.'));
+        }
+        final conflicting =
+            await (_db.select(_db.chatTurns)
+                  ..where(
+                    (r) =>
+                        r.chatId.equals(chatId) &
+                        r.sequence.isBiggerOrEqualValue(turn.sequence),
+                  )
+                  ..limit(1))
+                .get();
+        if (conflicting.isNotEmpty) {
+          return const FailureResult(
+            ConflictFailure('A turn is already running in this chat.'),
+          );
         }
         if (queued != null) {
           final queue = await _readQueue(chatId);
@@ -439,22 +453,24 @@ final class DriftChatRepository implements ChatRepository {
                 agentId: Value(turn.agentId),
               ),
             );
-        await _db
-            .into(_db.chatBlocks)
-            .insert(
-              ChatBlocksCompanion.insert(
-                id: userMessage.id,
-                chatId: chatId,
-                turnId: Value(userMessage.turnId),
-                sequence: userMessage.sequence,
-                type: 'userMessage',
-                payloadJson: jsonEncode(userMessage.toJson()),
-                createdAt: userMessage.createdAt.toUtc().toIso8601String(),
-                updatedAt: stamp,
-              ),
-            );
+        if (userMessage != null) {
+          await _db
+              .into(_db.chatBlocks)
+              .insert(
+                ChatBlocksCompanion.insert(
+                  id: userMessage.id,
+                  chatId: chatId,
+                  turnId: Value(userMessage.turnId),
+                  sequence: userMessage.sequence,
+                  type: 'userMessage',
+                  payloadJson: jsonEncode(userMessage.toJson()),
+                  createdAt: userMessage.createdAt.toUtc().toIso8601String(),
+                  updatedAt: stamp,
+                ),
+              );
+        }
         await _insertAttachments(attachments);
-        if (queued != null) {
+        if (queued != null && userMessage != null) {
           // Move the attachments out before the delete cascades to them.
           await (_db.update(
             _db.chatAttachments,
@@ -469,7 +485,7 @@ final class DriftChatRepository implements ChatRepository {
           )..where((r) => r.id.equals(queued.id))).go();
         }
         var derivedTitle = chatRow.title;
-        if (derivedTitle.isEmpty) {
+        if (derivedTitle.isEmpty && userMessage != null) {
           derivedTitle = chatTitleFromMessage(userMessage.text);
           final firstFile =
               attachments.firstOrNull?.$1 ?? queued?.attachments.firstOrNull;

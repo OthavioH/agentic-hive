@@ -210,6 +210,26 @@ int _openFdCount() {
       .length;
 }
 
+// `dart test` runs every suite in one OS process, so the process-wide fd count
+// above also sees other suites that open pipes or PTYs at the same time. T5
+// therefore runs alone in a fresh `dart test` process.
+const _t5ChildEnv = 'HIVE_PTY_T5_CHILD';
+
+Future<void> _runT5InOwnProcess() async {
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    [
+      'test',
+      '--concurrency=1',
+      '--name',
+      '^T5: ',
+      'test/integration/nodes/pty_session_lifecycle_test.dart',
+    ],
+    environment: {_t5ChildEnv: '1'},
+  );
+  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+}
+
 bool _isChildGone(int pid) {
   if (Platform.isWindows) {
     final res = Process.runSync('tasklist', ['/FI', 'PID eq $pid', '/NH']);
@@ -480,6 +500,10 @@ void main() {
     'T5: repeated waiter and writer spawn failures do not leak file '
     'descriptors',
     () async {
+      if (Platform.environment[_t5ChildEnv] != '1') {
+        await _runT5InOwnProcess();
+        return;
+      }
       final managed = currentProcessTreeKiller();
       final spawnerWaiter = _FaultySpawner(
         modes: const <String, _FaultMode>{
@@ -538,7 +562,8 @@ void main() {
     },
     testOn: 'posix',
     tags: 'flaky',
-    timeout: const Timeout(Duration(seconds: 30)),
+    // Covers the nested `dart test` compile in the parent run.
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 
   // T6: exit unconfirmed leaves exitCode pending and pid tracked.

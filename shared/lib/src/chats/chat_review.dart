@@ -169,3 +169,35 @@ sealed class ChatReviewFileDiff with _$ChatReviewFileDiff {
   factory fromJson(JsonMap json) =>
       parseJson(json, _$ChatReviewFileDiffFromJson);
 }
+
+/// Full file content response for `GET /api/v1/chats/<id>/review/file`.
+@freezed
+sealed class ChatReviewFileContent with _$ChatReviewFileContent {
+  /// Creates a full file content response.
+  const factory({
+    /// Normalized POSIX path, relative to the chat folder.
+    required String path,
+
+    /// Whether the file is binary (not decoded as text).
+    required bool isBinary,
+
+    /// UTF-8 decoded file content; empty for binary or empty files.
+    @Default('') String content,
+
+    /// Whether [content] was truncated by byte or line limits.
+    @Default(false) bool truncated,
+
+    /// Number of lines present in [content] (0 for binary or empty files).
+    @Default(0) int lineCount,
+
+    /// Size of the file on disk in bytes, when known.
+    int? sizeBytes,
+
+    /// Optional human-readable notice (for example a truncation message).
+    String? notice,
+  }) = _ChatReviewFileContent;
+
+  /// Decodes a full file response; throws a [FormatException] on a bad shape.
+  factory fromJson(JsonMap json) =>
+      parseJson(json, _$ChatReviewFileContentFromJson);
+}

@@ -534,6 +534,20 @@ sealed class AcpSessionUpdate {
           raw: update,
           commands: _commands(update['availableCommands']),
         ),
+        'compaction_update' => AcpCompactionUpdate._(
+          sessionId: id,
+          raw: update,
+          compactionId: _requireString(update, 'compactionId'),
+          status: _requireString(update, 'status'),
+          summary: _blocksText(update['summary']),
+          error: _optionalString(update, 'error'),
+        ),
+        'compaction_summary_chunk' => AcpCompactionSummaryChunk._(
+          sessionId: id,
+          raw: update,
+          compactionId: _requireString(update, 'compactionId'),
+          text: _chunkText(update),
+        ),
         _ => null,
       };
       if (parsed != null) return parsed;
@@ -558,6 +572,14 @@ sealed class AcpSessionUpdate {
       if (text is String) return text;
     }
     return null;
+  }
+
+  static String? _blocksText(Object? blocks) {
+    if (blocks is! List<Object?>) return null;
+    final text = [for (final block in blocks) ?_contentBlockText(block)]
+        .join('\n')
+        .trim();
+    return text.isEmpty ? null : text;
   }
 
   static AcpToolCallUpdate _toolCall(
@@ -862,6 +884,53 @@ final class AcpAvailableCommand {
 
   /// Optional skill file path from `_meta.jetbrains.air.skillPath`.
   final String? skillPath;
+}
+
+/// A report about one context compaction. Agents send these only when
+/// `initialize` asked for them.
+sealed class AcpCompactionReport extends AcpSessionUpdate {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required this.compactionId,
+  }) : super._();
+
+  /// Id that ties the reports of one compaction together.
+  final String compactionId;
+}
+
+/// `compaction_update`: a compaction started or ended.
+final class AcpCompactionUpdate extends AcpCompactionReport {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required super.compactionId,
+    required this.status,
+    this.summary,
+    this.error,
+  }) : super._();
+
+  /// `in_progress`, `completed`, `failed` or `cancelled`.
+  final String status;
+
+  /// The whole summary, when sent. It replaces the streamed chunks.
+  final String? summary;
+
+  /// Why the compaction failed, when sent.
+  final String? error;
+}
+
+/// `compaction_summary_chunk`: a piece of the summary being written.
+final class AcpCompactionSummaryChunk extends AcpCompactionReport {
+  const new _({
+    required super.sessionId,
+    required super.raw,
+    required super.compactionId,
+    required this.text,
+  }) : super._();
+
+  /// The text of this chunk.
+  final String text;
 }
 
 /// Any update this client does not type, including a known kind whose fields

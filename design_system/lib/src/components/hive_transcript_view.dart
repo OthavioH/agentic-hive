@@ -67,6 +67,7 @@ class HiveTranscriptView extends StatefulWidget {
     required this.controller,
     required this.labels,
     this.framed = true,
+    this.onTapLink,
     super.key,
   });
 
@@ -78,6 +79,9 @@ class HiveTranscriptView extends StatefulWidget {
 
   /// Whether to wrap the list in the `surface1` card frame.
   final bool framed;
+
+  /// Called with the link target when a Markdown link in a message is tapped.
+  final ValueChanged<String>? onTapLink;
 
   @override
   State<HiveTranscriptView> createState() => HiveTranscriptViewState();
@@ -167,6 +171,7 @@ class HiveTranscriptViewState extends State<HiveTranscriptView>
       toggleExpanded: _toggleExpanded,
       isShowAll: _showAll.contains,
       toggleShowAll: _toggleShowAll,
+      onTapLink: widget.onTapLink,
     );
 
     final Widget body;

@@ -18,4 +18,12 @@ abstract interface class ChatReviewReader {
     String? oldPath,
     ChatReviewSource source = ChatReviewSource.uncommitted,
   });
+
+  /// Reads the full content (or binary metadata) for one file in [folderPath].
+  ///
+  /// Must never serve files outside [folderPath] (including via symlinks).
+  Future<Result<ChatReviewFileContent>> readFileContent(
+    String folderPath, {
+    required String path,
+  });
 }

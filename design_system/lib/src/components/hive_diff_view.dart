@@ -44,8 +44,18 @@ const int _maxShrinkWrapRows = 24;
 const int _maxFullHunkHighlightLines = 500;
 const int _maxHighlightLineLength = 1000;
 
-/// A reusable, lazy unified diff viewer with dual line numbers, language
-/// syntax colors, unchanged context, and word-level highlights.
+/// Layout mode for [HiveDiffView].
+enum HiveDiffLayout {
+  /// Single-column unified diff with dual line numbers.
+  unified,
+
+  /// Two-column side-by-side diff (old on the left, new on the right) with
+  /// aligned rows and word-level highlights.
+  sideBySide,
+}
+
+/// A reusable, lazy unified or side-by-side diff viewer with line numbers,
+/// language syntax colors, unchanged context, and word-level highlights.
 ///
 /// Designed for both inline disclosures (pass [maxHeight] so small diffs stay
 /// compact while large diffs scroll lazily inside the cap) and bounded review
@@ -55,6 +65,7 @@ class HiveDiffView extends StatefulWidget {
   const new({
     required this.document,
     required this.labels,
+    this.layout = HiveDiffLayout.unified,
     this.path,
     this.language,
     this.maxHeight,
@@ -67,6 +78,9 @@ class HiveDiffView extends StatefulWidget {
 
   /// Localized copy and semantics labels.
   final HiveDiffLabels labels;
+
+  /// Unified or side-by-side layout.
+  final HiveDiffLayout layout;
 
   /// File path used to detect the syntax highlighting language when [language]
   /// is null.
@@ -99,6 +113,22 @@ final class _CodeLineRow extends _DiffRow {
   final HiveDiffLine line;
   final int hunkIndex;
   final int sideIndex;
+}
+
+final class _SplitCodeRow extends _DiffRow {
+  const new({
+    required this.hunkIndex,
+    this.oldLine,
+    this.oldSideIndex,
+    this.newLine,
+    this.newSideIndex,
+  });
+
+  final int hunkIndex;
+  final HiveDiffLine? oldLine;
+  final int? oldSideIndex;
+  final HiveDiffLine? newLine;
+  final int? newSideIndex;
 }
 
 final class _TruncatedRow extends _DiffRow {
@@ -147,6 +177,7 @@ class _HiveDiffViewState extends State<HiveDiffView> {
   void didUpdateWidget(HiveDiffView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.document != widget.document ||
+        oldWidget.layout != widget.layout ||
         oldWidget.path != widget.path ||
         oldWidget.language != widget.language) {
       _rebuildRows();
@@ -172,23 +203,28 @@ class _HiveDiffViewState extends State<HiveDiffView> {
     final rows = <_DiffRow>[];
     var maxLine = 0;
     final hunks = widget.document.hunks;
+    final sideBySide = widget.layout == HiveDiffLayout.sideBySide;
     for (var hi = 0; hi < hunks.length; hi++) {
       final hunk = hunks[hi];
       final header = hunk.formattedHeader;
       if (header.isNotEmpty) rows.add(_HunkHeaderRow(header));
-      var oldIdx = 0;
-      var newIdx = 0;
-      for (final line in hunk.lines) {
-        final oldNum = line.oldLineNumber;
-        final newNum = line.newLineNumber;
-        if (oldNum != null && oldNum > maxLine) maxLine = oldNum;
-        if (newNum != null && newNum > maxLine) maxLine = newNum;
-        if (line.kind == HiveDiffLineKind.removed) {
-          rows.add(_CodeLineRow(line, hunkIndex: hi, sideIndex: oldIdx++));
-        } else {
-          rows.add(_CodeLineRow(line, hunkIndex: hi, sideIndex: newIdx++));
-          if (line.kind == HiveDiffLineKind.context) oldIdx++;
+      if (!sideBySide) {
+        var oldIdx = 0;
+        var newIdx = 0;
+        for (final line in hunk.lines) {
+          final oldNum = line.oldLineNumber;
+          final newNum = line.newLineNumber;
+          if (oldNum != null && oldNum > maxLine) maxLine = oldNum;
+          if (newNum != null && newNum > maxLine) maxLine = newNum;
+          if (line.kind == HiveDiffLineKind.removed) {
+            rows.add(_CodeLineRow(line, hunkIndex: hi, sideIndex: oldIdx++));
+          } else {
+            rows.add(_CodeLineRow(line, hunkIndex: hi, sideIndex: newIdx++));
+            if (line.kind == HiveDiffLineKind.context) oldIdx++;
+          }
         }
+      } else {
+        maxLine = math.max(maxLine, _appendSplitRows(rows, hi, hunk.lines));
       }
     }
     if (widget.document.truncated) {
@@ -203,14 +239,101 @@ class _HiveDiffViewState extends State<HiveDiffView> {
     _maxLineDigits = math.max(2, maxLine.toString().length);
   }
 
-  List<_ColorSpan> _spansFor(_CodeLineRow row, HiveSyntaxColors syntax) {
+  static int _appendSplitRows(
+    List<_DiffRow> rows,
+    int hunkIndex,
+    List<HiveDiffLine> lines,
+  ) {
+    var maxLine = 0;
+    var oldIdx = 0;
+    var newIdx = 0;
+    var i = 0;
+
+    void trackNum(HiveDiffLine line) {
+      final oldNum = line.oldLineNumber;
+      final newNum = line.newLineNumber;
+      if (oldNum != null && oldNum > maxLine) maxLine = oldNum;
+      if (newNum != null && newNum > maxLine) maxLine = newNum;
+    }
+
+    while (i < lines.length) {
+      final line = lines[i];
+      if (line.kind == HiveDiffLineKind.context) {
+        trackNum(line);
+        rows.add(
+          _SplitCodeRow(
+            hunkIndex: hunkIndex,
+            oldLine: line,
+            oldSideIndex: oldIdx++,
+            newLine: line,
+            newSideIndex: newIdx++,
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      if (line.kind == HiveDiffLineKind.removed) {
+        final removed = <({HiveDiffLine line, int idx})>[];
+        while (i < lines.length && lines[i].kind == HiveDiffLineKind.removed) {
+          trackNum(lines[i]);
+          removed.add((line: lines[i], idx: oldIdx++));
+          i++;
+        }
+        final added = <({HiveDiffLine line, int idx})>[];
+        while (i < lines.length && lines[i].kind == HiveDiffLineKind.added) {
+          trackNum(lines[i]);
+          added.add((line: lines[i], idx: newIdx++));
+          i++;
+        }
+        final count = math.max(removed.length, added.length);
+        for (var k = 0; k < count; k++) {
+          final rem = k < removed.length ? removed[k] : null;
+          final add = k < added.length ? added[k] : null;
+          rows.add(
+            _SplitCodeRow(
+              hunkIndex: hunkIndex,
+              oldLine: rem?.line,
+              oldSideIndex: rem?.idx,
+              newLine: add?.line,
+              newSideIndex: add?.idx,
+            ),
+          );
+        }
+        continue;
+      }
+
+      // Added line not preceded by a removed block.
+      trackNum(line);
+      rows.add(
+        _SplitCodeRow(
+          hunkIndex: hunkIndex,
+          newLine: line,
+          newSideIndex: newIdx++,
+        ),
+      );
+      i++;
+    }
+    return maxLine;
+  }
+
+  List<_ColorSpan> _spansForLine(
+    HiveDiffLine? line, {
+    required int hunkIndex,
+    required int? sideIndex,
+    required bool useOldSide,
+    required HiveSyntaxColors syntax,
+  }) {
     final grammar = _grammar;
-    if (grammar == null || row.line.text.isEmpty) {
+    if (grammar == null ||
+        line == null ||
+        sideIndex == null ||
+        line.text.isEmpty) {
       return const <_ColorSpan>[];
     }
-    final hunk = widget.document.hunks[row.hunkIndex];
+    final hunk = widget.document.hunks[hunkIndex];
     if (hunk.lines.length <= _maxFullHunkHighlightLines) {
-      final cached = _hunkSyntaxCache.putIfAbsent(row.hunkIndex, () {
+      final cached = _hunkSyntaxCache.putIfAbsent(hunkIndex, () {
         final oldCode = <String>[
           for (final l in hunk.lines)
             if (l.kind != HiveDiffLineKind.added) l.text,
@@ -224,21 +347,26 @@ class _HiveDiffViewState extends State<HiveDiffView> {
           newSide: _highlightLines(newCode, grammar, syntax),
         );
       });
-      final list = row.line.kind == HiveDiffLineKind.removed
-          ? cached.oldSide
-          : cached.newSide;
-      if (row.sideIndex < list.length) return list[row.sideIndex];
+      final list = useOldSide ? cached.oldSide : cached.newSide;
+      if (sideIndex < list.length) return list[sideIndex];
       return const <_ColorSpan>[];
     }
 
-    // Huge hunk: highlight only the visible line being built, and skip
-    // pathological single-line blobs.
-    if (row.line.text.length > _maxHighlightLineLength) {
+    if (line.text.length > _maxHighlightLineLength) {
       return const <_ColorSpan>[];
     }
-    final result = _highlighter.highlight(row.line.text, language: grammar);
+    final result = _highlighter.highlight(line.text, language: grammar);
     return _segmentsOfLine(result, 0, syntax);
   }
+
+  List<_ColorSpan> _spansFor(_CodeLineRow row, HiveSyntaxColors syntax) =>
+      _spansForLine(
+        row.line,
+        hunkIndex: row.hunkIndex,
+        sideIndex: row.sideIndex,
+        useOldSide: row.line.kind == HiveDiffLineKind.removed,
+        syntax: syntax,
+      );
 
   static List<List<_ColorSpan>> _highlightLines(
     List<String> lines,
@@ -319,6 +447,27 @@ class _HiveDiffViewState extends State<HiveDiffView> {
             final _CodeLineRow row => _DiffCodeRow(
               line: row.line,
               colorSpans: _spansFor(row, diffColors.syntax),
+              lineDigits: _maxLineDigits,
+              diffColors: diffColors,
+              labels: labels,
+            ),
+            final _SplitCodeRow row => _DiffSplitRow(
+              oldLine: row.oldLine,
+              oldColorSpans: _spansForLine(
+                row.oldLine,
+                hunkIndex: row.hunkIndex,
+                sideIndex: row.oldSideIndex,
+                useOldSide: true,
+                syntax: diffColors.syntax,
+              ),
+              newLine: row.newLine,
+              newColorSpans: _spansForLine(
+                row.newLine,
+                hunkIndex: row.hunkIndex,
+                sideIndex: row.newSideIndex,
+                useOldSide: false,
+                syntax: diffColors.syntax,
+              ),
               lineDigits: _maxLineDigits,
               diffColors: diffColors,
               labels: labels,
@@ -620,5 +769,187 @@ class _DiffCodeRow extends StatelessWidget {
       );
     }
     return TextSpan(style: baseStyle, children: children);
+  }
+}
+
+class _DiffSplitRow extends StatelessWidget {
+  const new({
+    required this.oldLine,
+    required this.oldColorSpans,
+    required this.newLine,
+    required this.newColorSpans,
+    required this.lineDigits,
+    required this.diffColors,
+    required this.labels,
+  });
+
+  final HiveDiffLine? oldLine;
+  final List<_ColorSpan> oldColorSpans;
+  final HiveDiffLine? newLine;
+  final List<_ColorSpan> newColorSpans;
+  final int lineDigits;
+  final HiveDiffColors diffColors;
+  final HiveDiffLabels labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final hairline = context.hiveElevation.hairline;
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: _SplitHalfCell(
+              line: oldLine,
+              colorSpans: oldColorSpans,
+              isOldSide: true,
+              lineDigits: lineDigits,
+              diffColors: diffColors,
+              labels: labels,
+            ),
+          ),
+          SizedBox(
+            width: hairline,
+            child: ColoredBox(color: colors.borderSubtle),
+          ),
+          Expanded(
+            child: _SplitHalfCell(
+              line: newLine,
+              colorSpans: newColorSpans,
+              isOldSide: false,
+              lineDigits: lineDigits,
+              diffColors: diffColors,
+              labels: labels,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SplitHalfCell extends StatelessWidget {
+  const new({
+    required this.line,
+    required this.colorSpans,
+    required this.isOldSide,
+    required this.lineDigits,
+    required this.diffColors,
+    required this.labels,
+  });
+
+  final HiveDiffLine? line;
+  final List<_ColorSpan> colorSpans;
+  final bool isOldSide;
+  final int lineDigits;
+  final HiveDiffColors diffColors;
+  final HiveDiffLabels labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.hiveColors;
+    final spacing = context.hiveSpacing;
+    final mono = context.hiveTypography.mono;
+    final current = line;
+
+    if (current == null) {
+      return ColoredBox(color: diffColors.hunkSurface.withValues(alpha: 0.45));
+    }
+
+    final (
+      Color? bg,
+      Color marker,
+      Color signColor,
+      String sign,
+      Color? word,
+    ) = switch (current.kind) {
+      HiveDiffLineKind.added => (
+        diffColors.addedLineBackground,
+        diffColors.addedMarker,
+        diffColors.addedText,
+        '+',
+        diffColors.addedWordBackground,
+      ),
+      HiveDiffLineKind.removed => (
+        diffColors.removedLineBackground,
+        diffColors.removedMarker,
+        diffColors.removedText,
+        '-',
+        diffColors.removedWordBackground,
+      ),
+      HiveDiffLineKind.context => (
+        null,
+        diffColors.surface.withValues(alpha: 0),
+        colors.onSurfaceMuted,
+        ' ',
+        null,
+      ),
+    };
+
+    final numWidth =
+        (mono.fontSize ?? 12) * lineDigits * 0.65 + spacing.spaceHalf;
+    final numStyle = mono.copyWith(color: colors.onSurfaceMuted);
+    final lineNumber = isOldSide
+        ? current.oldLineNumber
+        : current.newLineNumber;
+    final numText = lineNumber?.toString() ?? '';
+    final semanticPrefix = switch (current.kind) {
+      HiveDiffLineKind.added => '${labels.addedLine} ${lineNumber ?? ''}: ',
+      HiveDiffLineKind.removed => '${labels.removedLine} ${lineNumber ?? ''}: ',
+      HiveDiffLineKind.context => '',
+    };
+
+    return Semantics(
+      container: semanticPrefix.isNotEmpty,
+      label: semanticPrefix.isEmpty ? null : '$semanticPrefix${current.text}',
+      child: ExcludeSemantics(
+        excluding: semanticPrefix.isNotEmpty,
+        child: Container(
+          decoration: BoxDecoration(
+            color: bg,
+            border: BorderDirectional(
+              start: BorderSide(color: marker, width: spacing.spaceHalf),
+            ),
+          ),
+          padding: EdgeInsetsDirectional.only(
+            start: spacing.spaceHalf,
+            end: spacing.space1,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(
+                width: numWidth,
+                child: Text(
+                  numText,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  style: numStyle,
+                ),
+              ),
+              SizedBox(width: spacing.space1),
+              SizedBox(
+                width: spacing.space1 + spacing.spaceHalf,
+                child: Text(sign, style: mono.copyWith(color: signColor)),
+              ),
+              Expanded(
+                child: Text.rich(
+                  _DiffCodeRow._buildMergedSpan(
+                    text: current.text,
+                    baseStyle: mono.copyWith(color: diffColors.syntax.plain),
+                    colorSpans: colorSpans,
+                    highlights: current.highlights,
+                    highlightBackground: word,
+                    highlightFallbackColor: diffColors.syntax.plain,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -447,12 +447,14 @@ class ActiveChatController extends _$ActiveChatController {
   Future<void> retry() async {
     final current = state.asData?.value;
     if (current == null || current.isSending || current.readOnly) return;
+    final turn = current.detail.turns.lastOrNull;
+    if (turn?.status != ChatTurnStatus.failed) return;
 
     state = AsyncData<ActiveChatState>(
       current.copyWith(isSending: true, sendError: () => null),
     );
 
-    final result = await ref.read(retryChatTurnProvider)(chatId);
+    final result = await ref.read(retryChatTurnProvider)(chatId, turn!.id);
     if (!ref.mounted) return;
 
     final latest = state.asData?.value;

@@ -11,6 +11,7 @@ import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_transcript_scope.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_author_block.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/chat_turn_outcome_block.dart';
+import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/compaction_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/divider_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/edited_files_mapper.dart';
 import 'package:agentic_hive_frontend/presentation/chats/widgets/transcript/plan_mapper.dart';
@@ -33,6 +34,7 @@ const List<ChatBlockMapper> _blockMappers = <ChatBlockMapper>[
   PlanMapper(),
   EditedFilesMapper(),
   DividerMapper(),
+  CompactionMapper(),
 ];
 
 /// Scrollable chat transcript rendering [ChatDetail] blocks, per-turn outcome
@@ -49,6 +51,7 @@ class ChatTranscript extends StatefulWidget {
     this.answeringIds = const <String>{},
     this.onAnswerPermission,
     this.onAnswerQuestion,
+    this.onTapLink,
     this.isRetrying = false,
     this.controller,
     super.key,
@@ -79,8 +82,12 @@ class ChatTranscript extends StatefulWidget {
   final void Function(String questionId, List<String> answers)?
   onAnswerQuestion;
 
-  /// Called when the user clicks Retry on the latest failed turn.
-  final VoidCallback onRetry;
+  /// Called when the user taps a link inside a Markdown message.
+  final ValueChanged<String>? onTapLink;
+
+  /// Called when the user clicks Retry on the latest failed turn. Null
+  /// disables it.
+  final VoidCallback? onRetry;
 
   /// Whether a retry request is in flight.
   final bool isRetrying;
@@ -240,16 +247,22 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         ..addAll(
           groupToolCalls(
             turnBlocks.where(
-              (block) => block is! ChatBlockUserMessage || block.steered,
+              (block) =>
+                  (block is! ChatBlockUserMessage || block.steered) &&
+                  block is! ChatBlockPlan,
             ),
             scope,
             (block) => _toBlock(block, scope),
           ),
         );
 
-      final thinking =
-          openBlock is ChatBlockThought && openBlock.endedAt == null;
-      if (turn == workingTurn && !thinking) {
+      final showsItsProgress = switch (openBlock) {
+        ChatBlockThought(:final endedAt) => endedAt == null,
+        ChatBlockCompaction(:final status) =>
+          status == ChatCompactionStatus.inProgress,
+        _ => false,
+      };
+      if (turn == workingTurn && !showsItsProgress) {
         mapped.add(
           HiveTranscriptWorking(
             id: 'working_${turn.id}',
@@ -336,6 +349,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     return HiveTranscriptView(
       controller: _controller,
       framed: false,
+      onTapLink: widget.onTapLink,
       labels: HiveTranscriptLabels(
         semanticLabel: l10n.runDetailTabTranscript,
         jumpToBottom: l10n.runDetailOutputJumpToBottom,
