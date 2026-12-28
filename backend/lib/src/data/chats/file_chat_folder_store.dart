@@ -46,6 +46,10 @@ final class FileChatFolderStore implements ChatFolderStore {
       _path.join(_chatsDir, chatId, 'tool_images');
 
   @override
+  String reviewUndoDir(String chatId) =>
+      _path.join(_chatsDir, chatId, 'review_undo');
+
+  @override
   Future<Result<String>> writeToolImage(
     String chatId, {
     required String imageId,

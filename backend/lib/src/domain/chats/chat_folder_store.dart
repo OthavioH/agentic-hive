@@ -40,6 +40,10 @@ abstract interface class ChatFolderStore {
   /// tool calls.
   String toolImagesDir(String chatId);
 
+  /// Returns `<chatsDir>/<chatId>/review_undo`, for pre-discard backups used
+  /// to undo single-file discards (ADR 0051).
+  String reviewUndoDir(String chatId);
+
   /// Writes one validated inline tool-result image to
   /// `<chatsDir>/<chatId>/tool_images/<imageId>.<extension>` with
   /// `flush: true`.

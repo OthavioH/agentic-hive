@@ -33,8 +33,10 @@ import 'package:agentic_hive_backend/src/data/agents/repository_agent_prompt_res
 import 'package:agentic_hive_backend/src/data/agents/workspace_agent_watchers.dart';
 import 'package:agentic_hive_backend/src/data/chats/drift_chat_repository.dart';
 import 'package:agentic_hive_backend/src/data/chats/file_chat_folder_store.dart';
+import 'package:agentic_hive_backend/src/data/chats/folder_operation_queue.dart';
 import 'package:agentic_hive_backend/src/data/chats/fs_chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/data/chats/fs_chat_review_watcher.dart';
+import 'package:agentic_hive_backend/src/data/chats/git_chat_review_discarder.dart';
 import 'package:agentic_hive_backend/src/data/chats/git_chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_installer.dart';
 import 'package:agentic_hive_backend/src/data/harnesses/antigravity_mcp_manager.dart';
@@ -94,9 +96,11 @@ import 'package:agentic_hive_backend/src/domain/agents/agent_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/agents_migration_service.dart';
 import 'package:agentic_hive_backend/src/domain/agents/workspace_agent_repositories.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_commands_service.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_folder_activity_checker.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_folder_store.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_mention_search.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_repository.dart';
+import 'package:agentic_hive_backend/src/domain/chats/chat_review_discard_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_reader.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_service.dart';
 import 'package:agentic_hive_backend/src/domain/chats/chat_review_watcher.dart';
@@ -1118,12 +1122,31 @@ Future<void> registerDependencies(
       ),
       dependsOn: [ChatRepository],
     )
+    ..registerSingletonWithDependencies<ChatReviewDiscardService>(
+      () => ChatReviewDiscardService(
+        chats: di<ChatRepository>(),
+        folders: di<ChatFolderStore>(),
+        activity: LiveChatFolderActivityChecker(
+          sessions: di<ChatSessionManager>(),
+          chats: di<ChatRepository>(),
+          activeRuns: di<ActiveRunLookup>(),
+          pathContext: platformPaths.context,
+        ),
+        discarder: GitChatReviewDiscarder(
+          processRunner: di<ProcessRunner>(),
+          pathContext: platformPaths.context,
+        ),
+        queue: FolderOperationQueue(pathContext: platformPaths.context),
+      ),
+      dependsOn: [ChatRepository, ChatSessionManager, ActiveRunLookup],
+    )
     ..registerSingletonWithDependencies<ChatsHandler>(
       () => ChatsHandler(
         service: di<ChatService>(),
         reviewService: di<ChatReviewService>(),
+        discardService: di<ChatReviewDiscardService>(),
       ),
-      dependsOn: [ChatService, ChatReviewService],
+      dependsOn: [ChatService, ChatReviewService, ChatReviewDiscardService],
     )
     ..registerSingletonWithDependencies<WorkspaceAgentWatchers>(
       () => WorkspaceAgentWatchers(

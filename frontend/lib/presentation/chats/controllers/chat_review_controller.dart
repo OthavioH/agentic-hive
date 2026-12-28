@@ -34,6 +34,9 @@ final class ChatReviewState {
     this.fileContent,
     this.fileLoading = false,
     this.fileError,
+    this.lastDiscard,
+    this.discardError,
+    this.discarding = false,
   });
 
   /// Whether the review panel is currently visible.
@@ -101,6 +104,15 @@ final class ChatReviewState {
   /// Latest failure when loading [openFilePath], if any.
   final Failure? fileError;
 
+  /// Last discard that can still be undone.
+  final ChatReviewDiscardResult? lastDiscard;
+
+  /// Why the latest discard or undo was refused.
+  final Failure? discardError;
+
+  /// Whether a discard or undo is in flight.
+  final bool discarding;
+
   /// Returns a copy with updated fields.
   ChatReviewState copyWith({
     bool? isOpen,
@@ -124,6 +136,9 @@ final class ChatReviewState {
     ChatReviewFileContent? Function()? fileContent,
     bool? fileLoading,
     Failure? Function()? fileError,
+    ChatReviewDiscardResult? Function()? lastDiscard,
+    Failure? Function()? discardError,
+    bool? discarding,
   }) => ChatReviewState(
     isOpen: isOpen ?? this.isOpen,
     splitFraction: splitFraction ?? this.splitFraction,
@@ -148,6 +163,9 @@ final class ChatReviewState {
     fileContent: fileContent != null ? fileContent() : this.fileContent,
     fileLoading: fileLoading ?? this.fileLoading,
     fileError: fileError != null ? fileError() : this.fileError,
+    lastDiscard: lastDiscard != null ? lastDiscard() : this.lastDiscard,
+    discardError: discardError != null ? discardError() : this.discardError,
+    discarding: discarding ?? this.discarding,
   );
 }
 
@@ -336,6 +354,49 @@ class ChatReviewController extends _$ChatReviewController {
           await _loadFileContent(path: openPath, preserveCurrent: true);
         }
     }
+  }
+
+  /// Discards [file]'s uncommitted changes. The caller confirms first.
+  Future<void> discardFile(ChatReviewFile file) async {
+    if (state.discarding) return;
+    state = state.copyWith(discarding: true, discardError: () => null);
+    final result = await ref.read(discardChatReviewFileProvider)(
+      chatId,
+      path: file.path,
+      oldPath: file.oldPath,
+    );
+    if (!ref.mounted) return;
+    switch (result) {
+      case Success<ChatReviewDiscardResult>(:final value):
+        state = state.copyWith(discarding: false, lastDiscard: () => value);
+        await refresh();
+      case FailureResult<ChatReviewDiscardResult>(:final failure):
+        state = state.copyWith(discarding: false, discardError: () => failure);
+    }
+  }
+
+  /// Restores the last discarded file.
+  Future<void> undoDiscard() async {
+    final discard = state.lastDiscard;
+    if (discard == null || state.discarding) return;
+    state = state.copyWith(discarding: true, discardError: () => null);
+    final result = await ref.read(undoChatReviewDiscardProvider)(
+      chatId,
+      undoId: discard.undoId,
+    );
+    if (!ref.mounted) return;
+    switch (result) {
+      case Success<ChatReviewUndoResult>():
+        state = state.copyWith(discarding: false, lastDiscard: () => null);
+        await refresh();
+      case FailureResult<ChatReviewUndoResult>(:final failure):
+        state = state.copyWith(discarding: false, discardError: () => failure);
+    }
+  }
+
+  /// Hides the discard banner.
+  void dismissDiscardNotice() {
+    state = state.copyWith(lastDiscard: () => null, discardError: () => null);
   }
 
   /// Selects [file] and loads its unified diff.

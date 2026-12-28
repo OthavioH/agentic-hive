@@ -180,6 +180,19 @@ abstract interface class ChatsRemoteDataSource {
     required String path,
   });
 
+  /// Discards one file's uncommitted changes
+  /// (`POST /api/v1/chats/:id/review/discard`).
+  Future<Result<ChatReviewDiscardResult>> discardReviewFile(
+    String id,
+    DiscardChatReviewFileRequest request,
+  );
+
+  /// Restores a discarded file (`POST /api/v1/chats/:id/review/undo`).
+  Future<Result<ChatReviewUndoResult>> undoReviewDiscard(
+    String id,
+    UndoChatReviewDiscardRequest request,
+  );
+
   /// Deletes a chat (`DELETE /api/v1/chats/:id`).
   Future<Result<void>> deleteChat(String id);
 }
@@ -594,6 +607,34 @@ final class HttpChatsRemoteDataSource implements ChatsRemoteDataSource {
     ).toString();
     final result = await _client.sendJsonRequest('GET', requestPath);
     return _decode(result, ChatReviewFileContent.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewDiscardResult>> discardReviewFile(
+    String id,
+    DiscardChatReviewFileRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/review/discard',
+      body: request.toJson(),
+    );
+    return _decode(result, ChatReviewDiscardResult.fromJson);
+  }
+
+  @override
+  Future<Result<ChatReviewUndoResult>> undoReviewDiscard(
+    String id,
+    UndoChatReviewDiscardRequest request,
+  ) async {
+    final encodedId = Uri.encodeComponent(id);
+    final result = await _client.sendJsonRequest(
+      'POST',
+      '$_basePath/$encodedId/review/undo',
+      body: request.toJson(),
+    );
+    return _decode(result, ChatReviewUndoResult.fromJson);
   }
 
   @override

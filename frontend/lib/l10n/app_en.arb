@@ -7267,6 +7267,40 @@
   "@chatReviewFileRegionLabel": {
     "description": "Accessible region label for the full-file viewer inside the review panel."
   },
+  "chatReviewDiscard": "Discard changes",
+  "@chatReviewDiscard": {
+    "description": "Review panel button that discards one file's uncommitted changes."
+  },
+  "chatReviewDiscardConfirmTitle": "Discard changes?",
+  "@chatReviewDiscardConfirmTitle": {
+    "description": "Title of the discard-file confirmation."
+  },
+  "chatReviewDiscardConfirmMessage": "The uncommitted changes of {path} will be removed. You can undo this afterwards.",
+  "@chatReviewDiscardConfirmMessage": {
+    "description": "Body of the discard-file confirmation.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewDiscarded": "Discarded changes of {path}",
+  "@chatReviewDiscarded": {
+    "description": "Banner shown after a file was discarded.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "chatReviewUndoDiscard": "Undo",
+  "@chatReviewUndoDiscard": {
+    "description": "Button that restores the discarded file."
+  },
+  "chatReviewDismissNotice": "Dismiss",
+  "@chatReviewDismissNotice": {
+    "description": "Semantic label of the close button of the discard banner."
+  },
   "chatReviewFileDeletedDisabled": "Deleted files cannot be opened in full.",
   "@chatReviewFileDeletedDisabled": {
     "description": "Tooltip shown when Full file is disabled for a deleted file."

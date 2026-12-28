@@ -94,6 +94,15 @@ class ChatReviewPanel extends ConsumerWidget {
                         ),
                       ),
                     ),
+                  if (state.discardError != null || state.lastDiscard != null)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        left: spacing.space1,
+                        top: spacing.space1,
+                        right: spacing.space1,
+                      ),
+                      child: _discardBanner(context, state, notifier),
+                    ),
                   Expanded(
                     child: _buildBody(
                       context,
@@ -248,6 +257,13 @@ class ChatReviewPanel extends ConsumerWidget {
                     unawaited(diffLayoutNotifier.setLayout(layout)),
                 onOpenFullFile: () =>
                     unawaited(notifier.openFullFile(selectedFile!.path)),
+                onDiscard:
+                    summary.source != ChatReviewSource.uncommitted ||
+                        state.discarding
+                    ? null
+                    : () => unawaited(
+                        _confirmDiscard(context, notifier, selectedFile!),
+                      ),
               ),
       );
     }
@@ -280,6 +296,55 @@ class ChatReviewPanel extends ConsumerWidget {
         );
       },
     );
+  }
+
+  Widget _discardBanner(
+    BuildContext context,
+    ChatReviewState state,
+    ChatReviewController notifier,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final error = state.discardError;
+    final discard = state.lastDiscard;
+    return HiveBanner(
+      key: const Key('chat_review_discard_banner'),
+      tone: error != null ? HiveFeedbackTone.warning : HiveFeedbackTone.success,
+      density: HiveBannerDensity.compact,
+      liveRegion: true,
+      title: error?.message ?? l10n.chatReviewDiscarded(discard!.path),
+      actions: <Widget>[
+        if (discard != null)
+          HiveButton(
+            key: const Key('chat_review_undo_discard'),
+            label: l10n.chatReviewUndoDiscard,
+            variant: HiveButtonVariant.secondary,
+            size: HiveButtonSize.small,
+            onPressed: state.discarding
+                ? null
+                : () => unawaited(notifier.undoDiscard()),
+          ),
+      ],
+      onDismiss: notifier.dismissDiscardNotice,
+      dismissSemanticLabel: l10n.chatReviewDismissNotice,
+    );
+  }
+
+  Future<void> _confirmDiscard(
+    BuildContext context,
+    ChatReviewController notifier,
+    ChatReviewFile file,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final choice = await showHiveConfirmDialog(
+      context,
+      title: l10n.chatReviewDiscardConfirmTitle,
+      message: l10n.chatReviewDiscardConfirmMessage(file.path),
+      confirmLabel: l10n.chatReviewDiscard,
+      cancelLabel: l10n.chatCancel,
+      tone: HiveConfirmTone.destructive,
+      icon: HiveIcons.delete,
+    );
+    if (choice == HiveConfirmChoice.confirm) await notifier.discardFile(file);
   }
 
   Widget _emptyChanges(BuildContext context, ChatReviewSummary summary) {
@@ -320,6 +385,7 @@ class ChatReviewPanel extends ConsumerWidget {
     required ChatReviewDiffLayout diffLayout,
     required ValueChanged<ChatReviewDiffLayout> onLayoutChanged,
     required VoidCallback onOpenFullFile,
+    required VoidCallback? onDiscard,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final spacing = context.hiveSpacing;
@@ -363,6 +429,14 @@ class ChatReviewPanel extends ConsumerWidget {
           )
         else
           fullFileButton,
+        if (onDiscard != null)
+          HiveButton(
+            key: const Key('chat_review_discard'),
+            label: l10n.chatReviewDiscard,
+            variant: HiveButtonVariant.ghost,
+            size: HiveButtonSize.small,
+            onPressed: onDiscard,
+          ),
         ?extra,
       ],
     );
