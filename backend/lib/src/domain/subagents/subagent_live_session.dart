@@ -104,6 +104,9 @@ final class SubagentLiveSession {
   /// Whether [openMessageBuffer] has unflushed chunks beyond [openMessage].
   bool openMessageDirty = false;
 
+  /// Whether [openMessage] received at least one delta chunk after opening.
+  bool openMessageHadDeltas = false;
+
   /// Currently open streaming thought block, if any.
   ChatBlockThought? openThought;
 

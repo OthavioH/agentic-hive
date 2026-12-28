@@ -1954,6 +1954,124 @@ void main() {
     }
   });
 
+  test('closing a checkpoint-flushed message emits blockUpserted without an '
+      'extra DB write (#691)', () async {
+    const owner = ChatSubagentOwner('chat-1');
+    final spyRepo = _SpySubagentRepository(subagentRepo);
+    var msgUpserts = 0;
+    spyRepo.onUpsertBlock = (_, block) {
+      if (block is ChatBlockAgentMessage) msgUpserts++;
+    };
+
+    final localService =
+        SubagentService(
+          repository: spyRepo,
+          worktreeHelper: worktreeHelper,
+          harnesses: _FakeHarnessService([
+            HarnessInfo(
+              id: HarnessId.codex,
+              displayName: 'Codex',
+              status: HarnessStatus.ready,
+              adapterStatus: HarnessAdapterStatus.acpInUse,
+              checkedAt: now,
+            ),
+          ]),
+          modelCatalog: const _FakeModelCatalogService({}),
+          agents: AgentService(
+            LocalAgentRepository(agentsDir: p.join(tempDir.path, 'agents')),
+          ),
+          agentPrompts: const _FakeAgentPromptResolver(),
+          profiles: [
+            CodexAcpNode(
+              processLauncher: launcher,
+              resultContract: const _UnusedResultContract(),
+              agentPromptResolver: const _FakeAgentPromptResolver(),
+            ),
+          ],
+          subagentsDir: p.join(tempDir.path, 'subagents'),
+          cancelGrace: const Duration(milliseconds: 200),
+          checkpointInterval: const Duration(milliseconds: 40),
+          checkpointLength: 10000,
+          generateId: () => 'close-emit-${++nextId}',
+          now: () => now,
+        )..attachCallbacks(
+          resolveOwner: (o) async => Success(
+            ResolvedSubagentOwner(
+              owner: o,
+              workingDirectory: repoDir.path,
+              fullPermissions: false,
+              workspace: gitWorkspace,
+            ),
+          ),
+          deliverToChat: (chatId, msg) async =>
+              deliveredToChat.add((chatId, msg)),
+        );
+    addTearDown(localService.dispose);
+
+    final events = <SubagentEventPayload>[];
+    final eventSub = localService.events.listen(events.add);
+    addTearDown(eventSub.cancel);
+
+    var upsertsAtClose = 0;
+    final finishGate = Completer<void>();
+    String? subId;
+
+    launcher.onPrompt = (proc, prompt) async {
+      subId = proc.runId.replaceFirst('subagent:', '');
+      proc._send({
+        'jsonrpc': '2.0',
+        'method': 'session/update',
+        'params': {
+          'sessionId': 'sess-${proc.runId}',
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'hello '},
+          },
+        },
+      });
+      await _until(() => msgUpserts >= 1);
+      proc._send({
+        'jsonrpc': '2.0',
+        'method': 'session/update',
+        'params': {
+          'sessionId': 'sess-${proc.runId}',
+          'update': {
+            'sessionUpdate': 'agent_message_chunk',
+            'content': {'type': 'text', 'text': 'world'},
+          },
+        },
+      });
+      // Wait for periodic checkpoint flush to persist and clear dirty.
+      await _until(() => msgUpserts >= 2);
+      events.clear();
+      upsertsAtClose = msgUpserts;
+      await finishGate.future;
+      localService.handleFinish(subId!, answer: 'done');
+    };
+
+    await localService.start(
+      owner,
+      const StartSubagentInput(
+        name: 'close-emit',
+        task: 'stream',
+        harness: 'codex',
+        mode: 'parallel',
+      ),
+    );
+    await _until(() => upsertsAtClose >= 2);
+    finishGate.complete();
+    await localService.wait(owner, names: const ['close-emit']);
+
+    expect(msgUpserts, equals(upsertsAtClose));
+    final closedMessages = events
+        .whereType<SubagentEventBlockUpserted>()
+        .map((e) => e.block)
+        .whereType<ChatBlockAgentMessage>()
+        .toList();
+    expect(closedMessages, hasLength(1));
+    expect(closedMessages.single.markdown, equals('hello world'));
+  });
+
   test(
     'truncates oversized messages/answers and caps non-reply messages (#686)',
     () async {

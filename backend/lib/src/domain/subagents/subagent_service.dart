@@ -1503,12 +1503,14 @@ final class SubagentService {
                 ..openMessageBuffer.clear()
                 ..openMessageBuffer.write(text)
                 ..openMessageFlushedLength = text.length
-                ..openMessageDirty = false;
+                ..openMessageDirty = false
+                ..openMessageHadDeltas = false;
               await _saveBlock(subagentId, block);
             } else {
               live
                 ..openMessageBuffer.write(text)
-                ..openMessageDirty = true;
+                ..openMessageDirty = true
+                ..openMessageHadDeltas = true;
               _emitEvent(
                 SubagentEventPayload.markdownDelta(
                   subagentId: subagentId,
@@ -1805,14 +1807,23 @@ final class SubagentService {
       live.cancelCheckpointTimer();
     }
     final dirty = live.openMessageDirty;
+    final hadDeltas = live.openMessageHadDeltas;
     final text = dirty ? live.openMessageBuffer.toString() : message.markdown;
     live
       ..openMessageDirty = false
+      ..openMessageHadDeltas = false
       ..openMessageFlushedLength = 0
       ..openMessageBuffer.clear();
     if (dirty) {
       final flushed = message.copyWith(markdown: text);
       await _saveBlock(live.subagent.id, flushed);
+    } else if (hadDeltas) {
+      _emitEvent(
+        SubagentEventPayload.blockUpserted(
+          subagentId: live.subagent.id,
+          block: message,
+        ),
+      );
     }
   }
 
