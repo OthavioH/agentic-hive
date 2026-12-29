@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
+      notes_start_tag: ${{ steps.read.outputs.notes_start_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,8 +64,10 @@ jobs:
               exit 1
             fi
           fi
-          echo "Product version: $version"
+          notes_start_tag="$(git tag --merged origin/master --list 'v*' --sort=-v:refname | sed -n '1p')"
+          echo "Product version: $version (notes start tag: ${notes_start_tag:-auto})"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "notes_start_tag=$notes_start_tag" >> "$GITHUB_OUTPUT"
 
   pipeline:
     needs: version
@@ -76,3 +79,4 @@ jobs:
       publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pre-v') }}
       release_title: Agentic Hive ${{ needs.version.outputs.version }}
       prerelease_notice: '**Development pre-release.** Built from `development` for testing before merging into `master`.'
+      notes_start_tag: ${{ needs.version.outputs.notes_start_tag }}

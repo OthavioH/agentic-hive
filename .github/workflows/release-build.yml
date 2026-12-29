@@ -21,6 +21,11 @@ on:
         required: false
         default: ''
         type: string
+      notes_start_tag:
+        description: Optional tag used as the starting point for generated release notes
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -165,6 +170,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       RELEASE_TITLE: ${{ inputs.release_title }}
       PRERELEASE_NOTICE: ${{ inputs.prerelease_notice }}
+      NOTES_START_TAG: ${{ inputs.notes_start_tag }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -220,6 +226,10 @@ jobs:
           if [ -n "$PRERELEASE_NOTICE" ]; then
             notes="${PRERELEASE_NOTICE}"$'\n\n'"${notes}"
           fi
+          extra_args=()
+          if [ -n "$NOTES_START_TAG" ]; then
+            extra_args+=(--notes-start-tag "$NOTES_START_TAG")
+          fi
           gh release create "$GITHUB_REF_NAME" \
             "agentic-hive-$VERSION-windows-x64-setup.exe" \
             "agentic-hive-$VERSION-windows-x64.zip" \
@@ -230,5 +240,6 @@ jobs:
             --verify-tag \
             --prerelease \
             --generate-notes \
+            "${extra_args[@]}" \
             --title "$RELEASE_TITLE" \
             --notes "$notes"
