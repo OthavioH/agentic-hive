@@ -118,6 +118,12 @@ final class AntigravityNode extends AcpHarnessNode {
       '`$antigravityHiveServer`. Call `ask_human` and `report_result` only '
       'there; on a server named `hive` they do not work.';
 
+  @override
+  String get subagentMcpServerNote =>
+      'In this session the `hive` MCP server is named '
+      '`$antigravityHiveServer`. Call `message_parent` and `finish_subagent` '
+      'only there; on a server named `hive` they do not work.';
+
   // shortcut: unverified mode ids, update from the #339 findings.
   @override
   Set<String> get bypassModeIds => const <String>{'bypassPermissions', 'yolo'};
