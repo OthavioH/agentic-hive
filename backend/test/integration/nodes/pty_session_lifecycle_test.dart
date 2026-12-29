@@ -258,6 +258,20 @@ PtyInvocation _sleepInvocation(
   );
 }
 
+/// Toggles the simulated unconfirmed exit. Restoring it also lifts the short
+/// confirmation timeout: a slow runner needs longer to really kill the child.
+void _setSkipTerminate(Object killer, bool skip) {
+  const real = Duration(seconds: 5);
+  switch (killer) {
+    case final WindowsProcessTreeKiller windows:
+      windows.skipTerminateForTesting = skip;
+      if (!skip) windows.confirmationTimeout = real;
+    case final PosixProcessTreeKiller posix:
+      posix.skipTerminateForTesting = skip;
+      if (!skip) posix.confirmationTimeout = real;
+  }
+}
+
 void main() {
   late Directory tempDir;
 
@@ -579,7 +593,7 @@ void main() {
       );
       killer = impl;
       baseTracker = impl;
-      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+      setSkipTerminate = (value) => _setSkipTerminate(impl, value);
     } else {
       final impl = PosixProcessTreeKiller(
         gracePeriod: const Duration(milliseconds: 100),
@@ -588,7 +602,7 @@ void main() {
       );
       killer = impl;
       baseTracker = impl;
-      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+      setSkipTerminate = (value) => _setSkipTerminate(impl, value);
     }
     final tracker = _RecordingTracker(baseTracker);
     final waiterGate = Completer<void>();
@@ -758,7 +772,7 @@ void main() {
       );
       killer = impl;
       baseTracker = impl;
-      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+      setSkipTerminate = (value) => _setSkipTerminate(impl, value);
     } else {
       final impl = PosixProcessTreeKiller(
         gracePeriod: const Duration(milliseconds: 100),
@@ -767,7 +781,7 @@ void main() {
       );
       killer = impl;
       baseTracker = impl;
-      setSkipTerminate = (value) => impl.skipTerminateForTesting = value;
+      setSkipTerminate = (value) => _setSkipTerminate(impl, value);
     }
     final tracker = _RecordingTracker(baseTracker);
     final waiterGate = Completer<void>();
