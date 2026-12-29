@@ -64,7 +64,19 @@ jobs:
               exit 1
             fi
           fi
-          notes_start_tag="$(git tag --merged origin/master --list 'v*' --sort=-v:refname | sed -n '1p')"
+          master_tag="$(git tag --merged origin/master --list 'v*' --sort=-v:refname | sed -n '1p')"
+          pre_tag="$(git tag --merged HEAD --list 'pre-v*' --sort=-v:refname | { grep -vxF "$GITHUB_REF_NAME" || true; } | sed -n '1p')"
+          if [ -n "$master_tag" ] && [ -n "$pre_tag" ]; then
+            master_ts="$(git log -1 --format=%ct "$master_tag")"
+            pre_ts="$(git log -1 --format=%ct "$pre_tag")"
+            if [ "$pre_ts" -gt "$master_ts" ]; then
+              notes_start_tag="$pre_tag"
+            else
+              notes_start_tag="$master_tag"
+            fi
+          else
+            notes_start_tag="${pre_tag:-$master_tag}"
+          fi
           echo "Product version: $version (notes start tag: ${notes_start_tag:-auto})"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "notes_start_tag=$notes_start_tag" >> "$GITHUB_OUTPUT"
