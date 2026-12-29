@@ -1,0 +1,78 @@
+name: Pre-release (development)
+
+on:
+  push:
+    tags: ['pre-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prerelease-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Version guard
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read and check the product version
+        id: read
+        run: |
+          read_version() {
+            sed -n -E 's/^version:[[:space:]]*([0-9A-Za-z.-]+).*$/\1/p' "$1/pubspec.yaml"
+          }
+          version="$(read_version frontend)"
+          if [ -z "$version" ]; then
+            echo "::error::frontend/pubspec.yaml has no version."
+            exit 1
+          fi
+          for pkg in backend shared; do
+            other="$(read_version "$pkg")"
+            if [ "$other" != "$version" ]; then
+              echo "::error::$pkg/pubspec.yaml is at '$other' but frontend/pubspec.yaml is at '$version'."
+              exit 1
+            fi
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-pre(\.([0-9]+))?$ ]]; then
+              base="${BASH_REMATCH[1]}"
+              num="${BASH_REMATCH[3]}"
+              expected_tag="pre-v${base}${num:+-$num}"
+            else
+              echo "::error::frontend/pubspec.yaml version '$version' is not a pre-release version (expected X.Y.Z-pre or X.Y.Z-pre.N)."
+              exit 1
+            fi
+            if [ "$GITHUB_REF_NAME" != "$expected_tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the frontend version '$version' (expected tag $expected_tag)."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/development; then
+              echo "::error::Tag $GITHUB_REF_NAME does not point to a commit on development."
+              exit 1
+            fi
+          fi
+          echo "Product version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  pipeline:
+    needs: version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pre-v') }}
+      release_title: Agentic Hive ${{ needs.version.outputs.version }}
+      prerelease_notice: '**Development pre-release.** Built from `development` for testing before merging into `master`.'

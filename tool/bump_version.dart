@@ -4,17 +4,18 @@ import 'package:path/path.dart' as p;
 
 import 'src/version_bump.dart';
 
-// Bumps the product version in an isolated git worktree on `release/vX.Y.Z`,
+// Bumps the product version in an isolated git worktree on `release/<tag>`,
 // commits the change, pushes the branch, and opens a PR into `development`.
 //
 // Usage:
-//   dart run tool/bump_version.dart <X.Y.Z> [--base <branch>] [--dry-run]
+//   dart run tool/bump_version.dart <X.Y.Z|pre-vX.Y.Z[-N]>
+//     [--base <branch>] [--dry-run]
 
 Future<void> main(List<String> args) async {
   final parsed = _parseArgs(args);
   if (parsed == null) {
     stderr.writeln(
-      'Usage: dart run tool/bump_version.dart <X.Y.Z> '
+      'Usage: dart run tool/bump_version.dart <X.Y.Z|pre-vX.Y.Z[-N]> '
       '[--base <branch>] [--dry-run]',
     );
     exitCode = 64;
@@ -34,16 +35,18 @@ Future<void> main(List<String> args) async {
     'rev-parse',
     '--show-toplevel',
   ]);
-  final branch = 'release/v$version';
+  final tag = releaseTagForVersion(version);
+  final branch = 'release/$tag';
   final worktreePath = p.join(
     p.dirname(repoRoot),
-    '${p.basename(repoRoot)}-release-v$version',
+    '${p.basename(repoRoot)}-release-$tag',
   );
 
   if (parsed.dryRun) {
     stdout
       ..writeln('Dry run for version $version:')
       ..writeln('  base:     origin/${parsed.base}')
+      ..writeln('  tag:      $tag')
       ..writeln('  branch:   $branch')
       ..writeln('  worktree: $worktreePath')
       ..writeln('  files:    ${versionTargetFiles.join(', ')}');
@@ -100,6 +103,7 @@ Future<void> main(List<String> args) async {
   stdout
     ..writeln('Created worktree: $worktreePath')
     ..writeln('Branch:           $branch')
+    ..writeln('Tag:              $tag')
     ..writeln('Pull request:     $prUrl');
 }
 
