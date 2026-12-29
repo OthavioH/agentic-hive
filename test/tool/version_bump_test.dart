@@ -13,10 +13,33 @@ void main() {
       expect(parseSemver(' 0.10.2 '), '0.10.2');
     });
 
+    test('accepts pre-release tags and semver formats', () {
+      expect(parseSemver('pre-v0.1.0'), '0.1.0-pre');
+      expect(parseSemver('pre-v0.1.0-1'), '0.1.0-pre.1');
+      expect(parseSemver(' pre-v1.2.3-12 '), '1.2.3-pre.12');
+      expect(parseSemver('0.1.0-pre'), '0.1.0-pre');
+      expect(parseSemver('0.1.0-pre.1'), '0.1.0-pre.1');
+    });
+
     test('rejects invalid formats', () {
       expect(() => parseSemver('0.4'), throwsFormatException);
       expect(() => parseSemver('0.4.0-alpha'), throwsFormatException);
+      expect(() => parseSemver('pre-v0.4'), throwsFormatException);
+      expect(() => parseSemver('pre-v0.4.0-'), throwsFormatException);
+      expect(() => parseSemver('pre-v0.4.0-rc1'), throwsFormatException);
+      expect(() => parseSemver('0.4.0-pre.'), throwsFormatException);
       expect(() => parseSemver('abc'), throwsFormatException);
+    });
+  });
+
+  group('releaseTagForVersion', () {
+    test('maps stable and pre-release versions to their git tags', () {
+      expect(releaseTagForVersion('0.4.0'), 'v0.4.0');
+      expect(releaseTagForVersion('v0.4.0'), 'v0.4.0');
+      expect(releaseTagForVersion('0.1.0-pre'), 'pre-v0.1.0');
+      expect(releaseTagForVersion('pre-v0.1.0'), 'pre-v0.1.0');
+      expect(releaseTagForVersion('0.1.0-pre.1'), 'pre-v0.1.0-1');
+      expect(releaseTagForVersion('pre-v0.1.0-1'), 'pre-v0.1.0-1');
     });
   });
 
@@ -62,7 +85,7 @@ dependencies:
   });
 
   group('bumpVersionInDirectory', () {
-    test('updates all four version files', () {
+    test('updates all four version files for stable release', () {
       final dir = Directory.systemTemp.createTempSync('hive_bump_test_');
       addTearDown(() => dir.deleteSync(recursive: true));
 
@@ -87,6 +110,34 @@ dependencies:
       expect(
         versionDart.readAsStringSync(),
         "const backendVersion = '0.4.0';\n",
+      );
+    });
+
+    test('updates all four version files for pre-release argument', () {
+      final dir = Directory.systemTemp.createTempSync('hive_bump_pre_test_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      for (final pkg in const <String>['shared', 'backend', 'frontend']) {
+        File(p.join(dir.path, pkg, 'pubspec.yaml'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('name: $pkg\nversion: 0.7.0\n');
+      }
+      final versionDart =
+          File(p.join(dir.path, 'backend', 'lib', 'src', 'version.dart'))
+            ..createSync(recursive: true)
+            ..writeAsStringSync("const backendVersion = '0.7.0';\n");
+
+      bumpVersionInDirectory(dir.path, 'pre-v0.8.0-1');
+
+      for (final pkg in const <String>['shared', 'backend', 'frontend']) {
+        expect(
+          File(p.join(dir.path, pkg, 'pubspec.yaml')).readAsStringSync(),
+          'name: $pkg\nversion: 0.8.0-pre.1\n',
+        );
+      }
+      expect(
+        versionDart.readAsStringSync(),
+        "const backendVersion = '0.8.0-pre.1';\n",
       );
     });
   });

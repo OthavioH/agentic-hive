@@ -10,26 +10,61 @@ const versionTargetFiles = <String>[
   'backend/lib/src/version.dart',
 ];
 
-final RegExp _semverPattern = RegExp(r'^(\d+\.\d+\.\d+)$');
+final RegExp _stablePattern = RegExp(r'^v?(\d+\.\d+\.\d+)$');
+final RegExp _preTagPattern = RegExp(r'^pre-v(\d+\.\d+\.\d+)(?:-(\d+))?$');
+final RegExp _preSemverPattern = RegExp(r'^(\d+\.\d+\.\d+)-pre(?:\.(\d+))?$');
 final RegExp _pubspecVersionPattern = RegExp(
   r'^version:\s*\S+',
   multiLine: true,
 );
 final RegExp _backendVersionPattern = RegExp("const backendVersion = '[^']+';");
 
-/// Normalizes and validates [raw] as `X.Y.Z` (with an optional leading `v`).
+/// Normalizes and validates [raw] into a Dart/SemVer product version string.
 ///
-/// Throws a [FormatException] if [raw] is not a `X.Y.Z` version string.
+/// Accepts:
+/// - `X.Y.Z` or `vX.Y.Z` → `X.Y.Z`
+/// - `pre-vX.Y.Z` or `X.Y.Z-pre` → `X.Y.Z-pre`
+/// - `pre-vX.Y.Z-N` or `X.Y.Z-pre.N` → `X.Y.Z-pre.N`
+///
+/// Throws a [FormatException] if [raw] does not match any of these formats.
 String parseSemver(String raw) {
   final trimmed = raw.trim();
-  final normalized = trimmed.startsWith('v') ? trimmed.substring(1) : trimmed;
-  final match = _semverPattern.firstMatch(normalized);
-  if (match == null) {
-    throw FormatException(
-      'Invalid version "$raw". Expected X.Y.Z (for example 0.4.0).',
-    );
+
+  if (_stablePattern.firstMatch(trimmed) case final match?) {
+    return match.group(1)!;
   }
-  return match.group(1)!;
+
+  if (_preTagPattern.firstMatch(trimmed) case final match?) {
+    final base = match.group(1)!;
+    final num = match.group(2);
+    return num == null ? '$base-pre' : '$base-pre.$num';
+  }
+
+  if (_preSemverPattern.firstMatch(trimmed) case final match?) {
+    final base = match.group(1)!;
+    final num = match.group(2);
+    return num == null ? '$base-pre' : '$base-pre.$num';
+  }
+
+  throw FormatException(
+    'Invalid version "$raw". Expected X.Y.Z, vX.Y.Z, '
+    'pre-vX.Y.Z, or pre-vX.Y.Z-N (for example 0.4.0 or pre-v0.1.0-1).',
+  );
+}
+
+/// Returns the git release tag matching [raw].
+///
+/// - `0.4.0` → `v0.4.0`
+/// - `0.4.0-pre` / `pre-v0.4.0` → `pre-v0.4.0`
+/// - `0.4.0-pre.1` / `pre-v0.4.0-1` → `pre-v0.4.0-1`
+String releaseTagForVersion(String raw) {
+  final semver = parseSemver(raw);
+  if (_preSemverPattern.firstMatch(semver) case final match?) {
+    final base = match.group(1)!;
+    final num = match.group(2);
+    return num == null ? 'pre-v$base' : 'pre-v$base-$num';
+  }
+  return 'v$semver';
 }
 
 /// Replaces the `version:` field in a `pubspec.yaml` [content] with
