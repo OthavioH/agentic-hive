@@ -75,8 +75,10 @@ class HivePageHeader extends StatelessWidget {
       padding: EdgeInsets.only(bottom: spacing.space3),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final minTitleWidth = spacing.space8 * 3;
-          final minSideBySideWidth = spacing.space8 * 8;
+          // Both widths hold text, so they grow with the text scale.
+          final textScaler = MediaQuery.textScalerOf(context);
+          final minTitleWidth = textScaler.scale(spacing.space8 * 3);
+          final minSideBySideWidth = textScaler.scale(spacing.space8 * 8);
           if (constraints.hasBoundedWidth &&
               constraints.maxWidth < minSideBySideWidth) {
             return Column(

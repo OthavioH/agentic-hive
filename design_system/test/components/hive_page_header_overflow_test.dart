@@ -94,6 +94,42 @@ void main() {
       },
     );
 
+    testWidgets('stacks long actions at 520px and 2x scale', (tester) async {
+      await tester.pumpWidget(
+        hiveTestApp(
+          child: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 520,
+                child: HivePageHeader(
+                  title: 'Agents',
+                  actions: <Widget>[
+                    HiveSegmentedControl<bool>(
+                      segments: const <HiveSegment<bool>>[
+                        HiveSegment<bool>(value: false, label: 'My Workspace'),
+                        HiveSegment<bool>(value: true, label: 'Global'),
+                      ],
+                      selected: false,
+                      semanticLabel: 'Agent scope',
+                      onChanged: (_) {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getRect(find.text('Global')).top,
+        greaterThan(tester.getRect(find.text('Agents')).bottom),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('keeps title and actions on one row at 800px and 1x scale', (
       tester,
     ) async {
