@@ -121,6 +121,15 @@ jobs:
       - name: Activate very_good_cli
         run: dart pub global activate very_good_cli 1.7.0
 
+      # Random SQLite-backed tests time out on this runner; its C: drive is much
+      # slower at disk syncs than the work drive.
+      - name: Keep temporary files on the work drive
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
       - name: Test tools
         run: dart test
 

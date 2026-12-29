@@ -73,6 +73,8 @@ final class SubagentService {
     this._emitChatEvent,
     this._recordChatRestartNotice,
     this._cancelGrace = const Duration(seconds: 3),
+    this._checkpointInterval = const Duration(seconds: 2),
+    this._checkpointLength = 8 * 1024,
     String Function()? generateId,
     DateTime Function()? now,
   }) : _profiles = {for (final profile in profiles) profile.harnessId: profile},
@@ -80,6 +82,20 @@ final class SubagentService {
        _now = now ?? _utcNow;
 
   static final Logger _log = Logger('subagents');
+
+  /// Maximum length (in UTF-16 code units) of a subagent message, question, or
+  /// final answer delivered to the parent. Longer text is truncated with an
+  /// explicit marker rather than dropped silently.
+  static const int maxParentMessageLength = 32 * 1024;
+
+  /// Maximum number of non-reply `message_parent` calls a single subagent may
+  /// send to its parent.
+  static const int maxNonReplyMessages = 20;
+
+  static const String _truncationMarker = '\n\n[truncated]';
+  static const String _untrustedStart = '<<<SUBAGENT_OUTPUT>>>';
+  static const String _untrustedEnd = '<<<END_SUBAGENT_OUTPUT>>>';
+  static final RegExp _delimiterRun = RegExp('<{3,}|>{3,}');
   static const int _maxStderrLength = 64 * 1024;
   static const Duration _drainTimeout = Duration(seconds: 2);
 
@@ -101,12 +117,15 @@ final class SubagentService {
   EmitChatEvent? _emitChatEvent;
   RecordChatSubagentRestartNotice? _recordChatRestartNotice;
   final Duration _cancelGrace;
+  final Duration _checkpointInterval;
+  final int _checkpointLength;
   final String Function() _generateId;
   final DateTime Function() _now;
 
   final StreamController<SubagentEventPayload> _events =
       StreamController<SubagentEventPayload>.broadcast();
   final StreamController<void> _waitSignal = StreamController<void>.broadcast();
+  int _waitEpoch = 0;
   final Map<String, SubagentLiveSession> _liveById =
       <String, SubagentLiveSession>{};
   // Restart notices per chat, held until the server has started.
@@ -512,6 +531,7 @@ final class SubagentService {
 
     try {
       while (true) {
+        final epoch = _waitEpoch;
         final current = <Subagent>[];
         final pendingQuestions = <({Subagent subagent, String message})>[];
         for (final id in targetIds) {
@@ -535,7 +555,7 @@ final class SubagentService {
             buf
               ..writeln()
               ..writeln('### Question from "${item.subagent.name}"')
-              ..writeln(item.message);
+              ..writeln(_delimitSubagentOutput(item.message));
           }
           return Success(buf.toString().trimRight());
         }
@@ -547,7 +567,9 @@ final class SubagentService {
           return Success(_formatOutcomes(current));
         }
 
-        await _waitSignal.stream.first;
+        if (_waitEpoch == epoch) {
+          await _waitSignal.stream.first;
+        }
       }
     } finally {
       for (final id in targetIds) {
@@ -647,10 +669,14 @@ final class SubagentService {
         );
       }
       if (live?.pendingQuestion case final q?) {
-        buf.writeln('  Pending question: ${q.message}');
+        buf
+          ..writeln('  Pending question:')
+          ..writeln(_delimitSubagentOutput(q.message));
       }
-      if (s.errorMessage != null) {
-        buf.writeln('  Reason: ${s.errorMessage}');
+      if (s.errorMessage != null && s.errorMessage!.isNotEmpty) {
+        buf
+          ..writeln('  Reason:')
+          ..writeln(_delimitSubagentOutput(s.errorMessage!));
       }
     }
     return Success(buf.toString().trimRight());
@@ -818,19 +844,32 @@ final class SubagentService {
 
     final subagent = live.subagent;
     if (!expectReply) {
+      if (live.nonReplyMessagesSent >= maxNonReplyMessages) {
+        return const FailureResult(
+          ConflictFailure(
+            'Message limit reached for this subagent '
+            '($maxNonReplyMessages non-reply messages). '
+            'Combine updates or call finish_subagent when done.',
+          ),
+        );
+      }
+      live.nonReplyMessagesSent++;
+      final bounded = _boundText(trimmed);
       if (subagent.chatId case final chatId?) {
         unawaited(
           _deliverToChat?.call(
             chatId,
-            'Message from subagent "${subagent.name}":\n\n$trimmed',
+            'Message from subagent "${subagent.name}":\n\n'
+            '${_delimitSubagentOutput(bounded)}',
           ),
         );
       }
       return const Success('Message sent to the main agent.');
     }
 
+    final bounded = _boundText(trimmed);
     final replyCompleter = Completer<String>();
-    live.pendingQuestion = (message: trimmed, reply: replyCompleter);
+    live.pendingQuestion = (message: bounded, reply: replyCompleter);
     _notifyWaiters();
 
     // If no wait_subagents call is watching right now and this is a chat
@@ -840,7 +879,7 @@ final class SubagentService {
         _deliverToChat?.call(
           subagent.chatId!,
           'Question from subagent "${subagent.name}" (reply with '
-          '`message_subagent`):\n\n$trimmed',
+          '`message_subagent`):\n\n${_delimitSubagentOutput(bounded)}',
         ),
       );
     }
@@ -873,7 +912,7 @@ final class SubagentService {
         ConflictFailure('Final answer was already reported.'),
       );
     }
-    live.finalAnswer = trimmed;
+    live.finalAnswer = _boundText(trimmed);
     return const Success('Final answer recorded.');
   }
 
@@ -900,11 +939,47 @@ final class SubagentService {
       if (live == null) return detail;
       return detail.copyWith(
         subagent: live.subagent,
+        blocks: _overlayLiveBuffers(detail.blocks, live),
         pendingPermissions: [
           for (final entry in live.permissions.values) entry.event,
         ],
       );
     });
+  }
+
+  static List<ChatBlock> _overlayLiveBuffers(
+    List<ChatBlock> persisted,
+    SubagentLiveSession live,
+  ) {
+    final msgBlock = live.openMessageDirty ? live.openMessage : null;
+    final thoughtBlock = live.openThoughtDirty ? live.openThought : null;
+    if (msgBlock == null && thoughtBlock == null) return persisted;
+
+    final msgText = msgBlock == null ? null : live.openMessageBuffer.toString();
+    final thoughtText = thoughtBlock == null
+        ? null
+        : live.openThoughtBuffer.toString();
+    var replacedMsg = false;
+    var replacedThought = false;
+    final out = <ChatBlock>[];
+    for (final block in persisted) {
+      if (msgBlock != null && block.id == msgBlock.id) {
+        replacedMsg = true;
+        out.add(msgBlock.copyWith(markdown: msgText!));
+      } else if (thoughtBlock != null && block.id == thoughtBlock.id) {
+        replacedThought = true;
+        out.add(thoughtBlock.copyWith(text: thoughtText!));
+      } else {
+        out.add(block);
+      }
+    }
+    if (msgBlock != null && !replacedMsg) {
+      out.add(msgBlock.copyWith(markdown: msgText!));
+    }
+    if (thoughtBlock != null && !replacedThought) {
+      out.add(thoughtBlock.copyWith(text: thoughtText!));
+    }
+    return out;
   }
 
   /// Lists persisted subagents of chat [chatId].
@@ -1045,6 +1120,7 @@ final class SubagentService {
       final hiveMcp = server == null
           ? null
           : await profile.prepareHiveMcp(server, configDir: mcpDir);
+      if (live.stopRequested) return;
 
       final started = await profile.processLauncher.start(
         ProcessInvocation(
@@ -1064,6 +1140,7 @@ final class SubagentService {
       }
       final process = started.valueOrNull!;
       live.process = process;
+      if (live.stopRequested) return;
 
       final client = AcpClient(
         input: process.stdout,
@@ -1094,16 +1171,29 @@ final class SubagentService {
             .listen((line) {
               final trimmed = line.trim();
               if (trimmed.isNotEmpty && stderrLen < _maxStderrLength) {
-                live.lastStderrLine = trimmed;
+                live.lastStderrLine = _boundText(trimmed);
                 stderrLen += line.length;
               }
             }, onError: (Object _) {});
+
+      var processExited = false;
+      // A child of the agent can hold stdout open after the agent exits, so the
+      // exit also ends the connection once buffered output is read.
+      unawaited(
+        process.exitCode.then((_) async {
+          processExited = true;
+          if (live.killing != null) return;
+          await client.done.timeout(_drainTimeout, onTimeout: () {});
+          await client.close();
+        }),
+      );
 
       final init = await client.initialize(
         clientName: 'agentic-hive',
         clientVersion: backendVersion,
       );
       live.capabilities = init.capabilities;
+      if (live.stopRequested) return;
 
       final session = await client.newSession(
         cwd: subagent.targetPath,
@@ -1111,6 +1201,7 @@ final class SubagentService {
         additionalDirectories: profile.buildAdditionalDirectories(),
       );
       live.sessionId = session.sessionId;
+      if (live.stopRequested) return;
 
       await profile.configureSession(
         client,
@@ -1125,6 +1216,7 @@ final class SubagentService {
           ),
         ),
       );
+      if (live.stopRequested) return;
 
       final serverNote = profile.subagentMcpServerNote.trim();
       final promptText = _buildSubagentPrompt(
@@ -1140,9 +1232,13 @@ final class SubagentService {
       );
 
       var sentFinishReminder = false;
-      while (!live.stopRequested && live.finalAnswer == null) {
+      while (!live.stopRequested &&
+          !processExited &&
+          live.killing == null &&
+          live.finalAnswer == null) {
         if (live.pendingParentMessages.isNotEmpty) {
           final nextMsg = live.pendingParentMessages.removeAt(0);
+          await live.enqueueWrite(() => _closeOpenBlocks(live));
           await client.prompt(
             sessionId: session.sessionId,
             content: [AcpTextBlock(nextMsg)],
@@ -1151,6 +1247,7 @@ final class SubagentService {
         }
         if (sentFinishReminder) break;
         sentFinishReminder = true;
+        await live.enqueueWrite(() => _closeOpenBlocks(live));
         final reminder = _buildFinishReminderPrompt(serverNote: serverNote);
         await client.prompt(
           sessionId: session.sessionId,
@@ -1176,12 +1273,18 @@ final class SubagentService {
       } else {
         finalStatus = SubagentStatus.failed;
         final stderr = live.lastStderrLine;
-        errorMessage = stderr != null && stderr.isNotEmpty
+        final rawError = stderr != null && stderr.isNotEmpty
             ? '$error ($stderr)'
             : '$error';
+        errorMessage = _boundText(rawError);
       }
     } finally {
+      if (live.stopRequested) {
+        finalStatus = SubagentStatus.cancelled;
+        errorMessage = live.stopReason ?? 'Stopped.';
+      }
       _cancelPendingInteractive(live);
+      live.cancelCheckpointTimer();
       await _killProcessTree(live);
       await live.enqueueWrite(() => _closeOpenBlocks(live));
 
@@ -1354,7 +1457,14 @@ final class SubagentService {
   }
 
   Future<void> _killProcessTree(SubagentLiveSession live) {
-    return live.killing ??= _performKill(live);
+    final existing = live.killing;
+    if (existing != null) return existing;
+    final hasTarget = live.process != null || live.client != null;
+    final future = _performKill(live);
+    if (hasTarget) {
+      live.killing = future;
+    }
+    return future;
   }
 
   Future<void> _performKill(SubagentLiveSession live) async {
@@ -1388,21 +1498,36 @@ final class SubagentService {
                 createdAt: _now(),
                 markdown: text,
               );
-              live.openMessage = block;
+              live
+                ..openMessage = block
+                ..openMessageBuffer.clear()
+                ..openMessageBuffer.write(text)
+                ..openMessageFlushedLength = text.length
+                ..openMessageNextCheckpointLength = _nextCheckpointLength(
+                  text.length,
+                )
+                ..openMessageDirty = false
+                ..openMessageHadDeltas = false;
               await _saveBlock(subagentId, block);
             } else {
-              final updated = existing.copyWith(
-                markdown: '${existing.markdown}$text',
-              );
-              live.openMessage = updated;
-              await _repository.upsertBlock(subagentId, updated, now: _now());
+              live
+                ..openMessageBuffer.write(text)
+                ..openMessageDirty = true
+                ..openMessageHadDeltas = true;
               _emitEvent(
                 SubagentEventPayload.markdownDelta(
                   subagentId: subagentId,
-                  blockId: updated.id,
+                  blockId: existing.id,
                   text: text,
                 ),
               );
+              if (live.openMessageBuffer.length >=
+                  live.openMessageNextCheckpointLength) {
+                live.cancelCheckpointTimer();
+                await _flushOpenMessage(live);
+              } else {
+                _scheduleCheckpoint(live);
+              }
             }
           }),
         );
@@ -1411,7 +1536,7 @@ final class SubagentService {
         unawaited(
           live.enqueueWrite(() async {
             if (live.openMessage != null) {
-              live.openMessage = null;
+              await _closeOpenMessage(live);
             }
             final existing = live.openThought;
             if (existing == null) {
@@ -1421,19 +1546,34 @@ final class SubagentService {
                 createdAt: _now(),
                 text: text,
               );
-              live.openThought = block;
+              live
+                ..openThought = block
+                ..openThoughtBuffer.clear()
+                ..openThoughtBuffer.write(text)
+                ..openThoughtFlushedLength = text.length
+                ..openThoughtNextCheckpointLength = _nextCheckpointLength(
+                  text.length,
+                )
+                ..openThoughtDirty = false;
               await _saveBlock(subagentId, block);
             } else {
-              final updated = existing.copyWith(text: '${existing.text}$text');
-              live.openThought = updated;
-              await _repository.upsertBlock(subagentId, updated, now: _now());
+              live
+                ..openThoughtBuffer.write(text)
+                ..openThoughtDirty = true;
               _emitEvent(
                 SubagentEventPayload.thinkingDelta(
                   subagentId: subagentId,
-                  blockId: updated.id,
+                  blockId: existing.id,
                   text: text,
                 ),
               );
+              if (live.openThoughtBuffer.length >=
+                  live.openThoughtNextCheckpointLength) {
+                live.cancelCheckpointTimer();
+                await _flushOpenThought(live);
+              } else {
+                _scheduleCheckpoint(live);
+              }
             }
           }),
         );
@@ -1558,16 +1698,177 @@ final class SubagentService {
     });
   }
 
+  /// Buffer length at which the next size-triggered checkpoint runs.
+  ///
+  /// Scales with [currentLength] (at least [_checkpointLength]) so rewriting
+  /// the whole open buffer stays amortized linear instead of quadratic.
+  int _nextCheckpointLength(int currentLength) =>
+      currentLength +
+      (currentLength > _checkpointLength ? currentLength : _checkpointLength);
+
+  void _scheduleCheckpoint(SubagentLiveSession live) {
+    if (live.checkpointTimer != null) return;
+    live.checkpointTimer = Timer(_checkpointInterval, () {
+      live.checkpointTimer = null;
+      unawaited(
+        live.enqueueWrite(() async {
+          await _flushOpenMessage(live);
+          await _flushOpenThought(live);
+        }),
+      );
+    });
+  }
+
+  Future<void> _flushOpenMessage(SubagentLiveSession live) async {
+    final message = live.openMessage;
+    if (message == null || !live.openMessageDirty) return;
+    final text = live.openMessageBuffer.toString();
+    final flushed = message.copyWith(markdown: text);
+    try {
+      final result = await _repository.upsertBlock(
+        live.subagent.id,
+        flushed,
+        now: _now(),
+      );
+      if (result case FailureResult<void>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'subagent.checkpoint_flush_failed',
+            fields: {
+              'subagentId': live.subagent.id,
+              'blockId': message.id,
+              'errorType':
+                  '${failure.cause?.runtimeType ?? failure.runtimeType}',
+            },
+          ),
+        );
+        live.openMessageNextCheckpointLength = _nextCheckpointLength(
+          text.length,
+        );
+        _scheduleCheckpoint(live);
+        return;
+      }
+      live
+        ..openMessage = flushed
+        ..openMessageDirty = false
+        ..openMessageFlushedLength = text.length
+        ..openMessageNextCheckpointLength = _nextCheckpointLength(text.length);
+    } on Object catch (error) {
+      _log.warning(
+        LogEvent(
+          'subagent.checkpoint_flush_failed',
+          fields: {
+            'subagentId': live.subagent.id,
+            'blockId': message.id,
+            'errorType': '${error.runtimeType}',
+          },
+        ),
+      );
+      live.openMessageNextCheckpointLength = _nextCheckpointLength(text.length);
+      _scheduleCheckpoint(live);
+    }
+  }
+
+  Future<void> _flushOpenThought(SubagentLiveSession live) async {
+    final thought = live.openThought;
+    if (thought == null || !live.openThoughtDirty) return;
+    final text = live.openThoughtBuffer.toString();
+    final flushed = thought.copyWith(text: text);
+    try {
+      final result = await _repository.upsertBlock(
+        live.subagent.id,
+        flushed,
+        now: _now(),
+      );
+      if (result case FailureResult<void>(:final failure)) {
+        _log.warning(
+          LogEvent(
+            'subagent.checkpoint_flush_failed',
+            fields: {
+              'subagentId': live.subagent.id,
+              'blockId': thought.id,
+              'errorType':
+                  '${failure.cause?.runtimeType ?? failure.runtimeType}',
+            },
+          ),
+        );
+        live.openThoughtNextCheckpointLength = _nextCheckpointLength(
+          text.length,
+        );
+        _scheduleCheckpoint(live);
+        return;
+      }
+      live
+        ..openThought = flushed
+        ..openThoughtDirty = false
+        ..openThoughtFlushedLength = text.length
+        ..openThoughtNextCheckpointLength = _nextCheckpointLength(text.length);
+    } on Object catch (error) {
+      _log.warning(
+        LogEvent(
+          'subagent.checkpoint_flush_failed',
+          fields: {
+            'subagentId': live.subagent.id,
+            'blockId': thought.id,
+            'errorType': '${error.runtimeType}',
+          },
+        ),
+      );
+      live.openThoughtNextCheckpointLength = _nextCheckpointLength(text.length);
+      _scheduleCheckpoint(live);
+    }
+  }
+
   Future<void> _closeOpenBlocks(SubagentLiveSession live) async {
-    live.openMessage = null;
+    live.cancelCheckpointTimer();
+    await _closeOpenMessage(live);
     await _closeOpenThought(live);
+  }
+
+  Future<void> _closeOpenMessage(SubagentLiveSession live) async {
+    final message = live.openMessage;
+    if (message == null) return;
+    live.openMessage = null;
+    if (!live.openThoughtDirty) {
+      live.cancelCheckpointTimer();
+    }
+    final dirty = live.openMessageDirty;
+    final hadDeltas = live.openMessageHadDeltas;
+    final text = dirty ? live.openMessageBuffer.toString() : message.markdown;
+    live
+      ..openMessageDirty = false
+      ..openMessageHadDeltas = false
+      ..openMessageFlushedLength = 0
+      ..openMessageNextCheckpointLength = 0
+      ..openMessageBuffer.clear();
+    if (dirty) {
+      final flushed = message.copyWith(markdown: text);
+      await _saveBlock(live.subagent.id, flushed);
+    } else if (hadDeltas) {
+      _emitEvent(
+        SubagentEventPayload.blockUpserted(
+          subagentId: live.subagent.id,
+          block: message,
+        ),
+      );
+    }
   }
 
   Future<void> _closeOpenThought(SubagentLiveSession live) async {
     final thought = live.openThought;
     if (thought == null) return;
     live.openThought = null;
-    final closed = thought.copyWith(endedAt: _now());
+    if (!live.openMessageDirty) {
+      live.cancelCheckpointTimer();
+    }
+    final dirty = live.openThoughtDirty;
+    final text = dirty ? live.openThoughtBuffer.toString() : thought.text;
+    live
+      ..openThoughtDirty = false
+      ..openThoughtFlushedLength = 0
+      ..openThoughtNextCheckpointLength = 0
+      ..openThoughtBuffer.clear();
+    final closed = thought.copyWith(text: text, endedAt: _now());
     await _saveBlock(live.subagent.id, closed);
   }
 
@@ -1793,12 +2094,32 @@ final class SubagentService {
       if (s.finalAnswer != null && s.finalAnswer!.isNotEmpty) {
         buf
           ..writeln()
-          ..writeln(s.finalAnswer);
+          ..writeln(_delimitSubagentOutput(s.finalAnswer!));
       } else if (s.errorMessage != null && s.errorMessage!.isNotEmpty) {
-        buf.writeln('- Reason: ${s.errorMessage}');
+        buf
+          ..writeln('- Reason:')
+          ..writeln(_delimitSubagentOutput(s.errorMessage!));
       }
     }
     return buf.toString().trimRight();
+  }
+
+  /// Wraps subagent-authored text in explicit untrusted-output delimiters,
+  /// breaking every `<<<` / `>>>` run so nested or overlapping inputs cannot
+  /// rebuild a delimiter marker.
+  static String _delimitSubagentOutput(String text) {
+    final safe = text.replaceAllMapped(
+      _delimiterRun,
+      (match) => match[0]!.split('').join(' '),
+    );
+    return '$_untrustedStart\n$safe\n$_untrustedEnd';
+  }
+
+  /// Truncates [text] to [maxParentMessageLength] with an explicit marker.
+  static String _boundText(String text) {
+    if (text.length <= maxParentMessageLength) return text;
+    const cut = maxParentMessageLength - _truncationMarker.length;
+    return '${text.substring(0, cut)}$_truncationMarker';
   }
 
   void _emitSubagent(Subagent subagent) =>
@@ -1811,6 +2132,7 @@ final class SubagentService {
   }
 
   void _notifyWaiters() {
+    _waitEpoch++;
     if (!_waitSignal.isClosed) {
       _waitSignal.add(null);
     }

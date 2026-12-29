@@ -179,8 +179,9 @@ final class DriftSubagentRepository implements SubagentRepository {
     } on Object catch (error) {
       return FailureResult(
         PersistenceFailure(
-          'Failed to save block "${block.id}" for subagent "$subagentId": '
-          '$error',
+          'Failed to save block "${block.id}" for subagent "$subagentId" '
+          '(${error.runtimeType}).',
+          cause: error,
         ),
       );
     }

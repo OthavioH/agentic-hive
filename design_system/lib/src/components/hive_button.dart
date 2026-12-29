@@ -186,6 +186,7 @@ class HiveButton extends StatelessWidget {
                     ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   if (loading)
                     HiveSpinner(size: iconSize, color: foreground)

@@ -192,8 +192,13 @@ class _WorkflowInspectorPanelState extends State<WorkflowInspectorPanel> {
     final selectedNode = widget.state.selectedNode;
     final selectedEdge = widget.state.selectedEdge;
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final inspectorWidth = textScale > 1
+        ? spacing.space8 * 6
+        : spacing.space8 * 5;
+
     return Container(
-      width: spacing.space8 * 5,
+      width: inspectorWidth,
       decoration: BoxDecoration(
         color: colors.surface1,
         borderRadius: context.hiveRadii.panel,

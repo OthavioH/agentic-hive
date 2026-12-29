@@ -932,7 +932,9 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) async {
+    // One commit for the whole schema: each autocommitted statement is its own
+    // disk sync, and a crash midway would leave a half-created database.
+    onCreate: (m) => transaction(() async {
       await m.createAll();
       await into(appMetadata).insert(
         AppMetadataCompanion.insert(
@@ -940,7 +942,7 @@ class AppDatabase extends _$AppDatabase {
           value: DateTime.now().toUtc().toIso8601String(),
         ),
       );
-    },
+    }),
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(workflows);

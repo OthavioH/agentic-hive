@@ -141,9 +141,11 @@ class _SegmentButton<T> extends StatelessWidget {
         child: AnimatedContainer(
           duration: motion.resolve(context, motion.short),
           curve: motion.standardCurve,
-          height: spacing.space4,
-          padding: EdgeInsets.symmetric(horizontal: spacing.space2),
-          alignment: Alignment.center,
+          constraints: BoxConstraints(minHeight: spacing.space4),
+          padding: EdgeInsets.symmetric(
+            horizontal: spacing.space2,
+            vertical: spacing.spaceHalf,
+          ),
           decoration: ShapeDecoration(
             shape: segmentShape,
             color: hiveStateLayer(
